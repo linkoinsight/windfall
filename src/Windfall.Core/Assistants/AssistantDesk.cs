@@ -207,7 +207,7 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
         [
             Path.Combine(programFolder, "Windfall.Mcp.exe"),
             Path.GetFullPath(Path.Combine(programFolder, "..", "mcp", "Windfall.Mcp.exe")),
-            Path.GetFullPath(Path.Combine(programFolder, "..", "..", "..", "..", "Windfall.Mcp", "bin", Path.GetFileName(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(programFolder))) ?? "Release", "net9.0", "Windfall.Mcp.exe"))
+            Path.GetFullPath(Path.Combine(programFolder, "..", "..", "..", "..", "Windfall.Mcp", "bin", Path.GetFileName(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(programFolder))) ?? "Release", "net10.0", "Windfall.Mcp.exe"))
         ];
         return places.FirstOrDefault(File.Exists) ?? places[0];
     }

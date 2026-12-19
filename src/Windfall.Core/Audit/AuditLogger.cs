@@ -6,6 +6,9 @@ namespace Windfall.Core.Audit;
 
 public sealed class AuditLogger
 {
+    // Some months of it. More than that is of no use to anybody.
+    private const long Largest = 4_000_000;
+
     private readonly string _logPath;
     private readonly object _gate = new();
 
@@ -30,11 +33,34 @@ public sealed class AuditLogger
             lock (_gate)
             {
                 File.AppendAllText(_logPath, line + Environment.NewLine);
+                if (new FileInfo(_logPath) is { Length: > Largest })
+                {
+                    var lines = File.ReadAllLines(_logPath);
+                    File.WriteAllLines(_logPath, lines[(lines.Length / 2)..]);
+                }
             }
         }
         catch
         {
             // Audit logging must never crash desktop actions.
+        }
+    }
+
+    public string[] ReadLines()
+    {
+        lock (_gate)
+        {
+            try { return File.ReadAllLines(_logPath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+        }
+    }
+
+    public void Forget()
+    {
+        lock (_gate)
+        {
+            try { File.Delete(_logPath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* In use. It is there to try again. */ }
         }
     }
 }

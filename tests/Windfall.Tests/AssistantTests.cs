@@ -354,15 +354,15 @@ public sealed class AssistantTests : IDisposable
     public void TheToolsThatAreNotAskedAbout_AreTheOnesTheAssistantIsGiven()
     {
         static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
-        var given = JsonNode.Parse(File.ReadAllText(Path.Combine(Here(), "..", "..", "plugin", "sidecars", "voice-overlay", "sidecar.json")))!["agent_permissions"]!["access_grants"]!.AsArray();
-        Assert.Equal(WindfallTools.Names.Order(), given.Select(g => g!.ToString().Split('/')[1].TrimEnd(')')).Order());
+        var server = File.ReadAllText(Path.Combine(Here(), "..", "..", "src", "Windfall.Mcp", "McpServer.cs"));
+        Assert.Equal(WindfallTools.Names.Order(), System.Text.RegularExpressions.Regex.Matches(server, @"\bTool\(""(desktop_\w+)""").Select(m => m.Groups[1].Value).Order());
     }
 
     [Fact]
     public void ACommand_IsShownWithWhatCannotBeSeen()
     {
         var question = PlainWords.Ask("Claude", new OutsideStep("execute", "echo \u202Eexe.txt\r\necho å"));
-        Assert.Equal("echo \\u202Eexe.txt\necho å", question.Why);
+        Assert.Equal("echo \\u202Eexe.txt\necho å", question.Code);
         Assert.True(question.IsSerious);
     }
 

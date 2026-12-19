@@ -15,21 +15,13 @@ Windows 11, open source, MIT.
 
 ## Install
 
-Windfall is built from source for now. You need the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) (`winget install Microsoft.DotNet.SDK.9`).
+1. Download **[Windfall-Setup.exe](https://github.com/linkoinsight/windfall/releases/latest/download/Windfall-Setup.exe)** and open it. Nothing else is needed, and it does not ask for an administrator.
+2. The file is not signed yet, so Windows may say that it protected your PC. Choose **More info**, then **Run anyway**.
+3. Say *"Hey Windfall"*. The first time, it fetches the speech model, about 670 MB.
 
-```powershell
-git clone https://github.com/linkoinsight/windfall
-cd windfall
-.\scripts\install-plugin.ps1 -StartDaemon
-```
+Windfall starts with Windows and keeps itself up to date: once a day it looks here on GitHub for a newer version, which takes over the next time it starts. Both can be changed, in the settings and with `"keepUpToDate": false` in `%LOCALAPPDATA%\Windfall\config.json`. Remove it like any other program, under *Installed apps* in Windows.
 
-The first start fetches the speech model, about 670 MB, once. If you use Google Antigravity, open **Plugins → Installed → Windfall Desktop** there and choose **Enable**: Windfall then starts with it, and Antigravity can use it too.
-
-To let Claude Code, Cursor or Codex use your computer through Windfall from their own windows:
-
-```powershell
-.\scripts\install-claude-cursor.ps1 -Client claude   # or cursor, or codex
-```
+**From source:** install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), clone this repository and run `.\scripts\pack.ps1 -Install`.
 
 ## Use it
 
@@ -43,7 +35,7 @@ To let Claude Code, Cursor or Codex use your computer through Windfall from thei
 | Change the wake phrase | *"change the wake word to Hey Nova"*, *"byt väckningsord till Hej Kompis"*, or in the settings |
 | Switch the microphone off | *"close Windfall"*. `Ctrl+Space` brings it back |
 
-Drag the capsule to where you want it. It never takes the keyboard from you, and it is not in screenshots or recordings. The leaf by the clock opens the settings, and its menu ends the program.
+Drag the capsule to where you want it. It never takes the keyboard from you, and it is not in screenshots or recordings. The leaf by the clock opens the settings, and its menu ends the program. *Recent activity*, at the bottom of the settings, shows what has been done, in plain words.
 
 **Languages:** English, Swedish, Danish, Finnish, German, Dutch, French, Spanish, Portuguese, Italian, Romanian, Polish, Czech, Slovak, Hungarian, Croatian, Slovenian, Bulgarian, Greek, Estonian, Latvian, Lithuanian, Maltese, Russian and Ukrainian. You do not choose one: just speak.
 
@@ -74,6 +66,12 @@ Antigravity and Claude Code have been tried with real requests. The others follo
 
 What goes to the assistant: what you said, the name of the window in front and its controls, the names of the other windows, the text you have selected, the text in the field you are writing in and what you have asked Windfall to remember. When the question is about how something looks, or the window has few controls to read, a picture of it too. Passwords are left out, and so is everything in password managers, BankID, online banks and private browsing, the name of the window included.
 
+### Use Windfall from other apps
+
+The other way round works too: an app with an assistant of its own can see and use your computer through Windfall, with the same questions first. Open the settings, then **More settings**, **Use Windfall from other apps**, and switch on the ones you want: Antigravity, Claude, Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot and VS Code. Only those on your computer are shown, and none is on unless you switch it on.
+
+Any other app that can use [MCP](https://modelcontextprotocol.io) servers works as well: choose **Copy** there and paste it into the app's settings.
+
 ## What it checks
 
 - **The control it was shown is the control it presses.** If the control is gone, says something else, or a name fits more than one, nothing is pressed and the assistant is told why.
@@ -89,12 +87,13 @@ Known limits: a button with no name and no telling id cannot be judged by its wo
 ## How it is built
 
 ```text
-src/Windfall.Core/     Safety rules, languages, everyday commands, and the connection to the assistants
+src/Windfall.Core/     Safety rules, languages, everyday commands, and the connection to the assistants and other apps
 src/Windfall.Native/   Reading and pressing controls through Windows UI Automation, the keyboard and the clipboard
 src/Windfall.Audio/    Microphone, speech recognition (Parakeet v3 and Silero VAD through sherpa-onnx), wake phrase
 src/Windfall.Daemon/   The program itself: capsule, pointer, guide and settings
 src/Windfall.Mcp/      The 16 tools an assistant can use, as an MCP server
 plugin/                The plugin for Google Antigravity
+scripts/pack.ps1       Makes the installer
 tests/                 dotnet test Windfall.sln -c Release
 ```
 

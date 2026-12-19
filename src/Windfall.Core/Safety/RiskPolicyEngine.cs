@@ -349,7 +349,7 @@ public sealed partial class RiskPolicyEngine
         }
 
         if (found is not null || ElevatedControlRegex.IsMatch(combined))
-            return (RiskTier.Elevated, "This may send or start something that cannot be taken back.");
+            return (RiskTier.Elevated, "You may not be able to undo this.");
 
         return null;
     }

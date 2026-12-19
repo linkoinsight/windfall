@@ -1,0 +1,56 @@
+<#
+.SYNOPSIS
+Installs Windfall the way a user does, sees that it starts, and takes it away again. For a computer without Windfall, such as GitHub's or Windows Sandbox.
+#>
+param([string]$Setup = (Join-Path (Split-Path -Parent $PSScriptRoot) "out\Windfall-Setup.exe"))
+
+$ErrorActionPreference = "Stop"
+$home_ = Join-Path $env:LOCALAPPDATA "Windfall.Desktop"
+$program = Join-Path $home_ "current\Windfall.exe"
+$run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+if ((Test-Path $home_) -or (Get-Process Windfall, Windfall.Daemon -ErrorAction SilentlyContinue)) { throw "Windfall is already on this computer. This would take it away." }
+
+function Check([string]$What, [bool]$Holds) {
+    if (-not $Holds) { throw "Not so: $What" }
+    Write-Host "  $What"
+}
+
+Write-Host "Installing"
+$watch = [Diagnostics.Stopwatch]::StartNew()
+$installer = Start-Process $Setup -ArgumentList "--silent" -PassThru
+if (-not $installer.WaitForExit(180000)) { throw "The installer did not finish." }
+Check "It finished in $([int]$watch.Elapsed.TotalSeconds) seconds without an error" ($installer.ExitCode -eq 0)
+Check "The program is there" (Test-Path $program)
+Check "It starts with Windows, without showing itself" ((Get-ItemProperty $run).Windfall -eq "`"$program`" --quietly")
+Check "It is in the Start menu" (Test-Path (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Windfall.lnk"))
+Check "It is among the installed apps" ((Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty).DisplayName -contains "Windfall")
+Check "Antigravity's plugin came along" (Test-Path (Join-Path $home_ "current\plugin\plugin.json"))
+
+Write-Host "Starting"
+Get-Process Windfall -ErrorAction SilentlyContinue | Stop-Process -Force
+$running = Start-Process $program -ArgumentList "--quietly" -PassThru
+Start-Sleep -Seconds 8
+Check "It is running" (-not $running.HasExited)
+
+# The way an assistant reaches it: one line in, one line out.
+$start = [Diagnostics.ProcessStartInfo]::new((Join-Path $home_ "current\Windfall.Mcp.exe"))
+$start.RedirectStandardInput = $start.RedirectStandardOutput = $true
+$start.UseShellExecute = $false
+$tools = [Diagnostics.Process]::Start($start)
+$tools.StandardInput.WriteLine('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"try","version":"1"}}}')
+$hello = $tools.StandardOutput.ReadLineAsync()
+Check "Assistants can reach its tools" ($hello.Wait(15000) -and $hello.Result -match '"serverInfo"')
+$tools.StandardInput.WriteLine('{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"desktop_safety_status","arguments":{}}}')
+$status = $tools.StandardOutput.ReadLineAsync()
+Check "And Windfall itself answers" ($status.Wait(15000) -and $status.Result -match 'mode' -and $status.Result -notmatch '"isError":true')
+$tools.StandardInput.Close()
+if (-not $tools.WaitForExit(5000)) { $tools.Kill() }
+
+Write-Host "Taking it away"
+$remover = Start-Process (Join-Path $home_ "Update.exe") -ArgumentList "uninstall", "--silent" -PassThru
+if (-not $remover.WaitForExit(90000)) { throw "It was not taken away in time." }
+Start-Sleep -Seconds 3
+Check "The program is gone" (-not (Test-Path $program))
+Check "It does not start with Windows any more" ($null -eq (Get-ItemProperty $run).Windfall)
+Check "It is not running" ($null -eq (Get-Process Windfall -ErrorAction SilentlyContinue))
+Write-Host "All of it works."

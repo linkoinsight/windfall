@@ -141,7 +141,7 @@ public sealed partial class InputExecutor
                 if (target.Refusal is not null)
                 {
                     outcomes.Add(Refusal(i, step, target.Status, target.Refusal, target.Element?.Bounds));
-                    _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "action_refused", effectiveMode.ToString(), target.Window?.Title ?? "", target.Window?.ProcessName ?? "", DescribeStep(step, target.Element, target.Window), false, target.Refusal));
+                    _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "action_refused", effectiveMode.ToString(), target.Window?.Title ?? "", target.Window?.ProcessName ?? "", PlainWords.Step(step, target.Element, target.Window), false, target.Refusal));
                     return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, target.Refusal, outcomes);
                 }
 
@@ -159,7 +159,7 @@ public sealed partial class InputExecutor
                 if (decision.HardBlocked)
                 {
                     outcomes.Add(new ActionStepOutcome(i, step.Kind, false, false, true, "hard_blocked", decision.Reason, targetEl?.Bounds));
-                    _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "action_blocked", effectiveMode.ToString(), window?.Title ?? "", window?.ProcessName ?? "", step.Kind.ToString(), false, decision.Reason));
+                    _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "action_blocked", effectiveMode.ToString(), window?.Title ?? "", window?.ProcessName ?? "", PlainWords.Step(step, targetEl, window), false, decision.Reason));
                     return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, decision.Reason, outcomes);
                 }
 
@@ -189,7 +189,7 @@ public sealed partial class InputExecutor
                     if (!approved)
                     {
                         outcomes.Add(new ActionStepOutcome(i, step.Kind, false, false, true, "confirmation_denied", decision.Reason, targetEl?.Bounds));
-                        _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "confirmation_denied", effectiveMode.ToString(), window?.Title ?? "", window?.ProcessName ?? "", decision.Reason, false));
+                        _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "confirmation_denied", effectiveMode.ToString(), window?.Title ?? "", window?.ProcessName ?? "", PlainWords.Step(step, targetEl, window), false, decision.Reason));
                         return Finish(false, false, false, true, false, batchClock.ElapsedMilliseconds, $"Denied: {decision.Reason}", outcomes);
                     }
 
@@ -215,7 +215,7 @@ public sealed partial class InputExecutor
                 _audit.Log(new AuditEntry(
                     DateTimeOffset.UtcNow,
                     !stepOutcome.Executed ? "action_failed" : stepOutcome.Verified == false ? "action_unconfirmed" : "action_executed",
-                    effectiveMode.ToString(), window?.Title ?? "", window?.ProcessName ?? "", DescribeStep(step, target.Element, window),
+                    effectiveMode.ToString(), window?.Title ?? "", window?.ProcessName ?? "", PlainWords.Step(step, target.Element, window),
                     stepOutcome.Executed && stepOutcome.Verified != false, stepOutcome.Detail));
 
                 if (!stepOutcome.Executed)
@@ -1370,10 +1370,4 @@ public sealed partial class InputExecutor
     private static bool IsCurrentProcessElevated() =>
         WindowEnumerator.IsProcessElevated((uint)Environment.ProcessId);
 
-    private static string DescribeStep(ActionStep step, UiElementNode? el, WindowInfo? win)
-    {
-        var target = el is not null ? $"[{el.Id}] {el.ControlType} '{el.Name}'" : step.TargetName ?? step.AppOrTitle ?? step.Keys ?? $"({step.X},{step.Y})";
-        var w = win is not null ? $" in '{win.Title}'" : "";
-        return $"{step.Kind} {target}{w}";
-    }
 }

@@ -17,14 +17,17 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Back" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
+                        <Grid x:Name="All">
+                            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <Border x:Name="Over" Background="{TemplateBinding Foreground}" Opacity="0" CornerRadius="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"/>
+                        </Grid>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Opacity" Value="0.82"/></Trigger>
-                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Back" Property="Opacity" Value="0.64"/></Trigger>
-                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Back" Property="Opacity" Value="0.45"/></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Over" Property="Opacity" Value="0.09"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Over" Property="Opacity" Value="0.17"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="All" Property="Opacity" Value="0.45"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -35,7 +38,6 @@
             <Setter Property="Height" Value="26"/>
         </Style>
         <Style x:Key="Word" TargetType="Button" BasedOn="{StaticResource Quiet}">
-            <Setter Property="Height" Value="26"/>
             <Setter Property="Padding" Value="13,0,13,1"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
@@ -44,11 +46,12 @@
     <Grid x:Name="Whole" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="38,10,38,44" Opacity="0">
         <Grid.RenderTransform><TranslateTransform x:Name="Slide"/></Grid.RenderTransform>
         <Border CornerRadius="19" Background="{DynamicResource Surface}">
-            <Border.Effect><DropShadowEffect BlurRadius="36" ShadowDepth="11" Direction="270" Opacity="0.2"/></Border.Effect>
+            <Border.Effect><DropShadowEffect x:Name="Far" BlurRadius="26" ShadowDepth="9" Direction="270"/></Border.Effect>
         </Border>
         <Border CornerRadius="19" Background="{DynamicResource Surface}">
-            <Border.Effect><DropShadowEffect BlurRadius="9" ShadowDepth="2" Direction="270" Opacity="0.13"/></Border.Effect>
+            <Border.Effect><DropShadowEffect x:Name="Near" BlurRadius="7" ShadowDepth="2" Direction="270"/></Border.Effect>
         </Border>
+        <Border x:Name="Behind" CornerRadius="19"/>
         <Border x:Name="Surface" CornerRadius="19" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Edge}" BorderThickness="1"
                 MinHeight="38" ClipToBounds="True" MouseLeftButtonDown="OnGrab" MouseMove="OnPull" MouseLeftButtonUp="OnLetGo" LostMouseCapture="OnLost" MouseEnter="OnPointerOver" MouseLeave="OnPointerAway">
             <Canvas>
@@ -74,10 +77,10 @@
                         <StackPanel x:Name="Body"/>
                     </ScrollViewer>
 
-                    <UniformGrid x:Name="Answers" Grid.Row="2" Rows="1">
+                    <StackPanel x:Name="Answers" Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button x:Name="Second" Style="{StaticResource Word}" Click="OnSecond"/>
                         <Button x:Name="First" Style="{StaticResource Word}" Click="OnFirst"/>
-                    </UniformGrid>
+                    </StackPanel>
                 </Grid>
             </Canvas>
         </Border>

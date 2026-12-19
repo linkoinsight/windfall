@@ -35,6 +35,8 @@ namespace Windfall.Daemon;
 public partial class App : Application, ISettingsHost
 {
     private Mutex? _singleInstanceMutex;
+    private EventWaitHandle? _shown;
+    private Updates? _updates;
     private WindfallConfig _config = new();
     private SafetyMode _safetyMode = SafetyMode.TieredLive;
     private AgentVisualState _visualState = AgentVisualState.Idle;
@@ -60,6 +62,8 @@ public partial class App : Application, ISettingsHost
     private PointerWindow _pointer = null!;
     private OverlayWindow _overlay = null!;
     private SettingsWindow? _settings;
+    private ActivityWindow? _activity;
+    private AppsWindow? _appsWindow;
     private Forms.NotifyIcon _trayIcon = null!;
     private Forms.ToolStripMenuItem _listenItem = null!;
     private Forms.ToolStripMenuItem _wakeItem = null!;
@@ -95,11 +99,19 @@ public partial class App : Application, ISettingsHost
         WindfallPaths.EnsureDirectories();
 
         _singleInstanceMutex = new Mutex(true, @"Local\WindfallDesktopDaemon", out var isNew);
+        _shown = Program.Shown();
         if (!isNew)
         {
+            // Somebody who opens Windfall when it is already there wants to see it. An assistant that starts it only wants it to be there.
+            if (!e.Args.Contains(Program.Quietly))
+            {
+                NativeMethods.AllowSetForegroundWindow(NativeMethods.ASFW_ANY);
+                _shown.Set();
+            }
             Shutdown(0);
             return;
         }
+        ThreadPool.RegisterWaitForSingleObject(_shown, (_, _) => Dispatcher.BeginInvoke(() => { if (_capsule is not null) OpenSettings(); }), null, Timeout.Infinite, executeOnlyOnce: false);
 
         _config = ConfigLoader.LoadEffective();
         _safetyMode = _config.DefaultSafetyMode;
@@ -151,6 +163,10 @@ public partial class App : Application, ISettingsHost
         if (_config.EnableWakeWord) _ = Task.Run(() => _voice.SetWakeWordEnabledAsync(true));
         else if (!_config.Introduced) Introduce();
         _capsule.Say(Face.Rest);
+        _updates = new Updates(() => _config.KeepUpToDate);
+        if (_updates.IsInstalled) _ = Task.Run(Program.Apps.FollowAsync);
+        // The first time takes longer than the others, and somebody will be waiting then.
+        _ = Task.Run(() => Glass.IsOn ? Glass.Source(new Int32Rect(0, 0, 48, 48)) : null);
 
         _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "daemon_started", _safetyMode.ToString(), "", "Windfall.Daemon", "Windfall is ready", true));
     }
@@ -211,7 +227,11 @@ public partial class App : Application, ISettingsHost
         };
         _voice.Ready += () => { if (!_config.Introduced) Introduce(); };
         _voice.Trouble += text => Say(Face.Trouble, text);
-        _voice.NoMicrophone += () => Say(Face.Trouble, "Windfall cannot hear you. Connect a microphone, or let apps use the one you have.", ("Open settings", () => Open("ms-settings:privacy-microphone")));
+        _voice.NoMicrophone += () =>
+        {
+            if (MicrophoneIsOff) Say(Face.Trouble, "Windfall cannot hear you. Windows is not letting apps use the microphone.", ("Turn it on", () => Open("ms-settings:privacy-microphone")));
+            else Say(Face.Trouble, "No microphone found. Connect one and try again.");
+        };
         _voice.SessionStateChanged += active =>
         {
             // It takes a moment to start, and that moment is while the user is still talking.
@@ -536,11 +556,16 @@ public partial class App : Application, ISettingsHost
     {
         var answer = await Dispatcher.InvokeAsync(() => ct.IsCancellationRequested || _inputGuard.IsEmergencyStopped
             ? (Asked: false, Task: Task.FromResult(false))
-            : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious)));
+            : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code)));
         if (!answer.Asked) return false;
         using var _ = ct.Register(() => Dispatcher.BeginInvoke(() => _capsule.Deny(answer.Task)));
         return await answer.Task;
     }
+
+    /// <summary>Whether the user, or whoever looks after the computer, has switched the microphone off for all programs.</summary>
+    private static bool MicrophoneIsOff => new[] { @"HKEY_CURRENT_USER\", @"HKEY_LOCAL_MACHINE\" }
+        .SelectMany(root => new[] { "", @"\NonPackaged" }.Select(part => $@"{root}Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone{part}"))
+        .Any(key => Registry.GetValue(key, "Value", null) is "Deny");
 
     // As things are now, which an assistant may have made more careful and the user may have switched off.
     WindfallConfig ISettingsHost.Config => _config with { DefaultSafetyMode = _safetyMode, EnableWakeWord = _config.EnableWakeWord && !_switchedOff };
@@ -550,6 +575,38 @@ public partial class App : Application, ISettingsHost
     IReadOnlyList<Assistant> ISettingsHost.Assistants => AssistantCatalog.Installed();
 
     Task<IReadOnlyList<AssistantModel>> ISettingsHost.ModelsAsync() => Task.Run(_assistant.ModelsAsync);
+
+    bool ISettingsHost.StartsWithWindows
+    {
+        get => StartWithWindows.IsOn;
+        set
+        {
+            try { StartWithWindows.Set(value, Environment.ProcessPath!); }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { Say(Face.Trouble, "Windows did not allow that to be changed."); }
+        }
+    }
+
+    void ISettingsHost.ShowActivity()
+    {
+        if (_activity is null)
+        {
+            _activity = new ActivityWindow(Windfall.Core.Audit.Activity.From(_audit.ReadLines()), _audit.Forget);
+            _activity.Closed += (_, _) => _activity = null;
+            _activity.Show();
+        }
+        _activity.Activate();
+    }
+
+    void ISettingsHost.ShowApps()
+    {
+        if (_appsWindow is null)
+        {
+            _appsWindow = new AppsWindow(Program.Apps);
+            _appsWindow.Closed += (_, _) => _appsWindow = null;
+            _appsWindow.Show();
+        }
+        _appsWindow.Activate();
+    }
 
     bool ISettingsHost.ShortcutPaused { set { _shortcutPaused = value; _inputGuard.Talk = value ? null : TalkKeys; } }
 
@@ -603,7 +660,7 @@ public partial class App : Application, ISettingsHost
         Dispatcher.BeginInvoke(() =>
         {
             Look.IsDark = Look.ReadIsDark();
-            foreach (var window in new Window?[] { _capsule, _pointer, _overlay, _settings }) if (window is not null) Look.Dress(window);
+            foreach (var window in new Window?[] { _capsule, _pointer, _overlay, _settings, _activity }) if (window is not null) Look.Dress(window);
         });
     }
 
@@ -627,7 +684,7 @@ public partial class App : Application, ISettingsHost
         ]);
         menu.Opening += (_, _) => RefreshTray();
 
-        using var icon = GetResourceStream(new Uri("pack://application:,,,/Windfall.Daemon;component/Assets/windfall.ico")).Stream;
+        using var icon = GetResourceStream(new Uri("pack://application:,,,/Windfall;component/Assets/windfall.ico")).Stream;
         _trayIcon = new Forms.NotifyIcon { Icon = new Icon(icon, Forms.SystemInformation.SmallIconSize), ContextMenuStrip = menu, Visible = true };
         _trayIcon.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) OpenSettings(); };
         RefreshTray();
@@ -889,6 +946,7 @@ public partial class App : Application, ISettingsHost
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.UserPreferenceChanged -= OnLooksChanged;
+        _updates?.Dispose();
         _assistant?.Dispose();
         _pipeServer?.Dispose();
         _worldModel?.Dispose();

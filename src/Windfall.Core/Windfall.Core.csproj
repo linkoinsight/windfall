@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Windfall.Core</RootNamespace>
     <AssemblyName>Windfall.Core</AssemblyName>
   </PropertyGroup>

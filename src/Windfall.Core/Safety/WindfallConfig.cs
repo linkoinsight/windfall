@@ -27,6 +27,9 @@ public sealed record WindfallConfig
     // False shows nothing at all when nothing is going on.
     public bool KeepLeafOnScreen { get; init; }
 
+    // Looks once a day for a newer Windfall and fetches it. For the installed one only.
+    public bool KeepUpToDate { get; init; } = true;
+
     // True once the user has been told how to begin.
     public bool Introduced { get; init; }
 

@@ -2,133 +2,88 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="clr-namespace:Windfall.Daemon.UI"
-        Title="Windfall" Width="540" SizeToContent="Height" ThemeMode="System" Icon="pack://application:,,,/Windfall.Daemon;component/Assets/windfall.ico" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        Title="Windfall" Width="540" SizeToContent="Height" ThemeMode="System" Icon="pack://application:,,,/Windfall;component/Assets/windfall.ico" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" UseLayoutRounding="True">
     <Window.Resources>
-        <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background" Value="{DynamicResource Card}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="8"/>
-            <Setter Property="Padding" Value="16,4"/>
-            <Setter Property="Margin" Value="0,0,0,8"/>
-        </Style>
-        <Style x:Key="Row" TargetType="DockPanel">
-            <Setter Property="MinHeight" Value="54"/>
-            <Setter Property="LastChildFill" Value="True"/>
-        </Style>
-        <Style x:Key="Text" TargetType="StackPanel">
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,7,16,7"/>
-        </Style>
-        <Style x:Key="Why" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Foreground" Value="{DynamicResource Soft}"/>
-            <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="Margin" Value="0,1,0,0"/>
-        </Style>
-        <Style x:Key="Choice" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-            <Setter Property="Width" Value="188"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="DockPanel.Dock" Value="Right"/>
-        </Style>
-        <Style x:Key="Side" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Width" Value="84"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="DockPanel.Dock" Value="Right"/>
-        </Style>
-        <!-- A switch, as everywhere else in Windows 11, in Windfall's own green. -->
-        <Style x:Key="Switch" TargetType="CheckBox">
-            <Setter Property="DockPanel.Dock" Value="Right"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FocusVisualStyle">
-                <Setter.Value>
-                    <Style>
-                        <Setter Property="Control.Template">
-                            <Setter.Value><ControlTemplate><Rectangle Margin="-3" RadiusX="13" RadiusY="13" StrokeThickness="2" Stroke="{DynamicResource Ink}"/></ControlTemplate></Setter.Value>
-                        </Setter>
-                    </Style>
-                </Setter.Value>
-            </Setter>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="CheckBox">
-                        <Border x:Name="Track" Width="40" Height="20" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource Soft}" Background="{DynamicResource Wash}">
-                            <Ellipse x:Name="Knob" Width="12" Height="12" Margin="3,0" HorizontalAlignment="Left" Fill="{DynamicResource Soft}"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource Leaf}"/>
-                                <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Leaf}"/>
-                                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
-                                <Setter TargetName="Knob" Property="Fill" Value="{DynamicResource OnLeaf}"/>
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Knob" Property="Width" Value="14"/>
-                                <Setter TargetName="Knob" Property="Height" Value="14"/>
-                                <Setter TargetName="Knob" Property="Margin" Value="2,0"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Parts.xaml"/></ResourceDictionary.MergedDictionaries>
+            <Style x:Key="Choice" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                <Setter Property="Width" Value="188"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="DockPanel.Dock" Value="Right"/>
+            </Style>
+            <Style x:Key="Side" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="Width" Value="84"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="DockPanel.Dock" Value="Right"/>
+            </Style>
+            <!-- A row that opens the rest, for those who look for it. -->
+            <Style x:Key="More" TargetType="ToggleButton">
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <DockPanel Background="Transparent" MinHeight="46">
+                                <Path x:Name="Arrow" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,1,0" Data="M0,0 L5,5 L10,0" Stroke="{DynamicResource Soft}" StrokeThickness="1.4"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin="0.5,0.5"/>
+                                <ContentPresenter VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True"><Setter TargetName="Arrow" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleY="-1"/></Setter.Value></Setter></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
     </Window.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
     <StackPanel Margin="20,16,20,16">
         <StackPanel Orientation="Horizontal" Margin="2,0,0,14">
             <ui:LeafMark Width="24" Height="24" Margin="0,0,9,0"/>
             <TextBlock Text="Windfall" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </StackPanel>
 
-        <Border Style="{StaticResource Card}">
+        <Border Style="{StaticResource Group}">
             <StackPanel>
                 <DockPanel Style="{StaticResource Row}">
-                    <CheckBox x:Name="Wakes" Style="{StaticResource Switch}" AutomationProperties.Name="Wake phrase" Click="OnWakes"/>
+                    <CheckBox x:Name="Wakes" Style="{StaticResource OnOff}" AutomationProperties.Name="Wake phrase" Click="OnWakes"/>
                     <StackPanel Style="{StaticResource Text}">
                         <TextBlock Text="Wake phrase"/>
                         <TextBlock Style="{StaticResource Why}" Text="Say it and Windfall listens. Any words, in any language."/>
                     </StackPanel>
                 </DockPanel>
-                <DockPanel Margin="0,0,0,8">
+                <DockPanel Margin="0,0,0,12">
                     <Button x:Name="Try" Style="{StaticResource Side}" Content="Test" Margin="8,0,0,0" Click="OnTry"/>
-                    <TextBox x:Name="Phrase" MaxLength="60" AutomationProperties.Name="Wake phrase" TextChanged="OnPhraseTyped"/>
+                    <TextBox x:Name="Phrase" MaxLength="60" BorderBrush="{DynamicResource Firm}" AutomationProperties.Name="Wake phrase" TextChanged="OnPhraseTyped"/>
                 </DockPanel>
                 <TextBlock x:Name="PhraseNote" Style="{StaticResource Why}" Margin="0,0,0,10" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                <Rectangle Style="{StaticResource Between}"/>
                 <DockPanel Style="{StaticResource Row}">
-                    <Button x:Name="Keys" Style="{StaticResource Side}" Content="Change" Click="OnKeys" PreviewKeyDown="OnKeyChosen" LostKeyboardFocus="OnKeysLeft"/>
-                    <StackPanel x:Name="Caps" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Right"/>
+                    <DockPanel DockPanel.Dock="Right" MinWidth="188">
+                        <Button x:Name="Keys" Style="{StaticResource Side}" Content="Change" Click="OnKeys" PreviewKeyDown="OnKeyChosen" LostKeyboardFocus="OnKeysLeft"/>
+                        <StackPanel x:Name="Caps" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    </DockPanel>
                     <StackPanel Style="{StaticResource Text}">
                         <TextBlock Text="Shortcut"/>
                         <TextBlock x:Name="KeysNote" Style="{StaticResource Why}" Text="Starts and ends listening."/>
                     </StackPanel>
                 </DockPanel>
-                <DockPanel Style="{StaticResource Row}">
-                    <ComboBox x:Name="Quiet" Style="{StaticResource Choice}" AutomationProperties.Name="Stop listening after" SelectionChanged="OnQuiet"/>
-                    <StackPanel Style="{StaticResource Text}">
-                        <TextBlock Text="Stop listening after"/>
-                        <TextBlock Style="{StaticResource Why}" Text="Or say “that’s all”."/>
-                    </StackPanel>
-                </DockPanel>
             </StackPanel>
         </Border>
 
-        <Border Style="{StaticResource Card}">
+        <Border Style="{StaticResource Group}">
             <StackPanel>
                 <DockPanel Style="{StaticResource Row}">
-                    <ComboBox x:Name="Who" Style="{StaticResource Choice}" AutomationProperties.Name="Assistant" SelectionChanged="OnWho"/>
+                    <ComboBox x:Name="Who" Style="{StaticResource Choice}" AutomationProperties.Name="AI assistant" SelectionChanged="OnWho"/>
+                    <TextBlock x:Name="OnlyOne" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{DynamicResource Soft}" Visibility="Collapsed"/>
                     <StackPanel Style="{StaticResource Text}">
-                        <TextBlock Text="Assistant"/>
+                        <TextBlock Text="AI assistant"/>
                         <TextBlock x:Name="WhoNote" Style="{StaticResource Why}"/>
                     </StackPanel>
                 </DockPanel>
-                <DockPanel x:Name="ModelRow" Style="{StaticResource Row}">
-                    <ComboBox x:Name="Model" Style="{StaticResource Choice}" AutomationProperties.Name="Model" SelectionChanged="OnModel"/>
-                    <StackPanel Style="{StaticResource Text}">
-                        <TextBlock Text="Model"/>
-                        <TextBlock x:Name="ModelNote" Style="{StaticResource Why}"/>
-                    </StackPanel>
-                </DockPanel>
+                <Rectangle Style="{StaticResource Between}"/>
                 <DockPanel Style="{StaticResource Row}">
                     <ComboBox x:Name="Safety" Style="{StaticResource Choice}" AutomationProperties.Name="Ask me first" SelectionChanged="OnSafety"/>
                     <StackPanel Style="{StaticResource Text}">
@@ -139,28 +94,70 @@
             </StackPanel>
         </Border>
 
-        <Border Style="{StaticResource Card}">
+        <Border Style="{StaticResource Group}">
             <StackPanel>
                 <DockPanel Style="{StaticResource Row}">
-                    <CheckBox x:Name="Aloud" Style="{StaticResource Switch}" AutomationProperties.Name="Read answers aloud" Click="OnAloud"/>
+                    <CheckBox x:Name="Aloud" Style="{StaticResource OnOff}" AutomationProperties.Name="Read answers aloud" Click="OnAloud"/>
                     <StackPanel Style="{StaticResource Text}">
                         <TextBlock Text="Read answers aloud"/>
                         <TextBlock Style="{StaticResource Why}" Text="They are always shown too."/>
                     </StackPanel>
                 </DockPanel>
+                <Rectangle Style="{StaticResource Between}"/>
                 <DockPanel Style="{StaticResource Row}">
-                    <CheckBox x:Name="Stays" Style="{StaticResource Switch}" AutomationProperties.Name="Show Windfall when idle" Click="OnStays"/>
+                    <CheckBox x:Name="Starts" Style="{StaticResource OnOff}" AutomationProperties.Name="Start with Windows" Click="OnStarts"/>
                     <StackPanel Style="{StaticResource Text}">
-                        <TextBlock Text="Show Windfall when idle"/>
-                        <TextBlock Style="{StaticResource Why}" Text="Keeps a small leaf at the top of the screen."/>
+                        <TextBlock Text="Start with Windows"/>
+                        <TextBlock Style="{StaticResource Why}" Text="So that it is there when you call it."/>
                     </StackPanel>
                 </DockPanel>
             </StackPanel>
         </Border>
 
+        <Border Style="{StaticResource Group}" Padding="16,0">
+            <StackPanel>
+                <ToggleButton x:Name="More" Style="{StaticResource More}" Content="More settings" Click="OnMore"/>
+                <StackPanel x:Name="Rest" Visibility="Collapsed" Margin="0,0,0,4">
+                    <Rectangle Style="{StaticResource Between}"/>
+                    <DockPanel x:Name="ModelRow" Style="{StaticResource Row}">
+                        <ComboBox x:Name="Model" Style="{StaticResource Choice}" AutomationProperties.Name="AI model" SelectionChanged="OnModel"/>
+                        <StackPanel Style="{StaticResource Text}">
+                            <TextBlock Text="AI model"/>
+                            <TextBlock x:Name="ModelNote" Style="{StaticResource Why}"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Rectangle Style="{StaticResource Between}"/>
+                    <DockPanel Style="{StaticResource Row}">
+                        <ComboBox x:Name="Quiet" Style="{StaticResource Choice}" AutomationProperties.Name="Stop listening when it has been quiet for" SelectionChanged="OnQuiet"/>
+                        <StackPanel Style="{StaticResource Text}">
+                            <TextBlock Text="Stop listening when quiet for"/>
+                            <TextBlock Style="{StaticResource Why}" Text="You can also say “that’s all”."/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Rectangle Style="{StaticResource Between}"/>
+                    <DockPanel Style="{StaticResource Row}">
+                        <CheckBox x:Name="Stays" Style="{StaticResource OnOff}" AutomationProperties.Name="Always show the leaf" Click="OnStays"/>
+                        <StackPanel Style="{StaticResource Text}">
+                            <TextBlock Text="Always show the leaf"/>
+                            <TextBlock Style="{StaticResource Why}" Text="A small leaf on the screen, even when Windfall is not listening."/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Rectangle Style="{StaticResource Between}"/>
+                    <DockPanel Style="{StaticResource Row}">
+                        <Button Style="{StaticResource Side}" Content="Choose" AutomationProperties.Name="Choose which other apps can use Windfall" Click="OnApps"/>
+                        <StackPanel Style="{StaticResource Text}">
+                            <TextBlock Text="Use Windfall from other apps"/>
+                            <TextBlock Style="{StaticResource Why}" Text="Lets Claude, VS Code and others use this computer."/>
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
         <DockPanel Margin="4,6,4,0">
-            <TextBlock Style="{StaticResource Why}" Margin="0" DockPanel.Dock="Right"><Hyperlink Foreground="{DynamicResource Ink}" Click="OnFolder">What Windfall has done</Hyperlink></TextBlock>
+            <TextBlock Style="{StaticResource Why}" Margin="0" DockPanel.Dock="Right"><Hyperlink Foreground="{DynamicResource Leaf}" TextDecorations="{x:Null}" Click="OnActivity">Recent activity ›</Hyperlink></TextBlock>
             <TextBlock Style="{StaticResource Why}" Margin="0" Text="Your voice stays on this computer."/>
         </DockPanel>
     </StackPanel>
+    </ScrollViewer>
 </Window>

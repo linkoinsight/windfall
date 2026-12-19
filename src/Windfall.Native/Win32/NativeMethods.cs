@@ -261,6 +261,53 @@ public static class NativeMethods
     [DllImport("user32.dll")]
     public static extern bool IsWindowVisible(nint hWnd);
 
+    public const int ASFW_ANY = -1;
+
+    /// <summary>Lets another program come to the front, for the one the user has just opened.</summary>
+    [DllImport("user32.dll")]
+    public static extern bool AllowSetForegroundWindow(int processId);
+
+    public const int HALFTONE = 4;
+    public const uint SRCCOPY = 0x00CC0020;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BITMAPINFOHEADER
+    {
+        public int biSize, biWidth, biHeight;
+        public short biPlanes, biBitCount;
+        public int biCompression, biSizeImage, biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant;
+    }
+
+    [DllImport("user32.dll")]
+    public static extern nint GetDC(nint hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern int ReleaseDC(nint hWnd, nint hDc);
+
+    [DllImport("gdi32.dll")]
+    public static extern nint CreateCompatibleDC(nint hDc);
+
+    [DllImport("gdi32.dll")]
+    public static extern nint CreateCompatibleBitmap(nint hDc, int width, int height);
+
+    [DllImport("gdi32.dll")]
+    public static extern nint SelectObject(nint hDc, nint thing);
+
+    [DllImport("gdi32.dll")]
+    public static extern bool DeleteObject(nint thing);
+
+    [DllImport("gdi32.dll")]
+    public static extern bool DeleteDC(nint hDc);
+
+    [DllImport("gdi32.dll")]
+    public static extern int SetStretchBltMode(nint hDc, int mode);
+
+    [DllImport("gdi32.dll")]
+    public static extern bool StretchBlt(nint to, int x, int y, int width, int height, nint from, int fromX, int fromY, int fromWidth, int fromHeight, uint how);
+
+    [DllImport("gdi32.dll")]
+    public static extern int GetDIBits(nint hDc, nint bitmap, uint first, uint lines, byte[] points, ref BITMAPINFOHEADER info, uint usage);
+
     public const uint GA_ROOT = 2;
     public const uint GA_ROOTOWNER = 3;
 

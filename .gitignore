@@ -1,6 +1,7 @@
 # .NET build outputs
 [Bb]in/
 [Oo]bj/
+out/
 [Ll]og/
 [Ll]ogs/
 

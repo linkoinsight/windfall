@@ -7,7 +7,8 @@ namespace Windfall.Core.Formatting;
 
 /// <summary>What is asked before something risky.</summary>
 /// <param name="Yes">What the button that goes ahead says, which is what it does.</param>
-public sealed record Question(string Text, string Why, string Yes, bool IsSerious);
+/// <param name="Code">A command, a file or an address, to be shown exactly as it is.</param>
+public sealed record Question(string Text, string Why, string Yes, bool IsSerious, string? Code = null);
 
 /// <summary>Says what a step is the way a person would, for the question on the screen.</summary>
 public static partial class PlainWords
@@ -29,20 +30,24 @@ public static partial class PlainWords
         return name.Length is > 1 and <= 20 && !name.Contains('\n') && !name.Equals("Cancel", StringComparison.OrdinalIgnoreCase) ? name : "Press it";
     }
 
-    /// <summary>For what an assistant wants to do by itself. The command or the address is shown in full below the question.</summary>
+    /// <summary>
+    /// For what an assistant wants to do by itself. The command or the address is shown in full. What it does is not explained in the assistant's words: they would
+    /// be those of the one who asks.
+    /// </summary>
     public static Question Ask(string assistant, OutsideStep step)
     {
-        var (text, yes) = step.Kind switch
+        var (text, why, yes) = step.Kind switch
         {
-            "execute" => ("run this command", "Run it"),
-            "fetch" => ("open this address", "Open it"),
-            "read" => ("read this", "Let it read"),
-            "edit" => ("change this file", "Change it"),
-            "delete" => ("delete this", "Delete it"),
-            "move" => ("move this", "Move it"),
-            _ => ("do this", "Let it")
+            "execute" => ("Run this command?", "wants to run this on your computer. Cancel if you are not sure what it does.", "Run it"),
+            "fetch" => ("Open this address?", "wants to read what is there.", "Open it"),
+            "search" => ("Search for this?", "wants to look it up.", "Search"),
+            "read" => ("Read this?", "wants to read it.", "Let it read"),
+            "edit" => ("Change this file?", "wants to change it.", "Change it"),
+            "delete" => ("Delete this?", "wants to delete it.", "Delete it"),
+            "move" => ("Move this?", "wants to move it.", "Move it"),
+            _ => ("Let it do this?", "wants to do this by itself.", "Let it")
         };
-        return new Question($"Let {assistant} {text}?", AsWritten(step.What), yes, step.Kind is "execute" or "delete");
+        return new Question(text, $"Your assistant {assistant} {why}", yes, step.Kind is "execute" or "delete", AsWritten(step.What));
     }
 
     /// <summary>With the characters that cannot be seen, some of which make a text look like another one.</summary>
@@ -67,6 +72,14 @@ public static partial class PlainWords
         ("Press", "Pressed"), ("Switch", "Switched"), ("Focus", "Switched to"), ("Snap", "Moved"), ("Mute", "Muted"), ("Take", "Took"), ("Minimize", "Minimized"), ("Maximize", "Maximized"),
         ("Restore", "Restored"), ("Show", "Showed"), ("Lock", "Locked"), ("To the", "Went to the"), ("Next", "Went to the next"), ("Previous", "Went to the previous")
     ];
+
+    /// <summary>A step for the list of what has been done. What was typed is left out of it.</summary>
+    public static string Step(ActionStep step, UiElementNode? element, WindowInfo? window)
+    {
+        if (step.Kind is not (ActionKind.TypeText or ActionKind.SetValueOrType)) return Question(step, element, window).TrimEnd('?');
+        var name = element is { Name.Length: > 0 } ? element.Name : step.TargetName;
+        return $"Type{(string.IsNullOrWhiteSpace(name) ? "" : $" in “{Short(name, 60)}”")}{(Program(window) is { } program ? $" in {program}" : string.Empty)}";
+    }
 
     internal static string Question(ActionStep step, UiElementNode? element, WindowInfo? window)
     {

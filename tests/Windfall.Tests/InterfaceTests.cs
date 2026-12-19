@@ -63,7 +63,8 @@ public sealed class InterfaceTests
     public void ACommand_IsShownInFull()
     {
         var question = PlainWords.Ask("Antigravity", new Windfall.Core.Assistants.OutsideStep("execute", "git push --force"));
-        Assert.Equal(new Question("Let Antigravity run this command?", "git push --force", "Run it", true), question);
+        Assert.Equal(("Run this command?", "git push --force", "Run it", true), (question.Text, question.Code, question.Yes, question.IsSerious));
+        Assert.StartsWith("Your assistant Antigravity wants to run this", question.Why);
     }
 
     [Theory]
@@ -253,6 +254,46 @@ public sealed class CapsuleOnRealWindowTests
         capsule.Say(Face.Trouble, "Something else.");
         Assert.False(Find(capsule, "Second").IsVisible);
     });
+
+    [Fact]
+    public Task WhatIsWrong_AndWhatToDo_AreToldApart() => OnScreen(async capsule =>
+    {
+        capsule.Say(Face.Trouble, "It cannot hear you. Windows does not allow it.", help: ("Turn it on", () => { }));
+        Assert.Equal("Windows does not allow it.", capsule.BodyText);
+        Assert.True(await Until(() => IsSeen(capsule) && Find(capsule, "Trail").IsVisible));
+        Click(Find(capsule, "Trail"));
+        Assert.NotEqual(Face.Trouble, capsule.Face);
+        capsule.Say(Face.Trouble, "It cannot hear you. Windows does not allow it.");
+        Assert.Equal("", capsule.BodyText);
+    });
+
+    [Fact]
+    public Task ACommand_HasABoxOfItsOwn() => OnScreen(async capsule =>
+    {
+        static string Shown(CapsuleWindow c) => string.Join("|", ((System.Windows.Controls.StackPanel)c.FindName("Body")).Children.OfType<System.Windows.Controls.Border>().Select(b => ((System.Windows.Controls.TextBlock)b.Child).Text));
+        _ = capsule.AskAsync("Run this?", "Somebody wants to.", "Run it", true, "echo hello");
+        Assert.True(await Until(() => IsSeen(capsule)));
+        Assert.Equal("echo hello", Shown(capsule));
+        // The next question has nothing to do with it.
+        _ = capsule.AskAsync("Really?", "Because.");
+        Assert.Equal("", Shown(capsule));
+        capsule.Deny();
+    });
+
+    [Fact]
+    public void ThePictureBehind_IsEvenedOut()
+    {
+        var points = new byte[8 * 4 * 4];
+        for (var i = 0; i < points.Length; i++) points[i] = (byte)(i / 4 % 8 < 4 ? 0 : 255);
+        var picture = Glass.Blurred(points, 8, 4);
+        var after = new byte[points.Length];
+        picture.CopyPixels(after, 32, 0);
+        Assert.Equal(0, after[0]);
+        Assert.Equal(255, after[28]);
+        Assert.InRange(after[12], 60, 125);
+        Assert.True(Glass.AreAlike(picture, Glass.Blurred(points, 8, 4)));
+        Assert.False(Glass.AreAlike(null, picture));
+    }
 
     [Fact]
     public Task Resume_StaysUntilItIsUsed() => OnScreen(async capsule =>

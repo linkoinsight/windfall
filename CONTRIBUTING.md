@@ -1,6 +1,6 @@
 # Contributing to Windfall
 
-Contributions are welcome! Windfall is built clean-room in **C# / .NET 9** for Windows 11 with strict attention to **latency**, **quota efficiency**, and **user safety**.
+Contributions are welcome! Windfall is built clean-room in **C# / .NET 10** for Windows 11 with strict attention to **latency**, **quota efficiency**, and **user safety**.
 
 ## Core Engineering Principles
 
@@ -21,9 +21,11 @@ dotnet build Windfall.sln -c Release
 # Run the xUnit test suite
 dotnet test Windfall.sln -c Release
 
-# Install into Google Antigravity
-.\scripts\install-plugin.ps1
+# Make the installer and run it: out\Windfall-Setup.exe
+.\scripts\pack.ps1 -Install
 ```
+
+A release is made by a tag: `v0.5.0` for the version in `Directory.Build.props`. GitHub then builds the installer, installs and removes it on a clean computer, and publishes it. Those who have Windfall get it the next time it starts.
 
 Windfall's languages are in `src/Windfall.Core/Languages`: `spoken.json` (what can be said) and `risky.json` (words on buttons that need a question). Corrections from people who speak them are very welcome.
 

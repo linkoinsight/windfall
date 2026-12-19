@@ -43,7 +43,7 @@ public sealed class WindfallPipeClient
             }
 
             return new IpcResponse(req.Id, false, null,
-                "Could not connect to Windfall.Daemon over Named Pipe. Start Windfall.Daemon.exe or enable the Windfall sidecar in Antigravity.");
+                "Windfall is not running and could not be started. Ask the user to open Windfall from the Start menu.");
         }
         catch (Exception ex)
         {
@@ -78,7 +78,9 @@ public sealed class WindfallPipeClient
             Process.Start(new ProcessStartInfo
             {
                 FileName = _daemonExePath,
-                UseShellExecute = false,
+                Arguments = "--quietly",
+                // Started by Windows and not by this program, so that it does not hold on to this one's pipes and lives on after it.
+                UseShellExecute = true,
                 WorkingDirectory = Path.GetDirectoryName(_daemonExePath)
             });
             return true;
@@ -92,17 +94,17 @@ public sealed class WindfallPipeClient
     private static string? FindSiblingDaemonExe()
     {
         var baseDir = AppContext.BaseDirectory;
-        var direct = Path.Combine(baseDir, "Windfall.Daemon.exe");
+        var direct = Path.Combine(baseDir, "Windfall.exe");
         if (File.Exists(direct)) return direct;
 
-        var splitDaemon = Path.GetFullPath(Path.Combine(baseDir, "..", "daemon", "Windfall.Daemon.exe"));
+        var splitDaemon = Path.GetFullPath(Path.Combine(baseDir, "..", "daemon", "Windfall.exe"));
         if (File.Exists(splitDaemon)) return splitDaemon;
 
         // Dev build fallback: sibling project bin folder.
-        var candidate = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "Windfall.Daemon", "bin", "Release", "net9.0-windows", "Windfall.Daemon.exe"));
+        var candidate = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "Windfall.Daemon", "bin", "Release", "net10.0-windows", "Windfall.exe"));
         if (File.Exists(candidate)) return candidate;
 
-        var debugCandidate = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "Windfall.Daemon", "bin", "Debug", "net9.0-windows", "Windfall.Daemon.exe"));
+        var debugCandidate = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "Windfall.Daemon", "bin", "Debug", "net10.0-windows", "Windfall.exe"));
         return File.Exists(debugCandidate) ? debugCandidate : null;
     }
 }

@@ -1,0 +1,57 @@
+name: Release
+
+# A tag such as v0.5.0 publishes that version. Started by hand, or by a change to how Windfall is installed, it does everything but publish.
+on:
+  push:
+    tags: [ 'v*' ]
+  pull_request:
+    paths: [ 'scripts/**', '.github/workflows/release.yml', 'Directory.Build.props', 'src/Windfall.Daemon/Program.cs', 'src/Windfall.Daemon/*.csproj' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Make, try and publish the installer
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: The tag says the same as the program
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          [xml]$props = Get-Content Directory.Build.props
+          if ("v$($props.Project.PropertyGroup.Version)" -ne $env:GITHUB_REF_NAME) { throw "The tag is $env:GITHUB_REF_NAME and the program is $($props.Project.PropertyGroup.Version)." }
+
+      - name: Tests
+        run: dotnet test Windfall.sln -c Release
+
+      - name: Make the installer
+        shell: pwsh
+        run: ./scripts/pack.ps1 -Since "https://github.com/$env:GITHUB_REPOSITORY"
+
+      - name: Install it and take it away again
+        shell: pwsh
+        run: ./scripts/try-installer.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Windfall-Setup
+          path: out/Windfall-Setup.exe
+
+      - name: Publish
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          # The small files tell a Windfall that is already installed what is new. They go in the same release as the installer.
+          $files = @("out/Windfall-Setup.exe", "out/release/releases.win.json", "out/release/assets.win.json") + (Get-ChildItem out/release/*.nupkg | Where-Object { $_.Name -like "*-$($env:GITHUB_REF_NAME.TrimStart('v'))-*" }).FullName
+          gh release create $env:GITHUB_REF_NAME @files --title "Windfall $($env:GITHUB_REF_NAME.TrimStart('v'))" --generate-notes

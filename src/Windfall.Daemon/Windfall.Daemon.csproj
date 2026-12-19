@@ -1,13 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net9.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Windfall.Daemon</RootNamespace>
-    <AssemblyName>Windfall.Daemon</AssemblyName>
+    <AssemblyName>Windfall</AssemblyName>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationIcon>Assets\windfall.ico</ApplicationIcon>
+    <StartupObject>Windfall.Daemon.Program</StartupObject>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Windfall.Core\Windfall.Core.csproj" />
@@ -15,7 +16,17 @@
     <ProjectReference Include="..\Windfall.Audio\Windfall.Audio.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Windfall has a beginning of its own; see Program.cs. -->
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+  </ItemGroup>
+  <ItemGroup>
     <Resource Include="Assets\windfall.ico" />
+    <!-- For Antigravity, which takes a whole folder. It comes along so that a switch in the settings is enough. -->
+    <None Include="..\..\plugin\**" LinkBase="plugin" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="Windfall.Tests" />
   </ItemGroup>
 </Project>

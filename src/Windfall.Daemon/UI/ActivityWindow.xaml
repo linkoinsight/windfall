@@ -1,0 +1,16 @@
+<Window x:Class="Windfall.Daemon.UI.ActivityWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Recent activity" Width="540" Height="620" MinWidth="380" MinHeight="300" ThemeMode="System" Icon="pack://application:,,,/Windfall;component/Assets/windfall.ico" WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" UseLayoutRounding="True">
+    <DockPanel Margin="20,16,0,14">
+        <TextBlock DockPanel.Dock="Top" Text="Recent activity" FontSize="20" FontWeight="SemiBold" Margin="2,0,0,10"/>
+        <DockPanel DockPanel.Dock="Bottom" Margin="4,10,22,0">
+            <Button x:Name="Forget" DockPanel.Dock="Right" Content="Clear" FontSize="12" Padding="14,4,14,5" Click="OnForget"/>
+            <TextBlock FontSize="12" Foreground="{DynamicResource Soft}" Text="Kept on this computer only." VerticalAlignment="Center"/>
+        </DockPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,20,0">
+            <StackPanel x:Name="Lines"/>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

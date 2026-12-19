@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net9.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <RootNamespace>Windfall.Native</RootNamespace>
     <AssemblyName>Windfall.Native</AssemblyName>
@@ -8,9 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Windfall.Core\Windfall.Core.csproj" />
-  </ItemGroup>
-  <ItemGroup>
-    <PackageReference Include="System.Drawing.Common" Version="9.0.0" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Windfall.Tests" />

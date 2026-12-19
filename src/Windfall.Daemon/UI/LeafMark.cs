@@ -3,44 +3,54 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
+using HorizontalAlignment = System.Windows.HorizontalAlignment;
 using Path = System.Windows.Shapes.Path;
-using Point = System.Windows.Point;
+using Rectangle = System.Windows.Shapes.Rectangle;
 
 namespace Windfall.Daemon.UI;
 
-public enum Sign { Leaf, QuietLeaf, Listening, Working, Check, Ask, Wrong, Paused, Stopped }
+public enum Sign { Leaf, QuietLeaf, Listening, Working, Check, Careful, Serious, Wrong, Paused, No }
 
-/// <summary>Windfall's mark, which tells at a glance what is going on: a leaf that follows the voice, a ring around it while there is work, and a sign of its own for the rest.</summary>
+/// <summary>
+/// The sign that tells at a glance what is going on: three bars that follow the voice, a ring that goes round while there is work, a sign of its own for what
+/// needs care, and otherwise Windfall's leaf.
+/// </summary>
 public sealed class LeafMark : Viewbox
 {
-    private const string Circle = "M12,1.5 A10.5,10.5 0 1 1 11.99,1.5 Z";
+    private const string Circle = "M12,2 A10,10 0 1 1 11.99,2 Z";
+    private static readonly double[] Quiet = [7, 11, 8], Loud = [17, 21, 15];
 
-    private readonly Grid _leaf = new();
+    private readonly Grid _leaf = new(), _bars = new();
     private readonly Path _blade = new() { Data = Geometry.Parse("M5.2,18.8 C3.4,11.2 8.8,4.4 20,4 C20.6,15.2 13.2,20.6 5.2,18.8 Z") };
     private readonly Path _stem = Stroke("M2.9,21.1 L5.8,18.2", 1.9);
-    private readonly Path _track = Stroke(Circle, 2), _ring = Stroke("M12,1.5 A10.5,10.5 0 0 1 22.5,12", 2.2);
+    private readonly Path _track = Stroke(Circle, 2.7), _ring = Stroke("M12,2 A10,10 0 0 1 22,12", 2.7);
     private readonly Path _check = Stroke("M4.5,12.8 L9.8,18 L19.8,6.6", 2.6);
-    private readonly Path _disc = new() { Data = Geometry.Parse("M12,1 A11,11 0 1 1 11.99,1 Z") };
-    private readonly Path _glyph = Stroke("", 2.3);
-    private readonly Path _block = new();
-    private readonly ScaleTransform _voice = new(1, 1), _size = new(1, 1);
+    private readonly Path _cross = Stroke("M6,6 L18,18 M18,6 L6,18", 2.2);
+    private readonly Path _plate = Stroke("", 2.6);
+    private readonly Path _glyph = Stroke("", 2.2);
+    private readonly Path _block = new() { Data = Geometry.Parse("M6.5,4.5 H9 A1,1 0 0 1 10,5.5 V18.5 A1,1 0 0 1 9,19.5 H6.5 A1,1 0 0 1 5.5,18.5 V5.5 A1,1 0 0 1 6.5,4.5 Z M15,4.5 H17.5 A1,1 0 0 1 18.5,5.5 V18.5 A1,1 0 0 1 17.5,19.5 H15 A1,1 0 0 1 14,18.5 V5.5 A1,1 0 0 1 15,4.5 Z") };
     private readonly RotateTransform _turn = new(0, 12, 12);
-    private Sign _sign = Sign.Leaf;
+    private Sign? _sign;
+    private long _heardAt;
+    private bool _waits;
 
     public LeafMark()
     {
         var vein = Stroke("M6,18 L13.6,10.4", 1.5);
         vein.SetResourceReference(Shape.StrokeProperty, "Surface");
         foreach (var part in new[] { _blade, _stem, vein }) _leaf.Children.Add(part);
-        (_leaf.Width, _leaf.Height) = (24, 24);
-        _leaf.RenderTransformOrigin = new Point(0.5, 0.5);
-        _leaf.RenderTransform = new TransformGroup { Children = { _size, _voice } };
+        for (var i = 0; i < 3; i++)
+        {
+            var bar = new Rectangle { Width = 4, Height = Quiet[i], RadiusX = 2, RadiusY = 2, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(3 + i * 7, 0, 0, 0) };
+            bar.SetResourceReference(Shape.FillProperty, "Leaf");
+            _bars.Children.Add(bar);
+        }
         _ring.RenderTransform = _turn;
-        _track.Opacity = 0.2;
-        foreach (var (part, colour) in new[] { (_track, "Leaf"), (_ring, "Leaf"), (_check, "Leaf"), (_glyph, "Surface") }) part.SetResourceReference(Shape.StrokeProperty, colour);
+        _track.Opacity = 0.22;
+        foreach (var (part, colour) in new[] { (_track, "Leaf"), (_ring, "Leaf"), (_check, "Leaf"), (_cross, "Soft"), (_block, "Soft") }) part.SetResourceReference(part == _block ? Shape.FillProperty : Shape.StrokeProperty, colour);
 
         var whole = new Grid { Width = 24, Height = 24 };
-        foreach (var part in new UIElement[] { _track, _ring, _leaf, _check, _disc, _glyph, _block }) whole.Children.Add(part);
+        foreach (var part in new UIElement[] { _track, _ring, _leaf, _bars, _check, _cross, _plate, _glyph, _block }) whole.Children.Add(part);
         Child = whole;
         Show(Sign.Leaf);
     }
@@ -52,35 +62,35 @@ public sealed class LeafMark : Viewbox
 
     public void Show(Sign sign)
     {
+        if (sign == _sign) return;
+        _sign = sign;
         static Visibility If(bool seen) => seen ? Visibility.Visible : Visibility.Collapsed;
 
-        _leaf.Visibility = If(sign is Sign.Leaf or Sign.QuietLeaf or Sign.Listening or Sign.Working);
+        _leaf.Visibility = If(sign is Sign.Leaf or Sign.QuietLeaf);
+        _bars.Visibility = If(sign == Sign.Listening);
         _track.Visibility = _ring.Visibility = If(sign == Sign.Working);
         _check.Visibility = If(sign == Sign.Check);
-        _disc.Visibility = _glyph.Visibility = If(sign is Sign.Ask or Sign.Wrong);
-        _block.Visibility = If(sign is Sign.Paused or Sign.Stopped);
+        _cross.Visibility = If(sign == Sign.No);
+        _plate.Visibility = _glyph.Visibility = If(sign is Sign.Careful or Sign.Serious or Sign.Wrong);
+        _block.Visibility = If(sign == Sign.Paused);
 
         var leaf = sign == Sign.QuietLeaf ? "Soft" : "Leaf";
         _blade.SetResourceReference(Shape.FillProperty, leaf);
         _stem.SetResourceReference(Shape.StrokeProperty, leaf);
-        _disc.SetResourceReference(Shape.FillProperty, sign == Sign.Ask ? "Ask" : "Wrong");
-        _block.SetResourceReference(Shape.FillProperty, "Soft");
-        _glyph.Data = Geometry.Parse(sign == Sign.Ask ? "M8.9,9.2 C8.9,5.2 15.3,5.4 15.1,9.3 C15,11.6 12,11.8 12,14.2 M12,17.9 L12,17.95" : "M12,6.4 L12,13.2 M12,17.5 L12,17.55");
-        _block.Data = Geometry.Parse(sign == Sign.Paused
-            ? "M6.5,4.5 H9 A1,1 0 0 1 10,5.5 V18.5 A1,1 0 0 1 9,19.5 H6.5 A1,1 0 0 1 5.5,18.5 V5.5 A1,1 0 0 1 6.5,4.5 Z M15,4.5 H17.5 A1,1 0 0 1 18.5,5.5 V18.5 A1,1 0 0 1 17.5,19.5 H15 A1,1 0 0 1 14,18.5 V5.5 A1,1 0 0 1 15,4.5 Z"
-            : "M7.5,5 H16.5 A2.5,2.5 0 0 1 19,7.5 V16.5 A2.5,2.5 0 0 1 16.5,19 H7.5 A2.5,2.5 0 0 1 5,16.5 V7.5 A2.5,2.5 0 0 1 7.5,5 Z");
 
-        if (sign == _sign) return;
-        _sign = sign;
-        if (sign != Sign.Listening) Level = 0;
-        var size = Look.To(sign == Sign.Working ? 0.56 : 1, Look.Moves ? 200 : 0);
-        _size.BeginAnimation(ScaleTransform.ScaleXProperty, size);
-        _size.BeginAnimation(ScaleTransform.ScaleYProperty, size);
+        // A triangle for care, a shield for what cannot be taken back, a disc for what went wrong.
+        (_plate.Data, _glyph.Data) = sign switch
+        {
+            Sign.Careful => (Geometry.Parse("M12,4 L21.3,20 H2.7 Z"), Geometry.Parse("M12,9.6 L12,14.2 M12,17.4 L12,17.45")),
+            Sign.Serious => (Geometry.Parse("M12,2.6 L20.4,5.4 V11.4 C20.4,16.4 17,19.9 12,21.6 C7,19.9 3.6,16.4 3.6,11.4 V5.4 Z"), Geometry.Parse("M12,7.6 L12,12.8 M12,16.5 L12,16.55")),
+            _ => (Geometry.Parse("M12,2.6 A9.4,9.4 0 1 1 11.99,2.6 Z"), Geometry.Parse("M12,7 L12,12.8 M12,16.8 L12,16.85"))
+        };
+        foreach (var part in new[] { Shape.FillProperty, Shape.StrokeProperty }) _plate.SetResourceReference(part, sign == Sign.Careful ? "Amber" : "Wrong");
+        _glyph.SetResourceReference(Shape.StrokeProperty, sign == Sign.Careful ? "OnAmber" : "Surface");
+
         _turn.BeginAnimation(RotateTransform.AngleProperty, sign == Sign.Working && Look.Moves
-            ? new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(1100)) { RepeatBehavior = RepeatBehavior.Forever } : null);
-        // Breathes while it waits for somebody to speak.
-        _leaf.BeginAnimation(OpacityProperty, sign == Sign.Listening && Look.Moves
-            ? new DoubleAnimation(1, 0.55, TimeSpan.FromMilliseconds(1300)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } } : null);
+            ? new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(900)) { RepeatBehavior = RepeatBehavior.Forever } : null);
+        Wait(sign == Sign.Listening);
     }
 
     /// <summary>How loud the voice is, from 0 to 1.</summary>
@@ -88,10 +98,22 @@ public sealed class LeafMark : Viewbox
     {
         set
         {
-            if (!Look.Moves) return;
-            var to = Look.To(1 + Math.Clamp(value, 0, 1) * 0.32, 90);
-            _voice.BeginAnimation(ScaleTransform.ScaleXProperty, to);
-            _voice.BeginAnimation(ScaleTransform.ScaleYProperty, to);
+            if (_sign != Sign.Listening || !Look.Moves) return;
+            var level = Math.Clamp(value, 0, 1);
+            if (level > 0.04) _heardAt = Environment.TickCount64;
+            else if (_waits) return;
+            else if (Environment.TickCount64 - _heardAt > 700) { Wait(true); return; }
+            _waits = false;
+            for (var i = 0; i < 3; i++) ((Rectangle)_bars.Children[i]).BeginAnimation(HeightProperty, Look.To(Quiet[i] + (Loud[i] - Quiet[i]) * level, 90));
         }
+    }
+
+    /// <summary>Moves a little while it waits for somebody to speak, so that it can be seen that it listens.</summary>
+    private void Wait(bool waits)
+    {
+        _waits = waits;
+        for (var i = 0; i < 3; i++)
+            ((Rectangle)_bars.Children[i]).BeginAnimation(HeightProperty, !waits || !Look.Moves ? null
+                : new DoubleAnimation(Quiet[i] - 2, Quiet[i] + 3, TimeSpan.FromMilliseconds(620 + i * 130)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } });
     }
 }

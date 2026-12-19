@@ -82,8 +82,14 @@ public static class AssistantCatalog
         return [.. parts];
     }
 
+    /// <summary>Where a program that is started by name is, or null.</summary>
+    internal static string? Find(string command) => Find(command, Folders());
+
     private static string? Find(string command, IReadOnlyList<string> folders) =>
         folders.SelectMany(_ => Path.GetExtension(command).ToLowerInvariant() is ".exe" or ".cmd" or ".bat" ? (string[])[""] : [".exe", ".cmd", ".bat"], (folder, ext) => Path.Combine(folder, command + ext)).FirstOrDefault(File.Exists);
+
+    private static IEnumerable<string> Newest(string folder, string pattern) =>
+        Directory.Exists(folder) ? Directory.EnumerateDirectories(folder, pattern).OrderByDescending(Directory.GetCreationTimeUtc) : [];
 
     private static string[] Folders()
     {
@@ -95,7 +101,9 @@ public static class AssistantCatalog
         [
             Path.Combine(home, ".gemini", "bin"), Path.Combine(home, ".local", "bin"), Path.Combine(home, ".bun", "bin"), Path.Combine(home, ".opencode", "bin"),
             Path.Combine(roaming, "npm"), Path.Combine(local, "pnpm"), Path.Combine(local, "cursor-agent"), Path.Combine(local, "Microsoft", "WinGet", "Links"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "nodejs")
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "nodejs"),
+            // Claude Code comes with its extension for VS Code too, and is nowhere else for those who only have that.
+            .. Newest(Path.Combine(home, ".vscode", "extensions"), "anthropic.claude-code-*").Select(e => Path.Combine(e, "resources", "native-binary"))
         ];
         return [.. (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             // "." in the PATH would be whichever folder Windfall happens to be in.

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -31,6 +30,13 @@ public interface ISettingsHost
 
     /// <summary>The models of the assistant in use. Takes a few seconds, for it has to be started to tell.</summary>
     Task<IReadOnlyList<AssistantModel>> ModelsAsync();
+
+    /// <summary>Whether Windfall is started when the user signs in to Windows.</summary>
+    bool StartsWithWindows { get; set; }
+
+    void ShowActivity();
+
+    void ShowApps();
 }
 
 public partial class SettingsWindow : Window
@@ -57,6 +63,7 @@ public partial class SettingsWindow : Window
         _host = host;
         InitializeComponent();
         Look.Dress(this);
+        MaxHeight = SystemParameters.WorkArea.Height;
 
         var config = host.Config;
         Phrase.Text = config.WakePhrase;
@@ -76,14 +83,16 @@ public partial class SettingsWindow : Window
         if (_assistants.Length == 0) _assistants = [(null, "None found")];
         Who.ItemsSource = _assistants.Select(a => a.Name).ToArray();
         Who.SelectedIndex = Math.Max(0, Array.FindIndex(_assistants, a => a.Id is not null && a.Id.Equals(config.Assistant, StringComparison.OrdinalIgnoreCase)));
-        Who.IsEnabled = _assistants.Length > 1;
+        // Nothing to choose between is nothing to ask about.
+        if (_assistants.Length == 1) (Who.Visibility, OnlyOne.Visibility, OnlyOne.Text) = (Visibility.Collapsed, Visibility.Visible, _assistants[0].Name);
         var any = found.Count > 0 || !string.IsNullOrWhiteSpace(config.AssistantCommand);
-        WhoNote.Text = any ? "Does the thinking, with your own account." : "Install Antigravity, GitHub Copilot, Claude Code or another.";
+        WhoNote.Text = any ? "Uses the account you are signed in with." : "Install Antigravity, GitHub Copilot, Claude Code or another.";
         ModelRow.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
         ShowModels(null);
 
         Aloud.IsChecked = config.EnableLocalTts;
         Stays.IsChecked = config.KeepLeafOnScreen;
+        Starts.IsChecked = host.StartsWithWindows;
         _ready = true;
         if (any) Loaded += (_, _) => FetchModels();
 
@@ -236,7 +245,7 @@ public partial class SettingsWindow : Window
     /// <param name="models">Null while they are being fetched.</param>
     private void ShowModels(IReadOnlyList<AssistantModel>? models)
     {
-        ModelNote.Text = models is null ? "Looking up what there is to choose from…" : "Automatic is quick with small things.";
+        ModelNote.Text = models is null ? "Looking up what there is to choose from…" : "Automatic uses a faster one for simple requests.";
         models ??= [];
         var chosen = _host.Config.AssistantModel;
         var ready = _ready;
@@ -271,6 +280,23 @@ public partial class SettingsWindow : Window
     private void OnStays(object sender, RoutedEventArgs e) =>
         _host.Change(c => c with { KeepLeafOnScreen = Stays.IsChecked == true }, nameof(WindfallConfig.KeepLeafOnScreen));
 
-    private void OnFolder(object sender, RoutedEventArgs e) =>
-        Process.Start(new ProcessStartInfo { FileName = WindfallPaths.DataDir, UseShellExecute = true });
+    private void OnStarts(object sender, RoutedEventArgs e)
+    {
+        _host.StartsWithWindows = Starts.IsChecked == true;
+        // Shown as it became, which an administrator can have decided.
+        Starts.IsChecked = _host.StartsWithWindows;
+    }
+
+    private void OnMore(object sender, RoutedEventArgs e)
+    {
+        Rest.Visibility = More.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        UpdateLayout();
+        // It grows downwards, and a small screen ends.
+        var screen = SystemParameters.WorkArea;
+        if (Top + ActualHeight > screen.Bottom) Top = Math.Max(screen.Top, screen.Bottom - ActualHeight);
+    }
+
+    private void OnActivity(object sender, RoutedEventArgs e) => _host.ShowActivity();
+
+    private void OnApps(object sender, RoutedEventArgs e) => _host.ShowApps();
 }
