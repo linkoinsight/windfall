@@ -70,7 +70,7 @@ What goes to the assistant: what you said, the name of the window in front and i
 
 The other way round works too: an app with an assistant of its own can see and use your computer through Windfall, with the same questions first. Open the settings, then **More settings**, **Use Windfall from other apps**, and switch on the ones you want: Antigravity, Claude, Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot and VS Code. Only those on your computer are shown, and none is on unless you switch it on.
 
-Any other app that can use [MCP](https://modelcontextprotocol.io) servers works as well: choose **Copy** there and paste it into the app's settings.
+Any other app that can use [MCP](https://modelcontextprotocol.io) servers works as well: choose **Copy setup** there and paste it into the app's settings.
 
 ## What it checks
 

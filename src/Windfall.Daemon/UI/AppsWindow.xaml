@@ -15,16 +15,16 @@
     </Window.Resources>
     <StackPanel Margin="20,16,20,16">
         <TextBlock Text="Other apps" FontSize="20" FontWeight="SemiBold" Margin="2,0,0,4"/>
-        <TextBlock Style="{StaticResource Why}" Margin="2,0,2,14" Text="An app that is on can use this computer through Windfall. You get the same questions before anything risky."/>
+        <TextBlock Style="{StaticResource Why}" Margin="2,0,2,14" Text="Apps you turn on can use this computer through Windfall. Windfall still asks before anything risky."/>
         <Border x:Name="Found" Style="{StaticResource Group}">
             <StackPanel x:Name="Apps"/>
         </Border>
         <Border Style="{StaticResource Group}" Margin="0">
             <DockPanel Style="{StaticResource Row}">
-                <Button x:Name="Copy" Style="{StaticResource Side}" Content="Copy" AutomationProperties.Name="Copy what to paste" Click="OnCopy"/>
+                <Button x:Name="Copy" Style="{StaticResource Side}" Content="Copy setup" Width="104" AutomationProperties.Name="Copy the setup for another app" Click="OnCopy"/>
                 <StackPanel Style="{StaticResource Text}">
                     <TextBlock Text="Another app"/>
-                    <TextBlock Style="{StaticResource Why}" Text="Paste this into its settings for MCP servers."/>
+                    <TextBlock Style="{StaticResource Why}" Text="Paste it into the app’s tools (MCP) settings."/>
                 </StackPanel>
             </DockPanel>
         </Border>

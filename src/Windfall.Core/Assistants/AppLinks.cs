@@ -46,7 +46,7 @@ public sealed class AppLinks
     internal AppLinks(string toolsFile, string pluginFolder, string keep, string home, string roaming, string local, Func<string, string?> find)
     {
         ToolsFile = toolsFile;
-        const string again = "Open it again to see Windfall there.";
+        const string again = "If it is open, close it and open it again.";
         _all =
         [
             new PluginLink("antigravity", "Antigravity", "Then choose Enable there, under Plugins, Installed.", Path.Combine(home, ".gemini", "config"), pluginFolder, toolsFile),
