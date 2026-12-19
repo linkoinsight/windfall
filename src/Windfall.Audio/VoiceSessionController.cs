@@ -74,6 +74,9 @@ public sealed class VoiceSessionController : IDisposable
 
     /// <summary>Something the user has to know or do, in their words.</summary>
     public event Action<string>? Trouble;
+
+    /// <summary>There is no microphone, or Windows does not let Windfall use it.</summary>
+    public event Action? NoMicrophone;
     public event Action<bool>? SessionStateChanged;
 
     /// <summary>How loud the microphone is, from 0 to 1, about 30 times a second while awake.</summary>
@@ -235,7 +238,7 @@ public sealed class VoiceSessionController : IDisposable
                 if (mic is not null) Close(mic);
             }
         }
-        if (!quietly) Trouble?.Invoke("No microphone found. Connect one, or allow microphone access in Windows settings.");
+        if (!quietly) NoMicrophone?.Invoke();
         return false;
     }
 

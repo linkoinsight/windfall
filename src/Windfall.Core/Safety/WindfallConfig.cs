@@ -38,11 +38,16 @@ public sealed record WindfallConfig
     public int DoubleEscWindowMs { get; init; } = 900;
     public int DefaultScreenshotMaxEdge { get; init; } = 1280;
     public int DefaultJpegQuality { get; init; } = 75;
-    public string? DefaultProjectId { get; init; }
-    public string? PinnedConversationId { get; init; }
-    public string VoiceModelProfile { get; init; } = "flash_lite";
+
+    // Which assistant does the thinking, such as "antigravity" or "copilot". Null is the first one found on the computer.
+    public string? Assistant { get; init; }
+
+    // A command line that starts an assistant Windfall does not know. It has to speak the Agent Client Protocol.
+    public string? AssistantCommand { get; init; }
+
+    // One of the assistant's models. Null lets Windfall choose a quick one for small things.
+    public string? AssistantModel { get; init; }
     public BrainGear DefaultBrainGear { get; init; } = BrainGear.Auto;
-    public int MaxTurnsBeforeAutoRotate { get; init; } = 25;
 
     public IReadOnlyList<string> PrivacyExcludeProcesses { get; init; } =
     [
@@ -110,6 +115,8 @@ public sealed record ProjectWindfallConfig
 
 public static class WindfallPaths
 {
+    public static string Version { get; } = typeof(WindfallPaths).Assembly.GetName().Version?.ToString(3) ?? string.Empty;
+
     public static string DataDir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Windfall");
 
@@ -117,7 +124,9 @@ public static class WindfallPaths
     public static string ModelsDir => Path.Combine(DataDir, "models");
     public static string GlobalMacrosDir => Path.Combine(DataDir, "macros");
     public static string AuditLogPath => Path.Combine(DataDir, "audit.jsonl");
-    public static string SessionStatePath => Path.Combine(DataDir, "session.json");
+
+    // Where the assistant is started, so that it does not take one of the user's own folders for its project.
+    public static string WorkDir => Path.Combine(DataDir, "work");
     public static string MemoryPath => Path.Combine(DataDir, "memory.json");
 
     public static void EnsureDirectories()

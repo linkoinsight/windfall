@@ -6,7 +6,7 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
     <Authors>Windfall</Authors>
-    <Product>Windfall Desktop Agent</Product>
-    <Version>0.1.0</Version>
+    <Product>Windfall</Product>
+    <Version>0.4.0</Version>
   </PropertyGroup>
 </Project>

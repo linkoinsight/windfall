@@ -30,7 +30,7 @@ public sealed partial class InputExecutor
     private readonly SemaphoreSlim _turn = new(1, 1);
     private volatile bool _awaitingApproval;
 
-    public Func<ActionStep, RiskDecision, string, Task<bool>>? ConfirmationHandler { get; set; }
+    public Func<ActionStep, RiskDecision, Question, Task<bool>>? ConfirmationHandler { get; set; }
 
     /// <summary>
     /// Non-blocking 60fps AI Virtual Cursor overlay callback (targetBounds, label, usedDirectUia).
@@ -168,7 +168,7 @@ public sealed partial class InputExecutor
 
                 if (decision.RequiresConfirmation)
                 {
-                    var approved = await AskUserAsync(step, decision, PlainWords.Question(step, targetEl, window));
+                    var approved = await AskUserAsync(step, decision, PlainWords.Ask(step, targetEl, window, decision));
 
                     if (_guard.IsEmergencyStopped)
                         return Finish(false, false, true, false, false, batchClock.ElapsedMilliseconds, "Halted by emergency stop (Esc x2).", outcomes);
@@ -252,7 +252,7 @@ public sealed partial class InputExecutor
         step.ElementId is null && string.IsNullOrWhiteSpace(step.TargetName) &&
         (RiskPolicyEngine.UsesKeyboard(step) || (step.X is not null && step.Kind is not (ActionKind.HoverXy or ActionKind.Scroll)));
 
-    private async Task<bool> AskUserAsync(ActionStep step, RiskDecision decision, string description)
+    private async Task<bool> AskUserAsync(ActionStep step, RiskDecision decision, Question question)
     {
         _guard.EndAgentActionWindow();
         StateChangedHandler?.Invoke(AgentVisualState.AwaitingConfirmation, decision.Reason);
@@ -260,7 +260,7 @@ public sealed partial class InputExecutor
             return false;
 
         _awaitingApproval = true;
-        try { return await ConfirmationHandler(step, decision, description); }
+        try { return await ConfirmationHandler(step, decision, question); }
         finally { _awaitingApproval = false; }
     }
 
@@ -453,7 +453,7 @@ public sealed partial class InputExecutor
         WindowEnumerator.FocusWindow(hWnd);
         return await WaitUntilForegroundAsync(hWnd, 500, ct)
             ? null
-            : $"Nothing typed: the window this was meant for ('{WindowEnumerator.GetWindowTitle(hWnd)}') is not in front and could not be brought there.";
+            : $"Nothing typed: the window this was meant for ('{WindowEnumerator.GetTitleToTell(hWnd)}') is not in front and could not be brought there.";
     }
 
     /// <summary>"Page Down" is a key with a space in its name. A sentence sent as a key combination is text; it is judged and typed as text.</summary>
@@ -945,13 +945,13 @@ public sealed partial class InputExecutor
     {
         if (target.Window is null) return null;
         var fg = NativeMethods.GetForegroundWindow();
-        return fg.ToInt64() == target.Window.Handle ? null : $"Nothing typed: '{WindowEnumerator.GetWindowTitle(fg)}' came in front of '{target.Window.Title}'.";
+        return fg.ToInt64() == target.Window.Handle ? null : $"Nothing typed: '{WindowEnumerator.GetTitleToTell(fg)}' came in front of '{target.Window.Title}'.";
     }
 
     private static async Task<ActionStepOutcome> FocusAndCheckAsync(int index, ActionKind kind, nint hWnd, string status, CancellationToken ct)
     {
         WindowEnumerator.FocusWindow(hWnd);
-        var title = WindowEnumerator.GetWindowTitle(hWnd);
+        var title = WindowEnumerator.GetTitleToTell(hWnd);
         return await WaitUntilForegroundAsync(hWnd, 400, ct)
             ? new ActionStepOutcome(index, kind, true, false, false, status, $"'{title}' is in front.", null, true)
             : new ActionStepOutcome(index, kind, false, false, false, "focus_failed", $"'{title}' is open but Windows did not let it come to the front.", null, false);
@@ -1020,7 +1020,7 @@ public sealed partial class InputExecutor
         {
             await Task.Delay(75, ct);
             return new ActionStepOutcome(index, step.Kind, true, false, false, "launched_new",
-                $"'{WindowEnumerator.GetWindowTitle(NativeMethods.GetForegroundWindow())}' opened in {sw.ElapsedMilliseconds} ms.", null, true);
+                $"'{WindowEnumerator.GetTitleToTell(NativeMethods.GetForegroundWindow())}' opened in {sw.ElapsedMilliseconds} ms.", null, true);
         }
 
         // Going on would type into whatever window happens to be in front.

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Windfall.Core.Assistants;
 using Windfall.Core.Languages;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
@@ -24,6 +25,12 @@ public interface ISettingsHost
 
     /// <summary>Lets the talk shortcut through while a new one is being chosen.</summary>
     bool ShortcutPaused { set; }
+
+    /// <summary>The assistants on this computer.</summary>
+    IReadOnlyList<Assistant> Assistants { get; }
+
+    /// <summary>The models of the assistant in use. Takes a few seconds, for it has to be started to tell.</summary>
+    Task<IReadOnlyList<AssistantModel>> ModelsAsync();
 }
 
 public partial class SettingsWindow : Window
@@ -32,17 +39,15 @@ public partial class SettingsWindow : Window
 
     private static readonly (SafetyMode Mode, string Text, string Why)[] Safeties =
     [
-        (SafetyMode.TieredLive, "Before risky steps", "Asks before it sends, pays, deletes, installs or runs something."),
+        (SafetyMode.TieredLive, "Before risky steps", "Asks before it sends, pays, deletes, installs or runs a command."),
         (SafetyMode.FullLive, "Only the serious ones", "Asks only before what costs money or cannot be undone."),
         (SafetyMode.DryRun, "Do nothing, just tell", "Says what it would do, and does nothing.")
     ];
 
-    private static readonly (BrainGear Gear, string Text)[] Gears = [(BrainGear.Auto, "Automatic"), (BrainGear.Lite, "Quick"), (BrainGear.Pro, "Thorough")];
-
-    private const string Hint = "Press “Say it” to try it out.";
-
     private readonly ISettingsHost _host;
-    private readonly bool _ready;
+    private readonly (string? Id, string Name)[] _assistants;
+    private (string? Id, string Name)[] _models = [(null, "Automatic")];
+    private bool _ready;
     private CancellationTokenSource? _hearing;
     private bool _choosingKeys, _typed;
 
@@ -55,18 +60,28 @@ public partial class SettingsWindow : Window
         var config = host.Config;
         Phrase.Text = config.WakePhrase;
         Wakes.IsChecked = config.EnableWakeWord;
-        Keys.Content = Spaced(Shortcut.Parse(config.Hotkey) ?? Shortcut.Default);
+        ShowKeys();
         Quiet.ItemsSource = Silences.Select(s => s.Text).ToArray();
         Quiet.SelectedIndex = Math.Max(0, Array.FindIndex(Silences, s => s.Seconds == config.EndSessionAfterSeconds));
         Safety.ItemsSource = Safeties.Select(s => s.Text).ToArray();
         Safety.SelectedIndex = Math.Max(0, Array.FindIndex(Safeties, s => s.Mode == config.DefaultSafetyMode));
         SafetyNote.Text = Safeties[Safety.SelectedIndex].Why;
-        Thinking.ItemsSource = Gears.Select(g => g.Text).ToArray();
-        Thinking.SelectedIndex = Math.Max(0, Array.FindIndex(Gears, g => g.Gear == config.DefaultBrainGear));
+
+        _assistants = !string.IsNullOrWhiteSpace(config.AssistantCommand) ? [(null, "My own")]
+            : host.Assistants is { Count: > 0 } found ? [.. found.Select(a => ((string?)a.Id, a.Name))]
+            : [(null, "None found")];
+        Who.ItemsSource = _assistants.Select(a => a.Name).ToArray();
+        Who.SelectedIndex = Math.Max(0, Array.FindIndex(_assistants, a => a.Id is not null && a.Id.Equals(config.Assistant, StringComparison.OrdinalIgnoreCase)));
+        Who.IsEnabled = _assistants.Length > 1;
+        var any = _assistants[0].Id is not null || !string.IsNullOrWhiteSpace(config.AssistantCommand);
+        WhoNote.Text = any ? "Does the thinking, with your own account." : "Install Antigravity, GitHub Copilot, Claude Code or another.";
+        ModelRow.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        ShowModels([]);
+
         Aloud.IsChecked = config.EnableLocalTts;
         Stays.IsChecked = config.KeepLeafOnScreen;
-        PhraseNote.Text = Hint;
         _ready = true;
+        if (any) Loaded += (_, _) => FetchModels();
 
         Closed += (_, _) =>
         {
@@ -81,7 +96,7 @@ public partial class SettingsWindow : Window
     {
         if (!_ready) return;
         _typed = true;
-        PhraseNote.Text = WakePhrase.Problem(Phrase.Text) ?? Hint;
+        Note(WakePhrase.Problem(Phrase.Text));
         Try.IsEnabled = WakePhrase.Problem(Phrase.Text) is null;
     }
 
@@ -98,21 +113,27 @@ public partial class SettingsWindow : Window
         {
             while (heard.Count < 2)
             {
-                PhraseNote.Text = heard.Count == 0 ? $"Say “{phrase}” now." : "Good. Once more.";
+                Note(heard.Count == 0 ? $"Say “{phrase}” now." : "Good. Once more.");
                 if (await _host.HearOnceAsync(hearing.Token) is not { } said || hearing.IsCancellationRequested) break;
                 // "Hey Nova" heard as "Hey Norway" is the same phrase to this person's microphone. "What time is it" is not.
                 if (new WakePhrase(phrase).TryStrip(said, out var rest) ? rest.Length == 0 : SoundsRelated(phrase, said)) heard.Add(said);
-                else PhraseNote.Text = $"Heard “{said.Trim()}”. Try again.";
+                else Note($"Heard “{said.Trim()}”. Try again.");
                 if (heard.Count == 0) await Task.Delay(1200, hearing.Token);
             }
         }
         catch (OperationCanceledException) { /* Closed, cancelled, or nobody said anything. */ }
         finally { _hearing = null; }
 
-        Try.Content = "Say it";
-        if (heard.Count < 2) { PhraseNote.Text = "Not changed. Press “Say it” to try again."; return; }
+        Try.Content = "Test";
+        if (heard.Count < 2) { Note($"Not heard, so “{_host.Config.WakePhrase}” still wakes Windfall."); return; }
         SavePhrase(phrase, [.. heard.Where(h => !new WakePhrase(phrase).TryStrip(h, out _)).Distinct()]);
-        PhraseNote.Text = $"From now on, say “{phrase}”.";
+        Note($"From now on, say “{phrase}”.");
+    }
+
+    private void Note(string? text)
+    {
+        PhraseNote.Text = text ?? "";
+        PhraseNote.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private static bool SoundsRelated(string phrase, string said)
@@ -132,9 +153,12 @@ public partial class SettingsWindow : Window
 
     private void OnKeys(object sender, RoutedEventArgs e)
     {
+        if (_choosingKeys) { StopChoosing(); return; }
         _choosingKeys = true;
         _host.ShortcutPaused = true;
-        Keys.Content = "Press the keys…";
+        Keys.Content = "Cancel";
+        KeysNote.Text = "Press the keys you want.";
+        Caps.Children.Clear();
         Keys.Focus();
     }
 
@@ -157,7 +181,6 @@ public partial class SettingsWindow : Window
         if (chosen.ToString() != _host.Config.Hotkey && chosen.IsTaken()) { KeysNote.Text = $"{Spaced(chosen)} belongs to another program. Try other keys."; return; }
 
         _host.Change(c => c with { Hotkey = chosen.ToString() }, nameof(WindfallConfig.Hotkey));
-        KeysNote.Text = "Starts and ends listening from anywhere.";
         StopChoosing();
     }
 
@@ -168,10 +191,58 @@ public partial class SettingsWindow : Window
         if (!_choosingKeys) return;
         _choosingKeys = false;
         _host.ShortcutPaused = false;
-        Keys.Content = Spaced(Shortcut.Parse(_host.Config.Hotkey) ?? Shortcut.Default);
+        Keys.Content = "Change";
+        KeysNote.Text = "Starts and ends listening.";
+        ShowKeys();
     }
 
     private static string Spaced(Shortcut keys) => keys.ToString().Replace("+", " + ");
+
+    /// <summary>Drawn as the keys on the keyboard.</summary>
+    private void ShowKeys()
+    {
+        Caps.Children.Clear();
+        foreach (var key in (Shortcut.Parse(_host.Config.Hotkey) ?? Shortcut.Default).ToString().Split('+'))
+        {
+            var cap = new Border { CornerRadius = new CornerRadius(5), BorderThickness = new Thickness(1, 1, 1, 2), Padding = new Thickness(8, 2, 8, 3), Margin = new Thickness(4, 0, 0, 0), Child = new TextBlock { Text = key, FontSize = 12 } };
+            cap.SetResourceReference(Border.BorderBrushProperty, "Firm");
+            cap.SetResourceReference(Border.BackgroundProperty, "Wash");
+            Caps.Children.Add(cap);
+        }
+    }
+
+    private void OnWho(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready) return;
+        // One assistant's models are not another's.
+        _host.Change(c => c with { Assistant = _assistants[Who.SelectedIndex].Id, AssistantModel = null }, nameof(WindfallConfig.Assistant), nameof(WindfallConfig.AssistantModel));
+        ShowModels([]);
+        FetchModels();
+    }
+
+    private async void FetchModels()
+    {
+        var who = Who.SelectedIndex;
+        var models = await _host.ModelsAsync();
+        if (IsLoaded && Who.SelectedIndex == who) ShowModels(models);
+    }
+
+    private void ShowModels(IReadOnlyList<AssistantModel> models)
+    {
+        var chosen = _host.Config.AssistantModel;
+        var ready = _ready;
+        _ready = false;
+        _models = [(null, "Automatic"), .. models.Select(m => ((string?)m.Id, m.Name))];
+        if (chosen is not null && models.All(m => m.Id != chosen)) _models = [.. _models, (chosen, chosen)];
+        Model.ItemsSource = _models.Select(m => m.Name).ToArray();
+        Model.SelectedIndex = Math.Max(0, Array.FindIndex(_models, m => m.Id == chosen));
+        _ready = ready;
+    }
+
+    private void OnModel(object sender, SelectionChangedEventArgs e)
+    {
+        if (_ready && Model.SelectedIndex >= 0) _host.Change(c => c with { AssistantModel = _models[Model.SelectedIndex].Id }, nameof(WindfallConfig.AssistantModel));
+    }
 
     private void OnQuiet(object sender, SelectionChangedEventArgs e)
     {
@@ -183,11 +254,6 @@ public partial class SettingsWindow : Window
         if (!_ready) return;
         SafetyNote.Text = Safeties[Safety.SelectedIndex].Why;
         _host.Change(c => c with { DefaultSafetyMode = Safeties[Safety.SelectedIndex].Mode }, nameof(WindfallConfig.DefaultSafetyMode));
-    }
-
-    private void OnThinking(object sender, SelectionChangedEventArgs e)
-    {
-        if (_ready) _host.Change(c => c with { DefaultBrainGear = Gears[Thinking.SelectedIndex].Gear }, nameof(WindfallConfig.DefaultBrainGear));
     }
 
     private void OnAloud(object sender, RoutedEventArgs e) =>

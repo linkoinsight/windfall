@@ -1,6 +1,6 @@
 ---
 name: desktop-control
-description: Operate Windows desktop applications safely, accurately, and with minimal token usage using Windfall's UIA-first inspector, Set-of-Mark vision, batched actions, Guide Mode overlay, and zero-token macros.
+description: Operate Windows desktop applications with Windfall. Use it to click, type, open, read or show something in a Windows program, in a browser or across several windows.
 ---
 
 # Windfall Desktop Control Playbook

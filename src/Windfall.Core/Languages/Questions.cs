@@ -1,0 +1,35 @@
+using System.Text.Json;
+
+namespace Windfall.Core.Languages;
+
+/// <summary>
+/// What kind of request a sentence is, in the languages the speech engine understands (questions.json). Only used to send a picture along
+/// and to ask for more thought, so a word that happens to mean something else in another language costs a little time and nothing more.
+/// </summary>
+public static class Questions
+{
+    private static readonly Dictionary<string, Dictionary<string, string[]>> All = Load();
+    private static readonly string[] Looks = Phrases("looks"), Hard = Phrases("hard");
+
+    public static IEnumerable<string> Languages => All.Values.SelectMany(kind => kind.Keys).Distinct();
+
+    /// <summary>About how something looks, which a description of the controls does not tell.</summary>
+    public static bool IsAboutLooks(string said) => Holds(said, Looks);
+
+    /// <summary>Worth waiting a little longer for.</summary>
+    public static bool NeedsThought(string said) => Holds(said, Hard);
+
+    private static bool Holds(string said, string[] phrases)
+    {
+        var text = $" {Letters.Fold(Letters.Plain(said))} ";
+        return phrases.Any(p => text.Contains(p, StringComparison.Ordinal));
+    }
+
+    private static string[] Phrases(string kind) => [.. All[kind].Values.SelectMany(p => p).Select(p => $" {Letters.Fold(Letters.Plain(p))} ").Distinct()];
+
+    private static Dictionary<string, Dictionary<string, string[]>> Load()
+    {
+        using var file = typeof(Questions).Assembly.GetManifestResourceStream("questions.json")!;
+        return JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, string[]>>>(file)!;
+    }
+}

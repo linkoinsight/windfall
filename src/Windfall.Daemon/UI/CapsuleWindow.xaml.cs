@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -35,6 +37,9 @@ public partial class CapsuleWindow : Window
     private readonly DispatcherTimer _asking = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private (Face Face, string Text) _behind = (Face.Rest, "");
     private (string? Title, string Body, TimeSpan AtLeast)? _unread;
+    private (string Label, Action Do)? _help;
+    private string _yes = "";
+    private bool _serious;
     private TaskCompletionSource<bool>? _question;
     private DateTime _askedAt, _opened;
     private string _reason = "";
@@ -84,13 +89,17 @@ public partial class CapsuleWindow : Window
 
     public void Hear(float level) { if (Face is Face.Listening or Face.Hearing) Mark.Level = level; }
 
-    public void Say(Face face, string text = "", TimeSpan? stay = null)
+    /// <param name="lead">Comes before the text and matters less, such as how far one has come.</param>
+    /// <param name="help">A button that takes care of the trouble.</param>
+    public void Say(Face face, string text = "", TimeSpan? stay = null, string lead = "", (string Label, Action Do)? help = null)
     {
         if (_question is not null) { _behind = (face, text); return; }
         if (face != Face.Stopped && IsStopped?.Invoke() == true) return;
         // An answer stays until it has been read, or until there is something new to say.
         if (Face is Face.Answer or Face.Guide && _later.IsEnabled && face is Face.Rest or Face.Listening or Face.Done) return;
-        Draw(face, text, "");
+        _help = help;
+        Draw(face, text, "", lead);
+        if (help is not null) stay ??= TimeSpan.FromSeconds(20);
         StayFor(stay ?? face switch
         {
             Face.Done => TimeSpan.FromSeconds(2.5),
@@ -113,16 +122,19 @@ public partial class CapsuleWindow : Window
     }
 
     /// <summary>Asks, and waits for a click. Esc, a minute without an answer, or a newer question is a no.</summary>
-    public Task<bool> AskAsync(string question, string reason)
+    /// <param name="yes">What the button that goes ahead says, which is what it does.</param>
+    /// <param name="serious">True when it cannot be undone or costs money.</param>
+    public Task<bool> AskAsync(string question, string reason, string yes = "Go ahead", bool serious = false)
     {
         // An answer the question comes in the way of is shown again afterwards.
-        var unread = Face == Face.Answer ? (Words.Text, Body.Text, TimeSpan.Zero) : _unread;
+        var unread = Face == Face.Answer ? (TextNow, BodyText, TimeSpan.Zero) : _unread;
         _unread = null;
         Deny();
         _unread = unread;
-        _behind = (Face is Face.Answer or Face.Guide ? Face.Rest : Face, Words.Text);
+        _behind = (Face is Face.Answer or Face.Guide ? Face.Rest : Face, TextNow);
         _question = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _reason = reason;
+        (_reason, _yes, _serious) = (reason, yes, serious);
+        _ending = null;
         _askedAt = _opened = DateTime.UtcNow;
         _later.Stop();
         Draw(Face.Question, question, reason);
@@ -148,7 +160,8 @@ public partial class CapsuleWindow : Window
         else Settle();
         if (_unread is not { } unread) return;
         _unread = null;
-        if (face is not (Face.Stopped or Face.Paused)) Answer(unread.Title, unread.Body, unread.AtLeast);
+        // After a yes there is work going on, and its Stop button matters more.
+        if (!yes && face is not (Face.Stopped or Face.Paused)) Answer(unread.Title, unread.Body, unread.AtLeast);
     }
 
     private void OnAsking()
@@ -160,8 +173,16 @@ public partial class CapsuleWindow : Window
         Second.IsEnabled = open >= ReadFirst;
         var left = AnswerWithin - open;
         if (left <= TimeSpan.Zero) { Deny(); return; }
-        Body.Text = left.TotalSeconds < 15 ? $"{_reason} Closes as a no in {Math.Ceiling(left.TotalSeconds)} s." : _reason;
+        var ending = left.TotalSeconds < 15 ? $"Cancels itself in {Math.Ceiling(left.TotalSeconds)} s" : null;
+        if (ending == _ending) return;
+        _ending = ending;
+        BodyPlace.Visibility = Visibility.Visible;
+        Write(_reason, ending);
     }
+
+    private string? _ending;
+
+    private string TextNow => string.Concat(Words.Inlines.OfType<Run>().Select(r => r.Text));
 
     /// <summary>Takes away an answer or a guide. Nothing happens to a question.</summary>
     public void Dismiss()
@@ -185,7 +206,7 @@ public partial class CapsuleWindow : Window
         _later.Start();
     }
 
-    private void Draw(Face face, string text, string body)
+    private void Draw(Face face, string text, string body, string lead = "")
     {
         // Something new to say while the last thing is fading away has to bring the capsule back, not fade with it.
         var appearing = _leaving || Whole.Opacity < 0.05 || !IsVisible;
@@ -193,7 +214,10 @@ public partial class CapsuleWindow : Window
         if (face == Face.Rest && !StaysOnScreen) { Leave(); return; }
 
         var isCard = face is Face.Answer or Face.Question;
-        Words.Text = face switch
+        var wraps = isCard || face is Face.Notice or Face.Trouble or Face.Guide;
+        Inside.Width = isCard ? Inside.MaxWidth : double.NaN;
+
+        var shown = face switch
         {
             Face.Rest => "",
             Face.Listening when text.Length == 0 => "Listening",
@@ -201,41 +225,107 @@ public partial class CapsuleWindow : Window
             Face.Hearing => Tail(text, WidestLine, WidthOf),
             _ => text
         };
+        Words.Inlines.Clear();
+        if (lead.Length > 0)
+        {
+            var quiet = new Run($"{lead}   ") { FontWeight = FontWeights.Normal };
+            quiet.SetResourceReference(TextElement.ForegroundProperty, "Soft");
+            Words.Inlines.Add(quiet);
+        }
+        Words.Inlines.Add(new Run(shown));
+        // What was said first fades away at the edge.
+        Words.OpacityMask = face == Face.Hearing && shown.Length < text.Length ? Fading : null;
         Words.Visibility = face == Face.Rest ? Visibility.Collapsed : Visibility.Visible;
-        Words.TextWrapping = isCard || face is Face.Notice or Face.Trouble or Face.Guide ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        Words.FontWeight = face is Face.Listening or Face.Hearing or Face.Notice or Face.Paused or Face.Trouble ? FontWeights.Normal : FontWeights.SemiBold;
-        Words.SetResourceReference(TextBlock.ForegroundProperty, face is Face.Listening or Face.Paused ? "Soft" : "Ink");
-        Words.Margin = new Thickness(0, 8, face == Face.Answer ? 22 : 16, 8);
+        Words.TextWrapping = wraps ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        Words.FontWeight = face is Face.Working or Face.Done or Face.Guide or Face.Question ? FontWeights.SemiBold : FontWeights.Normal;
+        Words.FontSize = face == Face.Question ? 14 : 13;
+        Words.SetResourceReference(TextBlock.ForegroundProperty, face == Face.Answer ? "Soft" : "Ink");
 
+        Write(body);
         BodyPlace.Visibility = isCard && body.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Body.Text = body;
-        Body.SetResourceReference(TextBlock.ForegroundProperty, face == Face.Answer ? "Ink" : "Soft");
         BodyPlace.ScrollToTop();
 
-        Mark.Color(face switch { Face.Question => "Ask", Face.Trouble or Face.Stopped => "Wrong", Face.Paused => "Soft", _ => "Leaf" });
-        Mark.IsCheck = face == Face.Done;
-        Mark.IsSwaying = face == Face.Working;
-        if (face is not (Face.Listening or Face.Hearing)) Mark.Level = 0;
-        Mark.Margin = face == Face.Rest ? new Thickness(8) : new Thickness(12, 8, 9, 8);
+        Mark.Show(face switch
+        {
+            Face.Listening or Face.Hearing => Sign.Listening, Face.Working => Sign.Working, Face.Done => Sign.Check, Face.Question => Sign.Ask, Face.Trouble => Sign.Wrong,
+            Face.Paused => Sign.Paused, Face.Stopped => Sign.Stopped, Face.Notice => Sign.QuietLeaf, _ => Sign.Leaf
+        });
 
-        var trail = face switch { Face.Working => "M0,0 H8 V8 H0 Z", Face.Answer or Face.Guide => "M0,0 L8,8 M8,0 L0,8", _ => null };
+        var trail = face switch { Face.Working => "M1.2,0 H7.8 A1.2,1.2 0 0 1 9,1.2 V7.8 A1.2,1.2 0 0 1 7.8,9 H1.2 A1.2,1.2 0 0 1 0,7.8 V1.2 A1.2,1.2 0 0 1 1.2,0 Z", Face.Answer or Face.Guide => "M0,0 L8,8 M8,0 L0,8", _ => null };
         Trail.Visibility = trail is null ? Visibility.Collapsed : Visibility.Visible;
         if (trail is not null) TrailShape.Data = Geometry.Parse(trail);
         TrailShape.StrokeThickness = face == Face.Working ? 0 : 1.4;
+        Trail.SetResourceReference(BackgroundProperty, face == Face.Working ? "Firm" : "Wash");
         Trail.ToolTip = face == Face.Working ? "Stop" : "Close";
+        AutomationProperties.SetName(Trail, face == Face.Working ? "Stop" : "Close");
 
-        (First.Content, Second.Content) = face switch { Face.Question => ("No", "Yes, go ahead"), Face.Answer => ("Copy", (object?)null), Face.Stopped => (null, "Resume"), _ => (null, null) };
+        (First.Content, Second.Content) = face switch { Face.Question => ("Cancel", (object?)_yes), Face.Answer => ("Copy", null), Face.Stopped => (null, "Resume"), Face.Trouble => (null, _help?.Label), _ => (null, null) };
         First.Visibility = First.Content is null ? Visibility.Collapsed : Visibility.Visible;
         Second.Visibility = Second.Content is null ? Visibility.Collapsed : Visibility.Visible;
-        First.Margin = new Thickness(0, 0, Second.Content is null ? 0 : 8, 0);
         Answers.Visibility = First.Content is null && Second.Content is null ? Visibility.Collapsed : Visibility.Visible;
-        // "Stopped" and its button belong on one line.
-        Grid.SetRow(Answers, face == Face.Stopped ? 0 : 2);
-        Grid.SetColumn(Answers, face == Face.Stopped ? 2 : 1);
-        Answers.Margin = face == Face.Stopped ? new Thickness(-4, 0, 3, 0) : new Thickness(0, 0, 11, 11);
         Second.IsEnabled = true;
+        Place(face, isCard);
 
         if (appearing) Appear();
+    }
+
+    /// <summary>Cards have an even edge all around. A capsule of one line keeps everything in the middle of it.</summary>
+    private void Place(Face face, bool isCard)
+    {
+        Mark.Margin = face == Face.Rest ? new Thickness(9) : isCard ? new Thickness(16, 15, 10, 8) : new Thickness(13, 9, 9, 9);
+        Words.Margin = isCard ? new Thickness(0, 14, face == Face.Answer ? 10 : 16, 0) : new Thickness(0, 8, Trail.IsVisible || Trail.Visibility == Visibility.Visible ? 10 : 16, 9);
+        Words.VerticalAlignment = isCard ? VerticalAlignment.Top : VerticalAlignment.Center;
+        Trail.Margin = isCard ? new Thickness(0, 10, 12, 0) : new Thickness(0, 5, 5, 5);
+        BodyPlace.Margin = face == Face.Question ? new Thickness(0, 5, 16, 0) : new Thickness(0, 7, 16, 0);
+
+        // The safe answer is the one that stands out. The other says what it does, and has to be chosen on purpose.
+        var asks = face == Face.Question;
+        var beside = face == Face.Stopped;
+        Grid.SetRow(Answers, beside ? 0 : 2);
+        Grid.SetColumn(Answers, beside ? 2 : asks ? 0 : 1);
+        Grid.SetColumnSpan(Answers, beside ? 1 : asks ? 3 : 2);
+        Answers.HorizontalAlignment = asks ? System.Windows.HorizontalAlignment.Stretch : face == Face.Trouble ? System.Windows.HorizontalAlignment.Left : System.Windows.HorizontalAlignment.Right;
+        Answers.Margin = asks ? new Thickness(14, 15, 14, 14) : beside ? new Thickness(-4, 5, 5, 5) : face == Face.Trouble ? new Thickness(0, 0, 0, 12) : new Thickness(0, 12, 12, 12);
+        (Second.Margin, First.Margin) = asks ? (new Thickness(0, 0, 4, 0), new Thickness(4, 0, 0, 0)) : (new Thickness(0), new Thickness(0));
+        First.Height = Second.Height = asks ? 34 : beside ? 26 : 28;
+        First.Tag = Second.Tag = new CornerRadius(asks ? 10 : 13);
+        Paint(First, asks ? "Ink" : "Wash", asks ? "Surface" : "Ink");
+        Paint(Second, "Wash", asks ? _serious ? "Wrong" : "Ask" : "Ink", asks ? _serious ? "Wrong" : "Ask" : null);
+    }
+
+    private static void Paint(System.Windows.Controls.Button button, string back, string front, string? line = null)
+    {
+        button.SetResourceReference(BackgroundProperty, back);
+        button.SetResourceReference(ForegroundProperty, front);
+        button.BorderThickness = new Thickness(line is null ? 0 : 1.2);
+        if (line is not null) button.SetResourceReference(BorderBrushProperty, line);
+    }
+
+    private static readonly LinearGradientBrush Fading = Fade();
+
+    private static LinearGradientBrush Fade()
+    {
+        var fade = new LinearGradientBrush(Colors.Transparent, Colors.Black, new Point(0, 0), new Point(36, 0)) { MappingMode = BrushMappingMode.Absolute };
+        fade.Freeze();
+        return fade;
+    }
+
+    /// <summary>The text under the first line, with a little air between its paragraphs.</summary>
+    internal string BodyText { get; private set; } = "";
+
+    private void Write(string body, string? ending = null)
+    {
+        BodyText = body;
+        Body.Children.Clear();
+        foreach (var paragraph in body.ReplaceLineEndings("\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries)) Add(paragraph, "Ink");
+        if (ending is not null) Add(ending, "Soft");
+
+        void Add(string text, string colour)
+        {
+            var block = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, LineHeight = 19, Margin = new Thickness(0, Body.Children.Count == 0 ? 0 : 9, 8, 0) };
+            block.SetResourceReference(TextBlock.ForegroundProperty, colour);
+            Body.Children.Add(block);
+        }
     }
 
     private void Appear()
@@ -258,7 +348,6 @@ public partial class CapsuleWindow : Window
 
     private void Leave()
     {
-        Mark.IsSwaying = false;
         if (!IsVisible || _leaving) return;
         _leaving = true;
         var fade = Look.To(0, Look.Moves ? 167 : 0);
@@ -271,7 +360,7 @@ public partial class CapsuleWindow : Window
     private void Grow(Size to, int ms)
     {
         // Two more for the line around it.
-        var (width, height) = (to.Width + 2, Math.Max(36, to.Height + 2));
+        var (width, height) = (to.Width + 2, Math.Max(38, to.Height + 2));
         if (!Look.Moves || ms == 0 || Whole.Opacity < 0.05 || double.IsNaN(Surface.Width))
         {
             Surface.BeginAnimation(WidthProperty, null);
@@ -290,10 +379,10 @@ public partial class CapsuleWindow : Window
         var words = text.Split(' ');
         for (var from = 1; from < words.Length; from++)
         {
-            var rest = "… " + string.Join(' ', words[from..]);
+            var rest = string.Join(' ', words[from..]);
             if (widthOf(rest) <= widest) return rest;
         }
-        return "… " + words[^1];
+        return words[^1];
     }
 
     private double WidthOf(string text) => new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
@@ -316,7 +405,7 @@ public partial class CapsuleWindow : Window
         var spot = _spot ?? new Point(0.5, 0);
         var low = spot.Y > 0.5;
         Whole.VerticalAlignment = low ? VerticalAlignment.Bottom : VerticalAlignment.Top;
-        Whole.Margin = low ? new Thickness(28, 30, 28, 14) : new Thickness(28, 10, 28, 30);
+        Whole.Margin = low ? new Thickness(38, 30, 38, 14) : new Thickness(38, 10, 38, 44);
 
         _placing = true;
         try
@@ -393,13 +482,14 @@ public partial class CapsuleWindow : Window
     private void OnFirst(object sender, RoutedEventArgs e)
     {
         if (Face == Face.Question) { Deny(); return; }
-        try { System.Windows.Clipboard.SetText(Body.Text); First.Content = "Copied"; }
+        try { System.Windows.Clipboard.SetText(BodyText); First.Content = "Copied"; }
         catch (ExternalException) { /* Another program has the clipboard open. The button is still there. */ }
     }
 
     private void OnSecond(object sender, RoutedEventArgs e)
     {
         if (Face == Face.Question) Reply(true);
+        else if (Face == Face.Trouble && _help is { } help) { Dismiss(); help.Do(); }
         else ResumeClicked?.Invoke();
     }
 }

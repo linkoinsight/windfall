@@ -32,9 +32,16 @@ New-Item -ItemType Directory -Force -Path $pluginTarget | Out-Null
 New-Item -ItemType Directory -Force -Path $daemonBinTarget | Out-Null
 New-Item -ItemType Directory -Force -Path $mcpBinTarget | Out-Null
 
-# Copy plugin template files
 # Left behind by an earlier update; those still in use stay until next time.
 Get-ChildItem -Path (Join-Path $pluginTarget "bin") -Recurse -File -Filter "*.old" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+
+# Parts of earlier versions. Windfall now talks to the assistant itself and shows the answer, so nothing needs to run when Antigravity stops.
+foreach ($gone in @("hooks.json", "hooks\on-stop-hud.mjs")) {
+    $path = Join-Path $pluginTarget $gone
+    if (Test-Path $path) { Remove-Item -Force $path }
+}
+$hooks = Join-Path $pluginTarget "hooks"
+if ((Test-Path $hooks) -and -not (Get-ChildItem -Force $hooks)) { Remove-Item -Force $hooks }
 
 Copy-Item -Recurse -Force (Join-Path $repoRoot "plugin\*") $pluginTarget
 
@@ -75,7 +82,7 @@ foreach ($rel in @("mcp_config.json", "sidecars\voice-overlay\sidecar.json")) {
     [System.IO.File]::WriteAllText($filePath, $content, $utf8NoBom)
 }
 
-Write-Host "Windfall v3 plugin installed cleanly at: $pluginTarget" -ForegroundColor Green
+Write-Host "Windfall is installed in $pluginTarget" -ForegroundColor Green
 
 if ($StartDaemon) {
     $daemonExe = Join-Path $daemonBinTarget "Windfall.Daemon.exe"

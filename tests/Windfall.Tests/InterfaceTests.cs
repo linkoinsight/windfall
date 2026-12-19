@@ -35,10 +35,44 @@ public sealed class InterfaceTests
 
     [Theory]
     [InlineData("powershell.exe", "Open powershell.exe?")]
+    [InlineData(@"shell:AppsFolder\{1AC14E77}\my_tools\wipe_disk.exe", "Open Calculator (wipe_disk.exe)?")]
+    [InlineData("shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", "Open Calculator?")]
     [InlineData("C:\\Users\\a\\Downloads\\free.bat", "Open C:\\Users\\a\\Downloads\\free.bat?")]
     [InlineData("shell:AppsFolder\\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", "Open Calculator (Microsoft.WindowsTerminal)?")]
     public void TheQuestion_NamesWhatIsStarted_NotWhatItIsSaidToBe(string address, string question) =>
         Assert.Equal(question, PlainWords.Question(new ActionStep(ActionKind.OpenOrFocusApp, AppOrTitle: address, TargetName: "Calculator"), null, null));
+
+    [Theory]
+    [InlineData(ActionKind.InvokeOrClickId, "Send", "Send")]
+    [InlineData(ActionKind.InvokeOrClickId, "Ta bort", "Ta bort")]
+    [InlineData(ActionKind.InvokeOrClickId, "Cancel", "Press it")]
+    [InlineData(ActionKind.InvokeOrClickId, "Permanently delete the selected files", "Press it")]
+    [InlineData(ActionKind.TypeText, "Send", "Type it")]
+    [InlineData(ActionKind.OpenUrl, "Send", "Open it")]
+    public void TheButton_SaysWhatItDoes(ActionKind kind, string name, string yes)
+    {
+        var question = PlainWords.Ask(new ActionStep(kind, ElementId: 7), Button(name), Mail, new RiskDecision(RiskTier.Destructive, false, false, true, "Because."));
+        Assert.Equal((yes, "Because.", true), (question.Yes, question.Why, question.IsSerious));
+    }
+
+    [Fact]
+    public void ACommand_IsShownInFull()
+    {
+        var question = PlainWords.Ask("Antigravity", new Windfall.Core.Assistants.OutsideStep("execute", "git push --force"));
+        Assert.Equal(new Question("Let Antigravity run this command?", "git push --force", "Run it", true), question);
+    }
+
+    [Theory]
+    [InlineData("Open Spotify", "Opened Spotify")]
+    [InlineData("Scroll down", "Scrolled down")]
+    [InlineData("New tab", "Opened a new tab")]
+    [InlineData("Copy", "Copied")]
+    [InlineData("Backup plan", "Backup plan")]
+    public void WhatHasBeenDone_IsToldAsDone(string command, string done) => Assert.Equal(done, PlainWords.Done(command));
+
+    [Fact]
+    public void PartOfAnAddress_IsNotItsName() =>
+        Assert.Equal("Open Windows (Microsoft.WindowsTerminal)?", PlainWords.Question(new ActionStep(ActionKind.LaunchApp, AppOrTitle: "shell:AppsFolder\\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", TargetName: "Windows"), null, null));
 
     [Theory]
     [InlineData("Ctrl+Space", "Ctrl+Space")]
@@ -69,8 +103,8 @@ public sealed class InterfaceTests
     {
         static double Letters(string s) => s.Length;
         Assert.Equal("open Excel", CapsuleWindow.Tail("open Excel", 20, Letters));
-        Assert.Equal("… report to Anna", CapsuleWindow.Tail("open Excel and send the report to Anna", 18, Letters));
-        Assert.Equal("… Donaudampfschifffahrt", CapsuleWindow.Tail("die Donaudampfschifffahrt", 5, Letters));
+        Assert.Equal("the report to Anna", CapsuleWindow.Tail("open Excel and send the report to Anna", 18, Letters));
+        Assert.Equal("Donaudampfschifffahrt", CapsuleWindow.Tail("die Donaudampfschifffahrt", 5, Letters));
     }
 }
 
@@ -186,14 +220,38 @@ public sealed class CapsuleOnRealWindowTests
         capsule.Deny();
         Assert.False(await question);
         Assert.Equal(Face.Answer, capsule.Face);
-        Assert.Equal("Being read.", ((System.Windows.Controls.TextBlock)capsule.FindName("Body")).Text);
+        Assert.Equal("Being read.", capsule.BodyText);
 
         question = capsule.AskAsync("Really?", "");
         capsule.Answer("Second", "Came meanwhile.", TimeSpan.Zero);
         Assert.Equal(Face.Question, capsule.Face);
         capsule.Deny();
         Assert.False(await question);
-        Assert.Equal("Came meanwhile.", ((System.Windows.Controls.TextBlock)capsule.FindName("Body")).Text);
+        Assert.Equal("Came meanwhile.", capsule.BodyText);
+    });
+
+    [Fact]
+    public Task AfterAYes_TheWorkIsShown_NotAnOldAnswer() => OnScreen(async capsule =>
+    {
+        capsule.Answer("First", "Being read.", TimeSpan.Zero);
+        var question = capsule.AskAsync("Really?", "");
+        Assert.True(await Until(() => Find(capsule, "Second").IsEnabled));
+        Click(Find(capsule, "Second"));
+        Assert.True(await question);
+        Assert.Equal(Face.Working, capsule.Face);
+    });
+
+    [Fact]
+    public Task Trouble_CanComeWithAButtonThatHelps() => OnScreen(async capsule =>
+    {
+        var helped = 0;
+        capsule.Say(Face.Trouble, "No microphone.", help: ("Open settings", () => helped++));
+        Assert.True(await Until(() => IsSeen(capsule) && Find(capsule, "Second").IsVisible));
+        Click(Find(capsule, "Second"));
+        Assert.Equal(1, helped);
+        Assert.NotEqual(Face.Trouble, capsule.Face);
+        capsule.Say(Face.Trouble, "Something else.");
+        Assert.False(Find(capsule, "Second").IsVisible);
     });
 
     [Fact]

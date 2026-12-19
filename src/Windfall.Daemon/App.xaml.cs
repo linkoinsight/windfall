@@ -1,13 +1,14 @@
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using System.Windows;
 using Microsoft.Win32;
 using Windfall.Audio;
 using Windfall.Audio.Tts;
+using Windfall.Core.Assistants;
 using Windfall.Core.Audit;
-using Windfall.Core.Brain;
 using Windfall.Core.FastPath;
 using Windfall.Core.Formatting;
 using Windfall.Core.Ipc;
@@ -16,7 +17,6 @@ using Windfall.Core.Macros;
 using Windfall.Core.Memory;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
-using Windfall.Daemon.Bridge;
 using Windfall.Daemon.Ipc;
 using Windfall.Daemon.UI;
 using Windfall.Native.Capture;
@@ -53,7 +53,7 @@ public partial class App : Application, ISettingsHost
     private LocalTtsEngine _tts = null!;
     private InstalledApps _apps = null!;
     private VoiceSessionController _voice = null!;
-    private AntigravityVoiceBridge _bridge = null!;
+    private AssistantDesk _assistant = null!;
     private WindfallPipeServer _pipeServer = null!;
 
     private CapsuleWindow _capsule = null!;
@@ -78,6 +78,10 @@ public partial class App : Application, ISettingsHost
     // Somebody has pressed the keys and is looking at the screen.
     private volatile bool _someoneWaits;
     private (long Window, long AtMs)? _askedIn;
+
+    // The last thing done for the request the assistant is working on, and whether it went well.
+    private (string What, bool Well)? _lastDone;
+    private volatile bool _saidNo;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -114,7 +118,12 @@ public partial class App : Application, ISettingsHost
             EndAfterSilence = TimeSpan.FromSeconds(_config.EndSessionAfterSeconds),
             IsBusy = () => _visualState is AgentVisualState.Thinking or AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode
         };
-        _bridge = new AntigravityVoiceBridge();
+        _assistant = new AssistantDesk(
+            AssistantDesk.ToolsFile(AppContext.BaseDirectory), WindfallPaths.WorkDir, () => new AssistantChoice(_config.Assistant, _config.AssistantCommand, _config.AssistantModel))
+        {
+            MayDo = MayDoAsync,
+            Doing = what => Say(Face.Working, PlainWords.Short(what, 60))
+        };
 
         _overlay = new OverlayWindow();
         _pointer = new PointerWindow();
@@ -149,7 +158,7 @@ public partial class App : Application, ISettingsHost
     {
         _executor.VirtualCursorHandler = (target, _, _) => Dispatcher.BeginInvoke(() => _pointer.PointAt(target));
         _executor.IsOwnWindow = w => w.ProcessId == Environment.ProcessId;
-        _executor.ConfirmationHandler = async (_, decision, question) => await await Dispatcher.InvokeAsync(() => _capsule.AskAsync(question, decision.Reason));
+        _executor.ConfirmationHandler = async (_, _, question) => await await Dispatcher.InvokeAsync(() => _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious));
         _executor.StateChangedHandler = (state, text) =>
         {
             _visualState = state;
@@ -168,6 +177,7 @@ public partial class App : Application, ISettingsHost
             if (!reason.StartsWith(VoiceStop, StringComparison.Ordinal)) _stoppedByVoice = false;
             _lastInterruptReason = reason;
             _visualState = AgentVisualState.EmergencyStopped;
+            _assistant.Cancel();
             _tts.Stop();
             Dispatcher.BeginInvoke(() =>
             {
@@ -181,7 +191,8 @@ public partial class App : Application, ISettingsHost
         {
             _lastInterruptReason = reason;
             _visualState = AgentVisualState.Paused;
-            Say(Face.Paused, "Stopped, because you took over");
+            _assistant.Cancel();
+            Say(Face.Paused, "Stopped because you took over");
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "human_interrupt", _safetyMode.ToString(), "", "", reason, true));
         };
         _inputGuard.VoiceHotkeyTriggered += () => _ = Task.Run(ToggleListeningAsync);
@@ -195,8 +206,11 @@ public partial class App : Application, ISettingsHost
         };
         _voice.Ready += () => { if (!_config.Introduced) Introduce(); };
         _voice.Trouble += text => Say(Face.Trouble, text);
+        _voice.NoMicrophone += () => Say(Face.Trouble, "Windfall cannot hear you. Connect a microphone, or let apps use the one you have.", ("Open settings", () => Open("ms-settings:privacy-microphone")));
         _voice.SessionStateChanged += active =>
         {
+            // It takes a moment to start, and that moment is while the user is still talking.
+            if (active) _assistant.GetReady();
             if (active && _visualState == AgentVisualState.Idle) _visualState = AgentVisualState.Listening;
             if (!active && _visualState == AgentVisualState.Listening) _visualState = AgentVisualState.Idle;
             Dispatcher.BeginInvoke(() =>
@@ -223,7 +237,7 @@ public partial class App : Application, ISettingsHost
         _capsule.LeafClicked += () => _ = Task.Run(ToggleListeningAsync);
         _capsule.Dismissed += () => _overlay.Clear();
         _capsule.Moved += at => Change(c => c with { CapsuleAt = [Math.Round(at.X, 4), Math.Round(at.Y, 4)] }, nameof(WindfallConfig.CapsuleAt));
-        _overlay.StepChanged += text => _capsule.Say(Face.Guide, text);
+        _overlay.StepChanged += (lead, text) => _capsule.Say(Face.Guide, text, lead: lead);
         _overlay.Ended += done =>
         {
             _visualState = RestingState;
@@ -236,11 +250,25 @@ public partial class App : Application, ISettingsHost
 
     private AgentVisualState RestingState => _voice.IsSessionActive ? AgentVisualState.Listening : AgentVisualState.Idle;
 
-    private void Say(Face face, string text = "") => Dispatcher.BeginInvoke(() => _capsule.Say(face, text));
+    private void Say(Face face, string text = "", (string Label, Action Do)? help = null) => Dispatcher.BeginInvoke(() => _capsule.Say(face, text, help: help));
+
+    private void Open(string what, string? folder = null)
+    {
+        try { Process.Start(new ProcessStartInfo(what) { UseShellExecute = true, WorkingDirectory = folder ?? "" })?.Dispose(); }
+        catch (System.ComponentModel.Win32Exception ex) { Say(Face.Trouble, ex.Message); }
+    }
 
     /// <summary>Shows what came of something, and starts the silence over: the user may have more to say now.</summary>
     private void Finish(ActionBatchResult result, string what)
     {
+        if (_assistant.IsBusy)
+        {
+            // There may be more to do. What came of it all is told when the assistant has finished.
+            _lastDone = (result.Succeeded ? what : result.Summary, result.Succeeded && result.Unconfirmed == 0);
+            _saidNo |= result.ConfirmationDenied;
+            if (_visualState == AgentVisualState.Acting) _visualState = AgentVisualState.Thinking;
+            return;
+        }
         _visualState = RestingState;
         _voice.KeepAwake();
         // These have said so themselves.
@@ -326,7 +354,7 @@ public partial class App : Application, ISettingsHost
         }
         if (_inputGuard.IsEmergencyStopped) return;
 
-        if (AdaptiveBrainClassifier.TryMatchGearSwitchVoiceCommand(evt.Transcript, out var gear))
+        if (ThoughtSwitch.TryMatch(evt.Transcript, out var gear))
         {
             Change(c => c with { DefaultBrainGear = gear }, nameof(WindfallConfig.DefaultBrainGear));
             Say(Face.Done, gear switch { BrainGear.Lite => "Quick thinking", BrainGear.Pro => "Thorough thinking", _ => "Automatic thinking" });
@@ -359,59 +387,119 @@ public partial class App : Application, ISettingsHost
                 DateTimeOffset.UtcNow, "voice_tier1_fastpath", _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "",
                 $"{evt.Transcript} -> {known.Description}", result.Succeeded, $"{clock.ElapsedMilliseconds}ms: {result.Summary}"));
             _ = Task.Run(() => _worldModel.ForceRefreshNow());
-            Finish(result, known.Description);
+            Finish(result, PlainWords.Done(known.Description));
             return;
         }
 
         // 3. The assistant.
-        var route = AdaptiveBrainClassifier.Classify(evt.Transcript, _config.DefaultBrainGear, world.ActiveUiTree);
+        await AskAssistantAsync(evt.Transcript, world);
+    }
+
+    private async Task AskAssistantAsync(string said, WorldSnapshot world)
+    {
+        var clock = Stopwatch.StartNew();
         _visualState = AgentVisualState.Thinking;
-        Say(Face.Working, PlainWords.Short(evt.Transcript, 60));
+        _lastDone = null;
+        _saidNo = false;
+        Say(Face.Working, PlainWords.Short(said, 60));
 
-        DeleteLiveFrame();
-        string? liveFramePath = null;
-        if (route.AttachScreenshot)
-        {
-            try
-            {
-                var picture = _capturer.Capture(
-                    new ScreenshotRequest(Scope: "active_window", MaxEdge: 1152, JpegQuality: 74, AnnotateSetOfMark: true, SkipIfUnchanged: false),
-                    _config);
-                if (!string.IsNullOrEmpty(picture.ImageBase64))
-                {
-                    liveFramePath = Path.Combine(WindfallPaths.DataDir, "live_frame.jpg");
-                    await File.WriteAllBytesAsync(liveFramePath, Convert.FromBase64String(picture.ImageBase64));
-                    // A picture of the screen is kept only for as long as it takes to answer the question it was taken for.
-                    _ = Task.Delay(TimeSpan.FromMinutes(2)).ContinueWith(_ => DeleteLiveFrame(), TaskScheduler.Default);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException) { liveFramePath = null; }
-        }
-
-        var uiaSummary = world.ActiveUiTree is { Elements.Count: > 0 } ? UiTreeFormatter.ToCompactText(world.ActiveUiTree) : null;
-        var winSummary = string.Join(Environment.NewLine,
-            world.VisibleWindows.Take(12).Select(w => $"- \"{w.Title}\" ({w.ProcessName}, hwnd={w.Handle}{(w.IsForeground ? ", FG" : "")})"));
-
-        // The answer comes back seconds later through the pipe. Until then, remember which window the user was talking about.
+        // The actions come back seconds later through the pipe. Until then, remember which window the user was talking about.
         _askedIn = world.ActiveWindow is { } asked && asked.ProcessId != Environment.ProcessId ? (asked.Handle, Environment.TickCount64) : null;
 
-        var dispatch = await _bridge.SendVoiceCommandAsync(
-            evt.Transcript, world.ActiveWindow, _config, route, uiaSummary, winSummary, world.SelectedText, _memory.FormatCompactPromptHeader(), liveFramePath, world.FocusedInput);
+        // Few controls to read means that what matters is drawn and not described.
+        var controls = world.ActiveUiTree is { Elements.Count: > 0 } tree ? UiTreeFormatter.ToCompactText(tree) : null;
+        var picture = world.ActiveWindow is not null && (Questions.IsAboutLooks(said) || world.ActiveUiTree is not { Elements.Count: >= 6 }) ? Photograph() : null;
+        var request = new AssistantRequest(
+            AssistantPrompt.Request(said, world, _memory.FormatCompactPromptHeader(), controls, picture is not null), AssistantPrompt.Rules, ThoughtSwitch.For(said, _config.DefaultBrainGear), picture);
 
-        _audit.Log(new AuditEntry(
-            DateTimeOffset.UtcNow, dispatch.Dispatched ? "voice_tier2_dispatched" : "voice_dispatch_failed", _safetyMode.ToString(),
-            world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "", evt.Transcript, dispatch.Dispatched,
-            $"{route.GearBadge} ({clock.ElapsedMilliseconds}ms): {dispatch.Message}"));
+        void Log(string what, bool well, string came) => _audit.Log(new AuditEntry(
+            DateTimeOffset.UtcNow, what, _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "", said, well, $"{clock.ElapsedMilliseconds}ms: {came}"));
 
-        if (dispatch.Dispatched) return;
-        _visualState = RestingState;
-        Say(Face.Trouble, dispatch.Message);
+        try
+        {
+            var (name, reply) = await _assistant.AskAsync(request);
+            Log("assistant_answered", true, $"{name}, {request.Thought}{(reply.Acted ? ", acted" : "")}");
+            Show(name, said, reply);
+        }
+        catch (OperationCanceledException)
+        {
+            // Whoever stopped it, or asked for something else instead, is already on the screen.
+            Log("assistant_stopped", true, "stopped");
+        }
+        catch (AssistantProblem ex)
+        {
+            Log("assistant_failed", false, ex.Message);
+            _visualState = RestingState;
+            _voice.KeepAwake();
+            Say(Face.Trouble, ex.Message, ex switch
+            {
+                { NothingInstalled: true } => ("See which to choose", () => Open("https://github.com/linkoinsight/windfall#assistants")),
+                { SignInTo.SignIn: { } program } => ("Sign in", () => Open(program, WindfallPaths.WorkDir)),
+                _ => null
+            });
+        }
+    }
+
+    /// <summary>What came of a request: a tick when something was done, and words when there is something to read.</summary>
+    private void Show(string name, string said, AssistantReply reply)
+    {
+        var guiding = _visualState == AgentVisualState.GuideMode;
+        _visualState = guiding ? AgentVisualState.GuideMode : RestingState;
+        _voice.KeepAwake();
+        var text = PlainWords.Reading(reply.Text);
+        if (_tts.Enabled && text.Length > 0 && !reply.ShowedAnswer) _tts.SpeakAsync(text);
+        // The guide and the card are on the screen already.
+        if (guiding || reply.ShowedAnswer) return;
+
+        var last = _lastDone;
+        var isShort = text.Length <= 70 && !text.Contains('\n');
+        if (text.Length == 0)
+        {
+            if (_saidNo) Say(Face.Notice, "Nothing was done");
+            else if (last is { } done) Say(done.Well ? Face.Done : Face.Trouble, done.What);
+            else Say(Face.Trouble, $"{name} had no answer. Try saying it another way.");
+        }
+        else if (last is { Well: true } && isShort) Say(Face.Done, text.TrimEnd('.'));
+        else if (_saidNo && isShort) Say(Face.Notice, text);
+        else if (last is { Well: false } && isShort) Say(Face.Trouble, text);
+        else Answer(PlainWords.Short(said, 90), text);
+    }
+
+    private byte[]? Photograph()
+    {
+        try
+        {
+            var picture = _capturer.Capture(new ScreenshotRequest(Scope: "active_window", MaxEdge: 1152, JpegQuality: 74, AnnotateSetOfMark: true, SkipIfUnchanged: false), _config);
+            return string.IsNullOrEmpty(picture.ImageBase64) ? null : Convert.FromBase64String(picture.ImageBase64);
+        }
+        catch (Exception ex) when (ex is ExternalException or InvalidOperationException or ArgumentException) { return null; }
+    }
+
+    /// <summary>Windfall's own tools ask for themselves, step by step. Anything else the assistant wants to do is asked about here, in full.</summary>
+    private async Task<bool> MayDoAsync(string name, OutsideStep step, CancellationToken ct)
+    {
+        if (step.Kind is "think" or "search") return true;
+        if (_safetyMode == SafetyMode.DryRun) return false;
+        if (_safetyMode == SafetyMode.FullLive && step.Kind is "read" or "fetch") return true;
+
+        _visualState = AgentVisualState.AwaitingConfirmation;
+        using var _ = ct.Register(() => Dispatcher.BeginInvoke(_capsule.Deny));
+        var question = PlainWords.Ask(name, step);
+        var yes = await await Dispatcher.InvokeAsync(() => _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious));
+        _saidNo |= !yes;
+        if (_visualState == AgentVisualState.AwaitingConfirmation) _visualState = AgentVisualState.Thinking;
+        _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, yes ? "assistant_step_allowed" : "assistant_step_denied", _safetyMode.ToString(), "", name, $"{step.Kind}: {step.What}", yes));
+        return yes;
     }
 
     // As things are now, which an assistant may have made more careful and the user may have switched off.
     WindfallConfig ISettingsHost.Config => _config with { DefaultSafetyMode = _safetyMode, EnableWakeWord = _config.EnableWakeWord && !_switchedOff };
 
     Task<string?> ISettingsHost.HearOnceAsync(CancellationToken ct) => Task.Run(() => _voice.HearOnceAsync(ct), CancellationToken.None);
+
+    IReadOnlyList<Assistant> ISettingsHost.Assistants => AssistantCatalog.Installed();
+
+    Task<IReadOnlyList<AssistantModel>> ISettingsHost.ModelsAsync() => Task.Run(_assistant.ModelsAsync);
 
     bool ISettingsHost.ShortcutPaused { set { _shortcutPaused = value; _inputGuard.Talk = value ? null : TalkKeys; } }
 
@@ -482,7 +570,7 @@ public partial class App : Application, ISettingsHost
             _listenItem,
             _wakeItem,
             new Forms.ToolStripSeparator(),
-            new Forms.ToolStripMenuItem("Start over with the assistant", null, (_, _) => { _bridge.ResetSession(); Say(Face.Done, "The next thing you ask starts afresh"); }),
+            new Forms.ToolStripMenuItem("Start over with the assistant", null, (_, _) => { _assistant.StartOver(); Say(Face.Done, "The next thing you ask starts afresh"); }),
             new Forms.ToolStripMenuItem("Settings…", null, (_, _) => OpenSettings()),
             new Forms.ToolStripSeparator(),
             new Forms.ToolStripMenuItem("Quit Windfall", null, (_, _) => Shutdown(0))
@@ -514,7 +602,7 @@ public partial class App : Application, ISettingsHost
             switch (req.Method)
             {
                 case IpcMethods.Ping:
-                    return new IpcResponse(req.Id, true, new JsonObject { ["status"] = "ok", ["version"] = "0.3.0" });
+                    return new IpcResponse(req.Id, true, new JsonObject { ["status"] = "ok", ["version"] = WindfallPaths.Version });
 
                 case IpcMethods.GetWorld:
                 {
@@ -743,16 +831,10 @@ public partial class App : Application, ISettingsHost
         }
     }
 
-    private static void DeleteLiveFrame()
-    {
-        try { File.Delete(Path.Combine(WindfallPaths.DataDir, "live_frame.jpg")); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Still being read; the next question or the exit removes it. */ }
-    }
-
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.UserPreferenceChanged -= OnLooksChanged;
-        DeleteLiveFrame();
+        _ = _assistant?.DisposeAsync();
         _pipeServer?.Dispose();
         _worldModel?.Dispose();
         _voice?.Dispose();

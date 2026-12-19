@@ -50,7 +50,7 @@ public static class WindowEnumerator
 
             list.Add(new WindowInfo(
                 Handle: hWnd.ToInt64(),
-                Title: title,
+                Title: excluded ? WindowInfo.Private : title,
                 ProcessName: procName,
                 ProcessId: (int)pid,
                 Bounds: bounds,
@@ -79,7 +79,7 @@ public static class WindowEnumerator
 
         return new WindowInfo(
             Handle: hWnd.ToInt64(),
-            Title: title,
+            Title: excluded ? WindowInfo.Private : title,
             ProcessName: procName,
             ProcessId: (int)pid,
             Bounds: bounds,
@@ -221,6 +221,10 @@ public static class WindowEnumerator
         return new ScreenRect(0, 0, 0, 0);
     }
 
+    /// <summary>The title as it can be told to the assistant.</summary>
+    public static string GetTitleToTell(nint hWnd) => GetWindowInfo(hWnd, ConfigLoader.LoadEffective(null))?.Title ?? "the window";
+
+    /// <summary>The title as it is, also that of a private window: to compare with, not to pass on.</summary>
     public static string GetWindowTitle(nint hWnd)
     {
         var len = NativeMethods.GetWindowTextLength(hWnd);

@@ -50,7 +50,11 @@ public sealed record WindowInfo(
     bool IsForeground,
     bool IsMinimized,
     bool IsElevated,
-    bool IsPrivacyExcluded);
+    bool IsPrivacyExcluded)
+{
+    /// <summary>What a private window is called. Its own title can hold the name of a page, a bank or an account, and titles go to the assistant and the log.</summary>
+    public const string Private = "Private window";
+}
 
 public sealed record UiElementNode(
     int Id,

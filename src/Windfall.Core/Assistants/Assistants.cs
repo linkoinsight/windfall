@@ -1,0 +1,99 @@
+namespace Windfall.Core.Assistants;
+
+/// <summary>A program that can do the thinking, and how to start it so that Windfall can talk to it.</summary>
+/// <param name="File">The full path of the program.</param>
+/// <param name="SignIn">The program that signs the user in when it is opened.</param>
+public sealed record Assistant(string Id, string Name, string File, IReadOnlyList<string> Arguments, string? SignIn = null);
+
+/// <summary>
+/// The assistants Windfall knows how to start. Each is the user's own, with the sign-in and the plan they already have. The commands are those of the
+/// protocol's own list (cdn.agentclientprotocol.com/registry). Goose and OpenCode can also use models that run on the computer itself.
+/// </summary>
+public static class AssistantCatalog
+{
+    private sealed record Known(string Id, string Name, string[] Commands, string[] Arguments, string? Needs = null);
+
+    // In the order they are tried when nothing has been chosen.
+    private static readonly Known[] All =
+    [
+        new("antigravity", "Antigravity", ["agy"], ["acp"]),
+        new("copilot", "GitHub Copilot", ["copilot"], ["--acp"]),
+        new("cursor", "Cursor", ["cursor-agent"], ["acp"]),
+        // These two are spoken to through an adapter made by the protocol's own project, run with Node.
+        new("codex", "Codex", ["npx"], ["-y", "@agentclientprotocol/codex-acp@2.16.1"], Needs: "codex"),
+        new("claude", "Claude Code", ["npx"], ["-y", "@agentclientprotocol/claude-agent-acp@0.118.1"], Needs: "claude"),
+        new("gemini", "Gemini CLI", ["gemini"], ["--acp"]),
+        new("goose", "Goose", ["goose"], ["acp"]),
+        new("opencode", "OpenCode", ["opencode"], ["acp"]),
+        new("qwen", "Qwen Code", ["qwen"], ["--acp"]),
+        new("kimi", "Kimi", ["kimi"], ["acp"]),
+        new("cline", "Cline", ["cline"], ["--acp"]),
+        new("vibe", "Mistral Vibe", ["vibe-acp"], [])
+    ];
+
+    /// <summary>Those that are on this computer.</summary>
+    public static IReadOnlyList<Assistant> Installed() => Installed(Folders());
+
+    internal static IReadOnlyList<Assistant> Installed(IReadOnlyList<string> folders) =>
+        [.. All.Where(k => k.Needs is null || Find(k.Needs, folders) is not null)
+            .Select(k => (Known: k, File: k.Commands.Select(c => Find(c, folders)).FirstOrDefault(f => f is not null)))
+            .Where(k => k.File is not null)
+            .Select(k => new Assistant(k.Known.Id, k.Known.Name, k.File!, k.Known.Arguments, k.Known.Needs is { } needs ? Find(needs, folders) : k.File))];
+
+    /// <summary>The chosen one, the first there is when none has been chosen, or null when there is none.</summary>
+    /// <param name="command">A command line of the user's own, for an assistant that is not in the list.</param>
+    public static Assistant? Choose(string? id, string? command) => Choose(id, command, Folders());
+
+    internal static Assistant? Choose(string? id, string? command, IReadOnlyList<string> folders)
+    {
+        if (!string.IsNullOrWhiteSpace(command))
+        {
+            var parts = Split(command);
+            var file = Path.IsPathFullyQualified(parts[0]) ? (File.Exists(parts[0]) ? parts[0] : null) : Find(parts[0], folders);
+            return file is null ? null : new Assistant("own", Path.GetFileNameWithoutExtension(file), file, parts[1..]);
+        }
+        var installed = Installed(folders);
+        return string.IsNullOrWhiteSpace(id) ? installed.FirstOrDefault() : installed.FirstOrDefault(a => a.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>A command line as Windows would read it: spaces part the words, quotation marks keep them together.</summary>
+    internal static string[] Split(string command)
+    {
+        var parts = new List<string>();
+        var part = new System.Text.StringBuilder();
+        bool quoted = false, any = false;
+        foreach (var c in command.Trim())
+        {
+            if (c == '"') { quoted = !quoted; any = true; }
+            else if (c == ' ' && !quoted)
+            {
+                if (part.Length > 0 || any) parts.Add(part.ToString());
+                part.Clear();
+                any = false;
+            }
+            else part.Append(c);
+        }
+        if (part.Length > 0 || any) parts.Add(part.ToString());
+        return [.. parts];
+    }
+
+    private static string? Find(string command, IReadOnlyList<string> folders) =>
+        folders.SelectMany(_ => (string[])[".exe", ".cmd", ".bat"], (folder, ext) => Path.Combine(folder, command + ext)).FirstOrDefault(File.Exists);
+
+    private static string[] Folders()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        // Where the installers of these programs put them. A program started by Windows does not always get the newest PATH.
+        string[] usual =
+        [
+            Path.Combine(home, ".gemini", "bin"), Path.Combine(home, ".local", "bin"), Path.Combine(home, ".bun", "bin"), Path.Combine(home, ".opencode", "bin"),
+            Path.Combine(roaming, "npm"), Path.Combine(local, "pnpm"), Path.Combine(local, "cursor-agent"), Path.Combine(local, "Microsoft", "WinGet", "Links"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "nodejs")
+        ];
+        return [.. (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            // "." in the PATH would be whichever folder Windfall happens to be in.
+            .Select(p => p.Trim('"')).Where(Path.IsPathFullyQualified).Concat(usual).Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+}

@@ -247,6 +247,22 @@ public sealed class TrustOnRealWindowTests : IDisposable
         Assert.Null(step.ElementId);
     }
 
+    [Fact]
+    public async Task APrivateWindow_TellsNobodyItsName()
+    {
+        _window.Run(w => w.Rename("Acme Bank, konto 1234 - InPrivate"));
+        var told = WindowEnumerator.GetWindowInfo(new nint(_window.Handle), new WindfallConfig())!;
+        Assert.Equal(WindowInfo.Private, told.Title);
+        Assert.True(told.IsPrivacyExcluded);
+        Assert.Equal(WindowInfo.Private, Look().TargetWindow.Title);
+        Assert.Empty(Look().Elements);
+
+        var outcome = await Do(new ActionStep(ActionKind.FocusWindow, WindowHandle: _window.Handle), new ActionStep(ActionKind.InvokeOrClickId, TargetName: "Spara", WindowHandle: _window.Handle));
+        Assert.DoesNotContain("Acme", System.Text.Json.JsonSerializer.Serialize(outcome));
+        Assert.DoesNotContain("Acme", File.Exists(_auditPath) ? File.ReadAllText(_auditPath) : "");
+        Assert.Empty(_window.PressedSoFar());
+    }
+
     private sealed class TestWindow : IDisposable
     {
         private readonly Thread _thread;
@@ -323,6 +339,8 @@ public sealed class TrustOnRealWindowTests : IDisposable
 
         /// <summary>WPF answers a press before it has run the button, so what is waiting is let through first.</summary>
         public string[] PressedSoFar() => _form.Dispatcher.Invoke(() => _pressed.ToArray(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+
+        public void Rename(string title) => _form.Title = title;
 
         public T Get<T>(Func<TestWindow, T> read) => _form.Dispatcher.Invoke(() => read(this));
 

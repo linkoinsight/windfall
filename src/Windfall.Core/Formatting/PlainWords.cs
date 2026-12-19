@@ -1,12 +1,69 @@
 using System.Text.RegularExpressions;
+using Windfall.Core.Assistants;
 using Windfall.Core.Models;
 
 namespace Windfall.Core.Formatting;
 
+/// <summary>What is asked before something risky.</summary>
+/// <param name="Yes">What the button that goes ahead says, which is what it does.</param>
+public sealed record Question(string Text, string Why, string Yes, bool IsSerious);
+
 /// <summary>Says what a step is the way a person would, for the question on the screen.</summary>
 public static partial class PlainWords
 {
-    public static string Question(ActionStep step, UiElementNode? element, WindowInfo? window)
+    public static Question Ask(ActionStep step, UiElementNode? element, WindowInfo? window, RiskDecision decision) =>
+        new(Question(step, element, window), decision.Reason, Yes(step, element), decision.Tier == RiskTier.Destructive);
+
+    private static string Yes(ActionStep step, UiElementNode? element)
+    {
+        switch (step.Kind)
+        {
+            case ActionKind.TypeText or ActionKind.SetValueOrType: return "Type it";
+            case ActionKind.KeyCombo: return "Press it";
+            case ActionKind.OpenUrl or ActionKind.LaunchApp or ActionKind.OpenOrFocusApp: return "Open it";
+            case ActionKind.Drag: return "Drop it";
+        }
+        var name = (element is { Name.Length: > 0 } ? element.Name : step.TargetName ?? string.Empty).Trim();
+        // Two buttons that both say "Cancel" would be a riddle.
+        return name.Length is > 1 and <= 20 && !name.Contains('\n') && !name.Equals("Cancel", StringComparison.OrdinalIgnoreCase) ? name : "Press it";
+    }
+
+    /// <summary>For what an assistant wants to do by itself. The command or the address is shown in full below the question.</summary>
+    public static Question Ask(string assistant, OutsideStep step)
+    {
+        var (text, yes) = step.Kind switch
+        {
+            "execute" => ("run this command", "Run it"),
+            "fetch" => ("open this address", "Open it"),
+            "read" => ("read this", "Let it read"),
+            "edit" => ("change this file", "Change it"),
+            "delete" => ("delete this", "Delete it"),
+            "move" => ("move this", "Move it"),
+            _ => ("do this", "Let it")
+        };
+        return new Question($"Let {assistant} {text}?", step.What, yes, step.Kind is "execute" or "delete");
+    }
+
+    /// <summary>An everyday command as something that has been done: "Open Spotify" becomes "Opened Spotify".</summary>
+    public static string Done(string command)
+    {
+        foreach (var (now, then) in Past)
+            if (command.StartsWith(now, StringComparison.Ordinal) && (command.Length == now.Length || !char.IsLetter(command[now.Length])))
+                return then + command[now.Length..];
+        return command;
+    }
+
+    // The longer ones first.
+    private static readonly (string Now, string Then)[] Past =
+    [
+        ("Select all", "Selected all"), ("New tab", "Opened a new tab"), ("New document", "Opened a new document"), ("Zoom", "Zoomed"), ("Scroll", "Scrolled"), ("Page", "Went a page"),
+        ("Open", "Opened"), ("Reopen", "Reopened"), ("Close", "Closed"), ("Copy", "Copied"), ("Paste", "Pasted"), ("Undo", "Undone"), ("Redo", "Redone"), ("Save", "Saved"),
+        ("Enter", "Pressed Enter"), ("Back", "Went back"), ("Forward", "Went forward"), ("Refresh", "Refreshed"), ("Search", "Searched"), ("Type", "Typed"), ("Click", "Pressed"),
+        ("Press", "Pressed"), ("Switch", "Switched"), ("Focus", "Switched to"), ("Snap", "Moved"), ("Mute", "Muted"), ("Take", "Took"), ("Minimize", "Minimized"), ("Maximize", "Maximized"),
+        ("Restore", "Restored"), ("Show", "Showed"), ("Lock", "Locked"), ("To the", "Went to the"), ("Next", "Went to the next"), ("Previous", "Went to the previous")
+    ];
+
+    internal static string Question(ActionStep step, UiElementNode? element, WindowInfo? window)
     {
         var name = element is { Name.Length: > 0 } ? element.Name : step.TargetName;
         var place = Program(window) is { } program ? $" in {program}" : string.Empty;
@@ -29,9 +86,13 @@ public static partial class PlainWords
         const string appsFolder = @"shell:AppsFolder\";
         if (string.IsNullOrWhiteSpace(step.AppOrTitle)) return step.TargetName ?? "this program";
         if (!step.AppOrTitle.StartsWith(appsFolder, StringComparison.OrdinalIgnoreCase)) return step.AppOrTitle;
-        var address = step.AppOrTitle[appsFolder.Length..].Split('_', '!')[0].Split('\\')[^1];
+        var address = step.AppOrTitle.Split('\\')[^1];
+        // "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App" is how Windows writes a program from its store.
+        if (address.Contains('!')) address = address.Split('_', '!')[0];
         if (string.IsNullOrWhiteSpace(step.TargetName)) return address;
-        return address.Replace(" ", "").Contains(step.TargetName.Replace(" ", ""), StringComparison.OrdinalIgnoreCase) ? step.TargetName : $"{step.TargetName} ({address})";
+        var program = (address.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? address[..^4] : address.Split('.')[^1]).Replace(" ", "");
+        var said = step.TargetName.Replace(" ", "");
+        return said.Length >= 4 && program.EndsWith(said, StringComparison.OrdinalIgnoreCase) ? step.TargetName : $"{step.TargetName} ({address})";
     }
 
     /// <summary>The program's own name, which Windows programs put last in the title, after the document or the page.</summary>

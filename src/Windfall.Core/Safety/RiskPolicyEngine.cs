@@ -173,7 +173,7 @@ public sealed partial class RiskPolicyEngine
             SafetyMode.FullLive => tier switch
             {
                 RiskTier.Destructive =>
-                    new RiskDecision(tier, AllowedWithoutConfirm: false, HardBlocked: false, RequiresConfirmation: true, Reason: $"Destructive safeguard: {reason}"),
+                    new RiskDecision(tier, AllowedWithoutConfirm: false, HardBlocked: false, RequiresConfirmation: true, Reason: reason),
                 RiskTier.Forbidden =>
                     new RiskDecision(RiskTier.Forbidden, false, true, false, reason),
                 _ =>
@@ -281,7 +281,7 @@ public sealed partial class RiskPolicyEngine
             var field = targetElement ?? context.Focused;
             var hasLineBreak = step.EffectiveText.IndexOfAny(['\n', '\r']) >= 0;
             if (hasLineBreak && IsTerminal(targetWindow, field))
-                return (RiskTier.Elevated, "The text has a line break, which runs it as a command in this window.");
+                return (RiskTier.Elevated, "The text contains Enter, so this window runs it as a command at once.");
 
             // Text that is nothing but a line break is the Enter key under another name.
             if (hasLineBreak && step.EffectiveText.Trim().Length == 0)
@@ -302,7 +302,7 @@ public sealed partial class RiskPolicyEngine
         }
 
         if (step.Kind == ActionKind.Drag && context.DropTarget is { } drop && RecycleBin.IsMatch(RiskLexicon.Normalize(drop.Name)))
-            return (RiskTier.Destructive, $"Dropping on '{drop.Name}' deletes it.");
+            return (RiskTier.Destructive, $"Dropping it on “{drop.Name}” deletes it.");
 
         if (targetWindow is { IsElevated: true })
         {
@@ -334,14 +334,14 @@ public sealed partial class RiskPolicyEngine
             found = RiskLexicon.MatchLabel(RiskLexicon.SplitIdentifier(autoId));
 
         if (found is { Tier: RiskTier.Destructive } || DestructiveControlRegex.IsMatch(combined))
-            return (RiskTier.Destructive, $"“{(label.Length > 0 ? label : autoId)}” may delete something, cost money, or be impossible to undo.");
+            return (RiskTier.Destructive, "This may delete something, cost money or be impossible to undo.");
 
         if (RiskLexicon.IsPlainYes(safeLabel))
         {
             if (context.NearbyUnknown)
-                return (RiskTier.Elevated, $"The question that '{label}' answers could not be read.");
+                return (RiskTier.Elevated, $"The question that “{label}” answers could not be read.");
             if (RiskLexicon.MatchDialogText(context.NearbyText) is { } asked)
-                return (asked.Tier, $"'{label}' answers a question about '{asked.Word}'.");
+                return (asked.Tier, $"“{label}” answers a question about “{asked.Word}”.");
         }
         else if (RiskLexicon.IsApproval(safeLabel) && RiskLexicon.IsCookieNotice(context.NearbyText))
         {
@@ -349,7 +349,7 @@ public sealed partial class RiskPolicyEngine
         }
 
         if (found is not null || ElevatedControlRegex.IsMatch(combined))
-            return (RiskTier.Elevated, $"“{(label.Length > 0 ? label : autoId)}” may send, submit or start something.");
+            return (RiskTier.Elevated, "This may send or start something that cannot be taken back.");
 
         return null;
     }
@@ -371,7 +371,7 @@ public sealed partial class RiskPolicyEngine
             case "ctrl+d" when process.Equals("explorer", StringComparison.OrdinalIgnoreCase) && !inTextField:
                 return (RiskTier.Destructive, focused is null
                     ? "Delete removes whatever is selected."
-                    : $"Delete removes what is selected ('{focused.Name}').");
+                    : $"Delete removes what is selected: “{focused.Name}”.");
 
             case "ctrl+enter" or "ctrl+shift+enter" when !toAssistant:
                 return (RiskTier.Elevated, "Ctrl+Enter sends the message in most mail and chat programs.");
@@ -429,7 +429,7 @@ public sealed partial class RiskPolicyEngine
             var id = app[startMenu.Length..];
             var program = ProgramName(id);
             if (RiskLexicon.MatchLabel(RiskLexicon.SplitIdentifier(program)) is { Tier: RiskTier.Destructive } || program.StartsWith("unins", StringComparison.OrdinalIgnoreCase))
-                return (RiskTier.Destructive, $"'{program}' removes a program.");
+                return (RiskTier.Destructive, $"{program} removes a program.");
             return TerminalProcesses.Contains(program) || SystemTools.Contains(program) || id.Contains("terminal", StringComparison.OrdinalIgnoreCase) || id.Contains("powershell", StringComparison.OrdinalIgnoreCase) || id.Contains("://", StringComparison.Ordinal)
                 ? (RiskTier.Elevated, $"{program} can run commands and change the system.")
                 : (RiskTier.Benign, "Opens a program from the Start menu.");
@@ -443,10 +443,10 @@ public sealed partial class RiskPolicyEngine
         var colon = app.IndexOf(':');
         if (colon > 1 && colon < app.Length - 1 && !char.IsWhiteSpace(app[colon + 1]) && app.IndexOfAny(['\\', '/', ' ', '.']) is var other && (other < 0 || other > colon) &&
             app[..colon].ToLowerInvariant() is not ("http" or "https" or "mailto" or "ms-settings" or "file"))
-            return (RiskTier.Elevated, $"'{app}' hands instructions to another program.");
+            return (RiskTier.Elevated, "This hands instructions to another program.");
 
         return OpensUnknownProgram(app)
-            ? (RiskTier.Elevated, $"Starts the program file '{app}'.")
+            ? (RiskTier.Elevated, "This starts a program Windfall does not know.")
             : (RiskTier.Benign, $"Opening or focusing application '{app}'.");
     }
 
@@ -454,17 +454,17 @@ public sealed partial class RiskPolicyEngine
     {
         var url = step.EffectiveText.Trim();
         if (!string.IsNullOrWhiteSpace(step.AppOrTitle) && !IsKnownBrowser(step.AppOrTitle))
-            return (RiskTier.Elevated, $"Opens the address with '{step.AppOrTitle}', which is not a known browser.");
+            return (RiskTier.Elevated, $"It opens in {step.AppOrTitle}, which is not a browser Windfall knows.");
 
         var isMail = url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase);
         var hasScheme = url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 
         // Only what is certain to reach the browser counts. Windows would start "powershell" or "setup.exe", and hand "search-ms:" to another program.
         if (!isMail && !hasScheme && !WebHost.IsMatch(url))
-            return (RiskTier.Elevated, $"'{url}' is not a web address; it opens a file or a program on this computer.");
+            return (RiskTier.Elevated, "This is not a web address. It opens a file or a program on this computer.");
 
         if (!isMail && !hasScheme && ProgramExtensions.Contains(ExtensionOf(url)) && !url.Contains('/') && !url.EndsWith(".com", StringComparison.OrdinalIgnoreCase))
-            return (RiskTier.Elevated, $"'{url}' looks like a program file, not a web address.");
+            return (RiskTier.Elevated, "This looks like a program file, not a web address.");
 
         return (RiskTier.Benign, $"Navigating browser to '{url}'.");
     }

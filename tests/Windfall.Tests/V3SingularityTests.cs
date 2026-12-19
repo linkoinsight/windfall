@@ -1,7 +1,6 @@
 using System.IO;
 using Windfall.Audio;
 using Windfall.Core.Languages;
-using Windfall.Core.Brain;
 using Windfall.Core.FastPath;
 using Windfall.Core.Memory;
 using Windfall.Core.Models;
@@ -71,49 +70,6 @@ public sealed class V3SingularityTests
         Assert.Equal(ActionKind.OpenUrl, match.Steps[0].Kind);
         Assert.Equal(expectedBrowser, match.Steps[0].AppOrTitle);
         Assert.Equal(expectedUrl, match.Steps[0].EffectiveText);
-    }
-
-    [Fact]
-    public void AdaptiveBrainClassifier_RoutesVisualDeepAndFastQueriesAccurately()
-    {
-        var visual = AdaptiveBrainClassifier.Classify("I meant, can you see what do you see on the YouTube homepage?", BrainGear.Auto);
-        Assert.Equal("flash", visual.ModelTier);
-        Assert.True(visual.AttachScreenshot);
-
-        var deep = AdaptiveBrainClassifier.Classify("Analyze this architecture and debug the exception", BrainGear.Auto);
-        Assert.Equal("pro", deep.ModelTier);
-
-        var fast = AdaptiveBrainClassifier.Classify("Click the subscribe button", BrainGear.Auto);
-        Assert.Equal("flash_lite", fast.ModelTier);
-        Assert.False(fast.AttachScreenshot);
-
-        Assert.True(AdaptiveBrainClassifier.TryMatchGearSwitchVoiceCommand("Switch to Pro mode", out var gear));
-        Assert.Equal(BrainGear.Pro, gear);
-
-        Assert.True(AdaptiveBrainClassifier.TryMatchGearSwitchVoiceCommand("Okay, can you switch to Pro?", out var gear2));
-        Assert.Equal(BrainGear.Pro, gear2);
-    }
-
-    [Fact]
-    public void FocusedEditableInput_IsEmbeddedIntoVoicePromptForInPlaceRewriting()
-    {
-        var route = AdaptiveBrainClassifier.Classify("Fix what I just wrote", BrainGear.Auto);
-        var win = new WindowInfo(132670, "Building Windows YouTube ...", "Antigravity", 42, new ScreenRect(0, 0, 1920, 1128), true, false, false, false);
-        var focused = new FocusedInputInfo("Edit", "Ask anything", "i waned to see if windfal can fix ths", new ScreenRect(400, 980, 900, 80));
-
-        var prompt = Windfall.Core.Formatting.UiTreeFormatter.FormatVoicePrompt(
-            "Fix what I just wrote",
-            win,
-            route,
-            focusedInput: focused);
-
-        Assert.Contains("Focused Editable Input", prompt);
-        Assert.Contains("i waned to see if windfal can fix ths", prompt);
-        Assert.Contains("\"clearFirst\":true", prompt);
-        Assert.Contains("ZERO-SCHEMA-READ", prompt);
-        Assert.Contains("desktop_show_card", prompt);
-        Assert.Contains("desktop_inspect", prompt);
-        Assert.Contains("desktop_screenshot", prompt);
     }
 
     [Fact]

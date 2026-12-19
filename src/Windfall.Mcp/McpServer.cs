@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Windfall.Core.Formatting;
 using Windfall.Core.Ipc;
 using Windfall.Core.Models;
+using Windfall.Core.Safety;
 
 namespace Windfall.Mcp;
 
@@ -86,7 +87,7 @@ public sealed class McpStdioServer
             ["serverInfo"] = new JsonObject
             {
                 ["name"] = "windfall",
-                ["version"] = "0.3.0"
+                ["version"] = WindfallPaths.Version
             }
         };
     }

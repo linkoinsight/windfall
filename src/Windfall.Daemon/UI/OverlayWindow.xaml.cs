@@ -32,8 +32,8 @@ public partial class OverlayWindow : Window
 
     public bool IsGuiding => _steps.Count > 0;
 
-    /// <summary>What to tell the user to do now.</summary>
-    public event Action<string>? StepChanged;
+    /// <summary>How far one has come, and what to do now.</summary>
+    public event Action<string, string>? StepChanged;
 
     /// <summary>True when the last step was done, false when the guide was taken away.</summary>
     public event Action<bool>? Ended;
@@ -120,7 +120,7 @@ public partial class OverlayWindow : Window
         }
 
         var what = _steps[Math.Min(_current, _steps.Count - 1)].Label;
-        StepChanged?.Invoke(_goesOn ? $"{_current + 1} of {_steps.Count}: {what ?? "Click what is marked"}" : _banner ?? what ?? "Here");
+        StepChanged?.Invoke(_goesOn ? $"{_current + 1} of {_steps.Count}" : "", _goesOn ? what ?? "Click what is marked" : _banner ?? what ?? "Here");
     }
 
     private void Put(UIElement element, double x, double y)
