@@ -96,7 +96,9 @@ public sealed class ScreenCapturer
 
         // 4. Optional Set-of-Mark (SoM) numeric overlay tags painted in memory.
         var annotatedCount = 0;
-        if (request.AnnotateSetOfMark && _registry.LatestSnapshot is { } snap)
+        // Numbers belong on a picture only when they were read from the window in it.
+        if (request.AnnotateSetOfMark && _registry.LatestSnapshot is { } snap &&
+            (targetWindow is null || snap.TargetWindow.Handle == targetWindow.Handle))
         {
             annotatedCount = DrawSetOfMark(finalBitmap, sourceBounds, scaleX, scaleY, snap.Elements);
         }
@@ -124,6 +126,20 @@ public sealed class ScreenCapturer
             bounds = WindowEnumerator.GetVirtualScreenBounds();
         using var bmp = CaptureRegionBitmap(bounds);
         return ComputeDHash64(bmp);
+    }
+
+    /// <summary>The pixels of a part of the screen, kept in memory only, to tell whether a click changed anything.</summary>
+    public static ScreenFrame CaptureFrame(ScreenRect bounds)
+    {
+        using var bmp = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppRgb);
+        using (var g = Graphics.FromImage(bmp))
+            g.CopyFromScreen(bounds.X, bounds.Y, 0, 0, new Size(bounds.Width, bounds.Height), CopyPixelOperation.SourceCopy);
+
+        var pixels = new int[bounds.Width * bounds.Height];
+        var data = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
+        try { System.Runtime.InteropServices.Marshal.Copy(data.Scan0, pixels, 0, pixels.Length); }
+        finally { bmp.UnlockBits(data); }
+        return new ScreenFrame(bounds, pixels);
     }
 
     private static Bitmap CaptureRegionBitmap(ScreenRect bounds)
@@ -287,4 +303,42 @@ public sealed class ScreenCapturer
     }
 
     private static int Luma(Color c) => (c.R * 299 + c.G * 587 + c.B * 114) / 1000;
+}
+
+public sealed record ScreenFrame(ScreenRect Bounds, int[] Pixels)
+{
+    /// <summary>
+    /// True when the two pictures differ by more than a blinking text cursor. The caller leaves out the pressed control itself:
+    /// a button that only lights up under the press has not done anything.
+    /// </summary>
+    public bool DiffersFrom(ScreenFrame other, params ScreenRect[] ignore)
+    {
+        if (other.Bounds != Bounds)
+            return true;
+
+        int count = 0, minX = int.MaxValue, maxX = -1;
+        for (var y = 0; y < Bounds.Height; y++)
+        {
+            var a = Pixels.AsSpan(y * Bounds.Width, Bounds.Width);
+            var b = other.Pixels.AsSpan(y * Bounds.Width, Bounds.Width);
+            if (a.SequenceEqual(b)) continue;
+
+            for (var x = 0; x < a.Length; x++)
+            {
+                if (((a[x] ^ b[x]) & 0xFFFFFF) == 0 || IsIgnored(Bounds.X + x, Bounds.Y + y)) continue;
+                count++;
+                minX = Math.Min(minX, x);
+                maxX = Math.Max(maxX, x);
+                if (count >= 24 && maxX - minX > 8) return true;
+            }
+        }
+        return false;
+
+        bool IsIgnored(int px, int py)
+        {
+            foreach (var area in ignore)
+                if (area.Contains(px, py)) return true;
+            return false;
+        }
+    }
 }

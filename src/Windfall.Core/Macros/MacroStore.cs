@@ -84,6 +84,7 @@ public sealed class MacroStore
         }
 
         Directory.CreateDirectory(targetDir);
+        steps = steps.Select(Portable).ToArray();
 
         var macro = new MacroDefinition(
             Name: sanitized,
@@ -98,6 +99,12 @@ public sealed class MacroStore
         File.WriteAllText(path, JsonSerializer.Serialize(macro, ConfigLoader.JsonOptions));
         return macro;
     }
+
+    /// <summary>
+    /// The step without numbers that only meant something the moment it was recorded. A control is found again by its name;
+    /// element numbers and window handles belong to one session and would point at something else the next time.
+    /// </summary>
+    public static ActionStep Portable(ActionStep step) => step with { ElementId = null, WindowHandle = null };
 
     public static IReadOnlyList<ActionStep> BindParameters(
         MacroDefinition macro,
@@ -125,7 +132,7 @@ public sealed class MacroStore
             return output;
         }
 
-        return macro.Steps.Select(s => s with
+        return macro.Steps.Select(Portable).Select(s => s with
         {
             Text = s.Text is null ? null : Substitute(s.Text),
             AppOrTitle = s.AppOrTitle is null ? null : Substitute(s.AppOrTitle),

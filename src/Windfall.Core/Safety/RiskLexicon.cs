@@ -1,0 +1,236 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using Windfall.Core.Models;
+
+namespace Windfall.Core.Safety;
+
+/// <summary>
+/// Words on buttons and menu items that send, publish, delete, pay or sign, in the languages Windfall is used in.
+/// More words only ever lead to more questions, never to an action running unasked.
+/// </summary>
+public static class RiskLexicon
+{
+    // Cannot be undone, loses work, or costs money. Counted anywhere in a short label.
+    private static readonly string[] Destructive =
+    [
+        // English
+        "delete", "remove", "erase", "wipe", "uninstall", "buy", "buy now", "purchase", "pay", "pay now", "place order", "order now",
+        "complete purchase", "complete order", "confirm order", "confirm payment", "place bid", "donate", "send money", "transfer money", "transfer funds",
+        "clear all", "clear data", "clear history", "clear browsing data", "empty trash", "empty bin", "empty recycle bin", "empty folder",
+        "move to trash", "move to bin", "move to recycle bin", "discard", "don't save", "dont save", "reset this pc", "factory reset",
+        "cancel subscription", "cancel membership", "close account", "deactivate account", "end subscription",
+        // Swedish
+        "ta bort", "radera", "avinstallera", "formatera", "betala", "köp", "köp nu", "slutför köp", "slutför köpet", "genomför köp", "bekräfta köp",
+        "beställ", "slutför beställning", "slutför beställningen", "skicka beställning", "slutför betalning", "lägg order", "lägg bud", "överför", "för över", "swisha",
+        "töm papperskorgen", "töm mappen", "töm", "rensa allt", "rensa historik", "rensa data", "rensa webbdata", "rensa nu", "släng", "kasta",
+        "flytta till papperskorgen", "spara inte", "kassera", "makulera", "återkalla", "säg upp", "avsluta konto", "avsluta kontot", "avsluta abonnemang",
+        "avsluta prenumeration", "avsluta prenumerationen", "återställ datorn", "fabriksåterställ", "fabriksåterställning", "starta om", "donera",
+        // Norwegian, Danish
+        "slett", "slet", "fjern", "kjøp", "køb", "betal", "bestill", "bestil", "overfør", "avinstaller", "afinstaller", "tøm papirkurven", "tøm papirkurv",
+        "ikke lagre", "gem ikke", "kasser", "forkast",
+        // Finnish
+        "poista", "osta", "maksa", "tilaa", "tyhjennä roskakori", "älä tallenna", "hylkää",
+        // German
+        "löschen", "entfernen", "kaufen", "jetzt kaufen", "bezahlen", "jetzt bezahlen", "jetzt zahlen", "bestellen", "jetzt bestellen", "zahlungspflichtig bestellen",
+        "überweisen", "deinstallieren", "formatieren", "papierkorb leeren", "nicht speichern", "verwerfen", "kündigen", "zurücksetzen", "herunterfahren", "neu starten",
+        // French
+        "supprimer", "effacer", "acheter", "payer", "commander", "valider la commande", "passer la commande", "effectuer le virement", "virer", "désinstaller", "formater",
+        "vider la corbeille", "ne pas enregistrer", "résilier", "retirer", "redémarrer",
+        // Spanish
+        "eliminar", "borrar", "comprar", "pagar", "realizar pedido", "hacer pedido", "transferir", "desinstalar", "formatear", "vaciar papelera", "vaciar la papelera",
+        "no guardar", "descartar", "quitar", "reiniciar",
+        // Italian
+        "elimina", "cancella", "rimuovi", "acquista", "compra", "paga", "ordina ora", "effettua ordine", "trasferisci", "effettua bonifico", "disinstalla", "formatta",
+        "svuota cestino", "non salvare", "scarta", "riavvia",
+        // Dutch
+        "verwijderen", "verwijder", "alles wissen", "gegevens wissen", "kopen", "koop nu", "betalen", "betaal", "bestellen", "bestelling plaatsen", "overmaken", "prullenbak legen",
+        "niet opslaan", "weggooien", "opnieuw opstarten",
+        // Portuguese
+        "excluir", "apagar", "remover", "finalizar compra", "finalizar pedido", "esvaziar lixeira", "esvaziar reciclagem", "não salvar", "não guardar",
+        // Polish
+        "usuń", "kup", "kup teraz", "kupuję", "zapłać", "zamów", "zamawiam", "przelej", "odinstaluj", "formatuj", "opróżnij kosz", "nie zapisuj", "odrzuć"
+    ];
+
+    // Reaches other people or commits the user, but is not destructive in itself. Counted anywhere in a short label.
+    private static readonly string[] Elevated =
+    [
+        "install", "installera", "installieren", "instalar", "installa", "installeren", "asenna", "zainstaluj", "instaluj",
+        "send", "send now", "submit", "publish", "reply and send", "subscribe", "unsubscribe", "approve", "confirm booking", "book now", "sign and send", "sign document",
+        "skicka", "skicka in", "skicka nu", "lämna in", "publicera", "lägg upp", "prenumerera", "avprenumerera", "godkänn", "attestera", "signera", "underteckna", "skriv under",
+        "boka", "boka nu", "bekräfta", "bekräfta bokning", "bekräfta betalning", "ansök",
+        "send inn", "indsend", "publiser", "udgiv", "offentliggør", "abonner", "godkjenn", "godkend", "signer", "underskriv", "bekreft", "bekræft", "bestill time",
+        "lähetä", "julkaise", "hyväksy", "allekirjoita", "varaa", "vahvista",
+        "senden", "absenden", "abschicken", "einreichen", "veröffentlichen", "abonnieren", "genehmigen", "unterschreiben", "buchen", "bestätigen",
+        "envoyer", "soumettre", "publier", "s'abonner", "se désabonner", "approuver", "signer", "réserver", "confirmer",
+        "enviar", "publicar", "suscribirse", "aprobar", "firmar", "reservar", "confirmar",
+        "invia", "pubblica", "abbonati", "approva", "firma documento", "firma ora", "firma e invia", "prenota", "conferma",
+        "verzenden", "versturen", "verstuur", "indienen", "publiceren", "abonneren", "goedkeuren", "ondertekenen", "boeken", "bevestigen",
+        "submeter", "assinar", "aprovar",
+        "wyślij", "opublikuj", "zatwierdź", "podpisz", "zarezerwuj", "potwierdź"
+    ];
+
+    // Verbs that are just as often nouns ("Latest post", "Book review", "Order history"): counted only when the label starts with them.
+    private static readonly string[] DestructiveAtStart = ["transfer", "order", "reset", "stäng av", "shut down"];
+    private static readonly string[] ElevatedAtStart = ["post", "book", "sign", "reserve", "confirm", "svara och skicka", "dela offentligt"];
+
+    // "Run" starts a program on a warning, and is just a word in "Run and Debug" or "Run in background". Counted only as the whole label.
+    private static readonly Regex Starts = new(
+        @"^\W*(?:run|execute|installer|kör|kjør|suorita|ausführen|trotzdem ausführen|exécuter|ejecutar|esegui|uitvoeren|executar|uruchom)" +
+        @"(?: (?:anyway|now|this|the|file|script|command|program|as administrator|ändå|nu|nå|filen|skriptet|kommandot|programmet|som administratör|maintenant|quand même|de todos modos|comunque|toch|mimo to))*\W*$" +
+        @"|^\W*starta ändå\W*$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    // Everyday labels that contain a risk word and are harmless. Removed before the words above are looked for.
+    private static readonly Regex Harmless = Words(
+        @"(?:clear|remove|reset|ta bort|rensa|återställ|entfernen|supprimer|quitar) (?:the )?(?:all )?(?:filters?|formatting|highlight(?:ing)?|sort(?:ing)?|search|zoom|layout|view|bookmark|filter|filtret|formatering|markering|sökning|zoom|vy|bokmärke)",
+        @"(?:godkänn|approve|bekräfta|confirm|genehmigen|approuver|aprobar|approva|goedkeuren) (?:alla|all|alle|alles|tout|todo|tutto)?\s?(?:cookies|kakor|nödvändiga|necessary)",
+        @"godkänn alla", @"send(?: to)? back(?:ward|wards)?", @"send backward", @"bring forward", @"placera längst bak",
+        @"sign (?:in|up|out|on|off)", @"don't (?:run|install|send)", @"kör inte", @"installera inte", @"skicka inte", @"order (?:by|history|details|status|number|summary|confirmation)", @"post(?:al)? ?(?:code|number)", @"postnummer",
+        @"book ?marks?", @"stäng av (?:ljud(?:et)?|mikrofon(?:en)?|kamera(?:n)?|video(?:n)?|undertexter|aviseringar|notiser|bildtext)", @"reset (?:password|zoom)",
+        @"transfer(?:s|red)? (?:history|status|speed)", @"starta om (?:video(?:n)?|från början)", @"töm sökfältet", @"check ?out (?:branch|tag|a branch)");
+
+    private static readonly Regex DestructiveAnywhere = Words(Destructive.Select(Regex.Escape).ToArray());
+    private static readonly Regex ElevatedAnywhere = Words(Elevated.Select(Regex.Escape).ToArray());
+    private static readonly Regex DestructiveStart = Words(atStart: true, [.. Destructive.Concat(DestructiveAtStart).Select(Regex.Escape)]);
+    private static readonly Regex ElevatedStart = Words(atStart: true, [.. Elevated.Concat(ElevatedAtStart).Select(Regex.Escape)]);
+
+    // How a question in a dialog describes what is about to happen.
+    private static readonly Regex DialogConsequence = Words(
+        @"cannot be undone", @"can't be undone", @"can not be undone", @"permanently", @"will be (?:deleted|removed|erased|lost|charged|sent)",
+        @"kan inte ångras", @"går inte att ångra", @"permanent", @"för alltid", @"raderas", @"tas bort", @"försvinner", @"förlorade?", @"debiteras", @"dras från",
+        @"kan ikke (?:angres|fortrydes)", @"slettes", @"rückgängig gemacht werden", @"gelöscht", @"endgültig", @"irréversible", @"définitivement",
+        @"no se puede deshacer", @"permanentemente", @"irreversibile", @"definitivamente", @"ongedaan worden gemaakt", @"permanentemente", @"nie można cofnąć", @"trwale", @"ei voi kumota");
+
+    private static readonly HashSet<string> PlainYes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ok", "okay", "yes", "yes to all", "continue", "proceed", "confirm", "start", "apply", "accept", "i agree", "agree",
+        "ja", "ja till alla", "fortsätt", "bekräfta", "starta", "acceptera", "jag godkänner", "fortsett", "fortsæt", "bekreft", "bekræft",
+        "kyllä", "jatka", "vahvista", "fortfahren", "weiter", "bestätigen", "starten", "oui", "continuer", "confirmer", "accepter", "démarrer",
+        "sí", "si", "continuar", "confirmar", "aceptar", "iniciar", "sì", "continua", "conferma", "accetta", "avvia",
+        "doorgaan", "bevestigen", "accepteren", "sim", "aceitar", "tak", "kontynuuj", "potwierdź"
+    };
+
+    /// <summary>The risk of pressing something with this label, or null when nothing in it looks risky.</summary>
+    public static (RiskTier Tier, string Word)? MatchLabel(string? label, bool firstWordOnly = false)
+    {
+        var text = WithoutHarmless(Normalize(label));
+        if (text.Length == 0)
+            return null;
+
+        // A long label is a headline or a file name ("How to delete a page - Wiki"); there the verb counts only when it comes first.
+        var isShort = !firstWordOnly && !IsLong(text);
+
+        var match = DestructiveStart.Match(text);
+        if (!match.Success && isShort) match = DestructiveAnywhere.Match(text);
+        if (match.Success) return (RiskTier.Destructive, match.Value);
+
+        match = ElevatedStart.Match(text);
+        if (!match.Success && isShort) match = ElevatedAnywhere.Match(text);
+        if (!match.Success && !firstWordOnly) match = Starts.Match(text);
+        return match.Success ? (RiskTier.Elevated, match.Value) : null;
+    }
+
+    /// <summary>The label without phrases that only sound risky, such as "remove filter" or "sign in".</summary>
+    public static string WithoutHarmless(string label) => Harmless.Replace(label, " ").Trim();
+
+    public static bool IsLong(string text) => text.Count(char.IsWhiteSpace) >= 6;
+
+    /// <summary>The risk described by the text around a plain "OK" or "Yes" button.</summary>
+    public static (RiskTier Tier, string Word)? MatchDialogText(string? text)
+    {
+        var norm = Normalize(text);
+        if (norm.Length == 0)
+            return null;
+        // "Continue" next to a price is a purchase until somebody says otherwise.
+        var match = Amount.Match(norm);
+        if (!match.Success) match = DialogConsequence.Match(norm);
+        if (!match.Success) match = DestructiveAnywhere.Match(norm);
+        if (match.Success) return (RiskTier.Destructive, match.Value);
+        match = ElevatedAnywhere.Match(norm);
+        return match.Success ? (RiskTier.Elevated, match.Value) : null;
+    }
+
+    private static readonly HashSet<string> Approval = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "approve", "godkänn", "godkend", "godkjenn", "hyväksy", "genehmigen", "approuver", "aprobar", "approva", "goedkeuren", "aprovar", "zatwierdź"
+    };
+    private static readonly Regex Cookies = Words("cookies?", "kakor", "cookie-?filer", "evästeet", "evästeitä", "informasjonskapsler");
+
+    private static readonly Regex Amount = new(
+        @"(?:\p{Sc}|\b(?:sek|eur|usd|gbp|nok|dkk|chf|pln))\s?\d|\d\s?(?:\p{Sc}|(?:kr|:-|sek|nok|dkk|eur|euros?|usd|gbp|chf|zł|pln)(?![\p{L}\p{N}]))",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex InTheUsersName = new(
+        @"^\W*(?:yes|i |click here|ja|jag |klicka här|klikk her|klik her|kyllä|ich |hier klicken|oui|je |cliquez|sí|sì|clic|haga clic|klik hier|sim|tak)(?![\p{L}\p{N}])|^\W*(?:i|jag|ich|je) ",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>"Approve" and nothing more; "Approve payment" says by itself what it is.</summary>
+    public static bool IsApproval(string? label) => Approval.Contains(Normalize(label).Trim(' ', '.', '!'));
+
+    /// <summary>True for a short text about cookies that talks of nothing risky, not for a whole page that has a cookie line in it.</summary>
+    public static bool IsCookieNotice(string? text) =>
+        Normalize(text) is { Length: > 0 and < 600 } notice && Cookies.IsMatch(notice) && MatchDialogText(notice) is null;
+
+    /// <summary>"Yes, delete my account…" or "Click here to pay…": a long link that is an answer and not a headline.</summary>
+    public static bool SpeaksForTheUser(string label) => InTheUsersName.IsMatch(label);
+
+    /// <summary>True for "OK", "Ja", "Continue" and the like, whose meaning is in the question next to them.</summary>
+    public static bool IsPlainYes(string? label) => PlainYes.Contains(Normalize(label).Trim(' ', '.', '!', '…'));
+
+    /// <summary>The text as a person reads it: compatibility forms folded, invisible characters and access-key marks dropped, spaces collapsed.</summary>
+    public static string Normalize(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return string.Empty;
+
+        var sb = new StringBuilder(text.Length);
+        var pendingSpace = false;
+        foreach (var ch in text.Normalize(NormalizationForm.FormKC))
+        {
+            if (char.IsWhiteSpace(ch) || ch is '_')
+            {
+                pendingSpace = sb.Length > 0;
+                continue;
+            }
+            if (ch == '&' || CharUnicodeInfo.GetUnicodeCategory(ch) is UnicodeCategory.Format or UnicodeCategory.Control)
+                continue;
+            if (pendingSpace)
+            {
+                sb.Append(' ');
+                pendingSpace = false;
+            }
+            sb.Append(ch is '’' or '‘' or '´' ? '\'' : ch);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>"btnDeleteAll" and "delete-all_button" read as separate words, for controls that only carry a technical id.</summary>
+    public static string SplitIdentifier(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+            return string.Empty;
+        var sb = new StringBuilder(id.Length + 8);
+        for (var i = 0; i < id.Length; i++)
+        {
+            var ch = id[i];
+            if (!char.IsLetterOrDigit(ch))
+            {
+                sb.Append(' ');
+                continue;
+            }
+            var startsWord = i > 0 && char.IsUpper(ch) &&
+                             (char.IsLower(id[i - 1]) || (i + 1 < id.Length && char.IsUpper(id[i - 1]) && char.IsLower(id[i + 1])));
+            if (startsWord) sb.Append(' ');
+            sb.Append(ch);
+        }
+        return Normalize(sb.ToString());
+    }
+
+    internal static Regex Words(params string[] alternatives) => Words(false, alternatives);
+
+    private static Regex Words(bool atStart, string[] alternatives) => new(
+        (atStart ? @"^\W*" : @"(?<![\p{L}\p{N}])") +
+        "(?:" + string.Join('|', alternatives.OrderByDescending(a => a.Length)) + @")(?![\p{L}\p{N}])",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+}

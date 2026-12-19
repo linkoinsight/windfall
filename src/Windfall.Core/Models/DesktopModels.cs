@@ -187,12 +187,17 @@ public sealed record ActionStep(
     public string EffectiveText => Text ?? Value ?? Url ?? string.Empty;
 }
 
+/// <param name="ExpectedWindow">The window the user was in when they asked. Keys and text without a target go there and nowhere else.</param>
 public sealed record ActionBatchRequest(
     IReadOnlyList<ActionStep> Steps,
     bool? DryRunOverride = null,
     string? IntentSummary = null,
-    string? WorkspacePath = null);
+    string? WorkspacePath = null,
+    long? ExpectedWindow = null);
 
+/// <param name="Verified">
+/// True when the result was read back and is right, false when it was looked for and not seen, null when there was nothing to check it against.
+/// </param>
 public sealed record ActionStepOutcome(
     int Index,
     ActionKind Kind,
@@ -201,8 +206,10 @@ public sealed record ActionStepOutcome(
     bool Blocked,
     string Status,
     string? Detail = null,
-    ScreenRect? TargetBounds = null);
+    ScreenRect? TargetBounds = null,
+    bool? Verified = null);
 
+/// <param name="Unconfirmed">Steps that were carried out but whose effect could not be seen.</param>
 public sealed record ActionBatchResult(
     bool Succeeded,
     bool InterruptedByHuman,
@@ -211,7 +218,8 @@ public sealed record ActionBatchResult(
     bool UacBlocked,
     long ElapsedMs,
     string Summary,
-    IReadOnlyList<ActionStepOutcome> Outcomes);
+    IReadOnlyList<ActionStepOutcome> Outcomes,
+    int Unconfirmed = 0);
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum OverlayAnnotationKind

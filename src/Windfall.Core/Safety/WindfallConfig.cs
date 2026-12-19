@@ -37,7 +37,11 @@ public sealed record WindfallConfig
         "nordpass",
         "enpass",
         "credentialuibroker",
-        "consent"
+        "consent",
+        "bankid",
+        "protonpass",
+        "proton pass",
+        "roboform"
     ];
 
     public IReadOnlyList<string> PrivacyExcludeTitlePatterns { get; init; } =
@@ -51,7 +55,24 @@ public sealed record WindfallConfig
         "windows security",
         "credential manager",
         "sign in - bank",
-        "online banking"
+        "online banking",
+        "inkognito",
+        "windows-säkerhet",
+        "lösenordshanterare",
+        "autentiseringsuppgifter",
+        "internetbank",
+        "bankid",
+        "windows-sicherheit",
+        "passwort-manager",
+        "online-banking",
+        "navigation privée",
+        "incógnito",
+        "navegación privada",
+        "navigazione in incognito",
+        "privévenster",
+        "nettbank",
+        "netbank",
+        "verkkopankki"
     ];
 
     public IReadOnlyList<string> ProtectedControlPatterns { get; init; } = [];
@@ -91,6 +112,9 @@ public static class WindfallPaths
 
 public static class ConfigLoader
 {
+    // A settings file written by an earlier version holds the list of that day. The built-in names always count too.
+    private static readonly WindfallConfig BuiltIn = new();
+
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -203,7 +227,7 @@ public static class ConfigLoader
             ? processName[..^4]
             : processName;
 
-        if (config.PrivacyExcludeProcesses.Any(p =>
+        if (config.PrivacyExcludeProcesses.Concat(BuiltIn.PrivacyExcludeProcesses).Any(p =>
             normProc.Equals(p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? p[..^4] : p,
                 StringComparison.OrdinalIgnoreCase)))
         {
@@ -211,7 +235,7 @@ public static class ConfigLoader
         }
 
         if (!string.IsNullOrEmpty(title) &&
-            config.PrivacyExcludeTitlePatterns.Any(pat =>
+            config.PrivacyExcludeTitlePatterns.Concat(BuiltIn.PrivacyExcludeTitlePatterns).Any(pat =>
                 title.Contains(pat, StringComparison.OrdinalIgnoreCase)))
         {
             return true;

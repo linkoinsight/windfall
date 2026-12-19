@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Windows;
 using System.Windows.Automation;
 using Windfall.Core.Models;
@@ -6,154 +5,6 @@ using Windfall.Core.Safety;
 using Windfall.Native.Win32;
 
 namespace Windfall.Native.Uia;
-
-public sealed class ElementRegistry
-{
-    private readonly ConcurrentDictionary<int, UiElementNode> _elements = new();
-    private readonly ConcurrentDictionary<int, AutomationElement> _liveHandles = new();
-    private long _snapshotCounter;
-    private UiTreeSnapshot? _latestSnapshot;
-
-    public UiTreeSnapshot? LatestSnapshot => _latestSnapshot;
-
-    public UiTreeSnapshot RegisterSnapshot(
-        WindowInfo window,
-        IReadOnlyList<UiElementNode> elements,
-        IReadOnlyDictionary<int, AutomationElement>? liveHandles,
-        int totalVisited,
-        bool truncated)
-    {
-        _elements.Clear();
-        _liveHandles.Clear();
-
-        foreach (var el in elements)
-            _elements[el.Id] = el;
-
-        if (liveHandles is not null)
-        {
-            foreach (var (id, handle) in liveHandles)
-                _liveHandles[id] = handle;
-        }
-
-        var snap = new UiTreeSnapshot(
-            SnapshotId: Interlocked.Increment(ref _snapshotCounter),
-            CapturedAtUtc: DateTimeOffset.UtcNow,
-            TargetWindow: window,
-            Elements: elements,
-            TotalVisited: totalVisited,
-            Truncated: truncated);
-
-        _latestSnapshot = snap;
-        return snap;
-    }
-
-    public bool TryGetElement(int id, out UiElementNode? node) => _elements.TryGetValue(id, out node);
-
-    /// <summary>
-    /// 2ms Direct UIA invocation — activates buttons, tabs, menu items, and checkboxes
-    /// without moving or hijacking the user's physical mouse cursor!
-    /// </summary>
-    public bool TryInvokeDirect(int id, out string patternUsed)
-    {
-        patternUsed = string.Empty;
-        if (!_liveHandles.TryGetValue(id, out var live) ||
-            !_elements.TryGetValue(id, out var node) ||
-            node.IsPassword)
-        {
-            return false;
-        }
-
-        try
-        {
-            if (live.TryGetCurrentPattern(InvokePattern.Pattern, out var invObj) && invObj is InvokePattern inv)
-            {
-                inv.Invoke();
-                patternUsed = "InvokePattern";
-                return true;
-            }
-
-            if (live.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var selObj) && selObj is SelectionItemPattern sel)
-            {
-                sel.Select();
-                patternUsed = "SelectionItemPattern";
-                return true;
-            }
-
-            if (live.TryGetCurrentPattern(TogglePattern.Pattern, out var togObj) && togObj is TogglePattern tog)
-            {
-                tog.Toggle();
-                patternUsed = "TogglePattern";
-                return true;
-            }
-
-            if (live.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out var expObj) && expObj is ExpandCollapsePattern exp)
-            {
-                if (exp.Current.ExpandCollapseState == ExpandCollapseState.Collapsed)
-                    exp.Expand();
-                else
-                    exp.Collapse();
-                patternUsed = "ExpandCollapsePattern";
-                return true;
-            }
-        }
-        catch
-        {
-            // Element went stale or refused COM pattern; caller falls back cleanly to SendInput.
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// 2ms Direct UIA text assignment without touching clipboard or keyboard.
-    /// </summary>
-    public bool TrySetValueDirect(int id, string text)
-    {
-        if (!_liveHandles.TryGetValue(id, out var live) ||
-            !_elements.TryGetValue(id, out var node) ||
-            node.IsPassword)
-        {
-            return false;
-        }
-
-        try
-        {
-            if (live.TryGetCurrentPattern(ValuePattern.Pattern, out var valObj) &&
-                valObj is ValuePattern vp &&
-                !vp.Current.IsReadOnly)
-            {
-                vp.SetValue(text);
-                return true;
-            }
-        }
-        catch
-        {
-            // Caller falls back to clipboard-preserving paste.
-        }
-
-        return false;
-    }
-
-    public bool TryFocusDirect(int id)
-    {
-        if (!_liveHandles.TryGetValue(id, out var live) ||
-            !_elements.TryGetValue(id, out var node) ||
-            node.IsPassword)
-        {
-            return false;
-        }
-
-        try
-        {
-            live.SetFocus();
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-}
 
 public sealed class UiTreeInspector
 {
@@ -228,6 +79,7 @@ public sealed class UiTreeInspector
     /// <summary>
     /// Removes occluded background Electron/Chromium RootWebArea documents (such as hidden OAuth or preload webviews
     /// occupying the same full-window viewport behind the active document) and renumbers IDs contiguously [1..N].
+    /// These are positions in one reading; <see cref="ElementRegistry"/> turns them into the lasting numbers a model is shown.
     /// </summary>
     public static (IReadOnlyList<UiElementNode> Elements, IReadOnlyDictionary<int, AutomationElement>? Handles) PruneOccludedBackgroundWebAreas(
         WindowInfo winInfo,
@@ -615,7 +467,7 @@ public sealed class UiTreeInspector
         return null;
     }
 
-    private static ScreenRect ToScreenRect(object? rectObj)
+    internal static ScreenRect ToScreenRect(object? rectObj)
     {
         if (rectObj is Rect r && !r.IsEmpty && !double.IsInfinity(r.X) && !double.IsInfinity(r.Y) && !double.IsNaN(r.Width))
         {
@@ -628,7 +480,7 @@ public sealed class UiTreeInspector
         return new ScreenRect(0, 0, 0, 0);
     }
 
-    private static string NormalizeControlType(ControlType? ct)
+    internal static string NormalizeControlType(ControlType? ct)
     {
         if (ct is null) return "Unknown";
         var prog = ct.ProgrammaticName;

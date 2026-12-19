@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-38bdf8.svg)](./LICENSE)
 [![Platform: Windows 11](https://img.shields.io/badge/Platform-Windows%2011-0ea5e9.svg)](#quick-start-windows-11)
 
-**The open-source (MIT), Windows 11-native voice & desktop agent**—bringing **OpenAI Skydive**-grade silent visual fluidity, **2 ms Direct Windows UI Automation** (including deep Electron & Chromium DOM awakening), a **60fps AI Virtual Cursor**, and **zero-token `"Hey Windfall"` streaming neural speech** to **Google Antigravity**, **Claude Code**, **Cursor**, and **Codex** on your existing subscription.
+**The open-source (MIT), Windows 11-native voice & desktop agent**—bringing **OpenAI Skydive**-grade silent visual fluidity, **direct Windows UI Automation** (including deep Electron & Chromium DOM awakening), a **60fps AI Virtual Cursor**, and **zero-token `"Hey Windfall"` streaming neural speech** to **Google Antigravity**, **Claude Code**, **Cursor**, and **Codex** on your existing subscription.
 
 ---
 
@@ -12,7 +12,7 @@
 
 | Capability | Legacy Screenshot Agents | OpenAI Skydive | **Windfall v3 (Windows 11)** |
 | :--- | :--- | :--- | :--- |
-| **Action Speed** | 5–15s screenshot loops | ~300 clicks/min on video | **2 ms Direct UIA (`InvokePattern` / `ValuePattern`)** + `<90 ms` local reflexes |
+| **Action Speed** | 5–15s screenshot loops | ~300 clicks/min on video | **Direct UIA (`InvokePattern` / `ValuePattern`)**: a press takes a few ms, checking that something came of it about 0.2 s more. Common commands run locally, without a model |
 | **Physical Mouse Hijacking** | Steals your mouse on every click | Dedicated cursor | **60fps Overlay AI Virtual Cursor** (physical mouse stays put on UIA controls!) |
 | **Voice & Idle Token Burn** | Cloud STT / manual push-to-talk | Burns weekly quota while session stays open | **0 cloud tokens while listening** (`Silero VAD v5` + `Streaming Zipformer` + `Whisper.net`) |
 | **Mid-Sentence Pauses** | Cuts off mid-thought | Streaming audio | **Semantic Thought-Hold VAD** (240 ms crisp command / 680 ms mid-clause hold) |
@@ -27,7 +27,7 @@
 ```text
 Windfall.sln
 ├── src/Windfall.Core/     # Models, Tiered Safety & Privacy Shield, Adaptive 3-Gear Brain, Memory Store, Local Reflex Router
-├── src/Windfall.Native/   # Win32 Per-Monitor DPI v2, Continuous 0ms SetWinEventHook World Model, Chromium Deep-UIA, SendInput, Hooks
+├── src/Windfall.Native/   # Win32 Per-Monitor DPI v2, Event-driven SetWinEventHook World Model, Chromium Deep-UIA, SendInput, Hooks
 ├── src/Windfall.Audio/    # Sherpa-ONNX Silero VAD v5, 40ms Streaming Zipformer partials, Thought-Hold Coalescer, 12-thread Whisper
 ├── src/Windfall.Daemon/   # Click-through WPF Overlay (WDA_EXCLUDEFROMCAPTURE), 60fps AI Cursor, Auto-Advancing Guide Mode, Glass Pill
 ├── src/Windfall.Mcp/      # 16-tool stdio MCP server (2025-03-26) over ACL-secured Windows Named Pipe
@@ -63,9 +63,19 @@ Then open **Plugins → Installed → Windfall Desktop** in Antigravity and clic
 - **`✕` Pill Button / `Ctrl+Shift+Space` / *"close Windfall"*:** Completely hides the Windfall bar & overlay from your screen and shuts off the microphone (`0` mic access). Press **`Ctrl+Space`**, **`Ctrl+Shift+Space`**, or double-click the Windfall system-tray icon anytime to bring it right back.
 - **`Esc` (Single) / `Esc` ×2 (within 900 ms) or `"Stop"`:** Single `Esc` dismisses any floating reply card; `Esc` ×2 latches the hard emergency stop and releases all modifier keys immediately.
 - **Pill Brain Gear (`Auto` / `Lite` / `Pro`):**
-  - `Auto`: `<90 ms` 0-token local reflex for apps/URLs/UIA clicks → `flash_lite` for routine UI → `flash` + 25 ms screenshot for *"what do you see?"* → `pro` for deep reasoning/coding.
+  - `Auto`: 0-token local reflex for apps/URLs/UIA clicks → `flash_lite` for routine UI → `flash` + 25 ms screenshot for *"what do you see?"* → `pro` for deep reasoning/coding.
 - **Pill Safety Mode (`Tiered` / `Dry-Run` / `Live`):**
-  - `Tiered` *(default)*: Auto-allows read/guide & benign actions; prompts interactive confirmation for elevated/destructive actions; **always hard-blocks** password fields (`IsPassword`) and Privacy Shield apps (`1Password`, `Bitwarden`, `KeePass`, `InPrivate`/`Incognito`).
+  - `Tiered` *(default)*: Auto-allows read/guide & benign actions; asks before elevated/destructive ones; **hard-blocks** password fields and Privacy Shield windows (`1Password`, `Bitwarden`, `KeePass`, BankID, online banks, private browsing) in every mode.
+
+### What Windfall checks
+
+- **The control it was shown is the control it presses.** A number belongs to one control for as long as Windfall runs. If the control is gone, says something else, or a name fits more than one, nothing is pressed and the model is told why.
+- **It asks before it sends, pays, deletes, installs or runs something** (in `Live`, only before what cannot be undone or costs money)**.** Buttons are judged in English, Swedish, Norwegian, Danish, Finnish, German, French, Spanish, Italian, Dutch, Portuguese and Polish, and a plain *OK* or *Yes* by the question next to it. Shortcuts, Enter, typed commands, programs and addresses are judged too. If a program does not say where the cursor is, Windfall asks before it types.
+- **A yes is a mouse click.** The question never takes the keyboard, so typing cannot answer it. It closes as a no on `Esc` or after a minute, and nothing else runs while it is open.
+- **It says what it saw.** Typed text and tick boxes are read back, and after a click the window is watched for a change. The model gets `verified`: true when the result was read back, false when it was looked for and not seen, empty when it could not be checked.
+- **Your clipboard comes back** after a paste, with pictures, files and formatting, and what Windfall pastes stays out of the clipboard history (Win+V).
+
+Known limits: a button with no name and no telling id cannot be judged by its words; apps that draw their own controls without describing them to Windows are seen only as pictures; a window that is always moving, such as a playing video, is reported as not checked.
 
 ## License
 

@@ -1,0 +1,115 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+
+namespace Windfall.Native.Input;
+
+/// <summary>
+/// Borrows the clipboard to paste a text and puts back what the user had copied: text, pictures, files and formatted contents alike.
+/// </summary>
+internal static class ClipboardGuard
+{
+    private const int SlowestMs = 2000;
+
+    // Formats Windows derives from the others, or that only mean something to the program that put them there.
+    private static readonly HashSet<string> Derived = new(StringComparer.OrdinalIgnoreCase)
+    {
+        DataFormats.Locale, DataFormats.OemText, "System.String", "EnhancedMetafile", "MetaFilePict", "Ole Private Data", "DataObject", "Object Descriptor", "Link Source", "Link Source Descriptor", "Embed Source"
+    };
+
+    // Windows reads these before it stores or sends what is on the clipboard. All of them hold the number 0.
+    private static readonly string[] Private = ["ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"];
+
+    /// <returns>False when the clipboard is in use, or holds something that could not be put back. It is then left as it was.</returns>
+    public static bool TryBorrow(string text, out IDataObject? previous)
+    {
+        const int waiting = 0, replacing = 1, givenUp = 2;
+        var stage = waiting;
+        IDataObject? saved = null;
+        var ok = false;
+        var borrowing = RunSta(() =>
+        {
+            if (!TryCopy(Clipboard.GetDataObject(), out saved)) return;
+            // A program can be slow to hand over what was copied from it. Once nobody is waiting, the clipboard is no longer ours to change.
+            if (Interlocked.CompareExchange(ref stage, replacing, waiting) != waiting) return;
+            Clipboard.SetDataObject(OutOfHistory(new DataObject(DataFormats.UnicodeText, text)), true);
+            ok = true;
+        });
+
+        previous = null;
+        if (!borrowing.Join(SlowestMs) && Interlocked.CompareExchange(ref stage, givenUp, waiting) == waiting)
+            return false;
+
+        borrowing.Join(SlowestMs);
+        if (!ok)
+        {
+            if (stage == replacing) GiveBack(saved);
+            return false;
+        }
+        previous = saved;
+        return true;
+    }
+
+    public static void GiveBack(IDataObject? previous) => RunSta(() =>
+    {
+        if (previous is null) Clipboard.Clear();
+        else Clipboard.SetDataObject(previous is DataObject data ? OutOfHistory(data) : previous, true);
+    }).Join(SlowestMs);
+
+    /// <summary>
+    /// Keeps a borrowed or returned text out of the clipboard history (Win+V) and off the user's other devices: the user did not copy it just now.
+    /// </summary>
+    private static DataObject OutOfHistory(DataObject data)
+    {
+        foreach (var format in Private)
+            data.SetData(format, new MemoryStream(new byte[4]), false);
+        return data;
+    }
+
+    /// <returns>False when there is something there that could not be copied.</returns>
+    internal static bool TryCopy(IDataObject? current, out IDataObject? saved)
+    {
+        saved = null;
+        var formats = current?.GetFormats(false) ?? [];
+        if (formats.Length == 0)
+            return true;
+
+        var copy = new DataObject();
+        var kept = 0;
+        foreach (var format in formats.Where(f => !Derived.Contains(f) && !Private.Contains(f)))
+        {
+            // Half of what was copied is not what was copied. Then the clipboard is left alone and the text is typed instead.
+            object? data;
+            try { data = current!.GetData(format, false); }
+            catch (Exception ex) when (ex is ExternalException or NotSupportedException or OutOfMemoryException) { return false; }
+            if (data is null) return false;
+
+            // Streams belong to the program that copied them and close with it.
+            if (data is Stream stream)
+            {
+                var own = new MemoryStream();
+                stream.CopyTo(own);
+                own.Position = 0;
+                data = own;
+            }
+            copy.SetData(format, data, false);
+            kept++;
+        }
+        if (kept == 0)
+            return false;
+        saved = copy;
+        return true;
+    }
+
+    private static Thread RunSta(Action action)
+    {
+        var t = new Thread(() =>
+        {
+            try { action(); }
+            catch (Exception ex) when (ex is ExternalException or InvalidOperationException) { /* The clipboard is in use by another program. */ }
+        }) { IsBackground = true };
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        return t;
+    }
+}

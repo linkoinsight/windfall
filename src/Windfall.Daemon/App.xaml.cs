@@ -60,6 +60,9 @@ public partial class App : Application
     private Forms.NotifyIcon _trayIcon = null!;
     private Forms.ToolStripMenuItem? _wakeTrayItem;
 
+    private ConfirmDialogWindow? _openQuestion;
+    private (long Window, long AtMs)? _askedIn;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -131,10 +134,14 @@ public partial class App : Application
             return await Dispatcher.InvokeAsync(() =>
             {
                 var dlg = new ConfirmDialogWindow(decision, prompt);
-                dlg.ShowDialog();
+                _openQuestion = dlg;
+                try { dlg.ShowDialog(); }
+                finally { _openQuestion = null; }
                 return dlg.Approved;
             }).Task;
         };
+
+        _executor.IsOwnWindow = w => w.ProcessId == Environment.ProcessId;
 
         _worldModel.WorldUpdated += world =>
             _voice.UpdateDynamicHotwords(world.DynamicHotwords);
@@ -146,6 +153,7 @@ public partial class App : Application
         _inputGuard.SingleEscapePressed += () =>
             Dispatcher.BeginInvoke(() =>
             {
+                _openQuestion?.Deny();
                 _overlay.HideHudCard();
                 _overlay.ClearGuideAnnotations();
             });
@@ -154,7 +162,11 @@ public partial class App : Application
         {
             _lastInterruptReason = reason;
             _tts.Stop();
-            Dispatcher.BeginInvoke(() => _overlay.HideHudCard());
+            Dispatcher.BeginInvoke(() =>
+            {
+                _openQuestion?.Deny();
+                _overlay.HideHudCard();
+            });
             RefreshUi(AgentVisualState.EmergencyStopped, "Stopped (Esc x2) — click Resume");
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "emergency_stop", _safetyMode.ToString(), "", "", reason, true));
         };
@@ -370,7 +382,7 @@ public partial class App : Application
 
             RefreshUi(
                 _voice.IsSessionActive ? AgentVisualState.Listening : AgentVisualState.Idle,
-                res.Succeeded ? $"✓ {fastMatch.Description}" : res.Summary,
+                res.Succeeded && res.Unconfirmed == 0 ? $"✓ {fastMatch.Description}" : res.Summary,
                 totalSw.ElapsedMilliseconds);
             return;
         }
@@ -379,6 +391,7 @@ public partial class App : Application
         var route = AdaptiveBrainClassifier.Classify(evt.Transcript, _brainGear, world.ActiveUiTree);
         RefreshUi(AgentVisualState.Thinking, $"{route.GearBadge} · {evt.Transcript}");
 
+        DeleteLiveFrame();
         string? liveFramePath = null;
         if (route.AttachScreenshot)
         {
@@ -391,6 +404,8 @@ public partial class App : Application
                 {
                     liveFramePath = Path.Combine(WindfallPaths.DataDir, "live_frame.jpg");
                     await File.WriteAllBytesAsync(liveFramePath, Convert.FromBase64String(snapImg.ImageBase64));
+                    // A picture of the screen is kept only for as long as it takes to answer the question it was taken for.
+                    _ = Task.Delay(TimeSpan.FromMinutes(2)).ContinueWith(_ => DeleteLiveFrame(), TaskScheduler.Default);
                 }
             }
             catch { }
@@ -404,6 +419,9 @@ public partial class App : Application
             world.VisibleWindows.Take(12).Select(w => $"- \"{w.Title}\" ({w.ProcessName}, hwnd={w.Handle}{(w.IsForeground ? ", FG" : "")})"));
 
         var memoryHeader = _memory.FormatCompactPromptHeader();
+
+        // The answer comes back seconds later through the pipe. Until then, remember which window the user was talking about.
+        _askedIn = world.ActiveWindow is { } asked && asked.ProcessId != Environment.ProcessId ? (asked.Handle, Environment.TickCount64) : null;
 
         var dispatch = await _bridge.SendVoiceCommandAsync(
             evt.Transcript,
@@ -490,6 +508,9 @@ public partial class App : Application
                         return new IpcResponse(req.Id, false, null, "ActionBatchRequest requires at least one step.");
 
                     var cfg = ConfigLoader.LoadEffective(breq.WorkspacePath);
+                    var asked = _askedIn;
+                    _askedIn = null;
+                    breq = breq with { ExpectedWindow = asked is { } a && Environment.TickCount64 - a.AtMs < 45_000 ? a.Window : null };
                     var res = await _executor.ExecuteBatchAsync(breq, _safetyMode, cfg, ct);
                     _ = Task.Run(() => _worldModel.ForceRefreshNow());
                     RefreshUi(
@@ -553,17 +574,16 @@ public partial class App : Application
                     var modeStr = req.Params?["mode"]?.GetValue<string>();
                     if (!Enum.TryParse<SafetyMode>(modeStr, true, out var newMode))
                         return new IpcResponse(req.Id, false, null, $"Unknown safety mode '{modeStr}'.");
+                    // Any program running as the user can write to this pipe. It may make Windfall more careful, never less.
+                    if (newMode > _safetyMode)
+                        return new IpcResponse(req.Id, false, null, "Only the user can loosen the safety mode, on the Windfall pill.");
                     _safetyMode = newMode;
                     RefreshUi(_visualState, $"Safety: {_safetyMode}");
                     return new IpcResponse(req.Id, true, new JsonObject { ["mode"] = _safetyMode.ToString() });
                 }
 
                 case IpcMethods.ResetEmergencyStop:
-                {
-                    _inputGuard.ResetSafetyLatches();
-                    RefreshUi(_voice.IsSessionActive ? AgentVisualState.Listening : AgentVisualState.Idle, "Safety latch cleared");
-                    return new IpcResponse(req.Id, true, new JsonObject { ["reset"] = true });
-                }
+                    return new IpcResponse(req.Id, false, null, "Only the user can lift the emergency stop, on the Windfall pill.");
 
                 case IpcMethods.Speak:
                 {
@@ -761,8 +781,15 @@ public partial class App : Application
         });
     }
 
+    private static void DeleteLiveFrame()
+    {
+        try { File.Delete(Path.Combine(WindfallPaths.DataDir, "live_frame.jpg")); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Still being read; the next question or the exit removes it. */ }
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        DeleteLiveFrame();
         _pipeServer?.Dispose();
         _worldModel?.Dispose();
         _voice?.Dispose();

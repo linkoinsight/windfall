@@ -342,17 +342,22 @@ public static partial class LocalIntentRouter
         };
     }
 
+    /// <summary>The one control that fits the name, or null when none does or several fit equally well.</summary>
     public static UiElementNode? FindMatchingUiaElement(string query, UiTreeSnapshot? tree, string? preferredControlType = null)
     {
+        var matches = FindBestMatches(query, tree, preferredControlType);
+        return matches.Count == 1 ? matches[0] : null;
+    }
+
+    /// <summary>Every control that fits the name best. More than one means the name alone does not say which.</summary>
+    public static IReadOnlyList<UiElementNode> FindBestMatches(string query, UiTreeSnapshot? tree, string? preferredControlType = null)
+    {
         if (tree is null || tree.Elements.Count == 0 || string.IsNullOrWhiteSpace(query))
-            return null;
+            return [];
 
-        var candidates = UiControlSynonyms.TryGetValue(query.Trim(), out var syns)
-            ? syns
-            : [query.Trim()];
-
-        UiElementNode? best = null;
-        var bestScore = 0;
+        var candidates = CandidateNames(query);
+        var best = new List<UiElementNode>();
+        var bestScore = 60;
 
         foreach (var el in tree.Elements)
         {
@@ -360,15 +365,57 @@ public static partial class LocalIntentRouter
                 continue;
 
             var score = ScoreElementMatch(el, candidates, preferredControlType);
+            if (score < bestScore)
+                continue;
             if (score > bestScore)
-            {
-                bestScore = score;
-                best = el;
-            }
+                best.Clear();
+            bestScore = score;
+            best.Add(el);
         }
 
-        return bestScore >= 60 ? best : null;
+        if (best.Count < 2)
+            return best;
+
+        // A list row and the button inside it often carry the same name: that is one thing on the screen, not two.
+        var parents = tree.Elements.ToDictionary(e => e.Id, e => e.ParentId);
+        bool IsInside(UiElementNode inner, UiElementNode outer)
+        {
+            for (var p = inner.ParentId; p is int id; p = parents.GetValueOrDefault(id))
+            {
+                if (id == outer.Id) return true;
+            }
+            return false;
+        }
+        return best.Where(e => !best.Any(other => other.Id != e.Id && IsInside(other, e))).ToArray();
     }
+
+    /// <summary>Whether the name a caller used can mean this control, allowing for "Send button", part of the name and the translated pairs.</summary>
+    public static bool NamesAgree(string query, UiElementNode element)
+    {
+        var name = Simplify(element.Name);
+        if (name.Length == 0)
+            return true;
+        var wanted = CandidateNames(query).Select(Simplify).Where(c => c.Length > 0).ToArray();
+        if (wanted.Length == 0)
+            return true;
+        if (wanted.Any(w => name.Contains(w, StringComparison.Ordinal) || w.Contains(name, StringComparison.Ordinal)))
+            return true;
+        if (!string.IsNullOrEmpty(element.AutomationId) && element.AutomationId.Equals(query.Trim(), StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        var nameWords = name.Split(' ').ToHashSet();
+        return wanted.Any(w =>
+        {
+            var words = w.Split(' ').ToHashSet();
+            return words.Count(nameWords.Contains) * 2 >= Math.Min(words.Count, nameWords.Count) && words.Overlaps(nameWords);
+        });
+
+        static string Simplify(string s) => string.Join(' ',
+            new string(s.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : ' ').ToArray()).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    private static IReadOnlyList<string> CandidateNames(string query) =>
+        UiControlSynonyms.TryGetValue(query.Trim(), out var syns) ? syns : [query.Trim()];
 
     private static int ScoreElementMatch(UiElementNode el, IReadOnlyList<string> candidates, string? preferredType)
     {

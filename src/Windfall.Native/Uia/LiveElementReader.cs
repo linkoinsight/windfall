@@ -1,0 +1,222 @@
+using System.Windows.Automation;
+using Windfall.Core.Models;
+using Windfall.Native.Win32;
+
+namespace Windfall.Native.Uia;
+
+/// <param name="TopWindow">The top-level window the control sits in, or zero when it could not be told.</param>
+public sealed record LiveElement(UiElementNode Node, AutomationElement Handle, nint TopWindow);
+
+/// <summary>Reads single controls as they are right now: the one with the keyboard, the one under a point, the text in a field.</summary>
+public static class LiveElementReader
+{
+    private static readonly HashSet<string> Pressable = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Button", "SplitButton", "MenuItem", "Hyperlink", "TabItem", "ListItem", "TreeItem", "DataItem", "CheckBox", "RadioButton", "Edit", "ComboBox", "Slider", "Spinner"
+    };
+
+    /// <summary>The control that has the keyboard, or null when the system will not say.</summary>
+    public static LiveElement? Focused(int timeoutMs = 1500) => Bounded(() =>
+    {
+        var el = AutomationElement.FocusedElement;
+        return el is null ? null : new LiveElement(ReadNode(el), el, TopWindowOf(el));
+    }, timeoutMs);
+
+    /// <summary>The control a click at this point would press: the button itself rather than the text or picture on it.</summary>
+    public static LiveElement? FromPoint(int x, int y) => Bounded(() =>
+    {
+        var el = AutomationElement.FromPoint(new System.Windows.Point(x, y));
+        if (el is null) return null;
+
+        var top = RootWindowAt(x, y);
+        var innermost = ReadNode(el);
+        var current = el;
+        var node = innermost;
+        for (var i = 0; i < 5 && !Pressable.Contains(node.ControlType) && !node.IsPassword; i++)
+        {
+            var parent = TreeWalker.ControlViewWalker.GetParent(current);
+            if (parent is null) break;
+            current = parent;
+            node = ReadNode(current);
+        }
+
+        if (!Pressable.Contains(node.ControlType) && !node.IsPassword)
+            return new LiveElement(innermost, el, top);
+        return new LiveElement(node.Name.Length > 0 ? node : node with { Name = innermost.Name }, current, top);
+    });
+
+    public static nint RootWindowAt(int x, int y)
+    {
+        var hWnd = NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = x, Y = y });
+        return hWnd == nint.Zero ? nint.Zero : NativeMethods.GetAncestor(hWnd, NativeMethods.GA_ROOT);
+    }
+
+    public static UiElementNode ReadNode(AutomationElement element, int id = 0)
+    {
+        var c = element.Current;
+        return new UiElementNode(
+            Id: id,
+            ControlType: UiTreeInspector.NormalizeControlType(c.ControlType),
+            Name: (c.Name ?? string.Empty).Trim(),
+            AutomationId: string.IsNullOrWhiteSpace(c.AutomationId) ? null : c.AutomationId.Trim(),
+            Value: null,
+            Bounds: UiTreeInspector.ToScreenRect(c.BoundingRectangle),
+            IsEnabled: c.IsEnabled,
+            IsKeyboardFocusable: c.IsKeyboardFocusable,
+            IsPassword: c.IsPassword,
+            IsOffscreen: c.IsOffscreen,
+            Depth: 0,
+            ParentId: null);
+    }
+
+    public static string? RuntimeKey(AutomationElement element)
+    {
+        try
+        {
+            var id = element.GetRuntimeId();
+            return id is { Length: > 0 } ? string.Join('.', id) : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The text in a field, or null when the control does not show its text to other programs. Never read from a password field.</summary>
+    /// <param name="max">At most this many characters; a longer text comes back cut, with <paramref name="cut"/> set.</param>
+    public static string? ReadText(AutomationElement element, int max, out bool cut)
+    {
+        cut = false;
+        try
+        {
+            if (element.Current.IsPassword) return null;
+
+            string? text = null;
+            if (element.TryGetCurrentPattern(ValuePattern.Pattern, out var v) && v is ValuePattern vp)
+                text = vp.Current.Value;
+            if (string.IsNullOrEmpty(text) && element.TryGetCurrentPattern(TextPattern.Pattern, out var t) && t is TextPattern tp)
+                text = tp.DocumentRange.GetText(max + 1);
+            if (text is null) return null;
+            cut = text.Length > max;
+            return cut ? text[..max] : text;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// A web page's own editor (a div one can write in) rather than a plain input box. Setting the value of such an editor shows the text
+    /// without telling the page, so the page would send or save the old contents.
+    /// </summary>
+    public static bool IsWebRichEditor(AutomationElement element)
+    {
+        try
+        {
+            if (!string.Equals(element.Current.FrameworkId, "Chrome", StringComparison.OrdinalIgnoreCase))
+                return false;
+            var cls = element.Current.ClassName ?? string.Empty;
+            string[] known = ["ProseMirror", "ql-editor", "DraftEditor", "ck-content", "ck-editor", "lexical", "cm-content", "tiptap", "mce-content"];
+            return known.Any(k => cls.Contains(k, StringComparison.OrdinalIgnoreCase)) ||
+                   TreeWalker.RawViewWalker.GetFirstChild(element) is not null;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The words around a button, so that "OK" can be read together with the question it answers.</summary>
+    /// <param name="inTime">False when the program was too slow to answer, so that nothing is known about the question.</param>
+    public static string? NearbyText(AutomationElement element, out bool inTime) => Bounded(() =>
+    {
+        var current = element;
+        for (var i = 0; i < 6; i++)
+        {
+            var parent = TreeWalker.ControlViewWalker.GetParent(current);
+            if (parent is null || parent == AutomationElement.RootElement) return null;
+            current = parent;
+
+            var words = new List<string>();
+            var length = 0;
+            foreach (AutomationElement text in current.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)))
+            {
+                var name = text.Current.Name?.Trim();
+                if (string.IsNullOrEmpty(name)) continue;
+                words.Add(name);
+                length += name.Length;
+                if (length > 900) break;
+            }
+            var isDialog = current.Current.ControlType == ControlType.Window;
+            if (length >= 12 || isDialog)
+                return string.Join(". ", words.Prepend(isDialog ? current.Current.Name ?? "" : ""));
+        }
+        return null;
+    }, 1500, out inTime);
+
+    /// <summary>
+    /// The button or field a click at the middle of this control would press instead of it, such as one on a banner lying on top. Null when the way is free.
+    /// </summary>
+    public static LiveElement? InTheWayOf(AutomationElement wanted, int x, int y)
+    {
+        if (FromPoint(x, y) is not { } hit || !Pressable.Contains(hit.Node.ControlType)) return null;
+        // Without an identity on both sides there is nothing to compare.
+        if (RuntimeKey(wanted) is null || RuntimeKey(hit.Handle) is null) return null;
+        return IsSameOrInside(hit.Handle, wanted) || IsSameOrInside(wanted, hit.Handle) ? null : hit;
+    }
+
+    /// <summary>True when <paramref name="inner"/> is the control itself or something inside it.</summary>
+    public static bool IsSameOrInside(AutomationElement inner, AutomationElement outer)
+    {
+        try
+        {
+            var wanted = RuntimeKey(outer);
+            if (wanted is null) return false;
+            var current = inner;
+            for (var i = 0; i < 12 && current is not null; i++)
+            {
+                if (RuntimeKey(current) == wanted) return true;
+                current = TreeWalker.RawViewWalker.GetParent(current);
+            }
+        }
+        catch
+        {
+            // The control went away while it was being compared.
+        }
+        return false;
+    }
+
+    public static nint TopWindowOf(AutomationElement element)
+    {
+        try
+        {
+            var current = element;
+            for (var i = 0; i < 40 && current is not null; i++)
+            {
+                var hWnd = current.Current.NativeWindowHandle;
+                if (hWnd != 0) return NativeMethods.GetAncestor(new nint(hWnd), NativeMethods.GA_ROOT);
+                current = TreeWalker.RawViewWalker.GetParent(current);
+            }
+        }
+        catch
+        {
+            // Reported as unknown.
+        }
+        return nint.Zero;
+    }
+
+    // A program that has hung answers no questions. Waiting for it must not freeze Windfall as well.
+    private static T? Bounded<T>(Func<T?> read, int timeoutMs = 1500) where T : class => Bounded(read, timeoutMs, out _);
+
+    private static T? Bounded<T>(Func<T?> read, int timeoutMs, out bool inTime) where T : class
+    {
+        var task = Task.Run(() =>
+        {
+            try { return read(); }
+            catch { return null; }
+        });
+        inTime = task.Wait(timeoutMs);
+        return inTime ? task.Result : null;
+    }
+}

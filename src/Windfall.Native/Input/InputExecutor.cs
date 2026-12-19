@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
+using System.Windows.Automation;
 using Windfall.Core.Audit;
 using Windfall.Core.FastPath;
 using Windfall.Core.Macros;
@@ -22,6 +24,10 @@ public sealed class InputExecutor
     private readonly AuditLogger _audit;
     private readonly MacroStore _macros;
 
+    private const int BusyWaitMs = 15000;
+    private readonly SemaphoreSlim _turn = new(1, 1);
+    private volatile bool _awaitingApproval;
+
     public Func<ActionStep, RiskDecision, string, Task<bool>>? ConfirmationHandler { get; set; }
 
     /// <summary>
@@ -31,6 +37,9 @@ public sealed class InputExecutor
     public Action<ScreenRect, string, bool>? VirtualCursorHandler { get; set; }
 
     public Action<AgentVisualState, string>? StateChangedHandler { get; set; }
+
+    /// <summary>Tells Windfall's own windows apart, so that no action can press the buttons on them.</summary>
+    public Func<WindowInfo, bool>? IsOwnWindow { get; set; }
 
     public InputExecutor(
         ElementRegistry registry,
@@ -56,6 +65,26 @@ public sealed class InputExecutor
         WindfallConfig config,
         CancellationToken ct = default)
     {
+        // One batch at a time: two at once would type into each other's windows, and while a question
+        // is on the screen nothing else may act, least of all on the answer.
+        if (!await _turn.WaitAsync(_awaitingApproval ? 0 : BusyWaitMs, ct))
+        {
+            return new ActionBatchResult(
+                false, false, false, false, false, 0,
+                _awaitingApproval ? "Nothing done: Windfall is waiting for the user to answer a question on the screen." : "Nothing done: another action is still running.",
+                []);
+        }
+
+        try { return await RunBatchAsync(request, activeMode, config, ct); }
+        finally { _turn.Release(); }
+    }
+
+    private async Task<ActionBatchResult> RunBatchAsync(
+        ActionBatchRequest request,
+        SafetyMode activeMode,
+        WindfallConfig config,
+        CancellationToken ct)
+    {
         var batchClock = Stopwatch.StartNew();
 
         if (_guard.IsEmergencyStopped)
@@ -69,6 +98,7 @@ public sealed class InputExecutor
         var effectiveMode = request.DryRunOverride == true ? SafetyMode.DryRun : activeMode;
         var outcomes = new List<ActionStepOutcome>(request.Steps.Count);
         var executedStepsForRecorder = new List<ActionStep>();
+        var expectedWindow = request.ExpectedWindow is > 0 ? new nint(request.ExpectedWindow.Value) : nint.Zero;
 
         StateChangedHandler?.Invoke(AgentVisualState.Acting, request.IntentSummary ?? $"Running {request.Steps.Count} step(s)");
         _guard.BeginAgentActionWindow();
@@ -83,24 +113,47 @@ public sealed class InputExecutor
                 if (_guard.IsHumanInterrupted)
                     return Finish(false, true, false, false, false, batchClock.ElapsedMilliseconds, "Paused — Human Wins.", outcomes);
 
-                var step = request.Steps[i];
-                var targetEl = ResolveTargetElement(step, config);
-                var fgWin = WindowEnumerator.GetForegroundWindowInfo(config);
-                var decision = _riskEngine.Evaluate(step, targetEl, fgWin, effectiveMode, config);
+                var step = AsTypedText(request.Steps[i]);
+
+                // Keys and text without a target go to the window the user was in when they asked, not to whatever came up since.
+                if (effectiveMode != SafetyMode.DryRun && await BringBackAsync(step, expectedWindow, ct) is { } lost)
+                {
+                    outcomes.Add(Refusal(i, step, "wrong_window", lost));
+                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, lost, outcomes);
+                }
+
+                var target = ResolveTarget(step, config);
+                if (target.Refusal is not null)
+                {
+                    outcomes.Add(Refusal(i, step, target.Status, target.Refusal, target.Element?.Bounds));
+                    _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "action_refused", effectiveMode.ToString(), target.Window?.Title ?? "", target.Window?.ProcessName ?? "", DescribeStep(step, target.Element, target.Window), false, target.Refusal));
+                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, target.Refusal, outcomes);
+                }
+
+                var targetEl = target.Element;
+                var window = target.Window;
+                if (window is not null && IsOwnWindow?.Invoke(window) == true && IsInputMutation(step.Kind))
+                {
+                    const string own = "Windfall does not press its own buttons or answer its own questions.";
+                    outcomes.Add(new ActionStepOutcome(i, step.Kind, false, false, true, "hard_blocked", own, targetEl?.Bounds));
+                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, own, outcomes);
+                }
+
+                var decision = _riskEngine.Evaluate(step, targetEl, window, effectiveMode, config, target.Context);
 
                 if (decision.HardBlocked)
                 {
                     outcomes.Add(new ActionStepOutcome(i, step.Kind, false, false, true, "hard_blocked", decision.Reason, targetEl?.Bounds));
-                    _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "action_blocked", effectiveMode.ToString(), fgWin?.Title ?? "", fgWin?.ProcessName ?? "", step.Kind.ToString(), false, decision.Reason));
+                    _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "action_blocked", effectiveMode.ToString(), window?.Title ?? "", window?.ProcessName ?? "", step.Kind.ToString(), false, decision.Reason));
                     return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, decision.Reason, outcomes);
                 }
 
                 if (effectiveMode != SafetyMode.DryRun &&
-                    fgWin is { IsElevated: true } &&
+                    window is { IsElevated: true } &&
                     !IsCurrentProcessElevated() &&
                     IsInputMutation(step.Kind))
                 {
-                    var uacMsg = $"Target window '{fgWin.Title}' ({fgWin.ProcessName}) is running elevated (Administrator); blocked by Windows UIPI.";
+                    var uacMsg = $"Target window '{window.Title}' ({window.ProcessName}) is running elevated (Administrator); blocked by Windows UIPI.";
                     outcomes.Add(new ActionStepOutcome(i, step.Kind, false, false, true, "uac_blocked", uacMsg, targetEl?.Bounds));
                     return Finish(false, false, false, false, true, batchClock.ElapsedMilliseconds, uacMsg, outcomes);
                 }
@@ -113,47 +166,70 @@ public sealed class InputExecutor
 
                 if (decision.RequiresConfirmation)
                 {
-                    _guard.EndAgentActionWindow();
-                    StateChangedHandler?.Invoke(AgentVisualState.AwaitingConfirmation, decision.Reason);
+                    var approved = await AskUserAsync(step, decision, DescribeStep(step, targetEl, window));
 
-                    var approved = false;
-                    if (ConfirmationHandler is not null)
-                        approved = await ConfirmationHandler(step, decision, DescribeStep(step, targetEl, fgWin));
+                    if (_guard.IsEmergencyStopped)
+                        return Finish(false, false, true, false, false, batchClock.ElapsedMilliseconds, "Halted by emergency stop (Esc x2).", outcomes);
 
                     if (!approved)
                     {
                         outcomes.Add(new ActionStepOutcome(i, step.Kind, false, false, true, "confirmation_denied", decision.Reason, targetEl?.Bounds));
-                        _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "confirmation_denied", effectiveMode.ToString(), fgWin?.Title ?? "", fgWin?.ProcessName ?? "", decision.Reason, false));
+                        _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "confirmation_denied", effectiveMode.ToString(), window?.Title ?? "", window?.ProcessName ?? "", decision.Reason, false));
                         return Finish(false, false, false, true, false, batchClock.ElapsedMilliseconds, $"Denied: {decision.Reason}", outcomes);
                     }
 
                     StateChangedHandler?.Invoke(AgentVisualState.Acting, "Approved");
                     _guard.BeginAgentActionWindow();
+
+                    // The yes was for what was on the screen when the question came up. Anything else needs a new question.
+                    var again = await SameTargetAfterWaitAsync(step, target, config, ct);
+                    if (again.Refusal is not null)
+                    {
+                        outcomes.Add(Refusal(i, step, again.Status, again.Refusal, targetEl?.Bounds));
+                        return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, again.Refusal, outcomes);
+                    }
+                    target = again;
                 }
 
-                var stepOutcome = await ExecuteSingleStepAsync(i, step, targetEl, config, ct);
+                var stepOutcome = await ExecuteSingleStepAsync(i, step, target, i + 1 < request.Steps.Count, config, ct);
                 outcomes.Add(stepOutcome);
 
-                if (stepOutcome.Executed)
-                {
-                    executedStepsForRecorder.Add(step);
-                    _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "action_executed", effectiveMode.ToString(), fgWin?.Title ?? "", fgWin?.ProcessName ?? "", DescribeStep(step, targetEl, fgWin), true, stepOutcome.Detail));
-                }
-                else
-                {
+                _audit.Log(new AuditEntry(
+                    DateTimeOffset.UtcNow,
+                    !stepOutcome.Executed ? "action_failed" : stepOutcome.Verified == false ? "action_unconfirmed" : "action_executed",
+                    effectiveMode.ToString(), window?.Title ?? "", window?.ProcessName ?? "", DescribeStep(step, target.Element, window),
+                    stepOutcome.Executed && stepOutcome.Verified != false, stepOutcome.Detail));
+
+                if (!stepOutcome.Executed)
                     return Finish(false, _guard.IsHumanInterrupted, _guard.IsEmergencyStopped, false, false, batchClock.ElapsedMilliseconds, stepOutcome.Detail ?? "Step failed.", outcomes);
+
+                // What follows was planned for the screen this click was meant to bring up.
+                if (stepOutcome.Verified == false && IsClick(step.Kind) && i + 1 < request.Steps.Count && GoesWhereverThingsAre(request.Steps[i + 1]))
+                {
+                    var stopped = $"{stepOutcome.Detail} The steps after it were not done.";
+                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, stopped, outcomes);
                 }
+
+                executedStepsForRecorder.Add(Recordable(step, target));
+                if (ChangesWindow(step.Kind))
+                    expectedWindow = nint.Zero;
             }
 
             if (executedStepsForRecorder.Count > 0)
                 _macros.RecordSuccessfulSteps(executedStepsForRecorder);
 
             var ms = batchClock.ElapsedMilliseconds;
-            var doneLabel = request.IntentSummary is not null
-                ? $"✓ {request.IntentSummary} ({ms} ms)"
+            var unseen = outcomes.LastOrDefault(o => o.Verified == false);
+            var doneLabel = unseen is not null ? $"{unseen.Detail} ({ms} ms)"
+                : request.IntentSummary is not null ? $"✓ {request.IntentSummary} ({ms} ms)"
                 : $"✓ Done ({ms} ms)";
 
             return Finish(true, false, false, false, false, ms, doneLabel, outcomes);
+        }
+        catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or TimeoutException)
+        {
+            // The program closed or redrew itself halfway. What had been done by then is in the outcomes.
+            return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, $"Stopped: the window went away or stopped answering ({ex.Message.Trim()}).", outcomes);
         }
         finally
         {
@@ -162,25 +238,252 @@ public sealed class InputExecutor
         }
     }
 
-    private UiElementNode? ResolveTargetElement(ActionStep step, WindfallConfig config)
+    private static bool IsClick(ActionKind kind) => kind is
+        ActionKind.ClickId or ActionKind.InvokeOrClickId or ActionKind.ClickSemantic or ActionKind.DoubleClickId or ActionKind.RightClickId or
+        ActionKind.ClickXy or ActionKind.DoubleClickXy or ActionKind.RightClickXy;
+
+    /// <summary>True for a step that names no control of its own: keys and text go to the cursor, and coordinates to whatever is there.</summary>
+    private static bool GoesWhereverThingsAre(ActionStep step) =>
+        step.ElementId is null && string.IsNullOrWhiteSpace(step.TargetName) &&
+        (RiskPolicyEngine.UsesKeyboard(step) || (step.X is not null && step.Kind is not (ActionKind.HoverXy or ActionKind.Scroll)));
+
+    private async Task<bool> AskUserAsync(ActionStep step, RiskDecision decision, string description)
     {
-        if (step.ElementId is int eid && _registry.TryGetElement(eid, out var byId))
-            return byId;
+        _guard.EndAgentActionWindow();
+        StateChangedHandler?.Invoke(AgentVisualState.AwaitingConfirmation, decision.Reason);
+        if (ConfirmationHandler is null)
+            return false;
 
-        if (step.Kind is ActionKind.ClickSemantic or ActionKind.InvokeOrClickId or ActionKind.ClickId or ActionKind.SetValueOrType or ActionKind.TypeText &&
-            !string.IsNullOrWhiteSpace(step.TargetName))
+        _awaitingApproval = true;
+        try { return await ConfirmationHandler(step, decision, description); }
+        finally { _awaitingApproval = false; }
+    }
+
+    /// <param name="Element">The control the step acts on; null when it goes to whatever has the keyboard, or to no control at all.</param>
+    /// <param name="Refusal">Why nothing may be done, in words for the user. Null when the target is clear.</param>
+    private sealed record Target(
+        UiElementNode? Element,
+        WindowInfo? Window,
+        ActionContext Context,
+        string Status = "ok",
+        string? Refusal = null)
+    {
+        public static Target Refuse(string status, string why, UiElementNode? element = null, WindowInfo? window = null) =>
+            new(element, window, new ActionContext(), status, why);
+    }
+
+    private Target ResolveTarget(ActionStep step, WindfallConfig config)
+    {
+        if (TakesElement(step.Kind) && step.ElementId is int id)
+            return ResolveNumber(step, id, config);
+
+        if (TakesElement(step.Kind) && !string.IsNullOrWhiteSpace(step.TargetName))
+            return ResolveName(step.TargetName, step.ControlType, step.WindowHandle, config);
+
+        if (step.Kind is ActionKind.ClickId or ActionKind.InvokeOrClickId or ActionKind.ClickSemantic or ActionKind.DoubleClickId or ActionKind.RightClickId or ActionKind.HoverId)
+            return Target.Refuse("invalid_args", "Nothing done: the step does not say which control to use. Give its number or its name.");
+
+        if (step.X is int x && step.Y is int y && step.Kind is not (ActionKind.Scroll or ActionKind.KeyCombo))
         {
-            var match = LocalIntentRouter.FindMatchingUiaElement(step.TargetName, _registry.LatestSnapshot, step.ControlType);
-            if (match is not null)
-                return match;
-
-            // Refresh live UIA snapshot (~15ms) and retry once.
-            var fresh = _inspector.InspectWindow(step.WindowHandle, config, maxDepth: 20, maxElements: 220);
-            return LocalIntentRouter.FindMatchingUiaElement(step.TargetName, fresh, step.ControlType);
+            var under = LiveElementReader.FromPoint(x, y);
+            var top = under?.TopWindow ?? LiveElementReader.RootWindowAt(x, y);
+            var drop = step.Kind == ActionKind.Drag && step.ToX is int dx && step.ToY is int dy ? LiveElementReader.FromPoint(dx, dy)?.Node : null;
+            return new Target(
+                under?.Node,
+                WindowEnumerator.GetWindowInfo(top, config) ?? WindowEnumerator.GetForegroundWindowInfo(config),
+                WithQuestion(new ActionContext(DropTarget: drop), under?.Node, under?.Handle));
         }
 
-        return null;
+        var fg = WindowEnumerator.GetForegroundWindowInfo(config);
+        if (!RiskPolicyEngine.UsesKeyboard(step))
+            return new Target(null, fg, new ActionContext());
+
+        // A window that has just come up can take a moment before it says where the cursor is.
+        var looking = Stopwatch.StartNew();
+        var focused = LiveElementReader.Focused();
+        while (focused is null && looking.ElapsedMilliseconds < 300)
+        {
+            Thread.Sleep(80);
+            focused = LiveElementReader.Focused();
+        }
+        return new Target(null, fg, WithQuestion(new ActionContext(focused?.Node, FocusUnknown: focused is null), focused?.Node, focused?.Handle));
     }
+
+    private Target ResolveNumber(ActionStep step, int id, WindfallConfig config)
+    {
+        var found = _registry.Check(id);
+        if (found.State == ElementState.Unknown)
+        {
+            return string.IsNullOrWhiteSpace(step.TargetName)
+                ? Target.Refuse("element_not_found", $"Nothing done: [{id}] is not a number Windfall has given out. Read the window again and use the number shown there.")
+                : ResolveName(step.TargetName, step.ControlType, step.WindowHandle, config);
+        }
+
+        var shown = found.Shown!;
+        if (!string.IsNullOrWhiteSpace(step.TargetName) && !LocalIntentRouter.NamesAgree(step.TargetName, shown))
+        {
+            return Target.Refuse("name_mismatch",
+                $"Nothing done: [{id}] is '{shown.Name}', not '{step.TargetName}'. Read the window again and use the number next to the right name.", shown, found.Window);
+        }
+
+        if (found.State == ElementState.Present)
+            return OnElement(id, found.Now!, found.Window, config);
+
+        // The window has been redrawn. If exactly one control is called the same, that is the one that was meant.
+        if (shown.Name.Length > 0 && found.Window is not null)
+        {
+            var fresh = _inspector.InspectWindow(found.Window.Handle, config);
+            var same = fresh.Elements.Where(e => e.Name == shown.Name && e.ControlType == shown.ControlType && e.AutomationId == shown.AutomationId).ToArray();
+            if (same.Length == 1 && _registry.Check(same[0].Id) is { State: ElementState.Present } now)
+                return OnElement(same[0].Id, now.Now!, now.Window, config);
+        }
+
+        return Target.Refuse("element_gone",
+            found.State == ElementState.Changed && found.Now is { Name.Length: > 0 } other
+                ? $"Nothing done: '{Label(shown)}' is no longer there; '{other.Name}' is in its place."
+                : $"Nothing done: '{Label(shown)}' is no longer on the screen.",
+            shown, found.Window);
+    }
+
+    private Target ResolveName(string name, string? controlType, long? windowHandle, WindfallConfig config)
+    {
+        var snapshot = _registry.LatestSnapshot;
+        var wanted = windowHandle is > 0 ? windowHandle.Value : NativeMethods.GetForegroundWindow().ToInt64();
+        if (windowHandle is not > 0 && WindowEnumerator.GetWindowInfo(new nint(wanted), config) is { } front && IsOwnWindow?.Invoke(front) == true)
+            wanted = snapshot?.TargetWindow.Handle ?? wanted;
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            if (attempt > 0 || snapshot is null || snapshot.TargetWindow.Handle != wanted)
+                snapshot = _inspector.InspectWindow(wanted, config, maxDepth: 20, maxElements: 220);
+
+            var matches = LocalIntentRouter.FindBestMatches(name, snapshot, controlType)
+                .Select(m => _registry.Check(m.Id))
+                .Where(c => c.State == ElementState.Present)
+                .ToArray();
+
+            if (matches.Length == 1)
+                return OnElement(matches[0].Now!.Id, matches[0].Now!, matches[0].Window, config);
+
+            if (matches.Length > 1 && attempt > 0)
+            {
+                var list = string.Join(", ", matches.Take(6).Select(m => $"[{m.Now!.Id}] {m.Now.ControlType} '{m.Now.Name}' at ({m.Now.Bounds.CenterX},{m.Now.Bounds.CenterY})"));
+                return Target.Refuse("ambiguous", $"Nothing done: {matches.Length} controls are called '{name}': {list}. Say which one by its number.", window: matches[0].Window);
+            }
+        }
+
+        return Target.Refuse("element_not_found", $"Nothing done: no control called '{name}' in '{snapshot?.TargetWindow.Title}'.", window: snapshot?.TargetWindow);
+    }
+
+    private Target OnElement(int id, UiElementNode node, WindowInfo? window, WindfallConfig config)
+    {
+        var handle = _registry.GetHandle(id);
+        var current = window is null ? null : WindowEnumerator.GetWindowInfo(new nint(window.Handle), config) ?? window;
+        return new Target(node, current, WithQuestion(new ActionContext(), node, handle));
+    }
+
+    // Only "OK", "Yes" and "Approve" need the question next to them; reading it costs time.
+    private static ActionContext WithQuestion(ActionContext context, UiElementNode? node, AutomationElement? handle)
+    {
+        if (node is null || handle is null || !(RiskLexicon.IsPlainYes(node.Name) || RiskLexicon.IsApproval(node.Name)))
+            return context;
+        var text = LiveElementReader.NearbyText(handle, out var inTime);
+        return context with { NearbyText = text, NearbyUnknown = !inTime };
+    }
+
+    /// <summary>Checks, after the user has said yes, that the yes still applies to what is on the screen.</summary>
+    private async Task<Target> SameTargetAfterWaitAsync(ActionStep step, Target before, WindfallConfig config, CancellationToken ct)
+    {
+        if (RiskPolicyEngine.UsesKeyboard(step) && before.Element is null && before.Window is not null)
+        {
+            var hWnd = new nint(before.Window.Handle);
+            if (NativeMethods.GetForegroundWindow() != hWnd)
+            {
+                WindowEnumerator.FocusWindow(hWnd);
+                if (!await WaitUntilForegroundAsync(hWnd, 400, ct))
+                    return Target.Refuse("wrong_window", $"Nothing done: '{before.Window.Title}' could not be brought back to the front.");
+            }
+        }
+
+        var now = ResolveTarget(step, config);
+        if (now.Refusal is not null)
+            return now;
+
+        var same = now.Window?.Handle == before.Window?.Handle &&
+                   now.Element?.Name == before.Element?.Name && now.Element?.ControlType == before.Element?.ControlType &&
+                   now.Context.Focused?.Name == before.Context.Focused?.Name && now.Context.Focused?.ControlType == before.Context.Focused?.ControlType;
+        return same ? now : Target.Refuse("changed_while_waiting", "Nothing done: the window changed while the question was open. Ask again.", before.Element, before.Window);
+    }
+
+    /// <returns>Null when the right window is in front, otherwise why nothing may be typed.</returns>
+    private static async Task<string?> BringBackAsync(ActionStep step, nint expectedWindow, CancellationToken ct)
+    {
+        if (!RiskPolicyEngine.UsesKeyboard(step) || step.ElementId is not null || !string.IsNullOrWhiteSpace(step.TargetName) || step.X is not null)
+            return null;
+
+        var hWnd = step.WindowHandle is > 0 ? new nint(step.WindowHandle.Value) : expectedWindow;
+        if (hWnd == nint.Zero || NativeMethods.GetForegroundWindow() == hWnd)
+            return null;
+
+        WindowEnumerator.FocusWindow(hWnd);
+        return await WaitUntilForegroundAsync(hWnd, 500, ct)
+            ? null
+            : $"Nothing typed: the window this was meant for ('{WindowEnumerator.GetWindowTitle(hWnd)}') is not in front and could not be brought there.";
+    }
+
+    /// <summary>"Page Down" is a key with a space in its name. A sentence sent as a key combination is text; it is judged and typed as text.</summary>
+    internal static ActionStep AsTypedText(ActionStep step)
+    {
+        if (step.Kind != ActionKind.KeyCombo || step.Keys is not { } keys || !keys.Trim().Contains(' ') || keys.Contains('+'))
+            return step;
+        var asOneKey = keys.Replace(" ", "");
+        return ParseVirtualKey(asOneKey) != 0
+            ? step with { Keys = asOneKey }
+            : step with { Kind = ActionKind.TypeText, Text = keys, Keys = null };
+    }
+
+    /// <summary>The step as a saved routine should remember it: by what the control is called.</summary>
+    private static ActionStep Recordable(ActionStep step, Target target)
+    {
+        if (target.Element is { } el && (el.Name.Length > 0 || el.AutomationId is not null) && step.Kind is not ActionKind.Drag)
+        {
+            var kind = step.Kind switch
+            {
+                ActionKind.ClickXy => ActionKind.ClickSemantic,
+                ActionKind.DoubleClickXy => ActionKind.DoubleClickId,
+                ActionKind.RightClickXy => ActionKind.RightClickId,
+                ActionKind.HoverXy => ActionKind.HoverId,
+                var k => k
+            };
+            return MacroStore.Portable(step with
+            {
+                Kind = kind,
+                TargetName = el.Name.Length > 0 ? el.Name : el.AutomationId,
+                ControlType = el.ControlType,
+                X = null,
+                Y = null
+            });
+        }
+        if (step.Kind is ActionKind.FocusWindow or ActionKind.SnapWindow && string.IsNullOrWhiteSpace(step.AppOrTitle) && step.WindowHandle is > 0)
+        {
+            NativeMethods.GetWindowThreadProcessId(new nint(step.WindowHandle.Value), out var pid);
+            return MacroStore.Portable(step with { AppOrTitle = WindowEnumerator.GetProcessName((int)pid) });
+        }
+        return MacroStore.Portable(step);
+    }
+
+    private static bool TakesElement(ActionKind kind) => kind is
+        ActionKind.ClickId or ActionKind.InvokeOrClickId or ActionKind.ClickSemantic or ActionKind.DoubleClickId or ActionKind.RightClickId or
+        ActionKind.HoverId or ActionKind.TypeText or ActionKind.SetValueOrType;
+
+    // After these another window may rightly be in front.
+    private static bool ChangesWindow(ActionKind kind) =>
+        kind is not (ActionKind.TypeText or ActionKind.SetValueOrType or ActionKind.Scroll or ActionKind.WaitMs or ActionKind.WaitUiChange or ActionKind.HoverId or ActionKind.HoverXy);
+
+    private static string Label(UiElementNode el) => el.Name.Length > 0 ? el.Name : el.AutomationId ?? el.ControlType;
+
+    private static ActionStepOutcome Refusal(int index, ActionStep step, string status, string why, ScreenRect? bounds = null) =>
+        new(index, step.Kind, false, false, false, status, why, bounds);
 
     private ActionBatchResult Finish(
         bool succeeded,
@@ -199,59 +502,62 @@ public sealed class InputExecutor
         else
             StateChangedHandler?.Invoke(AgentVisualState.Idle, summary);
 
-        return new ActionBatchResult(succeeded, interruptedByHuman, emergencyStopped, confirmationDenied, uacBlocked, elapsedMs, summary, outcomes);
+        return new ActionBatchResult(
+            succeeded, interruptedByHuman, emergencyStopped, confirmationDenied, uacBlocked, elapsedMs, summary, outcomes,
+            outcomes.Count(o => o.Verified == false));
     }
 
     private async Task<ActionStepOutcome> ExecuteSingleStepAsync(
         int index,
         ActionStep step,
-        UiElementNode? targetEl,
+        Target target,
+        bool hasFollowUp,
         WindfallConfig config,
         CancellationToken ct)
     {
+        var targetEl = target.Element;
         switch (step.Kind)
         {
             case ActionKind.ClickId:
             case ActionKind.InvokeOrClickId:
             case ActionKind.ClickSemantic:
             {
-                if (targetEl is null || targetEl.Bounds.IsEmpty)
-                {
-                    var label = step.TargetName ?? $"ID {step.ElementId}";
-                    return new ActionStepOutcome(index, step.Kind, false, false, false, "element_not_found", $"Control '{label}' not found in active UIA tree.");
-                }
+                var watch = ClickWatch.Start(targetEl!, target.Window, _registry.GetHandle(targetEl!.Id));
 
                 // Fast path: 2ms Direct UIA invocation (zero physical mouse hijack, smooth 60fps AI Virtual Cursor!).
-                if (_registry.TryInvokeDirect(targetEl.Id, out var patternUsed))
+                var report = _registry.InvokeDirect(targetEl.Id);
+                if (report.Outcome == InvokeOutcome.Refused)
+                    return new ActionStepOutcome(index, step.Kind, false, false, false, "refused_by_app", $"'{Label(targetEl)}' could not be pressed: {report.Detail}", targetEl.Bounds);
+
+                if (report.Outcome is InvokeOutcome.Done or InvokeOutcome.Uncertain)
                 {
                     VirtualCursorHandler?.Invoke(targetEl.Bounds, $"Click '{targetEl.Name}'", true);
-                    return new ActionStepOutcome(index, step.Kind, true, false, false, "ok_direct_uia", patternUsed, targetEl.Bounds);
+                    if (report.Confirmed is bool confirmed)
+                    {
+                        return new ActionStepOutcome(index, step.Kind, true, false, false, confirmed ? "ok_direct_uia" : "not_confirmed",
+                            confirmed ? $"{report.Pattern}: '{Label(targetEl)}' changed as asked." : $"Pressed '{Label(targetEl)}', but it did not change.",
+                            targetEl.Bounds, confirmed);
+                    }
+                    return await DescribeClickAsync(index, step.Kind, targetEl, watch, "ok_direct_uia", report.Detail, ct);
                 }
 
                 // Fallback: physical mouse click via SendInput.
-                await PreviewPhysicalClickAsync(targetEl.Bounds, $"Click '{targetEl.Name}'", config, ct);
-                if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
-
-                MoveMouseAbsolute(targetEl.Bounds.CenterX, targetEl.Bounds.CenterY);
-                SendMouseClick(rightButton: false, doubleClick: false);
-                return new ActionStepOutcome(index, step.Kind, true, false, false, "ok_sendinput", null, targetEl.Bounds);
+                return await PhysicalClickAsync(index, step.Kind, targetEl, target.Window, right: false, twice: false, watch, config, ct);
             }
 
             case ActionKind.DoubleClickId:
             case ActionKind.RightClickId:
+                return await PhysicalClickAsync(index, step.Kind, targetEl!, target.Window,
+                    right: step.Kind == ActionKind.RightClickId, twice: step.Kind == ActionKind.DoubleClickId,
+                    ClickWatch.Start(targetEl!, target.Window, _registry.GetHandle(targetEl!.Id)), config, ct);
+
             case ActionKind.HoverId:
             {
-                if (targetEl is null || targetEl.Bounds.IsEmpty)
-                    return new ActionStepOutcome(index, step.Kind, false, false, false, "element_not_found", $"Element ID {step.ElementId} not found.");
-
-                await PreviewPhysicalClickAsync(targetEl.Bounds, $"{step.Kind} '{targetEl.Name}'", config, ct);
+                await PreviewPhysicalClickAsync(targetEl!.Bounds, $"{step.Kind} '{targetEl.Name}'", config, ct);
                 if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
-
-                MoveMouseAbsolute(targetEl.Bounds.CenterX, targetEl.Bounds.CenterY);
-                if (step.Kind == ActionKind.DoubleClickId) SendMouseClick(rightButton: false, doubleClick: true);
-                else if (step.Kind == ActionKind.RightClickId) SendMouseClick(rightButton: true, doubleClick: false);
-
-                return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", null, targetEl.Bounds);
+                return MoveMouseAbsolute(targetEl.Bounds.CenterX, targetEl.Bounds.CenterY)
+                    ? new ActionStepOutcome(index, step.Kind, true, false, false, "ok", null, targetEl.Bounds)
+                    : InputBlocked(index, step.Kind);
             }
 
             case ActionKind.ClickXy:
@@ -259,107 +565,51 @@ public sealed class InputExecutor
             case ActionKind.RightClickXy:
             case ActionKind.HoverXy:
             {
-                if (step.X is null || step.Y is null)
+                if (step.X is not int cx || step.Y is not int cy)
                     return new ActionStepOutcome(index, step.Kind, false, false, false, "invalid_args", "X and Y are required.");
 
-                var rect = new ScreenRect(step.X.Value - 16, step.Y.Value - 16, 32, 32);
-                await PreviewPhysicalClickAsync(rect, $"{step.Kind} ({step.X},{step.Y})", config, ct);
+                var rect = new ScreenRect(cx - 16, cy - 16, 32, 32);
+                var what = targetEl is { Name.Length: > 0 } ? $"'{targetEl.Name}'" : $"({cx},{cy})";
+                await PreviewPhysicalClickAsync(rect, $"{step.Kind} {what}", config, ct);
                 if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
 
-                MoveMouseAbsolute(step.X.Value, step.Y.Value);
-                if (step.Kind == ActionKind.ClickXy) SendMouseClick(rightButton: false, doubleClick: false);
-                else if (step.Kind == ActionKind.DoubleClickXy) SendMouseClick(rightButton: false, doubleClick: true);
-                else if (step.Kind == ActionKind.RightClickXy) SendMouseClick(rightButton: true, doubleClick: false);
+                // What was judged must still be what gets clicked.
+                var root = LiveElementReader.RootWindowAt(cx, cy);
+                if (target.Window is not null && root != nint.Zero && root.ToInt64() != target.Window.Handle)
+                    return new ActionStepOutcome(index, step.Kind, false, false, false, "covered", $"Nothing clicked: another window came in front of '{target.Window.Title}'.", rect);
 
-                return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", null, rect);
+                var pressed = targetEl is { Bounds.IsEmpty: false } ? targetEl : new UiElementNode(0, "Unknown", "", null, null, rect, true, false, false, false, 0, null);
+                var watch = ClickWatch.Start(pressed, target.Window, null);
+                if (!MoveMouseAbsolute(cx, cy)) return InputBlocked(index, step.Kind);
+                if (step.Kind == ActionKind.HoverXy)
+                    return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", null, rect);
+
+                if (!SendMouseClick(rightButton: step.Kind == ActionKind.RightClickXy, doubleClick: step.Kind == ActionKind.DoubleClickXy))
+                    return InputBlocked(index, step.Kind);
+                return await DescribeClickAsync(index, step.Kind, pressed, watch, "ok", null, ct);
             }
 
             case ActionKind.TypeText:
             case ActionKind.SetValueOrType:
-            {
-                var text = step.EffectiveText;
-
-                // Try 2ms Direct UIA ValuePattern when an ElementId/TargetName is provided and ClearFirst is not forcing keyboard replacement.
-                if (step.Kind == ActionKind.SetValueOrType &&
-                    targetEl is not null &&
-                    !step.ClearFirst &&
-                    _registry.TrySetValueDirect(targetEl.Id, text))
-                {
-                    VirtualCursorHandler?.Invoke(targetEl.Bounds, $"Set '{targetEl.Name}'", true);
-                    return new ActionStepOutcome(index, step.Kind, true, false, false, "ok_direct_uia", $"Set {text.Length} chars via ValuePattern.", targetEl.Bounds);
-                }
-
-                // For React/Electron/ProseMirror contenteditable boxes (or explicit coordinates), ensure focus is inside the target input first!
-                if (targetEl is not null && !targetEl.Bounds.IsEmpty)
-                {
-                    if (!_registry.TryFocusDirect(targetEl.Id))
-                    {
-                        MoveMouseAbsolute(targetEl.Bounds.CenterX, targetEl.Bounds.CenterY);
-                        SendMouseClick(rightButton: false, doubleClick: false);
-                    }
-                    else
-                    {
-                        VirtualCursorHandler?.Invoke(targetEl.Bounds, $"Focus '{targetEl.Name}'", true);
-                    }
-                    await Task.Delay(30, ct);
-                }
-                else if (step.X is int tx && step.Y is int ty)
-                {
-                    MoveMouseAbsolute(tx, ty);
-                    SendMouseClick(rightButton: false, doubleClick: false);
-                    await Task.Delay(30, ct);
-                }
-
-                if (step.ClearFirst)
-                {
-                    SendKeyCombo("ctrl+a");
-                    await Task.Delay(22, ct);
-                    SendKeyCombo("backspace");
-                    await Task.Delay(22, ct);
-                }
-                SendUnicodeText(text);
-                return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Typed {text.Length} chars.", targetEl?.Bounds);
-            }
+                return await TypeAsync(index, step, target, ct);
 
             case ActionKind.OpenUrl:
-            {
-                var rawUrl = step.EffectiveText;
-                if (string.IsNullOrWhiteSpace(rawUrl))
-                    return new ActionStepOutcome(index, step.Kind, false, false, false, "invalid_args", "Url or Text is required for OpenUrl.");
-
-                if (!Windfall.Core.Memory.WindfallMemoryStore.TryNormalizeUrlOrDomain(rawUrl, out var finalUrl))
-                    finalUrl = rawUrl;
-
-                var browserExe = ResolveBrowserExecutable(step.AppOrTitle, config);
-                if (!string.IsNullOrWhiteSpace(browserExe))
-                {
-                    var psi = new ProcessStartInfo { FileName = browserExe, UseShellExecute = true };
-                    psi.ArgumentList.Add(finalUrl);
-                    Process.Start(psi);
-                }
-                else
-                {
-                    Process.Start(new ProcessStartInfo { FileName = finalUrl, UseShellExecute = true });
-                }
-
-                await Task.Delay(60, ct);
-                return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Opened {finalUrl}");
-            }
+                return await OpenUrlAsync(index, step, hasFollowUp, config, ct);
 
             case ActionKind.KeyCombo:
             {
                 if (string.IsNullOrWhiteSpace(step.Keys))
                     return new ActionStepOutcome(index, step.Kind, false, false, false, "invalid_args", "Keys is required.");
 
-                // Resilient fallback: if an LLM mistakenly passes literal sentence text into KeyCombo instead of SetValueOrType, paste it cleanly!
-                if (step.Keys.Contains(' ') && !step.Keys.Contains('+'))
-                {
-                    SendUnicodeText(step.Keys);
-                    return new ActionStepOutcome(index, step.Kind, true, false, false, "ok_typed_fallback", $"Typed {step.Keys.Length} chars.");
-                }
+                if (UnknownKey(step.Keys) is { } unknown)
+                    return new ActionStepOutcome(index, step.Kind, false, false, false, "unknown_key", $"Nothing pressed: there is no key called '{unknown}'.");
 
-                SendKeyCombo(step.Keys);
-                return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Sent {step.Keys}.");
+                if (InFrontOfTarget(target) is { } moved)
+                    return new ActionStepOutcome(index, step.Kind, false, false, false, "wrong_window", moved);
+
+                return SendKeyCombo(step.Keys)
+                    ? new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Sent {step.Keys} to '{target.Window?.Title}'.")
+                    : InputBlocked(index, step.Kind);
             }
 
             case ActionKind.Scroll:
@@ -367,8 +617,9 @@ public sealed class InputExecutor
                 if (step.X is int sx && step.Y is int sy)
                     MoveMouseAbsolute(sx, sy);
                 var delta = step.ScrollDelta ?? -360;
-                SendMouseWheel(delta);
-                return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Scrolled {delta}.");
+                return SendMouseWheel(delta)
+                    ? new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Scrolled {delta}.")
+                    : InputBlocked(index, step.Kind);
             }
 
             case ActionKind.Drag:
@@ -376,12 +627,18 @@ public sealed class InputExecutor
                 if (step.X is null || step.Y is null || step.ToX is null || step.ToY is null)
                     return new ActionStepOutcome(index, step.Kind, false, false, false, "invalid_args", "X, Y, ToX, ToY required for drag.");
 
-                MoveMouseAbsolute(step.X.Value, step.Y.Value);
-                SendMouseButton(NativeMethods.MOUSEEVENTF_LEFTDOWN);
-                await Task.Delay(30, ct);
-                MoveMouseAbsolute(step.ToX.Value, step.ToY.Value);
-                await Task.Delay(30, ct);
-                SendMouseButton(NativeMethods.MOUSEEVENTF_LEFTUP);
+                if (!MoveMouseAbsolute(step.X.Value, step.Y.Value) || !SendMouseButton(NativeMethods.MOUSEEVENTF_LEFTDOWN))
+                    return InputBlocked(index, step.Kind);
+                try
+                {
+                    await Task.Delay(30, ct);
+                    MoveMouseAbsolute(step.ToX.Value, step.ToY.Value);
+                    await Task.Delay(30, ct);
+                }
+                finally
+                {
+                    SendMouseButton(NativeMethods.MOUSEEVENTF_LEFTUP);
+                }
                 return new ActionStepOutcome(index, step.Kind, true, false, false, "ok");
             }
 
@@ -391,73 +648,27 @@ public sealed class InputExecutor
                 if (hWnd == nint.Zero)
                     return new ActionStepOutcome(index, step.Kind, false, false, false, "window_not_found", $"Could not find open window '{step.AppOrTitle}'.");
 
-                var ok = WindowEnumerator.FocusWindow(hWnd);
-                await WaitUntilForegroundAsync(hWnd, 250, ct);
-                return new ActionStepOutcome(index, step.Kind, ok, false, false, ok ? "ok" : "focus_failed");
+                return await FocusAndCheckAsync(index, step.Kind, hWnd, "ok", ct);
             }
 
             case ActionKind.OpenOrFocusApp:
             {
                 var hint = step.TargetName ?? step.AppOrTitle ?? string.Empty;
                 var existing = FindTargetWindowHandle(step.WindowHandle, hint, config);
+                if (existing == nint.Zero)
+                    return await LaunchAsync(index, step, hasFollowUp, config, ct);
 
-                if (existing != nint.Zero)
+                var focus = await FocusAndCheckAsync(index, step.Kind, existing, "focused_existing", ct);
+                if (focus.Executed && step.OpenNewTabIfRunning)
                 {
-                    WindowEnumerator.FocusWindow(existing);
-                    await WaitUntilForegroundAsync(existing, 300, ct);
-
-                    if (step.OpenNewTabIfRunning)
-                    {
-                        SendKeyCombo("ctrl+n");
-                        await Task.Delay(65, ct);
-                    }
-                    return new ActionStepOutcome(index, step.Kind, true, false, false, "focused_existing", $"Focused running '{hint}'.");
+                    if (!SendKeyCombo("ctrl+n")) return InputBlocked(index, step.Kind);
+                    await Task.Delay(65, ct);
                 }
-
-                // Not running yet — launch and event-poll at 25ms ticks until foreground window appears!
-                if (string.IsNullOrWhiteSpace(step.AppOrTitle))
-                    return new ActionStepOutcome(index, step.Kind, false, false, false, "invalid_args", "AppOrTitle is required.");
-
-                var prevFg = NativeMethods.GetForegroundWindow();
-                Process.Start(new ProcessStartInfo { FileName = step.AppOrTitle, UseShellExecute = true });
-
-                var sw = Stopwatch.StartNew();
-                var maxWait = Math.Clamp(step.TimeoutMs ?? 1400, 150, 5000);
-                while (sw.ElapsedMilliseconds < maxWait && !ct.IsCancellationRequested)
-                {
-                    await Task.Delay(25, ct);
-                    var curFg = NativeMethods.GetForegroundWindow();
-                    if (curFg != nint.Zero && curFg != prevFg)
-                    {
-                        await Task.Delay(75, ct);
-                        break;
-                    }
-                }
-                return new ActionStepOutcome(index, step.Kind, true, false, false, "launched_new", $"Launched {step.AppOrTitle} in {sw.ElapsedMilliseconds}ms.");
+                return focus;
             }
 
             case ActionKind.LaunchApp:
-            {
-                if (string.IsNullOrWhiteSpace(step.AppOrTitle))
-                    return new ActionStepOutcome(index, step.Kind, false, false, false, "invalid_args", "AppOrTitle is required.");
-
-                var prevFg = NativeMethods.GetForegroundWindow();
-                Process.Start(new ProcessStartInfo { FileName = step.AppOrTitle, UseShellExecute = true });
-
-                var maxWait = Math.Clamp(step.TimeoutMs ?? 1400, 150, 5000);
-                var sw = Stopwatch.StartNew();
-                while (sw.ElapsedMilliseconds < maxWait && !ct.IsCancellationRequested)
-                {
-                    await Task.Delay(25, ct);
-                    var curFg = NativeMethods.GetForegroundWindow();
-                    if (curFg != nint.Zero && curFg != prevFg)
-                    {
-                        await Task.Delay(75, ct);
-                        break;
-                    }
-                }
-                return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Launched {step.AppOrTitle} ({sw.ElapsedMilliseconds}ms).");
-            }
+                return await LaunchAsync(index, step, hasFollowUp, config, ct);
 
             case ActionKind.SnapWindow:
             {
@@ -494,16 +705,309 @@ public sealed class InputExecutor
                     await Task.Delay(55, ct);
                     var current = _capturer.CaptureCurrentHash(bounds);
                     if (ScreenCapturer.HammingDistance(baseline, current) > 2)
-                        return new ActionStepOutcome(index, step.Kind, true, false, false, "changed", $"UI updated in {sw.ElapsedMilliseconds}ms.");
+                        return new ActionStepOutcome(index, step.Kind, true, false, false, "changed", $"UI updated in {sw.ElapsedMilliseconds}ms.", null, true);
                 }
 
-                return new ActionStepOutcome(index, step.Kind, true, false, false, "timeout_no_change", $"No visual delta within {timeout}ms.");
+                return new ActionStepOutcome(index, step.Kind, true, false, false, "timeout_no_change", $"No visual delta within {timeout}ms.", null, false);
             }
 
             default:
                 return new ActionStepOutcome(index, step.Kind, false, false, false, "unsupported", $"Unsupported action {step.Kind}.");
         }
     }
+
+    private static async Task<ActionStepOutcome> DescribeClickAsync(
+        int index, ActionKind kind, UiElementNode pressed, ClickWatch watch, string okStatus, string? detail, CancellationToken ct)
+    {
+        var name = pressed.Name.Length > 0 ? $"'{pressed.Name}'" : "there";
+        return await watch.SawChangeAsync(ct) switch
+        {
+            true => new ActionStepOutcome(index, kind, true, false, false, okStatus, detail ?? $"Clicked {name}; the window changed.", pressed.Bounds),
+            false => new ActionStepOutcome(index, kind, true, false, false, "no_visible_change",
+                $"Clicked {name}, but nothing changed on the screen. Look before clicking again.", pressed.Bounds, false),
+            null => new ActionStepOutcome(index, kind, true, false, false, okStatus, detail ?? $"Clicked {name}; the window was not in view or only came forward, so the result was not seen.", pressed.Bounds)
+        };
+    }
+
+    private async Task<ActionStepOutcome> PhysicalClickAsync(
+        int index, ActionKind kind, UiElementNode el, WindowInfo? window, bool right, bool twice, ClickWatch watch, WindfallConfig config, CancellationToken ct)
+    {
+        await PreviewPhysicalClickAsync(el.Bounds, $"{(twice ? "Double-click" : right ? "Right-click" : "Click")} '{el.Name}'", config, ct);
+        if (CheckInterrupted()) return InterruptedOutcome(index, kind);
+
+        if (await ExposeAsync(el, window, ct) is { } covered)
+            return new ActionStepOutcome(index, kind, false, false, false, "covered", covered, el.Bounds);
+
+        if (!MoveMouseAbsolute(el.Bounds.CenterX, el.Bounds.CenterY))
+            return InputBlocked(index, kind);
+        if (InTheWay(el, el.Bounds.CenterX, el.Bounds.CenterY) is { } inTheWay)
+            return new ActionStepOutcome(index, kind, false, false, false, "covered", inTheWay, el.Bounds);
+        if (!SendMouseClick(right, twice))
+            return InputBlocked(index, kind);
+        return await DescribeClickAsync(index, kind, el, watch, "ok_sendinput", null, ct);
+    }
+
+    /// <summary>Makes sure a mouse click at the control lands in its own window and not in one lying on top.</summary>
+    private static async Task<string?> ExposeAsync(UiElementNode el, WindowInfo? window, CancellationToken ct)
+    {
+        if (window is null || window.Handle == 0)
+            return null;
+        bool IsOnTop() => LiveElementReader.RootWindowAt(el.Bounds.CenterX, el.Bounds.CenterY).ToInt64() == window.Handle;
+        if (IsOnTop())
+            return null;
+
+        WindowEnumerator.FocusWindow(new nint(window.Handle));
+        return await WaitForAsync(IsOnTop, 400, ct) ? null : $"Nothing clicked: '{Label(el)}' is covered by another window.";
+    }
+
+    /// <summary>A banner or a pop-up in the same window can lie over the control. Its own button has not been judged, so it is not clicked.</summary>
+    private string? InTheWay(UiElementNode el, int x, int y) =>
+        el.Id > 0 && _registry.GetHandle(el.Id) is { } handle && LiveElementReader.InTheWayOf(handle, x, y) is { } other
+            ? $"Nothing clicked: '{Label(other.Node)}' lies on top of '{Label(el)}'."
+            : null;
+
+    private async Task<ActionStepOutcome> TypeAsync(int index, ActionStep step, Target target, CancellationToken ct)
+    {
+        var text = step.EffectiveText;
+        var targetEl = target.Element;
+        var handle = targetEl is { Id: > 0 } ? _registry.GetHandle(targetEl.Id) : null;
+
+        // Setting the value directly replaces all of it, so it is used only for an empty field. A web page's own editor is written
+        // to with real keys, since the page is not told when its value is set from outside.
+        if (step.Kind == ActionKind.SetValueOrType && targetEl is not null && handle is not null && !step.ClearFirst &&
+            !LiveElementReader.IsWebRichEditor(handle) &&
+            string.IsNullOrEmpty(LiveElementReader.ReadText(handle, 64, out _)) &&
+            _registry.TrySetValueDirect(targetEl.Id, text) &&
+            await WaitForAsync(() => SameText(LiveElementReader.ReadText(handle, text.Length + 64, out _), text), 300, ct))
+        {
+            if (!LiveElementReader.IsWebRichEditor(handle))
+            {
+                VirtualCursorHandler?.Invoke(targetEl.Bounds, $"Set '{targetEl.Name}'", true);
+                return new ActionStepOutcome(index, step.Kind, true, false, false, "ok_direct_uia", $"'{Label(targetEl)}' now holds the text.", targetEl.Bounds, true);
+            }
+            // It turned out to be an editor once it had contents: write it again in a way the page notices.
+            step = step with { ClearFirst = true };
+        }
+
+        if (targetEl is not null && !targetEl.Bounds.IsEmpty)
+        {
+            if (await FocusFieldAsync(step, targetEl, handle, target.Window, ct) is { } problem)
+                return new ActionStepOutcome(index, step.Kind, false, false, false, "focus_failed", problem, targetEl.Bounds);
+        }
+        else if (InFrontOfTarget(target) is { } moved)
+        {
+            return new ActionStepOutcome(index, step.Kind, false, false, false, "wrong_window", moved);
+        }
+
+        // The last look before anything is typed: whatever has the keyboard now is what gets the text.
+        var field = LiveElementReader.Focused();
+        if (field is null && !target.Context.FocusUnknown)
+        {
+            await Task.Delay(120, ct);
+            field = LiveElementReader.Focused();
+            if (field is null)
+                return new ActionStepOutcome(index, step.Kind, false, false, false, "focus_unknown", "Nothing typed: the program stopped saying where the cursor is.", targetEl?.Bounds);
+        }
+        if (field is not null && RiskPolicyEngine.IsPasswordTarget(field.Node))
+            return new ActionStepOutcome(index, step.Kind, false, false, true, "hard_blocked", "Nothing typed: the cursor is in a password or secret field. Fill it in yourself.", field.Node.Bounds);
+        if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
+
+        if (step.ClearFirst)
+        {
+            // Ctrl+A and Backspace select and delete files or mails when they land outside a text field.
+            if (field is null || !AcceptsText(field))
+                return new ActionStepOutcome(index, step.Kind, false, false, false, "not_a_text_field", "Nothing typed: the cursor is not in a text field, so its contents cannot be replaced.", targetEl?.Bounds);
+            SendKeyCombo("ctrl+a");
+            await Task.Delay(22, ct);
+            SendKeyCombo("backspace");
+            await Task.Delay(22, ct);
+        }
+
+        const int readLimit = 20000;
+        var cutBefore = false;
+        var before = field is null ? null : LiveElementReader.ReadText(field.Handle, readLimit, out cutBefore);
+
+        bool? Arrived()
+        {
+            if (field is null || before is null) return null;
+            var now = LiveElementReader.ReadText(field.Handle, readLimit, out var cut);
+            if (now is null) return null;
+            if (now != before && Squeeze(now).Contains(Squeeze(text), StringComparison.Ordinal)) return true;
+            return cut || cutBefore || now != before ? null : false;
+        }
+
+        var readable = before is not null;
+        if (!await SendUnicodeTextAsync(text, readable ? () => Arrived() == true : null, ct))
+            return InputBlocked(index, step.Kind);
+
+        if (readable) await WaitForAsync(() => Arrived() == true, 500, ct);
+        var where = field is { Node.Name.Length: > 0 } ? $"'{field.Node.Name}'" : $"'{target.Window?.Title}'";
+        return Arrived() switch
+        {
+            true => new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Typed {text.Length} characters in {where} and read them back.", targetEl?.Bounds, true),
+            false => new ActionStepOutcome(index, step.Kind, false, false, false, "text_not_seen", $"Typed in {where}, but the text does not show there. Look at the window before trying again.", targetEl?.Bounds, false),
+            null => new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Typed {text.Length} characters in {where}; this program does not show its text, so it was not read back.", targetEl?.Bounds)
+        };
+    }
+
+    /// <returns>Null when the keyboard is in the field, otherwise why nothing may be typed.</returns>
+    private async Task<string?> FocusFieldAsync(ActionStep step, UiElementNode el, AutomationElement? handle, WindowInfo? window, CancellationToken ct)
+    {
+        bool HasKeyboard()
+        {
+            if (window is not null && NativeMethods.GetForegroundWindow().ToInt64() != window.Handle) return false;
+            if (LiveElementReader.Focused() is not { } now) return false;
+            if (handle is not null && LiveElementReader.IsSameOrInside(now.Handle, handle)) return true;
+            return el.Bounds.Contains(now.Node.Bounds.CenterX, now.Node.Bounds.CenterY) && AcceptsText(now);
+        }
+
+        if (window is not null && NativeMethods.GetForegroundWindow().ToInt64() != window.Handle)
+        {
+            WindowEnumerator.FocusWindow(new nint(window.Handle));
+            if (!await WaitUntilForegroundAsync(new nint(window.Handle), 400, ct))
+                return $"Nothing typed: '{window.Title}' could not be brought to the front.";
+        }
+
+        if (handle is not null && _registry.TryFocusDirect(el.Id) && await WaitForAsync(HasKeyboard, 200, ct))
+        {
+            VirtualCursorHandler?.Invoke(el.Bounds, $"Focus '{el.Name}'", true);
+            return null;
+        }
+
+        if (await ExposeAsync(el, window, ct) is { } covered)
+            return covered;
+        var (x, y) = step.X is int px && step.Y is int py && el.Bounds.Contains(px, py) ? (px, py) : (el.Bounds.CenterX, el.Bounds.CenterY);
+        if (!MoveMouseAbsolute(x, y))
+            return "Nothing typed: Windows did not accept the click.";
+        if (InTheWay(el, x, y) is { } inTheWay)
+            return inTheWay;
+        if (!SendMouseClick(rightButton: false, doubleClick: false))
+            return "Nothing typed: Windows did not accept the click.";
+        return await WaitForAsync(HasKeyboard, 400, ct) ? null : $"Nothing typed: the cursor did not land in '{Label(el)}'.";
+    }
+
+    private static bool AcceptsText(LiveElement el)
+    {
+        try
+        {
+            // A page in a browser is a document too, but a read-only one: there Ctrl+A and Backspace would work on the page.
+            if (el.Handle.TryGetCurrentPattern(ValuePattern.Pattern, out var v) && v is ValuePattern vp) return !vp.Current.IsReadOnly;
+        }
+        catch { return false; }
+        return el.Node.ControlType is "Edit" or "Document" or "ComboBox" or "Spinner" && !RiskPolicyEngine.IsWebPage(el.Node);
+    }
+
+    private static string Squeeze(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c) && c != '\uFFFC' && c != '\u200B'));
+
+    private static bool SameText(string? a, string b) => a is not null && Squeeze(a) == Squeeze(b);
+
+    /// <returns>Null while the window that was judged is still in front, otherwise why nothing is sent.</returns>
+    private static string? InFrontOfTarget(Target target)
+    {
+        if (target.Window is null) return null;
+        var fg = NativeMethods.GetForegroundWindow();
+        return fg.ToInt64() == target.Window.Handle ? null : $"Nothing typed: '{WindowEnumerator.GetWindowTitle(fg)}' came in front of '{target.Window.Title}'.";
+    }
+
+    private static async Task<ActionStepOutcome> FocusAndCheckAsync(int index, ActionKind kind, nint hWnd, string status, CancellationToken ct)
+    {
+        WindowEnumerator.FocusWindow(hWnd);
+        var title = WindowEnumerator.GetWindowTitle(hWnd);
+        return await WaitUntilForegroundAsync(hWnd, 400, ct)
+            ? new ActionStepOutcome(index, kind, true, false, false, status, $"'{title}' is in front.", null, true)
+            : new ActionStepOutcome(index, kind, false, false, false, "focus_failed", $"'{title}' is open but Windows did not let it come to the front.", null, false);
+    }
+
+    private static async Task<ActionStepOutcome> OpenUrlAsync(int index, ActionStep step, bool hasFollowUp, WindfallConfig config, CancellationToken ct)
+    {
+        var rawUrl = step.EffectiveText;
+        if (string.IsNullOrWhiteSpace(rawUrl))
+            return new ActionStepOutcome(index, step.Kind, false, false, false, "invalid_args", "Url or Text is required for OpenUrl.");
+
+        if (!Windfall.Core.Memory.WindfallMemoryStore.TryNormalizeUrlOrDomain(rawUrl, out var finalUrl))
+            finalUrl = rawUrl;
+
+        var browserExe = ResolveBrowserExecutable(step.AppOrTitle, config);
+        var before = NativeMethods.GetForegroundWindow();
+        var title = WindowEnumerator.GetWindowTitle(before);
+        try
+        {
+            var psi = new ProcessStartInfo { FileName = browserExe ?? finalUrl, UseShellExecute = true };
+            if (browserExe is not null) psi.ArgumentList.Add(finalUrl);
+            Process.Start(psi);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException)
+        {
+            return new ActionStepOutcome(index, step.Kind, false, false, false, "open_failed", $"Could not open {finalUrl}: {ex.Message}");
+        }
+
+        // Steps that follow belong on the new page, so wait for it to show before going on.
+        var shown = await WaitForAsync(() =>
+        {
+            var fg = NativeMethods.GetForegroundWindow();
+            return fg != nint.Zero && (fg != before || WindowEnumerator.GetWindowTitle(fg) != title);
+        }, hasFollowUp ? 3000 : 60, ct);
+        return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Opened {finalUrl}", null, shown ? true : null);
+    }
+
+    private static async Task<ActionStepOutcome> LaunchAsync(int index, ActionStep step, bool hasFollowUp, WindfallConfig config, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(step.AppOrTitle))
+            return new ActionStepOutcome(index, step.Kind, false, false, false, "invalid_args", "AppOrTitle is required.");
+
+        var known = WindowEnumerator.ListVisibleWindows(config).Select(w => w.Handle).ToHashSet();
+        var previous = NativeMethods.GetForegroundWindow();
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = step.AppOrTitle, UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException)
+        {
+            return new ActionStepOutcome(index, step.Kind, false, false, false, "launch_failed", $"Could not start {step.AppOrTitle}: {ex.Message}");
+        }
+
+        // Steps that follow are meant for the new window; give a slow program time to show it. A program that
+        // was already running may show a window it had open before.
+        var maxWait = Math.Clamp(step.TimeoutMs ?? (hasFollowUp ? 6000 : 1400), 150, 10000);
+        var opened = await WaitForAsync(() =>
+        {
+            var fg = NativeMethods.GetForegroundWindow();
+            if (fg == nint.Zero || fg == previous || WindowEnumerator.GetWindowTitle(fg).Length == 0) return false;
+            return !known.Contains(fg.ToInt64()) || BelongsTo(fg, step.AppOrTitle);
+        }, maxWait, ct);
+
+        if (opened)
+        {
+            await Task.Delay(75, ct);
+            return new ActionStepOutcome(index, step.Kind, true, false, false, "launched_new",
+                $"'{WindowEnumerator.GetWindowTitle(NativeMethods.GetForegroundWindow())}' opened in {sw.ElapsedMilliseconds} ms.", null, true);
+        }
+
+        // Going on would type into whatever window happens to be in front.
+        return new ActionStepOutcome(index, step.Kind, !hasFollowUp, false, false, "window_not_seen",
+            $"Started {step.AppOrTitle}, but no new window has come to the front after {sw.ElapsedMilliseconds} ms.", null, false);
+    }
+
+    private static bool BelongsTo(nint hWnd, string app)
+    {
+        NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
+        return WindowEnumerator.GetProcessName((int)pid).Equals(Path.GetFileNameWithoutExtension(app), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static async Task<bool> WaitForAsync(Func<bool> condition, int timeoutMs, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        while (true)
+        {
+            if (condition()) return true;
+            if (sw.ElapsedMilliseconds >= timeoutMs || ct.IsCancellationRequested) return false;
+            await Task.Delay(20, ct);
+        }
+    }
+
+    private static ActionStepOutcome InputBlocked(int index, ActionKind kind) =>
+        new(index, kind, false, false, false, "input_blocked", "Windows did not accept the input.");
 
     private static nint FindTargetWindowHandle(long? explicitHandle, string? appOrTitle, WindfallConfig config)
     {
@@ -523,16 +1027,8 @@ public sealed class InputExecutor
         return match is not null ? new nint(match.Handle) : nint.Zero;
     }
 
-    private static async Task WaitUntilForegroundAsync(nint targetHwnd, int maxWaitMs, CancellationToken ct)
-    {
-        var sw = Stopwatch.StartNew();
-        while (sw.ElapsedMilliseconds < maxWaitMs && !ct.IsCancellationRequested)
-        {
-            if (NativeMethods.GetForegroundWindow() == targetHwnd)
-                return;
-            await Task.Delay(20, ct);
-        }
-    }
+    private static Task<bool> WaitUntilForegroundAsync(nint targetHwnd, int maxWaitMs, CancellationToken ct) =>
+        WaitForAsync(() => NativeMethods.GetForegroundWindow() == targetHwnd, maxWaitMs, ct);
 
     private async Task PreviewPhysicalClickAsync(ScreenRect rect, string label, WindfallConfig config, CancellationToken ct)
     {
@@ -546,7 +1042,7 @@ public sealed class InputExecutor
     private static ActionStepOutcome InterruptedOutcome(int index, ActionKind kind) =>
         new(index, kind, false, false, false, "interrupted", "Interrupted before execution.");
 
-    private void MoveMouseAbsolute(int physicalX, int physicalY)
+    private bool MoveMouseAbsolute(int physicalX, int physicalY)
     {
         var virt = WindowEnumerator.GetVirtualScreenBounds();
         var normX = (int)Math.Round((physicalX - virt.X) * 65535.0 / Math.Max(1, virt.Width - 1));
@@ -571,10 +1067,14 @@ public sealed class InputExecutor
             }
         };
 
-        NativeMethods.SendInput(1, inputs, Marshal.SizeOf<NativeMethods.INPUT>());
+        return Send(inputs);
     }
 
-    private static void SendMouseClick(bool rightButton, bool doubleClick)
+    /// <returns>False when Windows did not take all of it.</returns>
+    private static bool Send(NativeMethods.INPUT[] inputs) =>
+        NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeMethods.INPUT>()) == inputs.Length;
+
+    private static bool SendMouseClick(bool rightButton, bool doubleClick)
     {
         var down = rightButton ? NativeMethods.MOUSEEVENTF_RIGHTDOWN : NativeMethods.MOUSEEVENTF_LEFTDOWN;
         var up = rightButton ? NativeMethods.MOUSEEVENTF_RIGHTUP : NativeMethods.MOUSEEVENTF_LEFTUP;
@@ -587,21 +1087,22 @@ public sealed class InputExecutor
                 new NativeMethods.INPUT { Type = NativeMethods.INPUT_MOUSE, U = new NativeMethods.InputUnion { mi = new NativeMethods.MOUSEINPUT { dwFlags = down } } },
                 new NativeMethods.INPUT { Type = NativeMethods.INPUT_MOUSE, U = new NativeMethods.InputUnion { mi = new NativeMethods.MOUSEINPUT { dwFlags = up } } }
             };
-            NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeMethods.INPUT>());
+            if (!Send(inputs)) return false;
             if (doubleClick && i == 0) Thread.Sleep(35);
         }
+        return true;
     }
 
-    private static void SendMouseButton(uint flag)
+    private static bool SendMouseButton(uint flag)
     {
         var inputs = new[]
         {
             new NativeMethods.INPUT { Type = NativeMethods.INPUT_MOUSE, U = new NativeMethods.InputUnion { mi = new NativeMethods.MOUSEINPUT { dwFlags = flag } } }
         };
-        NativeMethods.SendInput(1, inputs, Marshal.SizeOf<NativeMethods.INPUT>());
+        return Send(inputs);
     }
 
-    private static void SendMouseWheel(int delta)
+    private static bool SendMouseWheel(int delta)
     {
         var inputs = new[]
         {
@@ -618,31 +1119,36 @@ public sealed class InputExecutor
                 }
             }
         };
-        NativeMethods.SendInput(1, inputs, Marshal.SizeOf<NativeMethods.INPUT>());
+        return Send(inputs);
     }
 
-    private static void SendUnicodeText(string text)
+    /// <param name="arrived">Whether the text can be seen in its field, so the clipboard is given back only once it has been pasted. Null when the field cannot be read.</param>
+    private static async Task<bool> SendUnicodeTextAsync(string text, Func<bool>? arrived, CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(text)) return;
+        if (string.IsNullOrEmpty(text)) return true;
 
-        if (text.Length >= 2 && TryPastePreservingClipboard(text))
-            return;
+        // Where the result cannot be seen, nobody can tell when the program has read the clipboard, so a short text is typed out instead.
+        var typeItOut = text.Length < 2 || (arrived is null && text.Length <= 300 && text.IndexOfAny(['\n', '\r', '\t']) < 0);
+        if (!typeItOut && await TryPasteAsync(text, arrived, ct) is bool pasted)
+            return pasted;
+
+        var justEnter = text.Trim('\r', '\n').Length == 0;
 
         foreach (var ch in text)
         {
             if (ch == '\r') continue;
             if (ch == '\n')
             {
-                var nl = new[] { MakeKey(NativeMethods.VK_RETURN, false), MakeKey(NativeMethods.VK_RETURN, true) };
-                NativeMethods.SendInput(2, nl, Marshal.SizeOf<NativeMethods.INPUT>());
-                Thread.Sleep(5);
+                // Inside a text a line break is Shift+Enter: plain Enter would send the first line of a chat message.
+                if (!SendKeyCombo(justEnter ? "enter" : "shift+enter")) return false;
+                await Task.Delay(5, ct);
                 continue;
             }
             if (ch == '\t')
             {
                 var tab = new[] { MakeKey(NativeMethods.VK_TAB, false), MakeKey(NativeMethods.VK_TAB, true) };
-                NativeMethods.SendInput(2, tab, Marshal.SizeOf<NativeMethods.INPUT>());
-                Thread.Sleep(5);
+                if (!Send(tab)) return false;
+                await Task.Delay(5, ct);
                 continue;
             }
 
@@ -665,81 +1171,55 @@ public sealed class InputExecutor
                     }
                 }
             };
-            NativeMethods.SendInput(2, pair, Marshal.SizeOf<NativeMethods.INPUT>());
+            if (!Send(pair)) return false;
             Thread.Sleep(4);
         }
-    }
-
-    private static bool TryPastePreservingClipboard(string text)
-    {
-        string? previousText = null;
-        var hadPreviousText = false;
-        var setOk = false;
-
-        RunOnStaThread(() =>
-        {
-            try
-            {
-                if (System.Windows.Clipboard.ContainsText())
-                {
-                    previousText = System.Windows.Clipboard.GetText();
-                    hadPreviousText = true;
-                }
-                System.Windows.Clipboard.SetText(text);
-                setOk = true;
-            }
-            catch
-            {
-                setOk = false;
-            }
-        });
-
-        if (!setOk)
-            return false;
-
-        SendKeyCombo("ctrl+v");
-        Thread.Sleep(45);
-
-        if (hadPreviousText && previousText is not null)
-        {
-            RunOnStaThread(() =>
-            {
-                try { System.Windows.Clipboard.SetText(previousText); } catch { }
-            });
-        }
-
         return true;
     }
 
-    private static void RunOnStaThread(Action action)
+    /// <returns>Null when the clipboard could not be borrowed and nothing was sent.</returns>
+    private static async Task<bool?> TryPasteAsync(string text, Func<bool>? arrived, CancellationToken ct)
     {
-        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
-        {
-            action();
-            return;
-        }
+        if (!ClipboardGuard.TryBorrow(text, out var previous))
+            return null;
 
-        var t = new Thread(() =>
+        var ours = NativeMethods.GetClipboardSequenceNumber();
+        try
         {
-            try { action(); } catch { }
-        });
-        t.SetApartmentState(ApartmentState.STA);
-        t.Start();
-        t.Join(TimeSpan.FromSeconds(1));
+            if (!SendKeyCombo("ctrl+v")) return false;
+            // A slow program reads the clipboard late; giving it back too soon would paste the old contents instead.
+            if (arrived is null || !await WaitForAsync(arrived, 400, ct)) await Task.Delay(800, ct);
+            return true;
+        }
+        finally
+        {
+            // If the user has copied something in the meantime, that is what they want there.
+            if (NativeMethods.GetClipboardSequenceNumber() == ours) ClipboardGuard.GiveBack(previous);
+        }
     }
 
-    private static void SendKeyCombo(string combo)
+    /// <returns>The first part of the combination that is not a key, or null when all are.</returns>
+    private static string? UnknownKey(string combo)
     {
-        var tokens = combo.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var vks = tokens.Select(ParseVirtualKey).Where(vk => vk != 0).ToArray();
-        if (vks.Length == 0) return;
+        var tokens = RiskPolicyEngine.KeyParts(combo);
+        return tokens.Length == 0 ? combo : tokens.FirstOrDefault(t => ParseVirtualKey(t) == 0);
+    }
+
+    private static bool SendKeyCombo(string combo)
+    {
+        var tokens = RiskPolicyEngine.KeyParts(combo);
+        // Modifiers go down first whatever order they were written in, or "Delete+Shift" would press Delete alone.
+        var vks = tokens.Select(ParseVirtualKey).Where(vk => vk != 0).OrderBy(vk => IsModifier(vk) ? 0 : 1).ToArray();
+        if (vks.Length == 0) return false;
 
         var inputs = new List<NativeMethods.INPUT>(vks.Length * 2);
         foreach (var vk in vks) inputs.Add(MakeKey(vk, false));
         for (var i = vks.Length - 1; i >= 0; i--) inputs.Add(MakeKey(vks[i], true));
-
-        NativeMethods.SendInput((uint)inputs.Count, inputs.ToArray(), Marshal.SizeOf<NativeMethods.INPUT>());
+        return Send([.. inputs]);
     }
+
+    private static bool IsModifier(ushort vk) =>
+        vk is NativeMethods.VK_CONTROL or NativeMethods.VK_SHIFT or NativeMethods.VK_MENU or NativeMethods.VK_LWIN;
 
     private static NativeMethods.INPUT MakeKey(ushort vk, bool keyUp) => new()
     {
@@ -766,7 +1246,7 @@ public sealed class InputExecutor
             "enter" or "return" => NativeMethods.VK_RETURN,
             "esc" or "escape" => NativeMethods.VK_ESCAPE,
             "tab" => NativeMethods.VK_TAB,
-            "space" => NativeMethods.VK_SPACE,
+            "space" or "spacebar" => NativeMethods.VK_SPACE,
             "backspace" or "back" => NativeMethods.VK_BACK,
             "delete" or "del" => NativeMethods.VK_DELETE,
             "insert" or "ins" => NativeMethods.VK_INSERT,
@@ -774,10 +1254,11 @@ public sealed class InputExecutor
             "end" => NativeMethods.VK_END,
             "pageup" or "pgup" => NativeMethods.VK_PRIOR,
             "pagedown" or "pgdn" => NativeMethods.VK_NEXT,
-            "up" => NativeMethods.VK_UP,
-            "down" => NativeMethods.VK_DOWN,
-            "left" => NativeMethods.VK_LEFT,
-            "right" => NativeMethods.VK_RIGHT,
+            "up" or "arrowup" or "uparrow" => NativeMethods.VK_UP,
+            "down" or "arrowdown" or "downarrow" => NativeMethods.VK_DOWN,
+            "left" or "arrowleft" or "leftarrow" => NativeMethods.VK_LEFT,
+            "right" or "arrowright" or "rightarrow" => NativeMethods.VK_RIGHT,
+            "capslock" => 0x14, "printscreen" or "prtsc" or "prtscn" => 0x2C, "numlock" => 0x90, "scrolllock" => 0x91,
             "f1" => 0x70, "f2" => 0x71, "f3" => 0x72, "f4" => 0x73,
             "f5" => 0x74, "f6" => 0x75, "f7" => 0x76, "f8" => 0x77,
             "f9" => 0x78, "f10" => 0x79, "f11" => 0x7A, "f12" => 0x7B,
@@ -805,7 +1286,8 @@ public sealed class InputExecutor
             if (b.Contains("chrome")) return "chrome.exe";
             if (b.Contains("edge")) return "msedge.exe";
             if (b.Contains("firefox")) return "firefox.exe";
-            return explicitBrowser;
+            // Anything else would start that program with the address as its argument.
+            return RiskPolicyEngine.IsKnownBrowser(explicitBrowser) ? explicitBrowser : null;
         }
 
         // If user is already inside a browser window, open the tab right inside that browser!

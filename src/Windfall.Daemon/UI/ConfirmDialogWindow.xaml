@@ -9,7 +9,8 @@
         SizeToContent="Height"
         Width="430"
         ResizeMode="NoResize"
-        KeyDown="OnWindowKeyDown">
+        ShowActivated="False"
+        Focusable="False">
     <Border CornerRadius="16"
             Background="#F50F172A"
             BorderBrush="#F59E0B"
@@ -37,11 +38,17 @@
                        Foreground="#CBD5E1"
                        FontSize="12"
                        TextWrapping="Wrap"
-                       Margin="0,0,0,16"/>
+                       Margin="0,0,0,8"/>
+
+            <TextBlock x:Name="CountdownText"
+                       Foreground="#94A3B8"
+                       FontSize="11"
+                       Margin="0,0,0,14"/>
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="Deny (Esc)"
                         Click="OnDenyClick"
+                        Focusable="False"
                         Foreground="#E2E8F0"
                         Background="#1E293B"
                         BorderBrush="#475569"
@@ -49,8 +56,11 @@
                         Padding="14,6"
                         Margin="0,0,10,0"
                         Cursor="Hand"/>
-                <Button Content="Approve Once (Enter)"
+                <Button x:Name="ApproveButton"
+                        Content="Approve Once"
                         Click="OnApproveClick"
+                        Focusable="False"
+                        IsEnabled="False"
                         Foreground="#052E16"
                         Background="#34D399"
                         BorderBrush="#10B981"

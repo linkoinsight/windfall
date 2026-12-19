@@ -1,0 +1,341 @@
+using System.Windows.Automation;
+using Windfall.Core.Models;
+using Windfall.Native.Win32;
+
+namespace Windfall.Native.Uia;
+
+public enum ElementState
+{
+    /// <summary>The control the number was given to is still there and still called the same.</summary>
+    Present,
+    /// <summary>The number was never handed out, or so long ago that it has been forgotten.</summary>
+    Unknown,
+    /// <summary>The control is no longer on the screen.</summary>
+    Gone,
+    /// <summary>Something else is there now, or the control has changed its name.</summary>
+    Changed
+}
+
+/// <param name="Shown">The control as it was when the number was handed out.</param>
+/// <param name="Now">The control as it is at this moment, with its current position.</param>
+public sealed record ElementLookup(ElementState State, UiElementNode? Shown, UiElementNode? Now, WindowInfo? Window);
+
+public enum InvokeOutcome
+{
+    /// <summary>The control offers no direct way to press it; nothing has been done.</summary>
+    NotSupported,
+    Done,
+    /// <summary>The control said no before anything happened (disabled, or not available).</summary>
+    Refused,
+    /// <summary>The call went out and then failed. It may have worked, so it must not be repeated another way.</summary>
+    Uncertain
+}
+
+/// <param name="Confirmed">True or false when the control's own state could be read back, null when it has none.</param>
+public sealed record InvokeReport(InvokeOutcome Outcome, string Pattern = "", bool? Confirmed = null, string? Detail = null);
+
+/// <summary>
+/// Hands out the numbers a model uses to point at controls. A number belongs to one control for as long as Windfall runs:
+/// reading the window again never moves it to another control, and it is never used twice.
+/// </summary>
+public sealed class ElementRegistry
+{
+    private const int MaxRemembered = 6000;
+
+    private sealed class Entry
+    {
+        public required string Key;
+        public required UiElementNode Node;
+        public required WindowInfo Window;
+        public AutomationElement? Handle;
+        public long LastSeen;
+    }
+
+    private readonly object _gate = new();
+    private readonly Dictionary<string, int> _idByKey = new(StringComparer.Ordinal);
+    private readonly Dictionary<int, Entry> _entries = [];
+    private int _nextId;
+    private long _snapshotCounter;
+    private volatile UiTreeSnapshot? _latestSnapshot;
+
+    public UiTreeSnapshot? LatestSnapshot => _latestSnapshot;
+
+    /// <param name="firstId">
+    /// Where to start counting. By default somewhere new each time, so a number a model still remembers from before a restart is unknown rather than wrong.
+    /// </param>
+    public ElementRegistry(int? firstId = null)
+    {
+        _nextId = Math.Max(1, firstId ?? Random.Shared.Next(1, 90) * 100 + 1);
+    }
+
+    public UiTreeSnapshot RegisterSnapshot(
+        WindowInfo window,
+        IReadOnlyList<UiElementNode> elements,
+        IReadOnlyDictionary<int, AutomationElement>? liveHandles,
+        int totalVisited,
+        bool truncated) =>
+        RegisterSnapshot(window, elements, liveHandles, totalVisited, truncated, RuntimeKeys(elements, liveHandles));
+
+    /// <param name="runtimeKeys">What the system calls each control, by its number in <paramref name="elements"/>.</param>
+    public UiTreeSnapshot RegisterSnapshot(
+        WindowInfo window,
+        IReadOnlyList<UiElementNode> elements,
+        IReadOnlyDictionary<int, AutomationElement>? liveHandles,
+        int totalVisited,
+        bool truncated,
+        IReadOnlyDictionary<int, string> runtimeKeys)
+    {
+        lock (_gate)
+        {
+            var seen = ++_snapshotCounter;
+            var stable = new Dictionary<int, int>(elements.Count);
+            var used = new HashSet<string>(StringComparer.Ordinal);
+            var result = new List<UiElementNode>(elements.Count);
+
+            foreach (var el in elements)
+            {
+                var key = KeyOf(window.Handle, el, runtimeKeys.GetValueOrDefault(el.Id));
+                for (var n = 2; !used.Add(key); n++)
+                    key = $"{KeyOf(window.Handle, el, runtimeKeys.GetValueOrDefault(el.Id))}#{n}";
+
+                if (!_idByKey.TryGetValue(key, out var id))
+                {
+                    id = _nextId++;
+                    _idByKey[key] = id;
+                }
+                stable[el.Id] = id;
+
+                int? parent = el.ParentId is int pid && stable.TryGetValue(pid, out var mapped) ? mapped : null;
+                var node = el with { Id = id, ParentId = parent };
+                result.Add(node);
+                _entries[id] = new Entry
+                {
+                    Key = key,
+                    Node = node,
+                    Window = window,
+                    Handle = liveHandles?.GetValueOrDefault(el.Id),
+                    LastSeen = seen
+                };
+            }
+
+            ForgetOldest();
+
+            var snap = new UiTreeSnapshot(
+                SnapshotId: seen,
+                CapturedAtUtc: DateTimeOffset.UtcNow,
+                TargetWindow: window,
+                Elements: result,
+                TotalVisited: totalVisited,
+                Truncated: truncated);
+            _latestSnapshot = snap;
+            return snap;
+        }
+    }
+
+    public bool TryGetElement(int id, out UiElementNode? node)
+    {
+        lock (_gate)
+        {
+            node = _entries.GetValueOrDefault(id)?.Node;
+            return node is not null;
+        }
+    }
+
+    public AutomationElement? GetHandle(int id)
+    {
+        lock (_gate) return _entries.GetValueOrDefault(id)?.Handle;
+    }
+
+    /// <summary>Asks the control itself whether it is still what the number was given to.</summary>
+    public ElementLookup Check(int id)
+    {
+        Entry? entry;
+        lock (_gate) entry = _entries.GetValueOrDefault(id);
+        if (entry is null)
+            return new ElementLookup(ElementState.Unknown, null, null, null);
+
+        var shown = entry.Node;
+        if (entry.Handle is null)
+        {
+            // Without a live handle the last reading of the window is all there is to go by.
+            var current = _latestSnapshot?.Elements.FirstOrDefault(e => e.Id == id);
+            return new ElementLookup(current is null ? ElementState.Gone : ElementState.Present, shown, current, entry.Window);
+        }
+
+        if (entry.Window.Handle != 0 && !NativeMethods.IsWindowVisible(new nint(entry.Window.Handle)))
+            return new ElementLookup(ElementState.Gone, shown, null, entry.Window);
+
+        UiElementNode now;
+        try
+        {
+            now = LiveElementReader.ReadNode(entry.Handle, id) with { Depth = shown.Depth, ParentId = shown.ParentId, Capabilities = shown.Capabilities };
+        }
+        catch
+        {
+            return new ElementLookup(ElementState.Gone, shown, null, entry.Window);
+        }
+
+        // Controls that are hidden or closed often keep answering, with no size and no name.
+        if (now.Bounds.IsEmpty)
+            return new ElementLookup(ElementState.Gone, shown, now, entry.Window);
+
+        return new ElementLookup(IsSameControl(shown, now) ? ElementState.Present : ElementState.Changed, shown, now, entry.Window);
+    }
+
+    /// <summary>
+    /// Presses the control through UI Automation, without moving the user's mouse, and reads its state back when it has one.
+    /// </summary>
+    public InvokeReport InvokeDirect(int id)
+    {
+        var live = GetHandle(id);
+        if (live is null || !TryGetElement(id, out var node) || node!.IsPassword)
+            return new InvokeReport(InvokeOutcome.NotSupported);
+
+        if (TryPattern(live, InvokePattern.Pattern) is InvokePattern inv)
+            return Carefully("InvokePattern", inv.Invoke, () => null);
+
+        if (TryPattern(live, SelectionItemPattern.Pattern) is SelectionItemPattern sel)
+            return Carefully("SelectionItemPattern", sel.Select, () => WaitFor(() => sel.Current.IsSelected));
+
+        if (TryPattern(live, TogglePattern.Pattern) is TogglePattern tog)
+        {
+            ToggleState before;
+            try { before = tog.Current.ToggleState; }
+            catch { return new InvokeReport(InvokeOutcome.Refused, "TogglePattern", null, "The control could not be read."); }
+            return Carefully("TogglePattern", tog.Toggle, () => WaitFor(() => tog.Current.ToggleState != before));
+        }
+
+        if (TryPattern(live, ExpandCollapsePattern.Pattern) is ExpandCollapsePattern exp)
+        {
+            ExpandCollapseState before;
+            try { before = exp.Current.ExpandCollapseState; }
+            catch { return new InvokeReport(InvokeOutcome.Refused, "ExpandCollapsePattern", null, "The control could not be read."); }
+            return Carefully(
+                "ExpandCollapsePattern",
+                () => { if (before == ExpandCollapseState.Collapsed) exp.Expand(); else exp.Collapse(); },
+                () => WaitFor(() => exp.Current.ExpandCollapseState != before));
+        }
+
+        return new InvokeReport(InvokeOutcome.NotSupported);
+    }
+
+    public bool TrySetValueDirect(int id, string text)
+    {
+        var live = GetHandle(id);
+        if (live is null || !TryGetElement(id, out var node) || node!.IsPassword)
+            return false;
+
+        try
+        {
+            if (TryPattern(live, ValuePattern.Pattern) is ValuePattern vp && !vp.Current.IsReadOnly)
+            {
+                vp.SetValue(text);
+                return true;
+            }
+        }
+        catch
+        {
+            // The caller reads the field back and falls back to typing.
+        }
+
+        return false;
+    }
+
+    public bool TryFocusDirect(int id)
+    {
+        var live = GetHandle(id);
+        if (live is null || !TryGetElement(id, out var node) || node!.IsPassword)
+            return false;
+
+        try
+        {
+            live.SetFocus();
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static InvokeReport Carefully(string pattern, Action act, Func<bool?> readBack)
+    {
+        try
+        {
+            // A button that opens a dialog can hold the call until the dialog is closed. The press has gone through; waiting longer helps nobody.
+            var call = Task.Run(act);
+            if (!call.Wait(2000))
+                return new InvokeReport(InvokeOutcome.Uncertain, pattern, null, "The program has not answered yet; it may be showing a dialog.");
+        }
+        catch (AggregateException agg) when (agg.InnerException is ElementNotEnabledException or ElementNotAvailableException)
+        {
+            return new InvokeReport(InvokeOutcome.Refused, pattern, null, agg.InnerException is ElementNotEnabledException ? "The control is disabled." : "The control is no longer there.");
+        }
+        catch (Exception ex)
+        {
+            return new InvokeReport(InvokeOutcome.Uncertain, pattern, null, (ex.InnerException ?? ex).Message);
+        }
+
+        try { return new InvokeReport(InvokeOutcome.Done, pattern, readBack()); }
+        catch { return new InvokeReport(InvokeOutcome.Done, pattern); }
+    }
+
+    private static bool? WaitFor(Func<bool> condition, int timeoutMs = 350)
+    {
+        var until = Environment.TickCount64 + timeoutMs;
+        while (true)
+        {
+            if (condition()) return true;
+            if (Environment.TickCount64 >= until) return false;
+            Thread.Sleep(15);
+        }
+    }
+
+    private static object? TryPattern(AutomationElement element, AutomationPattern pattern)
+    {
+        try { return element.TryGetCurrentPattern(pattern, out var obj) ? obj : null; }
+        catch { return null; }
+    }
+
+    private static bool IsSameControl(UiElementNode shown, UiElementNode now)
+    {
+        if (!shown.ControlType.Equals(now.ControlType, StringComparison.OrdinalIgnoreCase) || shown.IsPassword != now.IsPassword)
+            return false;
+        if (string.Equals(shown.Name, now.Name, StringComparison.Ordinal))
+            return true;
+        // A field may show its contents as its name; it is the same field as long as it has not moved.
+        return HoldsText(shown.ControlType) &&
+               Math.Abs(shown.Bounds.X - now.Bounds.X) <= 8 && Math.Abs(shown.Bounds.Y - now.Bounds.Y) <= 8;
+    }
+
+    // Lists reuse the same control for another row when they scroll, so the name is part of who a control is.
+    private static string KeyOf(long window, UiElementNode el, string? runtimeKey) =>
+        $"{window}|{runtimeKey}|{el.ControlType}|{el.AutomationId}|{(HoldsText(el.ControlType) && runtimeKey is not null ? "" : el.Name)}";
+
+    private static bool HoldsText(string controlType) =>
+        controlType is "Edit" or "Document" or "ComboBox" or "Spinner" or "Slider";
+
+    private static IReadOnlyDictionary<int, string> RuntimeKeys(IReadOnlyList<UiElementNode> elements, IReadOnlyDictionary<int, AutomationElement>? handles)
+    {
+        var keys = new Dictionary<int, string>(elements.Count);
+        if (handles is null) return keys;
+        foreach (var el in elements)
+        {
+            if (!handles.TryGetValue(el.Id, out var handle)) continue;
+            var key = LiveElementReader.RuntimeKey(handle);
+            if (key is not null) keys[el.Id] = key;
+        }
+        return keys;
+    }
+
+    private void ForgetOldest()
+    {
+        if (_entries.Count <= MaxRemembered)
+            return;
+        foreach (var (id, entry) in _entries.OrderBy(e => e.Value.LastSeen).Take(_entries.Count - MaxRemembered * 3 / 4).ToArray())
+        {
+            _entries.Remove(id);
+            _idByKey.Remove(entry.Key);
+        }
+    }
+}

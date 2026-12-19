@@ -1,0 +1,304 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using Windfall.Core.Audit;
+using Windfall.Core.Macros;
+using Windfall.Core.Models;
+using Windfall.Core.Safety;
+using Windfall.Native.Capture;
+using Windfall.Native.Hooks;
+using Windfall.Native.Input;
+using Windfall.Native.Uia;
+using Windfall.Native.Win32;
+using Xunit;
+
+namespace Windfall.Tests;
+
+/// <summary>
+/// Drives a small real window through the same code the app uses. No keys are sent and the mouse is not moved, but Windows
+/// brings the little window forward for a moment when its buttons are pressed.
+/// </summary>
+public sealed class TrustOnRealWindowTests : IDisposable
+{
+    private readonly TestWindow _window = new();
+    private readonly ElementRegistry _registry = new();
+    private readonly UiTreeInspector _inspector;
+    private readonly InputExecutor _executor;
+    private readonly MacroStore _macros = new();
+    private readonly string _auditPath = Path.Combine(Path.GetTempPath(), $"windfall-test-{Guid.NewGuid():N}.jsonl");
+    private readonly List<string> _questions = [];
+    private bool _answer;
+
+    public TrustOnRealWindowTests()
+    {
+        _inspector = new UiTreeInspector(_registry);
+        _executor = new InputExecutor(_registry, _inspector, new ScreenCapturer(_registry), new RiskPolicyEngine(), new GlobalInputGuard(), new AuditLogger(_auditPath), _macros)
+        {
+            ConfirmationHandler = (_, decision, _) =>
+            {
+                _questions.Add(decision.Reason);
+                return Task.FromResult(_answer);
+            }
+        };
+    }
+
+    public void Dispose()
+    {
+        _window.Dispose();
+        if (File.Exists(_auditPath)) File.Delete(_auditPath);
+    }
+
+    private UiTreeSnapshot Look() => _inspector.InspectWindow(_window.Handle, new WindfallConfig());
+    private static UiElementNode Find(UiTreeSnapshot tree, string name) => tree.Elements.Single(e => e.Name == name);
+    private Task<ActionBatchResult> Do(params ActionStep[] steps) => _executor.ExecuteBatchAsync(new ActionBatchRequest(steps), SafetyMode.TieredLive, new WindfallConfig());
+
+    [Fact]
+    public async Task TheButtonThatWasShown_IsTheOnePressed_AfterTheWindowHasChanged()
+    {
+        var save = Find(Look(), "Spara").Id;
+        _window.Run(w => w.Cancel.Visibility = Visibility.Visible);
+        Look();
+
+        var result = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: save));
+
+        Assert.True(result.Succeeded, result.Summary);
+        Assert.Equal(["Spara"], _window.PressedSoFar());
+    }
+
+    [Fact]
+    public async Task ANumberWhoseControlHasGone_PressesNothing()
+    {
+        var save = Find(Look(), "Spara").Id;
+        _window.Run(w => w.Save.Visibility = Visibility.Collapsed);
+        Look();
+
+        var result = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: save));
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("element_gone", result.Outcomes[0].Status);
+        Assert.Empty(_window.PressedSoFar());
+    }
+
+    [Fact]
+    public async Task AControlThatNowSaysSomethingElse_IsNotPressed()
+    {
+        var save = Find(Look(), "Spara").Id;
+        _window.Run(w => w.Save.Content = "Ta bort alla");
+
+        var result = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: save));
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("Ta bort alla", result.Summary);
+        Assert.Empty(_window.PressedSoFar());
+    }
+
+    [Fact]
+    public async Task ANumberAndANameThatDoNotBelongTogether_PressNothing()
+    {
+        var send = Find(Look(), "Skicka").Id;
+        var result = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: send, TargetName: "Spara"));
+        Assert.Equal("name_mismatch", result.Outcomes[0].Status);
+        Assert.Empty(_window.PressedSoFar());
+    }
+
+    [Fact]
+    public async Task ASwedishSendButton_WaitsForAYes()
+    {
+        var send = Find(Look(), "Skicka").Id;
+
+        var refused = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: send));
+        Assert.True(refused.ConfirmationDenied);
+        Assert.Empty(_window.PressedSoFar());
+
+        _answer = true;
+        var approved = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: send));
+        Assert.True(approved.Succeeded, approved.Summary);
+        Assert.Equal(["Skicka"], _window.PressedSoFar());
+        Assert.Equal(2, _questions.Count);
+    }
+
+    [Fact]
+    public async Task AYes_DoesNotCoverAButtonThatChangedWhileTheQuestionWasOpen()
+    {
+        var send = Find(Look(), "Skicka").Id;
+        _executor.ConfirmationHandler = (_, _, _) =>
+        {
+            _window.Run(w => w.Send.Content = "Skicka till alla");
+            return Task.FromResult(true);
+        };
+
+        var result = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: send));
+
+        Assert.False(result.Succeeded);
+        Assert.Empty(_window.PressedSoFar());
+    }
+
+    [Fact]
+    public async Task NothingElseRuns_WhileAQuestionIsOpen()
+    {
+        var tree = Look();
+        var open = new TaskCompletionSource();
+        var answer = new TaskCompletionSource<bool>();
+        _executor.ConfirmationHandler = (_, _, _) => { open.SetResult(); return answer.Task; };
+
+        var asking = Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: Find(tree, "Skicka").Id));
+        await open.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var other = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: Find(tree, "Spara").Id));
+        answer.SetResult(false);
+        await asking;
+
+        Assert.False(other.Succeeded);
+        Assert.Contains("waiting", other.Summary);
+        Assert.Empty(_window.PressedSoFar());
+    }
+
+    [Fact]
+    public async Task AButtonThatDoesNothing_IsNotReportedAsDone()
+    {
+        var result = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: Find(Look(), "Uppdatera").Id));
+        // The little window comes forward when it is pressed; that must not be taken for a result.
+        Assert.NotEqual(true, result.Outcomes[0].Verified);
+        Assert.DoesNotContain("changed", result.Outcomes[0].Detail!.Replace("nothing changed", ""));
+    }
+
+    [Fact]
+    public async Task AfterAButtonThatDidNothing_TextIsNotTypedIntoTheOldWindow()
+    {
+        // Reading back says "no" only when the little window was in front from the start, so it is brought there first.
+        Windfall.Native.Win32.WindowEnumerator.FocusWindow(new nint(_window.Handle));
+        await Task.Delay(300);
+        var result = await Do(
+            new ActionStep(ActionKind.InvokeOrClickId, ElementId: Find(Look(), "Uppdatera").Id),
+            new ActionStep(ActionKind.KeyCombo, Keys: "F13"));
+
+        Assert.False(result.Succeeded);
+        Assert.Single(result.Outcomes);
+        Assert.False(result.Outcomes[0].Verified);
+        Assert.Contains("not done", result.Summary);
+    }
+
+    [Fact]
+    public async Task ATickBox_IsReadBack()
+    {
+        var result = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: Find(Look(), "Kom ihåg mig").Id));
+        Assert.True(result.Outcomes[0].Verified);
+        Assert.True(_window.Get(w => w.Remember.IsChecked == true));
+    }
+
+    [Fact]
+    public async Task TextIsReadBack_AndANameThatDoesNotExist_TypesNowhere()
+    {
+        Look();
+        var typed = await Do(new ActionStep(ActionKind.SetValueOrType, TargetName: "Fritext", WindowHandle: _window.Handle, Text: "Hej på dig"));
+        Assert.True(typed.Outcomes[0].Verified, typed.Summary);
+        Assert.Equal("Hej på dig", _window.Get(w => w.Free.Text));
+
+        var nowhere = await Do(new ActionStep(ActionKind.SetValueOrType, TargetName: "Finns inte", WindowHandle: _window.Handle, Text: "borta"));
+        Assert.False(nowhere.Succeeded);
+        Assert.Equal("element_not_found", nowhere.Outcomes[0].Status);
+    }
+
+    [Fact]
+    public async Task APasswordBox_IsNeverWrittenTo()
+    {
+        var box = Look().Elements.Single(e => e.IsPassword);
+        var result = await Do(new ActionStep(ActionKind.SetValueOrType, ElementId: box.Id, Text: "hunter2"));
+        Assert.True(result.Outcomes[0].Blocked);
+        Assert.Equal(0, _window.Get(w => w.Secret.Password.Length));
+    }
+
+    [Fact]
+    public async Task WindfallsOwnWindows_CannotBePressed()
+    {
+        _executor.IsOwnWindow = w => w.ProcessId == Environment.ProcessId;
+        var result = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: Find(Look(), "Spara").Id));
+        Assert.Equal("hard_blocked", result.Outcomes[0].Status);
+        Assert.Empty(_window.PressedSoFar());
+    }
+
+    [Fact]
+    public async Task WhatWasDone_IsRememberedByName()
+    {
+        await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: Find(Look(), "Spara").Id));
+        var step = Assert.Single(_macros.GetRecentRecordedSteps());
+        Assert.Equal("Spara", step.TargetName);
+        Assert.Null(step.ElementId);
+    }
+
+    private sealed class TestWindow : IDisposable
+    {
+        private readonly Thread _thread;
+        private Window _form = null!;
+
+        public Button Cancel = null!, Save = null!, Send = null!, Dead = null!;
+        public CheckBox Remember = null!;
+        public TextBox Free = null!;
+        public PasswordBox Secret = null!;
+        private readonly List<string> _pressed = [];
+        public long Handle { get; private set; }
+
+        public TestWindow()
+        {
+            var ready = new ManualResetEventSlim();
+            _thread = new Thread(() =>
+            {
+                NativeMethods.EnablePerMonitorDpiV2();
+                Button Make(string name, bool works = true)
+                {
+                    var b = new Button { Content = name, Margin = new Thickness(4), Padding = new Thickness(6, 2, 6, 2) };
+                    if (works) b.Click += (_, _) => _pressed.Add((string)b.Content);
+                    return b;
+                }
+
+                Cancel = Make("Avbryt");
+                Cancel.Visibility = Visibility.Collapsed;
+                Save = Make("Spara");
+                Send = Make("Skicka");
+                Dead = Make("Uppdatera", works: false);
+                Remember = new CheckBox { Content = "Kom ihåg mig", Margin = new Thickness(4) };
+                Free = new TextBox { Margin = new Thickness(4) };
+                System.Windows.Automation.AutomationProperties.SetName(Free, "Fritext");
+                Secret = new PasswordBox { Margin = new Thickness(4) };
+
+                var panel = new StackPanel();
+                foreach (var c in new UIElement[] { Cancel, Save, Send, Dead, Remember, Free, Secret }) panel.Children.Add(c);
+                _form = new Window
+                {
+                    Title = "Windfall testyta", Content = panel, Width = 260, Height = 300, ShowActivated = false, ShowInTaskbar = false, Topmost = true,
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                    Left = SystemParameters.WorkArea.Right - 270, Top = SystemParameters.WorkArea.Bottom - 310
+                };
+                _form.ContentRendered += (_, _) =>
+                {
+                    Handle = new WindowInteropHelper(_form).Handle.ToInt64();
+                    ready.Set();
+                };
+                _form.Closed += (_, _) => System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+                _form.Show();
+                System.Windows.Threading.Dispatcher.Run();
+            }) { IsBackground = true };
+            _thread.SetApartmentState(ApartmentState.STA);
+            _thread.Start();
+            if (!ready.Wait(TimeSpan.FromSeconds(15))) throw new TimeoutException("The test window did not open.");
+        }
+
+        public void Run(Action<TestWindow> change)
+        {
+            _form.Dispatcher.Invoke(() => { change(this); _form.UpdateLayout(); });
+            // Let the window tell UI Automation about the change before it is read again.
+            _form.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        }
+
+        /// <summary>WPF answers a press before it has run the button, so what is waiting is let through first.</summary>
+        public string[] PressedSoFar() => _form.Dispatcher.Invoke(() => _pressed.ToArray(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+
+        public T Get<T>(Func<TestWindow, T> read) => _form.Dispatcher.Invoke(() => read(this));
+
+        public void Dispose()
+        {
+            _form.Dispatcher.Invoke(_form.Close);
+            _thread.Join(TimeSpan.FromSeconds(5));
+        }
+    }
+}
