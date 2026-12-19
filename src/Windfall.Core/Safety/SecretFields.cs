@@ -14,12 +14,15 @@ public static class SecretFields
         "passwort", "kennwort", "sicherheitscode", "einmalcode", "mot de passe", "code de sécurité", "code secret", "contraseña", "clave", "código de seguridad",
         "codice di sicurezza", "wachtwoord", "beveiligingscode", "senha", "palavra-passe", "código de segurança", "hasło", "kod zabezpieczający", .. RiskyWords.Of("secret")]);
 
+    // The whole label of a password box in Greek, and half of "postal code" and "discount code".
+    private static readonly HashSet<string> Alone = new(StringComparer.OrdinalIgnoreCase) { "κωδικός", "κωδικος" };
+
     // Long enough never to sit inside an ordinary word, so ids written together ("userpassword") are caught too.
     private static readonly string[] InsideIds = ["password", "passwd", "passcode", "passphrase", "lösenord", "losenord", "passwort", "kennwort", "apikey", "api_key", "clientsecret"];
 
     public static bool IsSecretLabel(string? name, string? automationId)
     {
-        if (Labels.IsMatch(RiskLexicon.Normalize(name)) || Labels.IsMatch(RiskLexicon.SplitIdentifier(automationId)))
+        if (Labels.IsMatch(RiskLexicon.Normalize(name)) || Alone.Contains(RiskLexicon.Normalize(name).Trim(' ', ':', '*')) || Labels.IsMatch(RiskLexicon.SplitIdentifier(automationId)))
             return true;
         return !string.IsNullOrEmpty(automationId) &&
                InsideIds.Any(h => automationId.Contains(h, StringComparison.OrdinalIgnoreCase));

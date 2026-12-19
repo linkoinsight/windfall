@@ -31,6 +31,55 @@ public sealed class TrustRulesTests
     private RiskDecision Type(string text, WindowInfo window, UiElementNode? focused, UiElementNode? target = null) =>
         _engine.Evaluate(new ActionStep(ActionKind.SetValueOrType, Text: text), target, window, SafetyMode.TieredLive, _config, new ActionContext(focused));
 
+    [Fact]
+    public void TypingOnAButton_IsJudgedAsPressingIt()
+    {
+        Assert.True(Type("hej", Window(), null, El("Button", "Delete")).RequiresConfirmation);
+        Assert.True(Type("hej", Window(), null, El("Button", "Skicka")).RequiresConfirmation);
+        Assert.False(Type("hej", Window(), null, El("Edit", "Send a message to Anna")).RequiresConfirmation);
+    }
+
+    [Theory]
+    [InlineData("chrome", false)]
+    [InlineData("Microsoft Edge", false)]
+    [InlineData("brave.exe", false)]
+    [InlineData(@"C:\Users\anna\Downloads\brave.bat", true)]
+    [InlineData(@"C:\Users\anna\Downloads\brave.exe", true)]
+    [InlineData(@"\\server\share\opera.exe", true)]
+    [InlineData("arc.ps1", true)]
+    public void AFileThatCallsItselfABrowser_IsNotOne(string browser, bool asks) => Assert.Equal(asks,
+        _engine.Evaluate(new ActionStep(ActionKind.OpenUrl, Url: "https://example.com", AppOrTitle: browser), null, null, SafetyMode.TieredLive, _config).RequiresConfirmation);
+
+    [Theory]
+    [InlineData("powershell.exe.")]
+    [InlineData("cmd.exe. ")]
+    [InlineData("regedit.")]
+    [InlineData(@"C:\Windows\System32\cmd.exe.")]
+    public void ADotAtTheEnd_HidesNothing(string app) => Assert.True(
+        _engine.Evaluate(new ActionStep(ActionKind.LaunchApp, AppOrTitle: app), null, null, SafetyMode.TieredLive, _config).RequiresConfirmation);
+
+    [Fact]
+    public void ApproveAll_IsOnlyHarmlessForCookies()
+    {
+        Assert.True(Click("Button", "Godkänn alla", nearby: "3 fakturor väntar på attest").RequiresConfirmation);
+        Assert.True(Click("Button", "Approve all").RequiresConfirmation);
+        Assert.False(Click("Button", "Godkänn alla", nearby: "Vi använder kakor för att förbättra webbplatsen.").RequiresConfirmation);
+        Assert.True(Click("Button", "Reset password").RequiresConfirmation);
+    }
+
+    [Theory]
+    [InlineData("Κωδικός", true)]
+    [InlineData("Κωδικός πρόσβασης", true)]
+    [InlineData("Ταχυδρομικός κωδικός", false)]
+    [InlineData("Κωδικός έκπτωσης", false)]
+    public void AGreekPostalCode_IsNoPassword(string label, bool secret) => Assert.Equal(secret, SecretFields.IsSecretLabel(label, null));
+
+    [Theory]
+    [InlineData("Inbox (3) - Mail", "Inbox (4) - Mail", true)]
+    [InlineData("*notes.txt - Notepad", "notes.txt - Notepad", true)]
+    [InlineData("Invoice 12 - Shop", "My bank - Shop", false)]
+    public void ATitle_IsTheSameWhenOnlyACountHasChanged(string before, string after, bool same) => Assert.Equal(same, InputExecutor.SameTitle(before, after));
+
     [Theory]
     [InlineData("Ta bort")]
     [InlineData("&Ta bort")]

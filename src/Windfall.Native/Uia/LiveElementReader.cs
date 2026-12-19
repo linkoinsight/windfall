@@ -132,28 +132,54 @@ public static class LiveElementReader
     public static string? NearbyText(AutomationElement element, out bool inTime) => Bounded(() =>
     {
         var current = element;
-        for (var i = 0; i < 6; i++)
+        string? found = null;
+        var width = 0.0;
+        for (var i = 0; i < 8; i++)
         {
             var parent = TreeWalker.ControlViewWalker.GetParent(current);
-            if (parent is null || parent == AutomationElement.RootElement) return null;
+            if (parent is null || parent == AutomationElement.RootElement) return found;
             current = parent;
 
-            var words = new List<string>();
-            var length = 0;
-            foreach (AutomationElement text in current.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)))
-            {
-                var name = text.Current.Name?.Trim();
-                if (string.IsNullOrEmpty(name)) continue;
-                words.Add(name);
-                length += name.Length;
-                if (length > 900) break;
-            }
-            var isDialog = current.Current.ControlType == ControlType.Window;
+            var type = current.Current.ControlType;
+            var isDialog = type == ControlType.Window;
+            var bounds = current.Current.BoundingRectangle;
+            // "Don't ask again" stands in the same row as the button, and the question itself above them. A dialog is about as wide
+            // as its row of buttons; what is much wider is the page behind it.
+            if (found is not null && !isDialog && (type == ControlType.Document || bounds.IsEmpty || bounds.Width > width * 1.35 + 40)) return found;
+
+            var (text, length) = WordsIn(current);
             if (length >= 12 || isDialog)
-                return string.Join(". ", words.Prepend(isDialog ? current.Current.Name ?? "" : ""));
+            {
+                found = isDialog ? $"{current.Current.Name}. {text}" : text;
+                if (isDialog || length > 900 || bounds.IsEmpty) return found;
+                if (width == 0) width = bounds.Width;
+            }
         }
-        return null;
+        return found;
     }, 1500, out inTime);
+
+    /// <summary>What is written there, without the words on the buttons themselves.</summary>
+    private static (string Text, int Length) WordsIn(AutomationElement place)
+    {
+        var words = new List<string>();
+        var length = 0;
+        var button = string.Empty;
+        foreach (AutomationElement el in place.FindAll(TreeScope.Descendants, TextsAndButtons))
+        {
+            var name = el.Current.Name?.Trim() ?? string.Empty;
+            if (el.Current.ControlType != ControlType.Text) { button = name; continue; }
+            if (name.Length == 0 || (button.Length > 0 && button.Contains(name, StringComparison.Ordinal))) continue;
+            button = string.Empty;
+            words.Add(name);
+            length += name.Length;
+            if (length > 900) break;
+        }
+        return (string.Join(". ", words), length);
+    }
+
+    private static readonly OrCondition TextsAndButtons = new(
+        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text),
+        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
 
     /// <summary>
     /// The button or field a click at the middle of this control would press instead of it, such as one on a banner lying on top. Null when the way is free.

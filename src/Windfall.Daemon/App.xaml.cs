@@ -66,6 +66,7 @@ public partial class App : Application, ISettingsHost
 
     // Stopped by voice: the next thing asked for lifts it.
     private volatile bool _stoppedByVoice;
+    private const string VoiceStop = "Voice stop";
 
     // Told to close. Ctrl+Space brings it back.
     private volatile bool _switchedOff;
@@ -159,6 +160,7 @@ public partial class App : Application, ISettingsHost
         });
         _inputGuard.EmergencyStopTriggered += reason =>
         {
+            if (!reason.StartsWith(VoiceStop, StringComparison.Ordinal)) _stoppedByVoice = false;
             _lastInterruptReason = reason;
             _visualState = AgentVisualState.EmergencyStopped;
             _tts.Stop();
@@ -204,7 +206,7 @@ public partial class App : Application, ISettingsHost
         _voice.LocalStopWordTriggered += word =>
         {
             _stoppedByVoice = true;
-            _inputGuard.TriggerEmergencyStop($"Voice stop '{word}'");
+            _inputGuard.TriggerEmergencyStop($"{VoiceStop} '{word}'");
         };
         _voice.NewWakePhraseRequested += ChangeWakePhrase;
         _voice.HideUiRequested += () => _ = Task.Run(SwitchOffAsync);

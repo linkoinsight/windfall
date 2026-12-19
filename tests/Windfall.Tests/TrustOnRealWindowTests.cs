@@ -38,7 +38,7 @@ public sealed class TrustOnRealWindowTests : IDisposable
             ConfirmationHandler = (_, decision, _) =>
             {
                 // The build server runs everything as administrator, and then Windfall asks before touching any window. That comes after all other questions.
-                if (Environment.IsPrivilegedProcess && decision.Reason.Contains("is running elevated")) return Task.FromResult(true);
+                if (Environment.IsPrivilegedProcess && decision.Reason.Contains("runs as administrator")) return Task.FromResult(true);
                 _questions.Add(decision.Reason);
                 return Task.FromResult(_answer);
             }
@@ -211,6 +211,25 @@ public sealed class TrustOnRealWindowTests : IDisposable
     }
 
     [Fact]
+    public async Task TextMeantForAButton_DoesNotPressIt()
+    {
+        var result = await Do(new ActionStep(ActionKind.SetValueOrType, ElementId: Find(Look(), "Spara").Id, Text: "hej"));
+        Assert.False(result.Succeeded);
+        Assert.Contains("not a text field", result.Summary);
+        Assert.Empty(_window.PressedSoFar());
+    }
+
+    [Fact]
+    public async Task AnOk_IsReadWithTheQuestionAboveIt_AndNotOnlyWithWhatStandsNextToIt()
+    {
+        _window.Run(w => w.Question.Visibility = Visibility.Visible);
+        var result = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: Find(Look(), "OK").Id));
+        Assert.True(result.ConfirmationDenied, result.Summary);
+        Assert.Contains("raderas", Assert.Single(_questions));
+        Assert.Empty(_window.PressedSoFar());
+    }
+
+    [Fact]
     public async Task WindfallsOwnWindows_CannotBePressed()
     {
         _executor.IsOwnWindow = w => w.ProcessId == Environment.ProcessId;
@@ -235,6 +254,7 @@ public sealed class TrustOnRealWindowTests : IDisposable
 
         public Button Cancel = null!, Save = null!, Send = null!, Dead = null!;
         public CheckBox Remember = null!;
+        public GroupBox Question = null!;
         public TextBox Free = null!;
         public PasswordBox Secret = null!;
         private readonly List<string> _pressed = [];
@@ -263,8 +283,17 @@ public sealed class TrustOnRealWindowTests : IDisposable
                 System.Windows.Automation.AutomationProperties.SetName(Free, "Fritext");
                 Secret = new PasswordBox { Margin = new Thickness(4) };
 
+                // A question the way dialogs are built: the text on top, and a row of its own with a hint and the button.
+                var row = new StackPanel();
+                row.Children.Add(new TextBlock { Text = "Visa inte det här igen" });
+                row.Children.Add(Make("OK"));
+                var question = new StackPanel();
+                question.Children.Add(new TextBlock { Text = "Alla filer raderas." });
+                question.Children.Add(new GroupBox { Content = row });
+                Question = new GroupBox { Content = question, Visibility = Visibility.Collapsed };
+
                 var panel = new StackPanel();
-                foreach (var c in new UIElement[] { Cancel, Save, Send, Dead, Remember, Free, Secret }) panel.Children.Add(c);
+                foreach (var c in new UIElement[] { Question, Cancel, Save, Send, Dead, Remember, Free, Secret }) panel.Children.Add(c);
                 _form = new Window
                 {
                     Title = "Windfall testyta", Content = panel, Width = 260, Height = 300, ShowActivated = false, ShowInTaskbar = false, Topmost = true,

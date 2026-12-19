@@ -12,7 +12,7 @@ public static class SpokenCommands
 
     private sealed record Language(
         string[] Polite, string[] And, string[] Unfinished, string[] Open, string[]? OpenEnd, string[] Switch, string[] Click, string[] Type, string[] Search,
-        Dictionary<string, string[]> Say);
+        Dictionary<string, string[]> Say, string[]? NotVerb = null);
 
     private static readonly IReadOnlyDictionary<string, Language> All = Load();
 
@@ -32,6 +32,7 @@ public static class SpokenCommands
         ? kinds.SelectMany(k => Phrases(k.Item1).Select(v => (v, k.Item2))).OrderByDescending(v => v.v.Length).ToArray()
         : [];
     private static readonly string[][] OpenEnd = Phrases(l => l.OpenEnd ?? []);
+    private static readonly string[][] NotVerbs = Phrases(l => l.NotVerb ?? []);
     private static readonly string[][] TypeVerbs = Phrases(l => l.Type);
     private static readonly string[][] PressEnter = Phrases(l => l.Say.GetValueOrDefault("press enter", []));
     private static readonly string[][] Renames = Phrases(l => l.Say.GetValueOrDefault(Rename, []));
@@ -112,6 +113,8 @@ public static class SpokenCommands
 
     private static (int Length, string English)? FindVerb(IReadOnlyList<SpokenWord> words)
     {
+        // "Google Chrome has crashed", "cerca de aquí": a name or another language's word, not something to do.
+        if (NotVerbs.Any(n => StartsWith(words, 0, n))) return null;
         foreach (var (verb, english) in Verbs)
             if (words.Count > verb.Length && StartsWith(words, 0, verb)) return (verb.Length, english);
         // "Bit till Excel" for "byt till Excel". One letter, and only in phrases long enough to be sure of.

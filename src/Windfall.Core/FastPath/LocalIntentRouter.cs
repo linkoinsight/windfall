@@ -102,7 +102,7 @@ public static partial class LocalIntentRouter
         var mem = memory ?? DefaultMemory;
         // The same commands in any of the languages Windfall hears. What is left is looked at as it was said.
         var clean = NormalizeConversationalIntent(SpokenCommands.ToEnglish(NormalizeConversationalIntent(rawTranscript)) ?? rawTranscript);
-        if (string.IsNullOrWhiteSpace(clean) || AsksForWriting(clean))
+        if (string.IsNullOrWhiteSpace(clean) || AsksForWriting(clean) || AsksForWriting(NormalizeConversationalIntent(rawTranscript)))
             return null;
 
         // 0A. Web Search Reflex: "search YouTube for <q>", "search Google for <q>"
@@ -382,7 +382,12 @@ public static partial class LocalIntentRouter
         @"^(?:type|write|skriv)\s+(?:(?:\S+\s+){0,3}?(?:e-?mails?|mails?|mejl(?:et)?|messages?|letters?|repl(?:y|ies)|answers?|texts?|notes?|poems?|stor(?:y|ies)|summar(?:y|ies)|posts?|essays?|lists?|code|scripts?|functions?|brev(?:et)?|meddelanden?|svar(?:et)?|texten?|dikt(?:en)?|sammanfattning(?:en)?|inlägg(?:et)?|lista(?:n)?|kod(?:en)?|nachricht|brief|antwort|zusammenfassung|gedicht|liste|courriel|lettre|message|réponse|résumé|poème|correo|carta|mensaje|respuesta|resumen|lettera|messaggio|risposta|riassunto|mensagem|resposta|resumo|bericht|antwoord|samenvatting|wiadomość|odpowiedź|podsumowanie|viesti|sähköposti|vastaus|письмо|сообщение|ответ|лист|повідомлення|відповідь)(?![\p{L}\p{N}])|(?:om|up|down|back|klart|ner|tillbaka|färdigt)\s|(?:i|in|på|im|dans|en|nel|в|у|w|v)\s+(?:det|den|detta|denna|this|that|diesem|der|ce|cet|cette|este|esta|questo|questa|этом|цьому|tym|tom)\s)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-    private static bool AsksForWriting(string command) => WritingTask.IsMatch(command);
+    // "Write something polite to Anna", "skriv en kort hälsning till Per": a thing to make up, not the words to put down.
+    private static readonly Regex SomethingToWrite = new(
+        @"^(?:(?:write|skriv|schreibe?|écris|écrivez|escribe|escreve|escreva|scrivi|schrijf|napisz|kirjoita)\s+(?:something|some|anything|an?|two|three|four|five|några?t?|någonting|nåt|en|ett|et|två|tre|fyra|fem|noe|noget|etwas|eine?n?|quelque chose|une?|algo|una|um|uma|qualcosa|uno|iets|een|coś|jotain)\s+\S+\s+\S|type of\s)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static bool AsksForWriting(string command) => WritingTask.IsMatch(command) || SomethingToWrite.IsMatch(command);
 
     /// <summary>The one control that fits the name, or null when none does or several fit equally well.</summary>
     public static UiElementNode? FindMatchingUiaElement(string query, UiTreeSnapshot? tree, string? preferredControlType = null)

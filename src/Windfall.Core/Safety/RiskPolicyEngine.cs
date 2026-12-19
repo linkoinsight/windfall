@@ -293,7 +293,8 @@ public sealed partial class RiskPolicyEngine
         }
 
         // What a field is called says nothing about the risk of writing in it; sending it is checked when Enter or the button is pressed.
-        if (!typing && step.Kind != ActionKind.KeyCombo)
+        // Anything else has to be clicked before it can be typed in, and a click is judged as one.
+        if (step.Kind != ActionKind.KeyCombo && !(typing && (targetElement is null || IsTextField(targetElement))))
         {
             var risk = ClassifyLabel(targetElement?.ControlType ?? step.ControlType ?? string.Empty, label, autoId, targetElement?.Capabilities ?? UiaCapabilities.None, context);
             if (risk is not null)
@@ -468,13 +469,22 @@ public sealed partial class RiskPolicyEngine
         return (RiskTier.Benign, $"Navigating browser to '{url}'.");
     }
 
-    public static bool IsKnownBrowser(string app) =>
-        KnownBrowsers.Contains(ProgramName(app), StringComparer.OrdinalIgnoreCase) ||
-        app.Trim().ToLowerInvariant() is "google chrome" or "microsoft edge" or "mozilla firefox";
+    /// <summary>A browser by its name. A file that only calls itself one ("Downloads\\brave.bat") is not.</summary>
+    public static bool IsKnownBrowser(string app) => BrowserProgram(app) is not null && !OpensUnknownProgram(app.Trim());
+
+    /// <summary>What to start for a browser the user named, such as "brave.exe" for "Brave", or null when it is not a browser.</summary>
+    public static string? BrowserProgram(string app) => app.Trim().ToLowerInvariant() switch
+    {
+        "google chrome" => "chrome.exe",
+        "microsoft edge" => "msedge.exe",
+        "mozilla firefox" => "firefox.exe",
+        _ when ProgramName(app).ToLowerInvariant() is var name && KnownBrowsers.Contains(name) => (name == "edge" ? "msedge" : name) + ".exe",
+        _ => null
+    };
 
     private static bool OpensUnknownProgram(string app)
     {
-        var path = app.Trim('"');
+        var path = app.Trim(' ', '"').TrimEnd('.', ' ', '"');
         if (path.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || path.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             return false;
         if (path.StartsWith("file:", StringComparison.OrdinalIgnoreCase) || path.StartsWith(@"\\", StringComparison.Ordinal))
@@ -507,7 +517,8 @@ public sealed partial class RiskPolicyEngine
 
     private static string ProgramName(string app)
     {
-        var s = app.Trim().Trim('"');
+        // Windows drops dots and spaces at the end of a file name, so "cmd.exe." starts cmd.exe.
+        var s = app.Trim(' ', '"').TrimEnd('.', ' ', '"');
         var slash = s.LastIndexOfAny(['\\', '/']);
         if (slash >= 0) s = s[(slash + 1)..];
         var space = s.IndexOf(' ');

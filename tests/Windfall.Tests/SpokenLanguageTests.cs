@@ -7,6 +7,7 @@ using Windfall.Core.FastPath;
 using Windfall.Core.Languages;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
+using NAudio.Wave;
 using Xunit;
 
 namespace Windfall.Tests;
@@ -65,6 +66,12 @@ public sealed class SpokenLanguageTests
     [InlineData("write an email to Anna")]
     [InlineData("skriv om det här stycket så det blir kortare")]
     [InlineData("schreibe eine Nachricht an Peter")]
+    [InlineData("write something polite to Anna")]
+    [InlineData("skriv en kort hälsning till Per")]
+    [InlineData("schreib etwas Nettes an Anna")]
+    [InlineData("Google Chrome has crashed")]
+    [InlineData("cerca de aquí")]
+    [InlineData("type of file is wrong")]
     [InlineData("écris une lettre à ma banque")]
     public void WhatNeedsThinking_IsLeftToTheAssistant(string said) => Assert.Null(LocalIntentRouter.TryMatch(said, [], null, null, Apps));
 
@@ -127,6 +134,9 @@ public sealed class SpokenLanguageTests
     [InlineData("Hey Windfall", "Hej vindfall! Öppna Spotify!", true, "Öppna Spotify!")]
     [InlineData("Hey Windfall", "Hey Windows is updating", false, "")]
     [InlineData("Hey Windfall", "Landfall is expected tonight", false, "")]
+    [InlineData("Hey Windfall", "He will fall off that ladder", false, "")]
+    [InlineData("Hey Windfall", "So he finds all the files", false, "")]
+    [InlineData("Hey Windfall", "He, Windfall, open Excel", true, "open Excel")]
     [InlineData("Hey Nova", "Hey Nora, can you come here", false, "")]
     public void AnyPhrase_CanWakeIt(string phrase, string said, bool wakes, string rest)
     {
@@ -155,6 +165,8 @@ public sealed class SpokenLanguageTests
     [InlineData("Byt väckningsord till Hej Kompis.", "Hej Kompis")]
     [InlineData("Change the wake word to Jarvis", "Jarvis")]
     [InlineData("change the colour to red", null)]
+    [InlineData("Byt namn till Budget 2026", null)]
+    [InlineData("Byt ditt namn till Hej Kompis", "Hej Kompis")]
     public void TheWakePhrase_CanBeChangedByVoice(string said, string? phrase) => Assert.Equal(phrase, SpokenCommands.NewWakePhrase(said));
 
     [Fact]
@@ -213,6 +225,59 @@ public sealed class VoiceSessionTests : IDisposable
     public void Dispose() { _voice?.Dispose(); _tts?.Dispose(); }
 
     private static readonly TimeSpan Moment = TimeSpan.FromSeconds(1);
+
+    private sealed class FakeMic(Action<int> running) : IWaveIn
+    {
+        public WaveFormat WaveFormat { get; set; } = new(16000, 16, 1);
+        public event EventHandler<WaveInEventArgs>? DataAvailable { add { } remove { } }
+        public event EventHandler<StoppedEventArgs>? RecordingStopped { add { } remove { } }
+        public void StartRecording() { Thread.Sleep(20); running(1); }
+        public void StopRecording() => running(-1);
+        public void Dispose() { }
+    }
+
+    /// <summary>A voice whose model takes as long to load as the test wants, and a microphone that only counts.</summary>
+    private (VoiceSessionController Voice, TaskCompletionSource<ISpeechRecognizer> Loaded, Func<int> Open) Slow()
+    {
+        var loaded = new TaskCompletionSource<ISpeechRecognizer>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var open = 0;
+        var voice = new VoiceSessionController(_tts!, new WakePhrase("Hey Windfall"), false, (_, _) => loaded.Task, () => new FakeMic(n => Interlocked.Add(ref open, n)));
+        return (voice, loaded, () => Volatile.Read(ref open));
+    }
+
+    [Fact]
+    public async Task TheMicrophone_StaysOff_WhenItWasTurnedOffWhileTheVoiceWasLoading()
+    {
+        if (_voice is null) return;
+        var (voice, loaded, open) = Slow();
+        using (voice)
+        {
+            var on = voice.SetWakeWordEnabledAsync(true);
+            await voice.SetWakeWordEnabledAsync(false);
+            var session = voice.StartSessionAsync();
+            voice.StopSession();
+            loaded.SetResult(new Deaf());
+            await Task.WhenAll(on, session);
+            Assert.Equal(0, open());
+            Assert.False(voice.IsSessionActive);
+        }
+    }
+
+    [Fact]
+    public async Task OnlyOneMicrophone_IsEverOpen_AndItIsClosedAgain()
+    {
+        if (_voice is null) return;
+        var (voice, loaded, open) = Slow();
+        using (voice)
+        {
+            loaded.SetResult(new Deaf());
+            await Task.WhenAll(Enumerable.Range(0, 6).Select(i => Task.Run(() => i % 2 == 0 ? voice.SetWakeWordEnabledAsync(true) : voice.StartSessionAsync())));
+            Assert.Equal(1, open());
+            voice.StopSession();
+            await voice.SetWakeWordEnabledAsync(false);
+            Assert.Equal(0, open());
+        }
+    }
 
     [Fact]
     public async Task Asleep_NothingIsPassedOn_UntilThePhraseIsHeard()

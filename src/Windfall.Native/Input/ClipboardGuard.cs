@@ -30,38 +30,42 @@ internal static class ClipboardGuard
     /// <returns>False when the clipboard is in use, or holds something that could not be put back. It is then left as it was.</returns>
     public static bool TryBorrow(string text, out IDataObject? previous)
     {
-        const int waiting = 0, replacing = 1, givenUp = 2;
+        const int waiting = 0, replacing = 1, done = 2, givenUp = 3;
         var stage = waiting;
         IDataObject? saved = null;
-        var ok = false;
         var borrowing = RunSta(() =>
         {
             if (!TryCopy(Clipboard.GetDataObject(), out saved)) return;
             // A program can be slow to hand over what was copied from it. Once nobody is waiting, the clipboard is no longer ours to change.
             if (Interlocked.CompareExchange(ref stage, replacing, waiting) != waiting) return;
-            Clipboard.SetDataObject(OutOfHistory(new DataObject(DataFormats.UnicodeText, text)), true);
-            ok = true;
+            try
+            {
+                Clipboard.SetDataObject(OutOfHistory(new DataObject(DataFormats.UnicodeText, text)), true);
+                if (Interlocked.CompareExchange(ref stage, done, replacing) == replacing) return;
+            }
+            catch (ExternalException) { /* Either nothing was changed, or the text is there all the same. */ }
+            // Only Windfall's own text is replaced: another program may have put something new there meanwhile.
+            if (Clipboard.ContainsText() && Clipboard.GetText() == text) PutBack(saved);
         });
 
         previous = null;
         if (!borrowing.Join(SlowestMs) && Interlocked.CompareExchange(ref stage, givenUp, waiting) == waiting)
             return false;
 
+        // Still not finished: then the thread itself puts back what was there, as soon as it can.
         borrowing.Join(SlowestMs);
-        if (!ok)
-        {
-            if (stage == replacing) GiveBack(saved);
-            return false;
-        }
+        if (Interlocked.CompareExchange(ref stage, givenUp, replacing) != done) return false;
         previous = saved;
         return true;
     }
 
-    public static void GiveBack(IDataObject? previous) => RunSta(() =>
+    public static void GiveBack(IDataObject? previous) => RunSta(() => PutBack(previous)).Join(SlowestMs);
+
+    private static void PutBack(IDataObject? previous)
     {
         if (previous is null) Clipboard.Clear();
         else Clipboard.SetDataObject(previous is DataObject data ? OutOfHistory(data) : previous, true);
-    }).Join(SlowestMs);
+    }
 
     /// <summary>
     /// Keeps a borrowed or returned text out of the clipboard history (Win+V) and off the user's other devices: the user did not copy it just now.

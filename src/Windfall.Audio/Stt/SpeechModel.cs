@@ -51,6 +51,8 @@ public static class SpeechModel
         }
     }
 
+    private static readonly TimeSpan Quiet = TimeSpan.FromSeconds(30);
+
     private static long SizeOf(string name) => new FileInfo(Path.Combine(Folder, name)) is { Exists: true } f ? f.Length : 0;
 
     private static async Task FetchPartAsync(HttpClient http, Part part, Action<long> progress, CancellationToken ct)
@@ -92,18 +94,19 @@ public static class SpeechModel
 
         using var request = new HttpRequestMessage(HttpMethod.Get, Source + part.Name);
         if (have > 0) request.Headers.Range = new RangeHeaderValue(have, null);
-        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        // A connection that has gone quiet counts as lost, also before the first byte.
+        using var quiet = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        quiet.CancelAfter(Quiet);
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, quiet.Token);
         response.EnsureSuccessStatusCode();
         if (response.StatusCode != HttpStatusCode.PartialContent) have = 0;
 
-        await using var from = await response.Content.ReadAsStreamAsync(ct);
+        await using var from = await response.Content.ReadAsStreamAsync(quiet.Token);
         await using var to = new FileStream(partial, have > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read, 1 << 20);
         var buffer = new byte[1 << 18];
         while (true)
         {
-            // A connection that has gone quiet counts as lost.
-            using var quiet = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            quiet.CancelAfter(TimeSpan.FromSeconds(30));
+            quiet.CancelAfter(Quiet);
             var n = await from.ReadAsync(buffer, quiet.Token);
             if (n == 0) break;
             await to.WriteAsync(buffer.AsMemory(0, n), ct);

@@ -30,7 +30,8 @@ public sealed class VoiceSessionController : IDisposable
 
     private readonly LocalTtsEngine _tts;
     private readonly Func<IProgress<double>?, CancellationToken, Task<ISpeechRecognizer>> _loadRecognizer;
-    private readonly object _holdGate = new();
+    private readonly Func<IWaveIn> _openMic;
+    private readonly object _holdGate = new(), _micGate = new();
     private readonly SemaphoreSlim _loading = new(1, 1);
     private readonly CancellationTokenSource _closing = new();
     private readonly Timer _idle;
@@ -44,11 +45,11 @@ public sealed class VoiceSessionController : IDisposable
     private volatile TaskCompletionSource<string?>? _hearOnce;
     private ISpeechRecognizer? _recognizer;
     private SpeechListener? _listener;
-    private WaveInEvent? _mic;
+    private IWaveIn? _mic;
     private float[] _chunk = new float[512];
     private int _chunkFill;
     private long _lastActivity = Environment.TickCount64;
-    private volatile bool _sessionActive, _wakeWordEnabled, _wokenNow, _disposed;
+    private volatile bool _sessionActive, _starting, _wakeWordEnabled, _wokenNow, _disposed;
 
     public bool IsSessionActive => _sessionActive;
     public bool IsWakeWordEnabled => _wakeWordEnabled;
@@ -82,8 +83,10 @@ public sealed class VoiceSessionController : IDisposable
         LocalTtsEngine tts,
         WakePhrase? wakePhrase = null,
         bool enableWakeWord = false,
-        Func<IProgress<double>?, CancellationToken, Task<ISpeechRecognizer>>? loadRecognizer = null)
+        Func<IProgress<double>?, CancellationToken, Task<ISpeechRecognizer>>? loadRecognizer = null,
+        Func<IWaveIn>? openMic = null)
     {
+        _openMic = openMic ?? (() => new WaveInEvent { WaveFormat = new WaveFormat(16000, 16, 1), BufferMilliseconds = 32 });
         _tts = tts;
         _wakePhrase = wakePhrase ?? new WakePhrase(WakePhrase.Default);
         _wakeWordEnabled = enableWakeWord;
@@ -96,7 +99,7 @@ public sealed class VoiceSessionController : IDisposable
     /// <summary>The next thing said, as the recogniser spelled it and without acting on it. Null when the time is up.</summary>
     public async Task<string?> HearOnceAsync(CancellationToken ct)
     {
-        if (!await ReadyAsync() || !StartMic()) return null;
+        if (!await ReadyAsync() || ct.IsCancellationRequested || !StartMic()) return null;
         var next = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         _hearOnce = next;
         if (_listener is { } listener) listener.OnlyWakePhrase = false;
@@ -115,15 +118,20 @@ public sealed class VoiceSessionController : IDisposable
 
     public async Task ToggleSessionAsync()
     {
-        if (_sessionActive) StopSession();
+        if (_sessionActive || _starting) StopSession();
         else await StartSessionAsync();
     }
 
     public async Task StartSessionAsync()
     {
-        if (_sessionActive || !await ReadyAsync()) return;
-        if (!StartMic()) return;
-        Wake();
+        if (_sessionActive) return;
+        _starting = true;
+        var asked = Environment.TickCount64;
+        var ready = await ReadyAsync();
+        // Told to stop while the voice was being made ready; or it took minutes the first time, and nobody is waiting with a sentence any more.
+        if (!_starting || !ready || Environment.TickCount64 - asked > 20_000) { _starting = false; return; }
+        if (StartMic()) Wake();
+        _starting = false;
     }
 
     private void Wake()
@@ -136,6 +144,7 @@ public sealed class VoiceSessionController : IDisposable
 
     public void StopSession()
     {
+        _starting = false;
         if (!_sessionActive) return;
         _sessionActive = false;
         DropHeld();
@@ -149,7 +158,7 @@ public sealed class VoiceSessionController : IDisposable
         _wakeWordEnabled = enabled;
         if (enabled)
         {
-            if (await ReadyAsync()) StartMic();
+            if (await ReadyAsync() && _wakeWordEnabled) StartMic();
         }
         else if (!_sessionActive)
         {
@@ -203,27 +212,41 @@ public sealed class VoiceSessionController : IDisposable
 
     private bool StartMic(bool quietly = false)
     {
-        if (_mic is not null) return true;
-        try
+        lock (_micGate)
         {
-            var mic = new WaveInEvent { WaveFormat = new WaveFormat(16000, 16, 1), BufferMilliseconds = 32 };
-            mic.DataAvailable += OnSound;
-            mic.RecordingStopped += OnMicLost;
-            mic.StartRecording();
-            _mic = mic;
-            return true;
+            if (_disposed) return false;
+            if (_mic is not null) return true;
+            IWaveIn? mic = null;
+            try
+            {
+                mic = _openMic();
+                mic.DataAvailable += OnSound;
+                mic.RecordingStopped += OnMicLost;
+                mic.StartRecording();
+                _mic = mic;
+                return true;
+            }
+            catch (Exception ex) when (ex is NAudio.MmException or InvalidOperationException)
+            {
+                if (mic is not null) Close(mic);
+            }
         }
-        catch (Exception ex) when (ex is NAudio.MmException or InvalidOperationException)
-        {
-            if (!quietly) Trouble?.Invoke("No microphone found. Connect one, or allow microphone access in Windows settings.");
-            return false;
-        }
+        if (!quietly) Trouble?.Invoke("No microphone found. Connect one, or allow microphone access in Windows settings.");
+        return false;
     }
 
     private void StopMic()
     {
-        if (_mic is not { } mic) return;
-        _mic = null;
+        lock (_micGate)
+        {
+            if (_mic is not { } mic) return;
+            _mic = null;
+            Close(mic);
+        }
+    }
+
+    private void Close(IWaveIn mic)
+    {
         mic.DataAvailable -= OnSound;
         mic.RecordingStopped -= OnMicLost;
         try { mic.StopRecording(); mic.Dispose(); }
@@ -236,10 +259,13 @@ public sealed class VoiceSessionController : IDisposable
         StopMic();
         _ = Task.Run(async () =>
         {
-            while (!_disposed && _mic is null && (_sessionActive || _wakeWordEnabled))
+            while (true)
             {
-                await Task.Delay(2000);
-                StartMic(quietly: true);
+                try { await Task.Delay(2000, _closing.Token); }
+                catch (OperationCanceledException) { return; }
+                // It may have been turned off meanwhile.
+                lock (_micGate)
+                    if (_mic is not null || !(_sessionActive || _wakeWordEnabled) || StartMic(quietly: true)) return;
             }
         });
     }

@@ -88,9 +88,9 @@ public static class RiskLexicon
     private static readonly Regex Harmless = Words(
         @"(?:clear|remove|reset|ta bort|rensa|återställ|entfernen|supprimer|quitar) (?:the )?(?:all )?(?:filters?|formatting|highlight(?:ing)?|sort(?:ing)?|search|zoom|layout|view|bookmark|filter|filtret|formatering|markering|sökning|zoom|vy|bokmärke)",
         @"(?:godkänn|approve|bekräfta|confirm|genehmigen|approuver|aprobar|approva|goedkeuren) (?:alla|all|alle|alles|tout|todo|tutto)?\s?(?:cookies|kakor|nödvändiga|necessary)",
-        @"godkänn alla", @"send(?: to)? back(?:ward|wards)?", @"send backward", @"bring forward", @"placera längst bak",
+        @"send(?: to)? back(?:ward|wards)?", @"send backward", @"bring forward", @"placera längst bak",
         @"sign (?:in|up|out|on|off)", @"don't (?:run|install|send)", @"kör inte", @"installera inte", @"skicka inte", @"order (?:by|history|details|status|number|summary|confirmation)", @"post(?:al)? ?(?:code|number)", @"postnummer",
-        @"book ?marks?", @"stäng av (?:ljud(?:et)?|mikrofon(?:en)?|kamera(?:n)?|video(?:n)?|undertexter|aviseringar|notiser|bildtext)", @"reset (?:password|zoom)",
+        @"book ?marks?", @"stäng av (?:ljud(?:et)?|mikrofon(?:en)?|kamera(?:n)?|video(?:n)?|undertexter|aviseringar|notiser|bildtext)", @"reset zoom",
         @"transfer(?:s|red)? (?:history|status|speed)", @"starta om (?:video(?:n)?|från början)", @"töm sökfältet", @"check ?out (?:branch|tag|a branch)");
 
     private static readonly Regex DestructiveAnywhere = Words(Destructive.Select(Regex.Escape).ToArray());
@@ -157,7 +157,7 @@ public static class RiskLexicon
 
     private static readonly HashSet<string> Approval = new(
     [
-        "approve", "godkänn", "godkend", "godkjenn", "hyväksy", "genehmigen", "approuver", "aprobar", "approva", "goedkeuren", "aprovar", "zatwierdź",
+        "approve", "approve all", "godkänn", "godkänn alla", "godkend", "godkjenn", "hyväksy", "genehmigen", "approuver", "aprobar", "approva", "goedkeuren", "aprovar", "zatwierdź",
         .. RiskyWords.Of("approval")
     ], StringComparer.OrdinalIgnoreCase);
     private static readonly Regex Cookies = Words(["cookies?", "kakor", "cookie-?filer", "evästeet", "evästeitä", "informasjonskapsler", .. RiskyWords.Of("cookies")]);

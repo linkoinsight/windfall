@@ -184,6 +184,9 @@ public sealed class InputExecutor
 
                     // The yes was for what was on the screen when the question came up. Anything else needs a new question.
                     var again = await SameTargetAfterWaitAsync(step, target, config, ct);
+                    if (again.Refusal is null && _riskEngine.Evaluate(step, again.Element, again.Window, effectiveMode, config, again.Context) is var afterwards &&
+                        (afterwards.HardBlocked || afterwards.Tier != decision.Tier || afterwards.Reason != decision.Reason))
+                        again = Target.Refuse("changed_while_waiting", "Nothing done: what the question was about changed while it was open. Look at the window again.", targetEl, window);
                     if (again.Refusal is not null)
                     {
                         outcomes.Add(Refusal(i, step, again.Status, again.Refusal, targetEl?.Bounds));
@@ -287,12 +290,20 @@ public sealed class InputExecutor
         if (step.X is int x && step.Y is int y && step.Kind is not (ActionKind.Scroll or ActionKind.KeyCombo))
         {
             var under = LiveElementReader.FromPoint(x, y);
+            if (under is null && RiskPolicyEngine.UsesKeyboard(step))
+                return Target.Refuse("element_not_found", $"Nothing typed: the program does not say what is at ({x},{y}). Click there first, then type without coordinates.");
+
             var top = under?.TopWindow ?? LiveElementReader.RootWindowAt(x, y);
-            var drop = step.Kind == ActionKind.Drag && step.ToX is int dx && step.ToY is int dy ? LiveElementReader.FromPoint(dx, dy)?.Node : null;
-            return new Target(
-                under?.Node,
-                WindowEnumerator.GetWindowInfo(top, config) ?? WindowEnumerator.GetForegroundWindowInfo(config),
-                WithQuestion(new ActionContext(DropTarget: drop), under?.Node, under?.Handle));
+            var from = WindowEnumerator.GetWindowInfo(top, config) ?? WindowEnumerator.GetForegroundWindowInfo(config);
+            if (step.Kind != ActionKind.Drag || step.ToX is not int dx || step.ToY is not int dy)
+                return new Target(under?.Node, from, WithQuestion(new ActionContext(), under?.Node, under?.Handle));
+
+            // Where something is dropped is held to the same rules as where it was taken.
+            var over = LiveElementReader.FromPoint(dx, dy);
+            var into = WindowEnumerator.GetWindowInfo(over?.TopWindow ?? LiveElementReader.RootWindowAt(dx, dy), config);
+            if (into is { IsPrivacyExcluded: true } || (into is not null && IsOwnWindow?.Invoke(into) == true))
+                return Target.Refuse("hard_blocked", $"Nothing moved: '{into.Title}' is a window Windfall keeps its hands off.", under?.Node, from);
+            return new Target(under?.Node, from, new ActionContext(DropTarget: over?.Node));
         }
 
         var fg = WindowEnumerator.GetForegroundWindowInfo(config);
@@ -331,9 +342,9 @@ public sealed class InputExecutor
             return OnElement(id, found.Now!, found.Window, config);
 
         // The window has been redrawn. If exactly one control is called the same, that is the one that was meant.
-        if (shown.Name.Length > 0 && found.Window is not null)
+        if (shown.Name.Length > 0 && found.Window is not null &&
+            _inspector.InspectWindow(found.Window.Handle, config) is var fresh && SameTitle(fresh.TargetWindow.Title, found.Window.Title))
         {
-            var fresh = _inspector.InspectWindow(found.Window.Handle, config);
             var same = fresh.Elements.Where(e => e.Name == shown.Name && e.ControlType == shown.ControlType && e.AutomationId == shown.AutomationId).ToArray();
             if (same.Length == 1 && _registry.Check(same[0].Id) is { State: ElementState.Present } now)
                 return OnElement(same[0].Id, now.Now!, now.Window, config);
@@ -410,11 +421,16 @@ public sealed class InputExecutor
         if (now.Refusal is not null)
             return now;
 
-        var same = now.Window?.Handle == before.Window?.Handle &&
+        var same = now.Window?.Handle == before.Window?.Handle && SameTitle(now.Window?.Title, before.Window?.Title) &&
                    now.Element?.Name == before.Element?.Name && now.Element?.ControlType == before.Element?.ControlType &&
                    now.Context.Focused?.Name == before.Context.Focused?.Name && now.Context.Focused?.ControlType == before.Context.Focused?.ControlType;
         return same ? now : Target.Refuse("changed_while_waiting", "Nothing done: the window changed while the question was open. Ask again.", before.Element, before.Window);
     }
+
+    /// <summary>The same page or document, whatever has been added to its title since: a count of new messages, a mark for unsaved changes.</summary>
+    internal static bool SameTitle(string? a, string? b) => Letters(a) == Letters(b);
+
+    private static string Letters(string? title) => string.Concat((title ?? string.Empty).Where(char.IsLetter)).ToLowerInvariant();
 
     /// <returns>Null when the right window is in front, otherwise why nothing may be typed.</returns>
     private static async Task<string?> BringBackAsync(ActionStep step, nint expectedWindow, CancellationToken ct)
@@ -539,7 +555,14 @@ public sealed class InputExecutor
                             confirmed ? $"{report.Pattern}: '{Label(targetEl)}' changed as asked." : $"Pressed '{Label(targetEl)}', but it did not change.",
                             targetEl.Bounds, confirmed);
                     }
-                    return await DescribeClickAsync(index, step.Kind, targetEl, watch, "ok_direct_uia", report.Detail, ct);
+                    if (report.Outcome == InvokeOutcome.Done)
+                        return await DescribeClickAsync(index, step.Kind, targetEl, watch, "ok_direct_uia", report.Detail, ct);
+
+                    // A button that opens a question often does not answer until the question is closed.
+                    var described = await DescribeClickAsync(index, step.Kind, targetEl, watch, "ok_direct_uia", null, ct);
+                    return described.Verified is null && described.Detail?.Contains("the window changed", StringComparison.Ordinal) != true
+                        ? described with { Status = "uncertain", Verified = false, Detail = $"'{Label(targetEl)}' may have been pressed: the program did not answer, and nothing could be seen. Look at the window before going on." }
+                        : described;
                 }
 
                 // Fallback: physical mouse click via SendInput.
@@ -627,6 +650,10 @@ public sealed class InputExecutor
             {
                 if (step.X is null || step.Y is null || step.ToX is null || step.ToY is null)
                     return new ActionStepOutcome(index, step.Kind, false, false, false, "invalid_args", "X, Y, ToX, ToY required for drag.");
+
+                if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
+                if (target.Window is not null && LiveElementReader.RootWindowAt(step.X.Value, step.Y.Value) is var grabbed && grabbed != nint.Zero && grabbed.ToInt64() != target.Window.Handle)
+                    return new ActionStepOutcome(index, step.Kind, false, false, false, "covered", $"Nothing moved: another window came in front of '{target.Window.Title}'.");
 
                 if (!MoveMouseAbsolute(step.X.Value, step.Y.Value) || !SendMouseButton(NativeMethods.MOUSEEVENTF_LEFTDOWN))
                     return InputBlocked(index, step.Kind);
@@ -861,6 +888,9 @@ public sealed class InputExecutor
             if (handle is not null && LiveElementReader.IsSameOrInside(now.Handle, handle)) return true;
             return el.Bounds.Contains(now.Node.Bounds.CenterX, now.Node.Bounds.CenterY) && AcceptsText(now);
         }
+
+        if (el.ControlType is "Button" or "SplitButton" or "Hyperlink" or "MenuItem" or "CheckBox" or "RadioButton" or "TabItem")
+            return $"Nothing typed: '{Label(el)}' is not a text field.";
 
         if (window is not null && NativeMethods.GetForegroundWindow().ToInt64() != window.Handle)
         {
@@ -1297,12 +1327,8 @@ public sealed class InputExecutor
     {
         if (!string.IsNullOrWhiteSpace(explicitBrowser))
         {
-            var b = explicitBrowser.Trim().ToLowerInvariant();
-            if (b.Contains("chrome")) return "chrome.exe";
-            if (b.Contains("edge")) return "msedge.exe";
-            if (b.Contains("firefox")) return "firefox.exe";
-            // Anything else would start that program with the address as its argument.
-            return RiskPolicyEngine.IsKnownBrowser(explicitBrowser) ? explicitBrowser : null;
+            // By its own name only: anything else would start that program with the address as its argument.
+            return RiskPolicyEngine.BrowserProgram(explicitBrowser);
         }
 
         // If user is already inside a browser window, open the tab right inside that browser!

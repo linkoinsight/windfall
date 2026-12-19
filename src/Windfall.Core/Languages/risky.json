@@ -1,6 +1,6 @@
 {
   "ro": {
-    "destructive": ["șterge", "ștergeți", "ștergere", "elimină", "eliminați", "eliminare", "cumpără", "cumpărați", "cumpără acum", "plătește", "plătiți", "plătește acum", "plasează comanda", "trimite comanda", "finalizează comanda", "comandă acum", "transferă", "transferați", "dezinstalează", "dezinstalați", "dezinstalare", "formatează", "formatare", "golește coșul", "golește coșul de reciclare", "golire coș de reciclare", "nu salva", "nu salvați", "renunță la modificări", "închide contul", "anulează abonamentul", "resetează", "repornește", "repornire", "închide computerul", "donează"],
+    "destructive": ["șterge", "ștergeți", "ștergere", "elimină", "eliminați", "eliminare", "cumpără", "cumpărați", "cumpără acum", "plătește", "plătiți", "plătește acum", "plasează comanda", "trimite comanda", "finalizează comanda", "comandă acum", "transferă", "transferați", "dezinstalează", "dezinstalați", "dezinstalare", "formatează", "formatare", "golește coșul", "golește coșul de reciclare", "golire coș de reciclare", "nu salva", "nu salvați", "renunță la modificări", "închide contul", "anulează abonamentul", "resetează", "resetați", "resetare", "repornește", "repornire", "închide computerul", "donează"],
     "elevated": ["trimite", "trimiteți", "trimitere", "publică", "publicați", "publicare", "postează", "instalează", "instalați", "instalare", "aprobă", "aprobați", "semnează", "semnați", "rezervă", "rezervați", "confirmă", "confirmați", "abonează-te", "abonați-vă", "dezabonare", "depune"],
     "run": ["rulează", "rulare", "execută", "rulează oricum"],
     "yes": ["da", "continuă", "continuați", "confirmă", "acceptă", "acceptați", "sunt de acord", "aplică", "pornește"],
@@ -9,15 +9,15 @@
     "secret": ["parola", "parolă", "cod de securitate", "cod de verificare"],
     "message": ["mesaj", "mesajul", "răspunde", "răspuns", "comentariu", "comentează"],
     "search": ["caută", "căutare", "căutați", "adresă", "adresa"],
-    "checkout": ["plată", "plata", "coș", "casă", "comandă", "comanda", "numărul cardului", "număr card"],
+    "checkout": ["plată", "plata", "coș", "la casă", "finalizare comandă", "comandă", "comanda", "numărul cardului", "număr card"],
     "bin": ["coșul de reciclare", "coș de reciclare", "coșul de gunoi"]
   },
   "cs": {
-    "destructive": ["smazat", "smazat vše", "odstranit", "odebrat", "vymazat", "koupit", "koupit nyní", "zaplatit", "zaplatit nyní", "objednat", "odeslat objednávku", "dokončit objednávku", "objednat s povinností platby", "převést", "odinstalovat", "naformátovat", "formátovat", "vysypat koš", "neukládat", "zahodit", "zahodit změny", "zrušit předplatné", "zrušit účet", "obnovit tovární nastavení", "resetovat", "restartovat", "vypnout počítač", "přispět", "darovat"],
+    "destructive": ["smazat", "smazat vše", "odstranit", "odebrat", "vymazat", "koupit", "koupit nyní", "zaplatit", "zaplatit nyní", "objednat", "odeslat objednávku", "dokončit objednávku", "objednat s povinností platby", "převést peníze", "odeslat platbu", "odinstalovat", "naformátovat", "formátovat", "vysypat koš", "vyprázdnit koš", "neukládat", "zahodit", "zahodit změny", "zrušit předplatné", "zrušit účet", "obnovit tovární nastavení", "resetovat", "restartovat", "vypnout počítač", "přispět", "darovat"],
     "elevated": ["odeslat", "poslat", "zveřejnit", "publikovat", "nainstalovat", "instalovat", "schválit", "podepsat", "rezervovat", "potvrdit", "přihlásit k odběru", "odebírat", "odhlásit odběr", "podat"],
     "run": ["spustit", "přesto spustit"],
     "yes": ["ano", "ano všem", "pokračovat", "potvrdit", "přijmout", "souhlasím", "použít", "spustit"],
-    "consequence": ["nelze vrátit zpět", "nelze vzít zpět", "trvale", "natrvalo", "nenávratně", "budou? (?:smazána?|smazány|odstraněna?|odstraněny|ztracena?|ztraceny)"],
+    "consequence": ["nelze vrátit zpět", "nelze vzít zpět", "trvale", "natrvalo", "nenávratně", "(?:bude|budou) (?:smazán|odstraněn|ztracen)[aoyi]?"],
     "approval": ["schválit"], "cookies": ["soubory cookie", "souborů cookie"],
     "secret": ["heslo", "bezpečnostní kód", "ověřovací kód", "kód pin"],
     "message": ["zpráva", "zprávu", "odpověď", "odpovědět", "komentář", "komentovat"],
@@ -26,11 +26,11 @@
     "bin": ["koš", "koše"]
   },
   "sk": {
-    "destructive": ["odstrániť", "vymazať", "zmazať", "odobrať", "kúpiť", "kúpiť teraz", "zaplatiť", "zaplatiť teraz", "objednať", "odoslať objednávku", "dokončiť objednávku", "objednať s povinnosťou platby", "previesť", "odinštalovať", "naformátovať", "formátovať", "vysypať kôš", "vyprázdniť kôš", "neuložiť", "neukladať", "zahodiť", "zahodiť zmeny", "zrušiť predplatné", "zrušiť účet", "obnoviť výrobné nastavenia", "resetovať", "reštartovať", "vypnúť počítač", "prispieť", "darovať"],
+    "destructive": ["odstrániť", "vymazať", "zmazať", "odobrať", "kúpiť", "kúpiť teraz", "zaplatiť", "zaplatiť teraz", "objednať", "odoslať objednávku", "dokončiť objednávku", "objednať s povinnosťou platby", "previesť peniaze", "odoslať platbu", "odinštalovať", "naformátovať", "formátovať", "vysypať kôš", "vyprázdniť kôš", "neuložiť", "neukladať", "zahodiť", "zahodiť zmeny", "zrušiť predplatné", "zrušiť účet", "obnoviť výrobné nastavenia", "resetovať", "reštartovať", "vypnúť počítač", "prispieť", "darovať"],
     "elevated": ["odoslať", "poslať", "zverejniť", "publikovať", "nainštalovať", "inštalovať", "schváliť", "podpísať", "rezervovať", "potvrdiť", "odoberať", "prihlásiť na odber", "zrušiť odber", "podať"],
     "run": ["spustiť", "napriek tomu spustiť"],
     "yes": ["áno", "áno všetkým", "pokračovať", "potvrdiť", "prijať", "súhlasím", "použiť", "spustiť"],
-    "consequence": ["nie je možné vrátiť späť", "nemožno vrátiť späť", "nedá sa vrátiť späť", "natrvalo", "trvalo", "nenávratne", "(?:bude|budú) (?:odstránen[áéýo]?|vymazan[áéýo]?|stratené)"],
+    "consequence": ["nie je možné vrátiť späť", "nemožno vrátiť späť", "nedá sa vrátiť späť", "natrvalo", "trvalo", "nenávratne", "(?:bude|budú) (?:odstránen|vymazan|zmazan|straten)[ýáéí]"],
     "approval": ["schváliť"], "cookies": ["súbory cookie", "súborov cookie"],
     "secret": ["heslo", "bezpečnostný kód", "overovací kód", "kód pin"],
     "message": ["správa", "správu", "odpoveď", "odpovedať", "komentár", "komentovať"],
@@ -39,7 +39,7 @@
     "bin": ["kôš", "koša"]
   },
   "hu": {
-    "destructive": ["törlés", "töröl", "törlöm", "összes törlése", "eltávolítás", "eltávolít", "vásárlás", "megveszem", "megvásárlás", "vásárlás most", "fizetés", "fizetek", "kifizetés", "megrendelés", "megrendelem", "rendelés elküldése", "rendelés leadása", "fizetési kötelezettséggel járó megrendelés", "utalás", "átutalás", "átutalás indítása", "formázás", "lomtár ürítése", "kuka ürítése", "ne mentse", "nem mentem", "mentés nélkül", "elvetés", "módosítások elvetése", "előfizetés lemondása", "fiók törlése", "gyári beállítások visszaállítása", "alaphelyzetbe állítás", "újraindítás", "leállítás", "adományozás"],
+    "destructive": ["törlés", "töröl", "törlöm", "összes törlése", "eltávolítás", "eltávolít", "telepítés eltávolítása", "vásárlás", "megveszem", "megvásárlás", "vásárlás most", "fizetés", "fizetek", "kifizetés", "megrendelés", "megrendelem", "rendelés elküldése", "rendelés leadása", "fizetési kötelezettséggel járó megrendelés", "utalás", "átutalás", "átutalás indítása", "formázás", "lomtár ürítése", "kuka ürítése", "ne mentse", "nem mentem", "mentés nélkül", "elvetés", "módosítások elvetése", "előfizetés lemondása", "fiók törlése", "gyári beállítások visszaállítása", "alaphelyzetbe állítás", "visszaállítás alapállapotba", "újraindítás", "leállítás", "adományozás"],
     "elevated": ["küldés", "elküldés", "elküld", "elküldöm", "beküldés", "közzététel", "közzétesz", "megosztás nyilvánosan", "telepítés", "telepít", "jóváhagyás", "jóváhagyom", "aláírás", "aláírom", "foglalás", "lefoglalom", "megerősítés", "megerősítem", "feliratkozás", "leiratkozás", "benyújtás"],
     "run": ["futtatás", "futtatás mindenképpen"],
     "yes": ["igen", "igen, mindet", "folytatás", "tovább", "megerősítés", "elfogadom", "elfogadás", "egyetértek", "rendben", "alkalmaz", "indítás"],
@@ -48,11 +48,11 @@
     "secret": ["jelszó", "biztonsági kód", "ellenőrző kód", "pin-kód"],
     "message": ["üzenet", "válasz", "válaszolás", "hozzászólás", "megjegyzés"],
     "search": ["keresés", "címsor", "szűrés", "szűrő"],
-    "checkout": ["pénztár", "kosár", "rendelés", "kártyaszám", "kártyabirtokos"],
+    "checkout": ["fizetés", "pénztár", "kosár", "rendelés", "kártyaszám", "kártyabirtokos"],
     "bin": ["lomtár", "kuka"]
   },
   "hr": {
-    "destructive": ["izbriši", "izbrisati", "obriši", "obrisati", "ukloni", "ukloniti", "kupi", "kupi sada", "kupi odmah", "plati", "plati sada", "naruči", "naruči uz obvezu plaćanja", "pošalji narudžbu", "dovrši narudžbu", "dovrši kupnju", "dovrši kupovinu", "prenesi novac", "izvrši plaćanje", "deinstaliraj", "formatiraj", "isprazni smeće", "isprazni koš", "isprazni koš za smeće", "nemoj spremiti", "ne spremaj", "odbaci", "odbaci promjene", "otkaži pretplatu", "zatvori račun", "vrati na tvorničke postavke", "resetiraj", "ponovno pokreni", "ponovo pokreni", "isključi računalo", "doniraj"],
+    "destructive": ["izbriši", "izbrisati", "obriši", "obrisati", "ukloni", "ukloniti", "kupi", "kupi sada", "kupi odmah", "plati", "plati sada", "naruči", "naruči uz obvezu plaćanja", "pošalji narudžbu", "dovrši narudžbu", "dovrši kupnju", "dovrši kupovinu", "prenesi novac", "izvrši plaćanje", "deinstaliraj", "formatiraj", "isprazni smeće", "isprazni koš", "isprazni koš za smeće", "nemoj spremiti", "ne spremaj", "odbaci", "odbaci promjene", "otkaži pretplatu", "zatvori račun", "vrati na tvorničke postavke", "vrati na izvorne postavke", "ponovno postavi", "resetiraj", "ponovno pokreni", "ponovo pokreni", "isključi računalo", "doniraj"],
     "elevated": ["pošalji", "poslati", "objavi", "objaviti", "instaliraj", "instalirati", "odobri", "odobriti", "potpiši", "potpisati", "rezerviraj", "rezerviši", "potvrdi", "potvrditi", "pretplati se", "otkaži pretplatu na newsletter", "podnesi", "predaj"],
     "run": ["pokreni", "ipak pokreni", "pokreni svejedno"],
     "yes": ["da", "da za sve", "nastavi", "potvrdi", "prihvati", "prihvaćam", "slažem se", "u redu", "primijeni", "pokreni"],
@@ -78,7 +78,7 @@
     "bin": ["koš"]
   },
   "bg": {
-    "destructive": ["изтрий", "изтриване", "изтрийте", "премахни", "премахване", "премахнете", "купи", "купете", "купи сега", "плати", "платете", "плати сега", "плащане сега", "поръчай", "поръчайте", "изпрати поръчката", "завърши поръчката", "поръчка със задължение за плащане", "преведи", "превеждане", "деинсталирай", "деинсталиране", "форматирай", "форматиране", "изпразни кошчето", "изпразване на кошчето", "не записвай", "без записване", "отхвърли промените", "отхвърляне", "прекрати абонамента", "закрий акаунта", "фабрични настройки", "нулиране", "рестартирай", "рестартиране", "изключване", "дари"],
+    "destructive": ["изтрий", "изтриване", "изтрийте", "премахни", "премахване", "премахнете", "купи", "купете", "купи сега", "плати", "платете", "плати сега", "плащане сега", "поръчай", "поръчайте", "изпрати поръчката", "завърши поръчката", "поръчка със задължение за плащане", "преведи пари", "паричен превод", "банков превод", "деинсталирай", "деинсталиране", "форматирай", "форматиране", "изпразни кошчето", "изпразване на кошчето", "не записвай", "не запазвай", "без записване", "отхвърли промените", "отхвърляне", "прекрати абонамента", "закрий акаунта", "фабрични настройки", "нулиране", "рестартирай", "рестартиране", "изключване", "дари"],
     "elevated": ["изпрати", "изпращане", "изпратете", "публикувай", "публикуване", "инсталирай", "инсталиране", "инсталирайте", "одобри", "одобряване", "подпиши", "подписване", "резервирай", "резервиране", "потвърди", "потвърждаване", "потвърдете", "абонирай се", "абониране", "отписване", "подай"],
     "run": ["стартирай", "стартиране", "изпълни", "изпълнение", "стартиране въпреки това"],
     "yes": ["да", "да за всички", "продължи", "продължаване", "потвърди", "потвърждаване", "приеми", "приемам", "съгласен съм", "съгласна съм", "добре", "приложи", "стартиране"],
@@ -91,20 +91,20 @@
     "bin": ["кошче", "кошчето"]
   },
   "el": {
-    "destructive": ["διαγραφή", "διέγραψε", "διαγράψτε", "διαγραφή όλων", "κατάργηση", "αφαίρεση", "αγορά", "αγορά τώρα", "αγοράστε", "πληρωμή", "πληρωμή τώρα", "πληρώστε", "παραγγελία", "παραγγελία με υποχρέωση πληρωμής", "υποβολή παραγγελίας", "ολοκλήρωση παραγγελίας", "ολοκλήρωση αγοράς", "μεταφορά χρημάτων", "απεγκατάσταση", "διαμόρφωση δίσκου", "άδειασμα κάδου", "εκκαθάριση όλων", "να μην αποθηκευτεί", "χωρίς αποθήκευση", "απόρριψη", "απόρριψη αλλαγών", "ακύρωση συνδρομής", "κλείσιμο λογαριασμού", "επαναφορά", "επανεκκίνηση", "τερματισμός λειτουργίας", "δωρεά"],
+    "destructive": ["διαγραφή", "διέγραψε", "διαγράψτε", "διαγραφή όλων", "κατάργηση", "αφαίρεση", "αγορά", "αγορά τώρα", "αγοράστε", "πληρωμή", "πληρωμή τώρα", "πληρώστε", "παραγγελία", "παραγγελία με υποχρέωση πληρωμής", "υποβολή παραγγελίας", "ολοκλήρωση παραγγελίας", "ολοκλήρωση αγοράς", "μεταφορά χρημάτων", "απεγκατάσταση", "διαμόρφωση δίσκου", "άδειασμα κάδου", "άδειασμα κάδου ανακύκλωσης", "εκκαθάριση όλων", "να μην αποθηκευτεί", "χωρίς αποθήκευση", "μη αποθήκευση", "απόρριψη", "απόρριψη αλλαγών", "ακύρωση συνδρομής", "κλείσιμο λογαριασμού", "επαναφορά εργοστασιακών ρυθμίσεων", "επαναφορά ρυθμίσεων", "επαναφορά υπολογιστή", "επαναφορά αυτού του υπολογιστή", "επανεκκίνηση", "τερματισμός λειτουργίας", "δωρεά"],
     "elevated": ["αποστολή", "στείλε", "στείλτε", "υποβολή", "δημοσίευση", "εγκατάσταση", "έγκριση", "υπογραφή", "κράτηση", "επιβεβαίωση", "εγγραφή", "κατάργηση εγγραφής"],
     "run": ["εκτέλεση", "εκτέλεση ούτως ή άλλως"],
     "yes": ["ναι", "ναι σε όλα", "συνέχεια", "επιβεβαίωση", "αποδοχή", "αποδέχομαι", "συμφωνώ", "εντάξει", "εφαρμογή", "έναρξη"],
     "consequence": ["δεν μπορεί να αναιρεθεί", "δεν αναιρείται", "οριστικά", "μόνιμα", "θα διαγραφ(?:εί|ούν)", "θα χαθ(?:εί|ούν)"],
-    "approval": ["έγκριση"], "cookies": [],
-    "secret": ["κωδικός", "κωδικός πρόσβασης", "κωδικός ασφαλείας", "κωδικός επαλήθευσης"],
+    "approval": ["έγκριση"], "cookies": ["αρχεία cookie"],
+    "secret": ["συνθηματικό", "κωδικός πρόσβασης", "κωδικός ασφαλείας", "κωδικός επαλήθευσης"],
     "message": ["μήνυμα", "απάντηση", "σχόλιο", "σχόλια"],
     "search": ["αναζήτηση", "διεύθυνση"],
-    "checkout": ["πληρωμής", "ταμείο", "καλάθι", "παραγγελίας", "αριθμός κάρτας", "κάτοχος κάρτας"],
+    "checkout": ["πληρωμή", "πληρωμής", "ταμείο", "καλάθι", "παραγγελία", "παραγγελίας", "αριθμός κάρτας", "κάτοχος κάρτας"],
     "bin": ["κάδος", "κάδος ανακύκλωσης", "κάδο"]
   },
   "et": {
-    "destructive": ["kustuta", "kustutamine", "kustuta kõik", "eemalda", "osta", "osta kohe", "maksa", "maksa kohe", "telli", "esita tellimus", "kinnita tellimus", "tellimus koos maksekohustusega", "kanna üle", "desinstalli", "desinstallimine", "vorminda", "tühjenda prügikast", "ära salvesta", "loobu muudatustest", "hülga", "tühista tellimus", "sulge konto", "lähtesta", "taaskäivita", "lülita välja", "anneta"],
+    "destructive": ["kustuta", "kustutamine", "kustuta kõik", "eemalda", "eemaldamine", "osta", "osta kohe", "maksa", "maksa kohe", "telli", "esita tellimus", "kinnita tellimus", "tellimus koos maksekohustusega", "kanna üle", "desinstalli", "desinstallimine", "vorminda", "tühjenda prügikast", "prügikasti tühjendamine", "ära salvesta", "loobu muudatustest", "hülga", "tühista tellimus", "sulge konto", "lähtesta", "lähtestamine", "taaskäivita", "sulge arvuti", "sule arvuti", "lülita arvuti välja", "anneta"],
     "elevated": ["saada", "saatmine", "edasta", "avalda", "postita", "installi", "installimine", "paigalda", "kinnita", "kiida heaks", "allkirjasta", "broneeri", "liitu uudiskirjaga", "loobu uudiskirjast"],
     "run": ["käivita", "käivita ikkagi"],
     "yes": ["jah", "jah kõigile", "jätka", "kinnita", "nõustu", "nõustun", "olen nõus", "rakenda", "käivita"],
@@ -117,11 +117,11 @@
     "bin": ["prügikast", "prügikasti"]
   },
   "lv": {
-    "destructive": ["dzēst", "izdzēst", "dzēst visu", "noņemt", "pirkt", "pirkt tūlīt", "iegādāties", "maksāt", "samaksāt", "maksāt tūlīt", "pasūtīt", "veikt pasūtījumu", "nosūtīt pasūtījumu", "pasūtījums ar pienākumu maksāt", "pārskaitīt", "atinstalēt", "formatēt", "iztukšot atkritni", "iztukšot miskasti", "nesaglabāt", "atmest", "atmest izmaiņas", "atcelt abonementu", "slēgt kontu", "atiestatīt", "restartēt", "izslēgt datoru", "ziedot"],
+    "destructive": ["dzēst", "izdzēst", "dzēst visu", "noņemt", "pirkt", "pirkt tūlīt", "iegādāties", "maksāt", "samaksāt", "apmaksāt", "maksāt tūlīt", "pasūtīt", "veikt pasūtījumu", "nosūtīt pasūtījumu", "pasūtījums ar pienākumu maksāt", "pārskaitīt", "atinstalēt", "formatēt", "iztukšot atkritni", "iztukšot miskasti", "iztukšot atkritumu tvertni", "nesaglabāt", "atmest", "atmest izmaiņas", "atcelt abonementu", "slēgt kontu", "atiestatīt", "restartēt", "izslēgt datoru", "ziedot"],
     "elevated": ["sūtīt", "nosūtīt", "iesniegt", "publicēt", "instalēt", "apstiprināt", "parakstīt", "rezervēt", "abonēt", "anulēt abonementu"],
     "run": ["palaist", "izpildīt", "tomēr palaist"],
     "yes": ["jā", "jā visiem", "turpināt", "apstiprināt", "pieņemt", "piekrītu", "labi", "lietot", "sākt"],
-    "consequence": ["nevar atsaukt", "neatgriezeniski", "neatgriezeniska", "tiks (?:dzēst[isa]?|dzēstas|izdzēst[isa]?|noņemt[isa]?|zaudēt[isa]?)"],
+    "consequence": ["nevar atsaukt", "neatgriezeniski", "neatgriezeniska", "tiks (?:dzēst|izdzēst|noņemt|zaudēt)(?:s|a|i|as)"],
     "approval": ["apstiprināt"], "cookies": ["sīkdatnes", "sīkfaili", "sīkfailus"],
     "secret": ["parole", "drošības kods", "verifikācijas kods", "pin kods"],
     "message": ["ziņojums", "ziņa", "atbildēt", "atbilde", "komentārs", "komentēt"],
@@ -130,11 +130,11 @@
     "bin": ["atkritne", "atkritnes", "miskaste"]
   },
   "lt": {
-    "destructive": ["ištrinti", "trinti", "naikinti", "panaikinti", "šalinti", "pašalinti", "pirkti", "pirkti dabar", "mokėti", "apmokėti", "sumokėti", "mokėti dabar", "užsakyti", "pateikti užsakymą", "patvirtinti užsakymą", "užsakymas su įsipareigojimu apmokėti", "pervesti", "išdiegti", "formatuoti", "ištuštinti šiukšliadėžę", "išvalyti šiukšliadėžę", "neįrašyti", "neišsaugoti", "atmesti", "atmesti pakeitimus", "atšaukti prenumeratą", "uždaryti paskyrą", "nustatyti iš naujo", "paleisti iš naujo", "išjungti kompiuterį", "aukoti", "paaukoti"],
+    "destructive": ["ištrinti", "trinti", "naikinti", "panaikinti", "šalinti", "pašalinti", "pirkti", "pirkti dabar", "mokėti", "apmokėti", "sumokėti", "mokėti dabar", "užsakyti", "pateikti užsakymą", "patvirtinti užsakymą", "užsakymas su įsipareigojimu apmokėti", "pervesti", "išdiegti", "formatuoti", "ištuštinti šiukšliadėžę", "išvalyti šiukšliadėžę", "išvalyti šiukšlinę", "ištuštinti šiukšlinę", "neįrašyti", "neišsaugoti", "atmesti", "atmesti pakeitimus", "atšaukti prenumeratą", "uždaryti paskyrą", "nustatyti iš naujo", "paleisti iš naujo", "išjungti kompiuterį", "aukoti", "paaukoti"],
     "elevated": ["siųsti", "išsiųsti", "pateikti", "skelbti", "paskelbti", "publikuoti", "diegti", "įdiegti", "patvirtinti", "pasirašyti", "rezervuoti", "užsisakyti", "prenumeruoti", "atsisakyti prenumeratos"],
     "run": ["paleisti", "vykdyti", "vis tiek paleisti"],
     "yes": ["taip", "taip visiems", "tęsti", "patvirtinti", "priimti", "sutinku", "gerai", "taikyti", "pradėti"],
-    "consequence": ["negalima anuliuoti", "negalima atšaukti", "nebus galima atkurti", "negrįžtamai", "visam laikui", "bus (?:ištrint[ai]s?|ištrintos|panaikint[ai]s?|pašalint[ai]s?|prarast[ai]s?)"],
+    "consequence": ["negalima anuliuoti", "negalima atšaukti", "nebus galima atkurti", "negrįžtamai", "visam laikui", "bus (?:ištrint|panaikint|pašalint|prarast)(?:as|a|i|os)"],
     "approval": ["patvirtinti"], "cookies": ["slapukai", "slapukus", "slapukų"],
     "secret": ["slaptažodis", "saugos kodas", "patvirtinimo kodas", "pin kodas"],
     "message": ["žinutė", "pranešimas", "atsakyti", "atsakymas", "komentaras", "komentuoti"],
@@ -143,7 +143,7 @@
     "bin": ["šiukšliadėžė", "šiukšlinė"]
   },
   "ru": {
-    "destructive": ["удалить", "удаление", "удалить всё", "удалить все", "стереть", "убрать", "купить", "купить сейчас", "оплатить", "заплатить", "оплатить сейчас", "заказать", "оформить заказ", "отправить заказ", "подтвердить заказ", "перевести деньги", "перевести", "деинсталлировать", "форматировать", "очистить корзину", "очистить всё", "очистить все", "очистить историю", "не сохранять", "отменить изменения", "отменить подписку", "закрыть аккаунт", "закрыть счёт", "сбросить", "сбросить настройки", "перезагрузить", "перезапустить", "завершение работы", "выключить компьютер", "пожертвовать"],
+    "destructive": ["удалить", "удаление", "удалить всё", "удалить все", "стереть", "убрать", "купить", "купить сейчас", "оплатить", "заплатить", "оплатить сейчас", "заказать", "оформить заказ", "отправить заказ", "подтвердить заказ", "перевести деньги", "выполнить перевод", "сделать перевод", "деинсталлировать", "форматировать", "очистить корзину", "очистить всё", "очистить все", "очистить историю", "не сохранять", "отменить изменения", "отменить подписку", "закрыть аккаунт", "закрыть счёт", "закрыть счет", "сбросить", "сброс", "сбросить настройки", "перезагрузить", "перезапустить", "завершение работы", "выключить компьютер", "пожертвовать"],
     "elevated": ["отправить", "послать", "опубликовать", "разместить", "установить", "одобрить", "утвердить", "подписать", "забронировать", "подтвердить", "подписаться", "отписаться", "подать", "подать заявку"],
     "run": ["запустить", "выполнить", "всё равно запустить", "все равно запустить", "выполнить в любом случае"],
     "yes": ["да", "да для всех", "продолжить", "подтвердить", "принять", "согласен", "согласна", "я согласен", "применить", "начать", "ок", "запустить"],
@@ -156,11 +156,11 @@
     "bin": ["корзина", "корзину", "корзины"]
   },
   "uk": {
-    "destructive": ["видалити", "видалення", "видалити все", "вилучити", "стерти", "прибрати", "купити", "купити зараз", "придбати", "оплатити", "сплатити", "заплатити", "замовити", "оформити замовлення", "надіслати замовлення", "підтвердити замовлення", "переказати", "переказати кошти", "деінсталювати", "форматувати", "очистити кошик", "спорожнити кошик", "очистити все", "очистити історію", "не зберігати", "скасувати зміни", "відхилити зміни", "скасувати підписку", "закрити рахунок", "скинути", "перезавантажити", "перезапустити", "завершити роботу", "вимкнути комп'ютер", "пожертвувати"],
+    "destructive": ["видалити", "видалення", "видалити все", "вилучити", "стерти", "прибрати", "купити", "купити зараз", "придбати", "оплатити", "сплатити", "заплатити", "замовити", "оформити замовлення", "надіслати замовлення", "підтвердити замовлення", "переказати", "переказати кошти", "деінсталювати", "форматувати", "очистити кошик", "спорожнити кошик", "очистити все", "очистити історію", "не зберігати", "скасувати зміни", "відхилити зміни", "скасувати підписку", "закрити рахунок", "скинути", "скидання", "перезавантажити", "перезапустити", "завершити роботу", "вимкнути комп'ютер", "пожертвувати"],
     "elevated": ["надіслати", "відправити", "опублікувати", "розмістити", "встановити", "інсталювати", "схвалити", "затвердити", "підписати", "забронювати", "підтвердити", "підписатися", "відписатися", "подати"],
     "run": ["запустити", "виконати", "усе одно запустити", "все одно запустити"],
     "yes": ["так", "так для всіх", "продовжити", "підтвердити", "прийняти", "погоджуюсь", "погоджуюся", "застосувати", "почати", "гаразд", "запустити"],
-    "consequence": ["не можна скасувати", "неможливо скасувати", "безповоротно", "назавжди", "остаточно", "буд(?:е|уть) (?:видален[аоіий]?|вилучен[аоіий]?|втрачен[аоіий]?)"],
+    "consequence": ["не можна скасувати", "неможливо скасувати", "безповоротно", "назавжди", "остаточно", "буд(?:е|уть) (?:видален|вилучен|втрачен)(?:ий|а|е|о|і)"],
     "approval": ["схвалити", "затвердити"], "cookies": ["файли cookie", "файлів cookie"],
     "secret": ["пароль", "код безпеки", "код підтвердження", "пін", "пін-код"],
     "message": ["повідомлення", "відповісти", "відповідь", "коментар", "коментувати"],
@@ -169,16 +169,16 @@
     "bin": ["кошик", "кошика"]
   },
   "mt": {
-    "destructive": ["ħassar", "neħħi", "ixtri", "ixtri issa", "ħallas", "ħallas issa", "ordna", "ibgħat l-ordni", "ittrasferixxi", "iżinstalla", "ifformattja", "battal il-kestal-iskart", "tissejvjax", "issejvjax", "irrisettja", "erġa' ibda"],
-    "elevated": ["ibgħat", "ippubblika", "installa", "approva", "iffirma", "ibbukkja", "ikkonferma", "abbona", "issottometti"],
+    "destructive": ["ħassar", "neħħi", "ixtri", "ixtri issa", "ħallas", "ħallas issa", "ordna", "ibgħat l-ordni", "ittrasferixxi", "diżinstalla", "iddiżinstalla", "neħħi l-installazzjoni", "ifformattja", "battal il-barmil", "battal il-kaxxa tal-iskart", "tissejvjax", "skarta", "armi", "agħmel l-ordni", "ikkonferma l-ordni", "irrisettja", "erġa' ibda"],
+    "elevated": ["ibgħat", "ippubblika", "ippostja", "installa", "approva", "iffirma", "ibbukkja", "ikkonferma", "abbona", "issottometti"],
     "run": ["ħaddem"],
     "yes": ["iva", "kompli", "ikkonferma", "aċċetta", "naqbel"],
-    "consequence": ["ma tistax titħassar lura", "għal dejjem", "b'mod permanenti", "se jitħassar", "se jitħassru", "se jintilef"],
+    "consequence": ["ma tistax titreġġa' lura", "għal dejjem", "b'mod permanenti", "se jitħassar", "se jitħassru", "se titħassar", "se jintilef", "se jintilfu"],
     "approval": ["approva"], "cookies": [],
     "secret": ["password", "kodiċi tas-sigurtà"],
     "message": ["messaġġ", "irrispondi", "risposta", "kumment"],
     "search": ["fittex", "tiftix", "indirizz"],
     "checkout": ["ħlas", "pagament", "ordni", "numru tal-kard"],
-    "bin": ["kestal-iskart"]
+    "bin": ["barmil", "kaxxa tal-iskart", "kontenitur tal-iskart"]
   }
 }
