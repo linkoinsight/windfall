@@ -89,7 +89,7 @@ public sealed class DesktopWorldModel : IDisposable
             UiTreeSnapshot? tree = null;
             if (active is { IsPrivacyExcluded: false })
             {
-                tree = _inspector.InspectWindow(active.Handle, cfg, maxDepth: 14, maxElements: 190);
+                tree = _inspector.InspectWindow(active.Handle, cfg, maxDepth: 20, maxElements: 220);
             }
 
             var selected = UiTreeInspector.TryReadSelectedTextSafe(cfg);

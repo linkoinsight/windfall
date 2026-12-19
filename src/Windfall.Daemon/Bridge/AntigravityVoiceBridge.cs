@@ -20,7 +20,7 @@ public sealed record VoiceDispatchResult(bool Dispatched, string Channel, string
 /// </summary>
 public sealed class AntigravityVoiceBridge
 {
-    private const int CurrentSessionSchemaVersion = 4;
+    private const int CurrentSessionSchemaVersion = 5;
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(15) };
     private string? _conversationId;
     private int _turnCount;

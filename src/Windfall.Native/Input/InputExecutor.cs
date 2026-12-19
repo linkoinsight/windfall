@@ -175,7 +175,7 @@ public sealed class InputExecutor
                 return match;
 
             // Refresh live UIA snapshot (~15ms) and retry once.
-            var fresh = _inspector.InspectWindow(step.WindowHandle, config, maxDepth: 14, maxElements: 200);
+            var fresh = _inspector.InspectWindow(step.WindowHandle, config, maxDepth: 20, maxElements: 220);
             return LocalIntentRouter.FindMatchingUiaElement(step.TargetName, fresh, step.ControlType);
         }
 

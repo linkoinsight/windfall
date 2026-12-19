@@ -278,6 +278,29 @@ public static partial class LocalIntentRouter
             }
         }
 
+        // 6B. Compound "type/write <text> and press enter/tab" (<90ms zero-token dictation + submit!)
+        var typeAndKey = TypeAndKeyRegex().Match(clean);
+        if (typeAndKey.Success)
+        {
+            var text = typeAndKey.Groups["text"].Value.Trim().Trim('"', '\'');
+            var keyRaw = typeAndKey.Groups["key"].Value.Trim().ToLowerInvariant();
+            if (!string.IsNullOrEmpty(text) && !SpatialWriteInstructionRegex().IsMatch(text))
+            {
+                var keyName = keyRaw switch
+                {
+                    "return" or "enter" => "Enter",
+                    "tab" => "Tab",
+                    _ => "Esc"
+                };
+                return new LocalFastPathMatch(
+                    $"Type \"{Truncate(text, 22)}\" + {keyName}",
+                    [
+                        new ActionStep(ActionKind.SetValueOrType, Text: text),
+                        new ActionStep(ActionKind.KeyCombo, Keys: keyName)
+                    ]);
+            }
+        }
+
         // 7. "type/write <text>" directly into focused field (exclude spatial/contextual instructions like "write in this window...")
         var typeOnly = TypeOnlyRegex().Match(clean);
         if (typeOnly.Success)
@@ -304,6 +327,9 @@ public static partial class LocalIntentRouter
             "undo" or "undo that" => new LocalFastPathMatch("Undo", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+Z")]),
             "redo" => new LocalFastPathMatch("Redo", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+Y")]),
             "select all" => new LocalFastPathMatch("Select all", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+A")]),
+            "select all and copy" or "copy all" or "copy everything" => new LocalFastPathMatch("Select all + Copy", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+A"), new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+C")]),
+            "select all and delete" or "clear all" or "delete everything" => new LocalFastPathMatch("Select all + Clear", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+A"), new ActionStep(ActionKind.KeyCombo, Keys: "Backspace")]),
+            "select all and cut" or "cut all" or "cut everything" => new LocalFastPathMatch("Select all + Cut", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+A"), new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+X")]),
             "save" or "save file" => new LocalFastPathMatch("Save", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+S")]),
             "new tab" or "open new tab" or "open a new tab" => new LocalFastPathMatch("New tab", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+T")]),
             "new file" or "new document" => new LocalFastPathMatch("New document", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+N")]),
@@ -466,6 +492,9 @@ public static partial class LocalIntentRouter
 
     [GeneratedRegex(@"^(?<verb>snap|maximize|minimize|restore|center)(?:\s+(?:the\s+)?(?:window|(?<target>[a-zA-Z0-9\s]+?)))?(?:\s+(?:to\s+the\s+|on\s+the\s+)?(?<side>top\s+left|top\s+right|bottom\s+left|bottom\s+right|left|right))?$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex SingleWindowSnapRegex();
+
+    [GeneratedRegex(@"^(?:type|write|dictate|insert)\s+(?<text>.+?)\s+(?:and|,?\s*then)\s+(?:press|hit|push|tap|send)\s+(?<key>enter|return|tab|escape|esc)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex TypeAndKeyRegex();
 
     [GeneratedRegex(@"^(?:type|write|dictate|insert)\s+(?<text>.+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex TypeOnlyRegex();

@@ -122,6 +122,61 @@ public sealed class V3SingularityTests
         Assert.Contains("Focused Editable Input", prompt);
         Assert.Contains("i waned to see if windfal can fix ths", prompt);
         Assert.Contains("\"clearFirst\":true", prompt);
+        Assert.Contains("ZERO-SCHEMA-READ", prompt);
+        Assert.Contains("desktop_show_card", prompt);
+        Assert.Contains("desktop_inspect", prompt);
+        Assert.Contains("desktop_screenshot", prompt);
+    }
+
+    [Fact]
+    public void SyntacticThoughtHold_ScalesDurationByCliffhangerSeverity()
+    {
+        Assert.Equal(1350, VoiceSessionController.GetContinuationHoldMs("Can you work continuously without me giving a"));
+        Assert.Equal(750, VoiceSessionController.GetContinuationHoldMs("Open Chrome and"));
+        Assert.Equal(0, VoiceSessionController.GetContinuationHoldMs("Open YouTube"));
+    }
+
+    [Fact]
+    public void PruneOccludedBackgroundWebAreas_RemovesHiddenOAuthWebviewAndRenumbersCleanly()
+    {
+        var fullBounds = new ScreenRect(0, 0, 1920, 1128);
+        var win = new WindowInfo(132670, "Building Windows YouTube ...", "Antigravity", 42, fullBounds, true, false, false, false);
+        var raw = new List<UiElementNode>
+        {
+            new(1, "Document", "Logga in på ditt konto", "RootWebArea", "https://login.microsoftonline.com", fullBounds, true, true, false, false, 2, null),
+            new(2, "Button", "Använd ett annat konto", "otherTile", null, new ScreenRect(600, 500, 660, 109), true, true, false, false, 3, 1, UiaCapabilities.Invoke),
+            new(3, "Document", "Building Windows YouTube Concept Alternative - freefall - Antigravity", "RootWebArea", "http://127.0.0.1:54787", fullBounds, true, true, false, false, 2, null),
+            new(4, "ComboBox", "Message input", null, "", new ScreenRect(580, 975, 1138, 61), true, true, false, false, 16, 3, UiaCapabilities.Value),
+            new(5, "Button", "Minimize", null, null, new ScreenRect(1797, 37, 42, 43), true, true, false, false, 2, null, UiaCapabilities.Invoke)
+        };
+
+        var (cleaned, _) = Windfall.Native.Uia.UiTreeInspector.PruneOccludedBackgroundWebAreas(win, raw);
+        Assert.Equal(3, cleaned.Count);
+        Assert.Equal(1, cleaned[0].Id);
+        Assert.Contains("Building Windows YouTube", cleaned[0].Name);
+        Assert.Equal(2, cleaned[1].Id);
+        Assert.Equal(1, cleaned[1].ParentId);
+        Assert.Equal("Message input", cleaned[1].Name);
+        Assert.Equal(3, cleaned[2].Id);
+        Assert.Equal("Minimize", cleaned[2].Name);
+    }
+
+    [Fact]
+    public void CompoundDictationAndClipboardReflexes_ResolveInZeroTokens()
+    {
+        var typeAndEnter = LocalIntentRouter.TryMatch("Can you write testing and press Enter?");
+        Assert.NotNull(typeAndEnter);
+        Assert.Equal(2, typeAndEnter!.Steps.Count);
+        Assert.Equal(ActionKind.SetValueOrType, typeAndEnter.Steps[0].Kind);
+        Assert.Equal("testing", typeAndEnter.Steps[0].EffectiveText);
+        Assert.Equal(ActionKind.KeyCombo, typeAndEnter.Steps[1].Kind);
+        Assert.Equal("Enter", typeAndEnter.Steps[1].Keys);
+
+        var clearAll = LocalIntentRouter.TryMatch("Select all and delete");
+        Assert.NotNull(clearAll);
+        Assert.Equal(2, clearAll!.Steps.Count);
+        Assert.Equal("Ctrl+A", clearAll.Steps[0].Keys);
+        Assert.Equal("Backspace", clearAll.Steps[1].Keys);
     }
 
     [Theory]

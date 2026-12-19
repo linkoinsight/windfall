@@ -98,17 +98,22 @@ public sealed class VoiceSessionController : IDisposable
         "snap left", "snap right"
     };
 
-    private static readonly HashSet<string> DanglingTailWords = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> HardCliffhangerTailWords = new(StringComparer.OrdinalIgnoreCase)
     {
-        "if", "and", "or", "but", "because", "so", "to", "for", "with", "in", "on", "at",
-        "from", "into", "the", "a", "an", "my", "your", "this", "that", "which", "whether",
-        "like", "about", "as", "by", "of"
+        "a", "an", "the", "to", "without", "in", "on", "at", "for", "with", "from", "into",
+        "of", "by", "my", "your", "this", "that", "which", "if", "whether", "about", "like", "as"
+    };
+
+    private static readonly HashSet<string> SoftConjunctionTailWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "and", "or", "but", "because", "so"
     };
 
     private static readonly string[] DanglingTailPhrases =
     [
         "what if i", "what if", "can you", "could you", "would you", "i want to",
-        "open a new", "go to", "navigate to", "search for", "and write", "and type"
+        "open a new", "go to", "navigate to", "search for", "and write", "and type",
+        "giving a", "without a", "write a", "type a"
     ];
 
     private readonly ISpeechTranscriber _transcriber;
@@ -445,7 +450,8 @@ public sealed class VoiceSessionController : IDisposable
                 combinedWake = wakeTriggered;
             }
 
-            if (ShouldHoldForContinuation(combined))
+            var holdMs = GetContinuationHoldMs(combined);
+            if (holdMs > 0)
             {
                 _heldIncompleteText = combined;
                 _heldDuration = combinedDur;
@@ -454,7 +460,7 @@ public sealed class VoiceSessionController : IDisposable
 
                 var flushCts = new CancellationTokenSource();
                 _holdFlushCts = flushCts;
-                _ = FlushHeldAfterGraceAsync(flushCts.Token);
+                _ = FlushHeldAfterGraceAsync(holdMs, flushCts.Token);
                 return;
             }
         }
@@ -462,11 +468,11 @@ public sealed class VoiceSessionController : IDisposable
         UtteranceRecognized?.Invoke(new VoiceUtteranceEvent(combined, combinedWake, combinedDur));
     }
 
-    private async Task FlushHeldAfterGraceAsync(CancellationToken ct)
+    private async Task FlushHeldAfterGraceAsync(int holdMs, CancellationToken ct)
     {
         try
         {
-            await Task.Delay(680, ct);
+            await Task.Delay(holdMs, ct);
             // If user already started speaking the next clause, keep holding until that clause finishes!
             while (_streamingEngine.IsInSpeech && !ct.IsCancellationRequested)
                 await Task.Delay(120, ct);
@@ -496,32 +502,47 @@ public sealed class VoiceSessionController : IDisposable
         catch (OperationCanceledException) { }
     }
 
-    public static bool ShouldHoldForContinuation(string transcript)
+    public static bool ShouldHoldForContinuation(string transcript) =>
+        GetContinuationHoldMs(transcript) > 0;
+
+    /// <summary>
+    /// Two-tier Syntactic Thought-Hold duration:
+    /// - 0 ms: syntactically complete utterance (fires immediately after 260ms VAD silence).
+    /// - 750 ms: soft trailing conjunction or comma ("...and", "...or", ",").
+    /// - 1350 ms: hard syntactic cliffhanger ending on an article, preposition, or incomplete verb phrase ("...without me giving a").
+    /// </summary>
+    public static int GetContinuationHoldMs(string transcript)
     {
         if (string.IsNullOrWhiteSpace(transcript))
-            return false;
+            return 0;
 
         var trimmed = transcript.Trim();
-        if (trimmed.EndsWith("...", StringComparison.Ordinal) || trimmed.EndsWith('…') || trimmed.EndsWith(','))
-            return true;
+        var hasTrailingEllipsisOrComma = trimmed.EndsWith("...", StringComparison.Ordinal) ||
+                                         trimmed.EndsWith('…') ||
+                                         trimmed.EndsWith(',');
 
-        // Questions ending in '?' are normally complete thoughts unless ending on a dangling connector.
         var norm = NormalizePhrase(trimmed);
         if (string.IsNullOrWhiteSpace(norm))
-            return false;
+            return 0;
 
         foreach (var phrase in DanglingTailPhrases)
         {
             if (norm.Equals(phrase, StringComparison.OrdinalIgnoreCase) ||
                 norm.EndsWith(" " + phrase, StringComparison.OrdinalIgnoreCase))
             {
-                return true;
+                return 1350;
             }
         }
 
         var lastSpace = norm.LastIndexOf(' ');
         var lastWord = lastSpace >= 0 ? norm[(lastSpace + 1)..] : norm;
-        return DanglingTailWords.Contains(lastWord);
+        if (HardCliffhangerTailWords.Contains(lastWord))
+            return 1350;
+
+        if (SoftConjunctionTailWords.Contains(lastWord) || hasTrailingEllipsisOrComma)
+            return 750;
+
+        return 0;
     }
 
     public static bool IsLocalStopWord(string normalizedTranscript) =>

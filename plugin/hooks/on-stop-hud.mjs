@@ -58,7 +58,7 @@ try {
     fs.closeSync(fd);
 
     const lines = buf.toString('utf8').split(/\r?\n/).filter(Boolean);
-    let alreadyShowedCard = false;
+    let alreadyHandledVisually = false;
     let finalContent = '';
     let modelLabel = 'WINDFALL';
 
@@ -70,8 +70,13 @@ try {
       if (Array.isArray(step.tool_calls)) {
         for (const tc of step.tool_calls) {
           const argsStr = JSON.stringify(tc.args || {});
-          if (tc.name === 'desktop_show_card' || argsStr.includes('desktop_show_card')) {
-            alreadyShowedCard = true;
+          if (
+            tc.name === 'desktop_show_card' ||
+            argsStr.includes('desktop_show_card') ||
+            argsStr.includes('desktop_act_batch') ||
+            argsStr.includes('desktop_overlay_guide')
+          ) {
+            alreadyHandledVisually = true;
           }
         }
       }
@@ -84,7 +89,7 @@ try {
       }
     }
 
-    if (!alreadyShowedCard && finalContent) {
+    if (!alreadyHandledVisually && finalContent) {
       const cleanBody = cleanMarkdownForHud(finalContent);
       if (cleanBody) {
         await sendHudCardOverPipe(modelLabel, cleanBody);

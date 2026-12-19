@@ -180,7 +180,7 @@ public sealed class UiTreeInspector
     public UiTreeSnapshot InspectWindow(
         long? windowHandle,
         WindfallConfig config,
-        int maxDepth = 10,
+        int maxDepth = 20,
         int maxElements = 220,
         bool includeNonInteractiveText = false)
     {
@@ -221,7 +221,125 @@ public sealed class UiTreeInspector
             // Partial snapshot on racing window teardown.
         }
 
-        return _registry.RegisterSnapshot(winInfo, elements, liveHandles, visited, truncated);
+        var (cleanElements, cleanHandles) = PruneOccludedBackgroundWebAreas(winInfo, elements, liveHandles);
+        return _registry.RegisterSnapshot(winInfo, cleanElements, cleanHandles, visited, truncated);
+    }
+
+    /// <summary>
+    /// Removes occluded background Electron/Chromium RootWebArea documents (such as hidden OAuth or preload webviews
+    /// occupying the same full-window viewport behind the active document) and renumbers IDs contiguously [1..N].
+    /// </summary>
+    public static (IReadOnlyList<UiElementNode> Elements, IReadOnlyDictionary<int, AutomationElement>? Handles) PruneOccludedBackgroundWebAreas(
+        WindowInfo winInfo,
+        IReadOnlyList<UiElementNode> elements,
+        IReadOnlyDictionary<int, AutomationElement>? liveHandles = null)
+    {
+        if (elements.Count < 2 || winInfo.Bounds.IsEmpty)
+            return (elements, liveHandles);
+
+        var minFullW = (int)(winInfo.Bounds.Width * 0.70);
+        var minFullH = (int)(winInfo.Bounds.Height * 0.55);
+
+        var fullWebRoots = elements
+            .Where(e =>
+                e.ControlType.Equals("Document", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(e.AutomationId, "RootWebArea", StringComparison.OrdinalIgnoreCase) &&
+                e.Bounds.Width >= minFullW &&
+                e.Bounds.Height >= minFullH)
+            .ToList();
+
+        if (fullWebRoots.Count <= 1)
+            return (elements, liveHandles);
+
+        // Verify they actually overlap the same viewport (>= 80% of the smaller root's area).
+        var first = fullWebRoots[0];
+        var overlappingGroup = fullWebRoots.Where(r =>
+        {
+            var inter = r.Bounds.Intersect(first.Bounds);
+            if (inter.IsEmpty) return false;
+            var interArea = (long)inter.Width * inter.Height;
+            var minArea = Math.Min((long)r.Bounds.Width * r.Bounds.Height, (long)first.Bounds.Width * first.Bounds.Height);
+            return minArea > 0 && interArea * 100 / minArea >= 80;
+        }).ToList();
+
+        if (overlappingGroup.Count <= 1)
+            return (elements, liveHandles);
+
+        var cleanWinTitle = winInfo.Title.Trim().TrimEnd('.', '…').Trim();
+        var byParent = elements.ToLookup(e => e.ParentId);
+
+        int CountDescendants(int rootId)
+        {
+            var count = 0;
+            var stack = new Stack<int>();
+            stack.Push(rootId);
+            while (stack.Count > 0)
+            {
+                var cur = stack.Pop();
+                foreach (var child in byParent[cur])
+                {
+                    count++;
+                    stack.Push(child.Id);
+                }
+            }
+            return count;
+        }
+
+        var winner = overlappingGroup
+            .Select((doc, idx) =>
+            {
+                var score = idx; // later webview wins ties
+                if (!string.IsNullOrWhiteSpace(cleanWinTitle) && cleanWinTitle.Length >= 5 &&
+                    !string.IsNullOrWhiteSpace(doc.Name) &&
+                    (doc.Name.Contains(cleanWinTitle, StringComparison.OrdinalIgnoreCase) ||
+                     cleanWinTitle.Contains(doc.Name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    score += 1000;
+                }
+                score += Math.Min(CountDescendants(doc.Id), 500);
+                return (doc, score);
+            })
+            .OrderByDescending(x => x.score)
+            .First()
+            .doc;
+
+        var prunedRootIds = overlappingGroup
+            .Where(r => r.Id != winner.Id)
+            .Select(r => r.Id)
+            .ToHashSet();
+
+        var prunedAllIds = new HashSet<int>(prunedRootIds);
+        var changed = true;
+        while (changed)
+        {
+            changed = false;
+            foreach (var el in elements)
+            {
+                if (el.ParentId is int pid && prunedAllIds.Contains(pid) && prunedAllIds.Add(el.Id))
+                    changed = true;
+            }
+        }
+
+        var idRemap = new Dictionary<int, int>(elements.Count);
+        var rebuilt = new List<UiElementNode>(elements.Count - prunedAllIds.Count);
+        var rebuiltHandles = liveHandles is not null ? new Dictionary<int, AutomationElement>(elements.Count - prunedAllIds.Count) : null;
+        var newId = 1;
+
+        foreach (var el in elements)
+        {
+            if (prunedAllIds.Contains(el.Id))
+                continue;
+
+            var assigned = newId++;
+            idRemap[el.Id] = assigned;
+            int? mappedParent = el.ParentId is int oldPid && idRemap.TryGetValue(oldPid, out var newPid) ? newPid : null;
+            rebuilt.Add(el with { Id = assigned, ParentId = mappedParent });
+
+            if (rebuiltHandles is not null && liveHandles!.TryGetValue(el.Id, out var h))
+                rebuiltHandles[assigned] = h;
+        }
+
+        return (rebuilt, rebuiltHandles);
     }
 
     public static string? TryReadSelectedTextSafe(WindfallConfig config)
@@ -341,6 +459,13 @@ public sealed class UiTreeInspector
 
         try
         {
+            if (depth > 0)
+            {
+                var nativeHwndObj = element.GetCurrentPropertyValue(AutomationElement.NativeWindowHandleProperty);
+                if (nativeHwndObj is int nativeHwnd && nativeHwnd != 0 && !NativeMethods.IsWindowVisible(new nint(nativeHwnd)))
+                    return;
+            }
+
             var isOffscreen = (bool)(element.GetCurrentPropertyValue(AutomationElement.IsOffscreenProperty) ?? false);
             if (isOffscreen && depth > 0)
                 return;
@@ -540,6 +665,9 @@ public sealed class UiTreeInspector
             var sb = new System.Text.StringBuilder(128);
             NativeMethods.EnumChildWindows(topHwnd, (child, _) =>
             {
+                if (!NativeMethods.IsWindowVisible(child))
+                    return true;
+
                 sb.Clear();
                 if (NativeMethods.GetClassName(child, sb, sb.Capacity) > 0 &&
                     sb.ToString().StartsWith("Chrome_RenderWidgetHostHWND", StringComparison.Ordinal))
