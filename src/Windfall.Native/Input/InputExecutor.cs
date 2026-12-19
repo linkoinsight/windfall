@@ -974,7 +974,7 @@ public sealed class InputExecutor
         {
             var fg = NativeMethods.GetForegroundWindow();
             if (fg == nint.Zero || fg == previous || WindowEnumerator.GetWindowTitle(fg).Length == 0) return false;
-            return !known.Contains(fg.ToInt64()) || BelongsTo(fg, step.AppOrTitle);
+            return !known.Contains(fg.ToInt64()) || BelongsTo(fg, step.AppOrTitle) || (step.TargetName is { Length: > 2 } name && WholeWords(WindowEnumerator.GetWindowTitle(fg), name));
         }, maxWait, ct);
 
         if (opened)
@@ -1020,11 +1020,24 @@ public sealed class InputExecutor
         var windows = WindowEnumerator.ListVisibleWindows(config);
         var match = windows.FirstOrDefault(w =>
                         w.ProcessName.Equals(appOrTitle, StringComparison.OrdinalIgnoreCase)) ??
+                    // "Report - Word" is Word; a page about crosswords is not.
+                    windows.FirstOrDefault(w => w.Title.EndsWith(appOrTitle, StringComparison.OrdinalIgnoreCase) && WholeWords(w.Title, appOrTitle)) ??
                     windows.FirstOrDefault(w =>
                         w.ProcessName.Contains(appOrTitle, StringComparison.OrdinalIgnoreCase) ||
-                        w.Title.Contains(appOrTitle, StringComparison.OrdinalIgnoreCase));
+                        WholeWords(w.Title, appOrTitle));
 
         return match is not null ? new nint(match.Handle) : nint.Zero;
+    }
+
+    private static bool WholeWords(string text, string part)
+    {
+        for (var at = text.IndexOf(part, StringComparison.OrdinalIgnoreCase); at >= 0; at = text.IndexOf(part, at + 1, StringComparison.OrdinalIgnoreCase))
+        {
+            var end = at + part.Length;
+            if ((at == 0 || !char.IsLetterOrDigit(text[at - 1]) || !char.IsLetterOrDigit(part[0])) && (end == text.Length || !char.IsLetterOrDigit(text[end]) || !char.IsLetterOrDigit(part[^1])))
+                return true;
+        }
+        return false;
     }
 
     private static Task<bool> WaitUntilForegroundAsync(nint targetHwnd, int maxWaitMs, CancellationToken ct) =>
@@ -1262,6 +1275,7 @@ public sealed class InputExecutor
             "f1" => 0x70, "f2" => 0x71, "f3" => 0x72, "f4" => 0x73,
             "f5" => 0x74, "f6" => 0x75, "f7" => 0x76, "f8" => 0x77,
             "f9" => 0x78, "f10" => 0x79, "f11" => 0x7A, "f12" => 0x7B,
+            "volumemute" => 0xAD, "volumedown" => 0xAE, "volumeup" => 0xAF, "nexttrack" => 0xB0, "previoustrack" => 0xB1, "playpause" => 0xB3,
             "." or "period" or "dot" => 0xBE,
             "," or "comma" => 0xBC,
             "-" or "minus" or "hyphen" => 0xBD,

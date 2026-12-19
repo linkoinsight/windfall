@@ -2,8 +2,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using Windfall.Audio;
-using Windfall.Audio.Stt;
-using Windfall.Audio.Vad;
+using Windfall.Core.Languages;
 using Windfall.Core.FastPath;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
@@ -74,35 +73,6 @@ public sealed class NativeAndAudioTests
         Assert.Equal(1, annotated);
     }
 
-    [Fact]
-    public void AdaptiveVad_EmitsNothingOnSilence_AndEmitsSegmentOnSpeech()
-    {
-        var vad = new AdaptiveVoiceActivityDetector(minSpeechRms: 0.02f, speechStartMs: 60, silenceEndMs: 240);
-
-        var silence = new float[16000];
-        Assert.Empty(vad.ProcessSamples(silence));
-
-        var voiced = new float[9600];
-        for (var i = 0; i < voiced.Length; i++)
-            voiced[i] = 0.25f * MathF.Sin(2f * MathF.PI * 440f * i / 16000f);
-
-        var segs1 = vad.ProcessSamples(voiced);
-        var segs2 = vad.ProcessSamples(new float[8000]);
-        Assert.Equal(1, segs1.Count + segs2.Count);
-    }
-
-    [Fact]
-    public void AdaptiveVad_SuppressesTriggerDuringTtsPlayback()
-    {
-        var vad = new AdaptiveVoiceActivityDetector(minSpeechRms: 0.02f, speechStartMs: 60, silenceEndMs: 240);
-        var loud = new float[9600];
-        for (var i = 0; i < loud.Length; i++)
-            loud[i] = 0.3f * MathF.Sin(2f * MathF.PI * 440f * i / 16000f);
-
-        Assert.Empty(vad.ProcessSamples(loud, suppressed: true));
-        Assert.Empty(vad.ProcessSamples(new float[8000], suppressed: true));
-    }
-
     [Theory]
     [InlineData("Hey Windfall open Notepad", true, "open Notepad")]
     [InlineData("Hey Windfall, list my windows", true, "list my windows")]
@@ -111,7 +81,7 @@ public sealed class NativeAndAudioTests
     [InlineData("open Notepad", false, "")]
     public void WakeWordMatcher_ParsesAndStripsCommand(string raw, bool expectedMatch, string expectedRemainder)
     {
-        var matched = VoiceSessionController.TryStripWakePhrase(raw, "hey windfall", out var remainder);
+        var matched = new WakePhrase("hey windfall").TryStrip(raw, out var remainder);
         Assert.Equal(expectedMatch, matched);
         Assert.Equal(expectedRemainder, remainder);
     }
@@ -206,16 +176,5 @@ public sealed class NativeAndAudioTests
     {
         Assert.Null(LocalIntentRouter.TryMatch("Find my Q3 invoice in Excel and highlight overdue rows"));
         Assert.Null(LocalIntentRouter.TryMatch("Where do I turn on dark mode in Settings?"));
-    }
-
-    [Theory]
-    [InlineData("Bye.", true)]
-    [InlineData("Thank you.", true)]
-    [InlineData("City Council.", true)]
-    [InlineData("[BLANK_AUDIO]", true)]
-    [InlineData("Open notepad", false)]
-    public void WhisperArtifactFilter_DropsCommonNoiseHallucinations(string text, bool isArtifact)
-    {
-        Assert.Equal(isArtifact, WhisperLocalTranscriber.IsWhisperArtifact(text));
     }
 }

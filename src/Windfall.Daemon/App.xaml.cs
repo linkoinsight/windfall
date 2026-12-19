@@ -4,13 +4,13 @@ using System.IO;
 using System.Text.Json.Nodes;
 using System.Windows;
 using Windfall.Audio;
-using Windfall.Audio.Stt;
 using Windfall.Audio.Tts;
 using Windfall.Core.Audit;
 using Windfall.Core.Brain;
 using Windfall.Core.FastPath;
 using Windfall.Core.Formatting;
 using Windfall.Core.Ipc;
+using Windfall.Core.Languages;
 using Windfall.Core.Macros;
 using Windfall.Core.Memory;
 using Windfall.Core.Models;
@@ -50,7 +50,8 @@ public partial class App : Application
     private GlobalInputGuard _inputGuard = null!;
     private InputExecutor _executor = null!;
     private LocalTtsEngine _tts = null!;
-    private WhisperLocalTranscriber _transcriber = null!;
+    private InstalledApps _apps = null!;
+    private volatile bool _stoppedByVoice;
     private VoiceSessionController _voice = null!;
     private AntigravityVoiceBridge _bridge = null!;
     private WindfallPipeServer _pipeServer = null!;
@@ -93,8 +94,12 @@ public partial class App : Application
         _executor = new InputExecutor(_registry, _inspector, _capturer, _riskEngine, _inputGuard, _audit, _macros);
 
         _tts = new LocalTtsEngine { Enabled = _config.EnableLocalTts };
-        _transcriber = new WhisperLocalTranscriber();
-        _voice = new VoiceSessionController(_transcriber, _tts, _config.WakePhrase, _config.EnableWakeWord);
+        _apps = new InstalledApps();
+        _voice = new VoiceSessionController(_tts, new WakePhrase(_config.WakePhrase, _config.WakeHeardAs), _config.EnableWakeWord)
+        {
+            EndAfterSilence = TimeSpan.FromSeconds(_config.EndSessionAfterSeconds),
+            IsBusy = () => _visualState is AgentVisualState.Thinking or AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode
+        };
         _bridge = new AntigravityVoiceBridge();
 
         _overlay = new OverlayWindow();
@@ -115,9 +120,7 @@ public partial class App : Application
             _ = Task.Run(async () => await _voice.SetWakeWordEnabledAsync(true));
         }
 
-        RefreshUi(
-            AgentVisualState.Idle,
-            _config.EnableWakeWord ? "Say 'Hey Windfall' or Ctrl+Space" : "Ctrl+Space · v3 Singularity");
+        RefreshUi(AgentVisualState.Idle, _voice.RestingText);
         _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "daemon_started", _safetyMode.ToString(), "", "Windfall.Daemon", "Windfall v3 Singularity ready", true));
     }
 
@@ -142,9 +145,6 @@ public partial class App : Application
         };
 
         _executor.IsOwnWindow = w => w.ProcessId == Environment.ProcessId;
-
-        _worldModel.WorldUpdated += world =>
-            _voice.UpdateDynamicHotwords(world.DynamicHotwords);
 
         _inputGuard.PhysicalLeftClickObserved += (x, y) =>
             Dispatcher.BeginInvoke(() => _overlay.NotifyPhysicalClick(x, y));
@@ -204,15 +204,19 @@ public partial class App : Application
 
         _voice.SessionStateChanged += active =>
             RefreshUi(active ? AgentVisualState.Listening : AgentVisualState.Idle,
-                active
-                    ? "Listening · Silent Mode"
-                    : (_voice.IsWakeWordEnabled ? "Say 'Hey Windfall' or Ctrl+Space" : "Mic Off · Press Ctrl+Space"));
+                active ? "Listening" : _voice.RestingText);
 
         _voice.WakeWordTriggered += rawWake =>
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "wake_word_triggered", _safetyMode.ToString(), "", "Windfall.Audio", rawWake, true));
 
         _voice.LocalStopWordTriggered += word =>
+        {
             _inputGuard.TriggerEmergencyStop($"Voice stop '{word}'");
+            _stoppedByVoice = true;
+            RefreshUi(AgentVisualState.EmergencyStopped, "Stopped. Say what to do next.");
+        };
+
+        _voice.NewWakePhraseRequested += ChangeWakePhrase;
 
         _voice.HideUiRequested += () =>
             _ = Task.Run(async () => await HideWindfallUiAsync());
@@ -239,9 +243,7 @@ public partial class App : Application
             SyncWakeTrayCheckbox();
             RefreshUi(
                 _voice.IsSessionActive ? AgentVisualState.Listening : AgentVisualState.Idle,
-                _voice.IsSessionActive
-                    ? "Listening · Silent Mode"
-                    : (_voice.IsWakeWordEnabled ? "Say 'Hey Windfall' or Ctrl+Space" : "Mic Off · Press Ctrl+Space"));
+                _voice.IsSessionActive ? "Listening" : _voice.RestingText);
         });
         _pill.GearCycleRequested += () =>
         {
@@ -313,12 +315,33 @@ public partial class App : Application
         if (startActiveListening)
             await _voice.StartSessionAsync();
         else
-            RefreshUi(AgentVisualState.Idle, "Say 'Hey Windfall' or Ctrl+Space");
+            RefreshUi(AgentVisualState.Idle, _voice.RestingText);
+    }
+
+    private void ChangeWakePhrase(string phrase)
+    {
+        if (WakePhrase.Problem(phrase) is { } problem)
+        {
+            Dispatcher.BeginInvoke(() => _overlay.ShowHudCard(new HudCardRequest($"\"{phrase}\" does not work as a wake phrase", problem, 7000)));
+            return;
+        }
+        _voice.SetWakePhrase(new WakePhrase(phrase));
+        // Spelled the way the speech engine heard it, so it will recognise it again.
+        ConfigLoader.Change((nameof(WindfallConfig.WakePhrase), phrase), (nameof(WindfallConfig.WakeHeardAs), Array.Empty<string>()));
+        _config = _config with { WakePhrase = phrase, WakeHeardAs = [] };
+        Dispatcher.BeginInvoke(() => _overlay.ShowHudCard(new HudCardRequest("New wake phrase", $"From now on, say \"{phrase}\" to wake me.", 7000)));
     }
 
     private async Task HandleVoiceUtteranceAsync(VoiceUtteranceEvent evt)
     {
         var totalSw = Stopwatch.StartNew();
+
+        // Having said stop, the next thing the user asks for is also leave to go on. Nothing else lifts it except the button.
+        if (_stoppedByVoice)
+        {
+            _stoppedByVoice = false;
+            _inputGuard.ResetSafetyLatches();
+        }
 
         // 0A. Voice Brain Gear Switch ("switch to Pro mode" / "use Auto mode") — 0 tokens!
         if (AdaptiveBrainClassifier.TryMatchGearSwitchVoiceCommand(evt.Transcript, out var switchedGear))
@@ -358,7 +381,7 @@ public partial class App : Application
         }
 
         // Tier 1: Zero-token <90-150ms Semantic UIA, Browser/URL & Conversational Reflex Engine
-        var fastMatch = LocalIntentRouter.TryMatch(evt.Transcript, world.VisibleWindows, world.ActiveUiTree, _memory);
+        var fastMatch = LocalIntentRouter.TryMatch(evt.Transcript, world.VisibleWindows, world.ActiveUiTree, _memory, _apps.Current);
         if (fastMatch is not null)
         {
             RefreshUi(AgentVisualState.Acting, fastMatch.Description);
@@ -708,7 +731,7 @@ public partial class App : Application
             else await _voice.ToggleSessionAsync();
         }));
 
-        _wakeTrayItem = new Forms.ToolStripMenuItem("Enable Wake Word (\"Hey Windfall\")")
+        _wakeTrayItem = new Forms.ToolStripMenuItem("Listen for the wake phrase")
         {
             Checked = _config.EnableWakeWord,
             CheckOnClick = true
@@ -718,9 +741,7 @@ public partial class App : Application
             await _voice.SetWakeWordEnabledAsync(_wakeTrayItem.Checked);
             RefreshUi(
                 _voice.IsSessionActive ? AgentVisualState.Listening : AgentVisualState.Idle,
-                _voice.IsSessionActive
-                    ? "Listening · Silent Mode"
-                    : (_voice.IsWakeWordEnabled ? "Say 'Hey Windfall' or Ctrl+Space" : "Mic Off · Press Ctrl+Space"));
+                _voice.IsSessionActive ? "Listening" : _voice.RestingText);
         });
         menu.Items.Add(_wakeTrayItem);
 
@@ -793,7 +814,7 @@ public partial class App : Application
         _pipeServer?.Dispose();
         _worldModel?.Dispose();
         _voice?.Dispose();
-        _transcriber?.Dispose();
+        _apps?.Dispose();
         _tts?.Dispose();
         _inputGuard?.Dispose();
         if (_trayIcon is not null)

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Windfall.Core.Languages;
 using Windfall.Core.Memory;
 using Windfall.Core.Models;
 
@@ -92,14 +93,16 @@ public static partial class LocalIntentRouter
         string rawTranscript,
         IReadOnlyList<WindowInfo>? openWindows = null,
         UiTreeSnapshot? activeUiTree = null,
-        WindfallMemoryStore? memory = null)
+        WindfallMemoryStore? memory = null,
+        IReadOnlyList<KnownApp>? apps = null)
     {
         if (string.IsNullOrWhiteSpace(rawTranscript))
             return null;
 
         var mem = memory ?? DefaultMemory;
-        var clean = NormalizeConversationalIntent(rawTranscript);
-        if (string.IsNullOrWhiteSpace(clean))
+        // The same commands in any of the languages Windfall hears. What is left is looked at as it was said.
+        var clean = NormalizeConversationalIntent(SpokenCommands.ToEnglish(NormalizeConversationalIntent(rawTranscript)) ?? rawTranscript);
+        if (string.IsNullOrWhiteSpace(clean) || AsksForWriting(clean))
             return null;
 
         // 0A. Web Search Reflex: "search YouTube for <q>", "search Google for <q>"
@@ -207,6 +210,8 @@ public static partial class LocalIntentRouter
                         new ActionStep(ActionKind.SetValueOrType, Text: text)
                     ]);
             }
+            if (KnownApp.Find(appKey, apps) is { } installed && !string.IsNullOrEmpty(text))
+                return new LocalFastPathMatch($"{installed.Name} · Type \"{Truncate(text, 24)}\"", [Start(installed), new ActionStep(ActionKind.SetValueOrType, Text: text)]);
         }
 
         // 4. "open/launch <app>"
@@ -226,6 +231,10 @@ public static partial class LocalIntentRouter
                             TimeoutMs: 1200)
                     ]);
             }
+            if (KnownApp.FindFolder(openOnly.Value[(openOnly.Value.IndexOf(' ') + 1)..]) is { } folder)
+                return new LocalFastPathMatch($"Open {folder.Name}", [new ActionStep(ActionKind.LaunchApp, AppOrTitle: folder.Address, TimeoutMs: 1500)]);
+            if (KnownApp.Find(appKey, apps) is { } installed)
+                return new LocalFastPathMatch($"Open {installed.Name}", [Start(installed)]);
         }
 
         // 5. "switch to / focus <window>"
@@ -246,6 +255,12 @@ public static partial class LocalIntentRouter
                         $"Focus {display}",
                         [new ActionStep(ActionKind.FocusWindow, AppOrTitle: resolved)]);
                 }
+
+                // "Go to Excel" while Excel is closed can only mean one thing.
+                if (AppAliases.TryGetValue(rawTarget, out var closed))
+                    return new LocalFastPathMatch($"Open {closed.Display}", [new ActionStep(ActionKind.OpenOrFocusApp, AppOrTitle: closed.Exec, TargetName: closed.ProcessHint, TimeoutMs: 1200)]);
+                if (KnownApp.Find(rawTarget, apps) is { } installed)
+                    return new LocalFastPathMatch($"Open {installed.Name}", [Start(installed)]);
             }
         }
 
@@ -315,32 +330,59 @@ public static partial class LocalIntentRouter
         }
 
         // 8. Instant zero-token desktop reflexes
-        var lower = clean.ToLowerInvariant();
-        return lower switch
-        {
-            "scroll down" => new LocalFastPathMatch("Scroll down", [new ActionStep(ActionKind.Scroll, ScrollDelta: -480)]),
-            "scroll down more" or "page down" => new LocalFastPathMatch("Page down", [new ActionStep(ActionKind.KeyCombo, Keys: "PageDown")]),
-            "scroll up" => new LocalFastPathMatch("Scroll up", [new ActionStep(ActionKind.Scroll, ScrollDelta: 480)]),
-            "scroll up more" or "page up" => new LocalFastPathMatch("Page up", [new ActionStep(ActionKind.KeyCombo, Keys: "PageUp")]),
-            "copy" or "copy that" => new LocalFastPathMatch("Copy", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+C")]),
-            "paste" or "paste it" => new LocalFastPathMatch("Paste", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+V")]),
-            "undo" or "undo that" => new LocalFastPathMatch("Undo", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+Z")]),
-            "redo" => new LocalFastPathMatch("Redo", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+Y")]),
-            "select all" => new LocalFastPathMatch("Select all", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+A")]),
-            "select all and copy" or "copy all" or "copy everything" => new LocalFastPathMatch("Select all + Copy", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+A"), new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+C")]),
-            "select all and delete" or "clear all" or "delete everything" => new LocalFastPathMatch("Select all + Clear", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+A"), new ActionStep(ActionKind.KeyCombo, Keys: "Backspace")]),
-            "select all and cut" or "cut all" or "cut everything" => new LocalFastPathMatch("Select all + Cut", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+A"), new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+X")]),
-            "save" or "save file" => new LocalFastPathMatch("Save", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+S")]),
-            "new tab" or "open new tab" or "open a new tab" => new LocalFastPathMatch("New tab", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+T")]),
-            "new file" or "new document" => new LocalFastPathMatch("New document", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+N")]),
-            "close tab" => new LocalFastPathMatch("Close tab", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+W")]),
-            "press enter" or "hit enter" or "enter" => new LocalFastPathMatch("Enter", [new ActionStep(ActionKind.KeyCombo, Keys: "Enter")]),
-            "go back" => new LocalFastPathMatch("Back", [new ActionStep(ActionKind.KeyCombo, Keys: "Alt+Left")]),
-            "go forward" => new LocalFastPathMatch("Forward", [new ActionStep(ActionKind.KeyCombo, Keys: "Alt+Right")]),
-            "minimize all" or "show desktop" => new LocalFastPathMatch("Show desktop", [new ActionStep(ActionKind.KeyCombo, Keys: "Win+D")]),
-            _ => null
-        };
+        // First as it was said: "select all and delete" is a command of its own, not something to click on.
+        return Reflex(NormalizeConversationalIntent(rawTranscript)) ?? Reflex(clean);
     }
+
+    private static LocalFastPathMatch? Reflex(string command) => command.ToLowerInvariant() switch
+    {
+        "scroll down" => new LocalFastPathMatch("Scroll down", [new ActionStep(ActionKind.Scroll, ScrollDelta: -480)]),
+        "scroll down more" or "page down" => new LocalFastPathMatch("Page down", [new ActionStep(ActionKind.KeyCombo, Keys: "PageDown")]),
+        "scroll up" => new LocalFastPathMatch("Scroll up", [new ActionStep(ActionKind.Scroll, ScrollDelta: 480)]),
+        "scroll up more" or "page up" => new LocalFastPathMatch("Page up", [new ActionStep(ActionKind.KeyCombo, Keys: "PageUp")]),
+        "copy" or "copy that" => new LocalFastPathMatch("Copy", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+C")]),
+        "paste" or "paste it" => new LocalFastPathMatch("Paste", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+V")]),
+        "undo" or "undo that" => new LocalFastPathMatch("Undo", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+Z")]),
+        "redo" => new LocalFastPathMatch("Redo", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+Y")]),
+        "select all" => new LocalFastPathMatch("Select all", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+A")]),
+        "select all and copy" or "copy all" or "copy everything" => new LocalFastPathMatch("Select all + Copy", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+A"), new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+C")]),
+        "select all and delete" or "clear all" or "delete everything" => new LocalFastPathMatch("Select all + Clear", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+A"), new ActionStep(ActionKind.KeyCombo, Keys: "Backspace")]),
+        "select all and cut" or "cut all" or "cut everything" => new LocalFastPathMatch("Select all + Cut", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+A"), new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+X")]),
+        "save" or "save file" => new LocalFastPathMatch("Save", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+S")]),
+        "new tab" or "open new tab" or "open a new tab" => new LocalFastPathMatch("New tab", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+T")]),
+        "new file" or "new document" => new LocalFastPathMatch("New document", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+N")]),
+        "close tab" => new LocalFastPathMatch("Close tab", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+W")]),
+        "press enter" or "hit enter" or "enter" => new LocalFastPathMatch("Enter", [new ActionStep(ActionKind.KeyCombo, Keys: "Enter")]),
+        "go back" => new LocalFastPathMatch("Back", [new ActionStep(ActionKind.KeyCombo, Keys: "Alt+Left")]),
+        "go forward" => new LocalFastPathMatch("Forward", [new ActionStep(ActionKind.KeyCombo, Keys: "Alt+Right")]),
+        "reopen tab" => new LocalFastPathMatch("Reopen tab", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+Shift+T")]),
+        "next tab" => new LocalFastPathMatch("Next tab", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+Tab")]),
+        "previous tab" => new LocalFastPathMatch("Previous tab", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+Shift+Tab")]),
+        "refresh" => new LocalFastPathMatch("Refresh", [new ActionStep(ActionKind.KeyCombo, Keys: "F5")]),
+        "zoom in" => new LocalFastPathMatch("Zoom in", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl++")]),
+        "zoom out" => new LocalFastPathMatch("Zoom out", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+-")]),
+        "scroll to the top" => new LocalFastPathMatch("To the top", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+Home")]),
+        "scroll to the bottom" => new LocalFastPathMatch("To the bottom", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+End")]),
+        "volume up" => new LocalFastPathMatch("Volume up", [.. Enumerable.Repeat(new ActionStep(ActionKind.KeyCombo, Keys: "VolumeUp"), 5)]),
+        "volume down" => new LocalFastPathMatch("Volume down", [.. Enumerable.Repeat(new ActionStep(ActionKind.KeyCombo, Keys: "VolumeDown"), 5)]),
+        "mute" => new LocalFastPathMatch("Mute", [new ActionStep(ActionKind.KeyCombo, Keys: "VolumeMute")]),
+        "play pause" => new LocalFastPathMatch("Play or pause", [new ActionStep(ActionKind.KeyCombo, Keys: "PlayPause")]),
+        "next track" => new LocalFastPathMatch("Next song", [new ActionStep(ActionKind.KeyCombo, Keys: "NextTrack")]),
+        "previous track" => new LocalFastPathMatch("Previous song", [new ActionStep(ActionKind.KeyCombo, Keys: "PreviousTrack")]),
+        "take a screenshot" => new LocalFastPathMatch("Screenshot", [new ActionStep(ActionKind.KeyCombo, Keys: "Win+Shift+S")]),
+        "minimize all" or "show desktop" => new LocalFastPathMatch("Show desktop", [new ActionStep(ActionKind.KeyCombo, Keys: "Win+D")]),
+        _ => null
+    };
+
+    private static ActionStep Start(KnownApp app) =>
+        new(ActionKind.OpenOrFocusApp, AppOrTitle: app.Address, TargetName: app.Name, TimeoutMs: 1500);
+
+    // "Write an email to Anna" asks for a text to be written; "write see you at eight" says what it is.
+    private static readonly Regex WritingTask = new(
+        @"^(?:type|write|skriv)\s+(?:(?:\S+\s+){0,3}?(?:e-?mails?|mails?|mejl(?:et)?|messages?|letters?|repl(?:y|ies)|answers?|texts?|notes?|poems?|stor(?:y|ies)|summar(?:y|ies)|posts?|essays?|lists?|code|scripts?|functions?|brev(?:et)?|meddelanden?|svar(?:et)?|texten?|dikt(?:en)?|sammanfattning(?:en)?|inlägg(?:et)?|lista(?:n)?|kod(?:en)?|nachricht|brief|antwort|zusammenfassung|gedicht|liste|courriel|lettre|message|réponse|résumé|poème|correo|carta|mensaje|respuesta|resumen|lettera|messaggio|risposta|riassunto|mensagem|resposta|resumo|bericht|antwoord|samenvatting|wiadomość|odpowiedź|podsumowanie|viesti|sähköposti|vastaus|письмо|сообщение|ответ|лист|повідомлення|відповідь)(?![\p{L}\p{N}])|(?:om|up|down|back|klart|ner|tillbaka|färdigt)\s|(?:i|in|på|im|dans|en|nel|в|у|w|v)\s+(?:det|den|detta|denna|this|that|diesem|der|ce|cet|cette|este|esta|questo|questa|этом|цьому|tym|tom)\s)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static bool AsksForWriting(string command) => WritingTask.IsMatch(command);
 
     /// <summary>The one control that fits the name, or null when none does or several fit equally well.</summary>
     public static UiElementNode? FindMatchingUiaElement(string query, UiTreeSnapshot? tree, string? preferredControlType = null)
@@ -522,16 +564,16 @@ public static partial class LocalIntentRouter
     [GeneratedRegex(@"\s+(?:in\s+bright|and\s+bright|and\s+right)\s+", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex AndBrightPhoneticRegex();
 
-    [GeneratedRegex(@"^(?:open|launch|start)\s+(?:the\s+|a\s+)?(?<app>[a-zA-Z0-9\s]+?)\s+(?:and|,?\s*then)\s+(?:write|type|say|enter|put)\s+(?<text>.+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    [GeneratedRegex(@"^(?:open|launch|start)\s+(?:the\s+|a\s+)?(?<app>[\p{L}\p{N}\s.+&-]+?)\s+(?:and|,?\s*then)\s+(?:write|type|say|enter|put)\s+(?<text>.+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex OpenAndTypeRegex();
 
-    [GeneratedRegex(@"^(?:open|launch|start)\s+(?:the\s+|a\s+)?(?<app>[a-zA-Z0-9\s]+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    [GeneratedRegex(@"^(?:open|launch|start)\s+(?:the\s+|a\s+|my\s+)?(?<app>[\p{L}\p{N}\s.+&-]+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex OpenOnlyRegex();
 
-    [GeneratedRegex(@"^(?:switch\s+to|focus|go\s+to|bring\s+up|activate)\s+(?:the\s+)?(?<target>[a-zA-Z0-9\s.\-_]+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    [GeneratedRegex(@"^(?:switch\s+to|focus|go\s+to|bring\s+up|activate)\s+(?:the\s+)?(?<target>[\p{L}\p{N}\s.\-_]+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex FocusWindowRegex();
 
-    [GeneratedRegex(@"^(?:click|press|tap|select|hit|choose|toggle)\s+(?:on\s+)?(?:the\s+)?(?<full>(?<label>[a-zA-Z0-9åäöÅÄÖ\s+\-_]+?)(?:\s+(?:button|tab|menu|item|link))?)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    [GeneratedRegex(@"^(?:click|press|tap|select|hit|choose|toggle)\s+(?:on\s+)?(?:the\s+)?(?<full>(?<label>[\p{L}\p{N}\s+\-_]+?)(?:\s+(?:button|tab|menu|item|link))?)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex ClickControlRegex();
 
     [GeneratedRegex(@"^(?:put|snap|move|place)\s+(?<a>[a-zA-Z0-9\s]+?)\s+(?:on|to)\s+(?:the\s+)?(?<sideA>left|right)(?:\s+side)?\s+and\s+(?<b>[a-zA-Z0-9\s]+?)\s+(?:on|to)\s+(?:the\s+)?(?<sideB>left|right)(?:\s+side)?$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]

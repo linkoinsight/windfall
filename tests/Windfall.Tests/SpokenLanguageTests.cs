@@ -1,0 +1,281 @@
+using System.IO;
+using System.Text.Json;
+using Windfall.Audio;
+using Windfall.Audio.Stt;
+using Windfall.Audio.Tts;
+using Windfall.Core.FastPath;
+using Windfall.Core.Languages;
+using Windfall.Core.Models;
+using Windfall.Core.Safety;
+using Xunit;
+
+namespace Windfall.Tests;
+
+/// <summary>What is said, in whatever language, has to end up as the right command, and everyday talk as none.</summary>
+public sealed class SpokenLanguageTests
+{
+    private static readonly KnownApp[] Apps =
+    [
+        new("Spotify", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"), new("Excel", "Microsoft.Office.EXCEL.EXE.15"), new("Word", "Microsoft.Office.WINWORD.EXE.15"), new("Microsoft Teams", "MSTeams_8wekyb3d8bbwe!MSTeams"),
+        new("Kalkylatorn", "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"), new("Visual Studio Code", "Microsoft.VisualStudioCode"), new("Visual Studio 2022", "VisualStudio.abc"), new("Signal", "org.whispersystems.signal-desktop")
+    ];
+
+    [Theory]
+    [InlineData("Öppna Spotify.", "open Spotify")]
+    [InlineData("Kan du öppna Spotify, snälla?", "open Spotify")]
+    [InlineData("Byt till Excel", "go to Excel")]
+    [InlineData("BIT till Excel.", "go to Excel")]
+    [InlineData("Stäng den här fliken!", "close tab")]
+    [InlineData("Höjdvolymen.", "volume up")]
+    [InlineData("Skriv Hej på dig och tryck på enter", "type Hej på dig and press enter")]
+    [InlineData("Öppna Anteckningar och skriv köp mjölk", "open Anteckningar and type köp mjölk")]
+    [InlineData("Sök efter roliga katter på YouTube", "search youtube for roliga katter")]
+    [InlineData("Öffne bitte Spotify", "open bitte Spotify")]
+    [InlineData("Kannst du Spotify öffnen?", "open Spotify")]
+    [InlineData("Nouvel onglet", "new tab")]
+    [InlineData("Cierra la pestaña", "close tab")]
+    [InlineData("Zamknij kartę", "close tab")]
+    [InlineData("Открой Spotify", "open Spotify")]
+    [InlineData("Κλείσε την καρτέλα", "close tab")]
+    [InlineData("Sulje välilehti", "close tab")]
+    [InlineData("press enter", "press enter")]
+    [InlineData("Hur blir vädret imorgon?", null)]
+    [InlineData("Svara tack, vi ses imorgon", null)]
+    public void ACommand_MeansTheSameInEveryLanguage(string said, string? english) => Assert.Equal(english, SpokenCommands.ToEnglish(said));
+
+    [Theory]
+    [InlineData("öppna Spotify", "Open Spotify")]
+    [InlineData("open spatify", "Open Spotify")]
+    [InlineData("öppna kalkylatorn", "Open Kalkylatorn")]
+    [InlineData("öppna Teams", "Open Microsoft Teams")]
+    [InlineData("gå till Word", "Open Word")]
+    [InlineData("öppna mappen hämtade filer", "Open Downloads")]
+    [InlineData("open my downloads folder", "Open Downloads")]
+    [InlineData("öppna Spotify-appen", "Open Spotify")]
+    [InlineData("sänk volymen", "Volume down")]
+    [InlineData("nächstes Lied", "Next song")]
+    [InlineData("skrolla ner", "Scroll down")]
+    public void EverydayRequests_AreCarriedOutOnThisComputer(string said, string what) =>
+        Assert.Equal(what, LocalIntentRouter.TryMatch(said, [], null, null, Apps)?.Description);
+
+    [Theory]
+    [InlineData("öppna Visual Studio")]                        // two of them
+    [InlineData("öppna fakturan från november")]
+    [InlineData("skriv ett mejl till Anna om mötet")]
+    [InlineData("write an email to Anna")]
+    [InlineData("skriv om det här stycket så det blir kortare")]
+    [InlineData("schreibe eine Nachricht an Peter")]
+    [InlineData("écris une lettre à ma banque")]
+    public void WhatNeedsThinking_IsLeftToTheAssistant(string said) => Assert.Null(LocalIntentRouter.TryMatch(said, [], null, null, Apps));
+
+    [Theory]
+    [InlineData("stopp", true)]
+    [InlineData("Avbryt!", true)]
+    [InlineData("arrête", true)]
+    [InlineData("стоп", true)]
+    [InlineData("Windfall, stanna", false)]
+    [InlineData("stopp vid macken", false)]
+    [InlineData("step", false)]
+    [InlineData("Windfall, stopp", true)]
+    [InlineData("stop windfall", true)]
+    public void Stop_WorksInEveryLanguage_AndIsNeverGuessed(string said, bool stops) => Assert.Equal(stops, VoiceSessionController.IsLocalStopWord(said));
+
+    [Theory]
+    [InlineData("go to sleep")]
+    [InlineData("Stop listening!")]
+    [InlineData("Tack, det var allt.")]
+    [InlineData("Sluta lyssna")]
+    [InlineData("Hej då")]
+    [InlineData("Danke, das war alles.")]
+    [InlineData("C'est tout, merci")]
+    [InlineData("To wszystko")]
+    public void ASession_CanBeEndedByVoice(string said) => Assert.True(VoiceSessionController.IsSleepCommand(said));
+
+    [Theory]
+    [InlineData("open sleep settings")]
+    [InlineData("det var allt jag ville säga om saken")]
+    [InlineData("close chrome")]
+    public void OrdinarySentences_DoNotEndIt(string said)
+    {
+        Assert.False(VoiceSessionController.IsSleepCommand(said));
+        Assert.False(VoiceSessionController.IsHideCommand(said));
+    }
+
+    [Fact]
+    public void EveryPhrase_MeansOneThingOnly()
+    {
+        using var file = typeof(SpokenCommands).Assembly.GetManifestResourceStream("spoken.json")!;
+        using var doc = JsonDocument.Parse(file);
+        var languages = 0;
+        foreach (var language in doc.RootElement.EnumerateObject())
+        {
+            languages++;
+            foreach (var meaning in language.Value.GetProperty("say").EnumerateObject().Where(m => m.Name != "rename"))
+                foreach (var phrase in meaning.Value.EnumerateArray())
+                    Assert.True(SpokenCommands.Meaning(phrase.GetString()) == meaning.Name, $"{language.Name}: \"{phrase}\" should mean {meaning.Name}, not {SpokenCommands.Meaning(phrase.GetString()) ?? "nothing"}");
+        }
+        Assert.True(languages >= 25);
+    }
+
+    [Theory]
+    [InlineData("Hey Jarvis", "Hey Jarvis, scroll down", true, "scroll down")]
+    [InlineData("Hey Jarvis", "Hej Jarvis!", true, "")]
+    [InlineData("Hey Jarvis", "Jarvis is a fictional butler", false, "")]
+    [InlineData("Computer", "Komputer, open Excel", true, "open Excel")]
+    [InlineData("Hej Kompis", "Hej kompis, stäng fliken!", true, "stäng fliken!")]
+    [InlineData("Hej Kompis", "Hej på dig", false, "")]
+    [InlineData("Hey Windfall", "Hej vindfall! Öppna Spotify!", true, "Öppna Spotify!")]
+    [InlineData("Hey Windfall", "Hey Windows is updating", false, "")]
+    [InlineData("Hey Windfall", "Landfall is expected tonight", false, "")]
+    [InlineData("Hey Nova", "Hey Nora, can you come here", false, "")]
+    public void AnyPhrase_CanWakeIt(string phrase, string said, bool wakes, string rest)
+    {
+        Assert.Equal(wakes, new WakePhrase(phrase).TryStrip(said, out var remainder));
+        Assert.Equal(rest, remainder);
+    }
+
+    [Fact]
+    public void ANameTheEngineGetsWrong_WorksTheWayItWasHeardWhenItWasChosen()
+    {
+        Assert.False(new WakePhrase("Hey Siobhan").TryStrip("Hey Chevon, open Excel", out _));
+        Assert.True(new WakePhrase("Hey Siobhan", ["Hey Chevon."]).TryStrip("Hey Chevon, open Excel", out var rest));
+        Assert.Equal("open Excel", rest);
+    }
+
+    [Theory]
+    [InlineData("hey", false)]
+    [InlineData("Hey Bo", false)]
+    [InlineData("stop", false)]
+    [InlineData("scroll down", false)]
+    [InlineData("Hey Nova", true)]
+    [InlineData("Datorn", true)]
+    public void AWakePhrase_IsCheckedBeforeItIsUsed(string phrase, bool fine) => Assert.Equal(fine, WakePhrase.Problem(phrase) is null);
+
+    [Theory]
+    [InlineData("Byt väckningsord till Hej Kompis.", "Hej Kompis")]
+    [InlineData("Change the wake word to Jarvis", "Jarvis")]
+    [InlineData("change the colour to red", null)]
+    public void TheWakePhrase_CanBeChangedByVoice(string said, string? phrase) => Assert.Equal(phrase, SpokenCommands.NewWakePhrase(said));
+
+    [Fact]
+    public void ChangingOneSetting_LeavesTheOthersAlone()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"windfall-test-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, "{\n  // mine\n  \"hotkey\": \"Ctrl+J\", \"WakePhrase\": \"hey windfall\"\n}");
+            ConfigLoader.Change(path, [("WakePhrase", "Hej Kompis")]);
+            var saved = JsonDocument.Parse(File.ReadAllText(path)).RootElement;
+            Assert.Equal("Ctrl+J", saved.GetProperty("hotkey").GetString());
+            Assert.Equal("Hej Kompis", saved.GetProperty("WakePhrase").GetString());
+            Assert.Equal(2, saved.EnumerateObject().Count());
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Theory]
+    [InlineData("shell:AppsFolder\\SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", false)]
+    [InlineData("shell:Downloads", false)]
+    [InlineData("shell:AppsFolder\\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", true)]
+    [InlineData("shell:AppsFolder\\{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\cmd.exe", true)]
+    [InlineData("shell:AppsFolder\\{6D809377-6AF0-444B-8957-A3773F02200E}\\Foo\\uninstall.exe", true)]
+    [InlineData("shell:startup", true)]
+    public void StartingAProgram_AsksOnlyForTheOnesThatCanDoAnything(string app, bool asks)
+    {
+        var decision = new RiskPolicyEngine().Evaluate(new ActionStep(ActionKind.LaunchApp, AppOrTitle: app), null, null, SafetyMode.TieredLive, new WindfallConfig());
+        Assert.Equal(asks, decision.RequiresConfirmation);
+    }
+}
+
+/// <summary>The session itself, with sentences handed to it instead of a microphone.</summary>
+public sealed class VoiceSessionTests : IDisposable
+{
+    private sealed class Deaf : ISpeechRecognizer
+    {
+        public string Recognize(float[] samples) => string.Empty;
+        public void Dispose() { }
+    }
+
+    private readonly LocalTtsEngine? _tts;
+    private readonly VoiceSessionController? _voice;
+    private readonly List<string> _said = [];
+    private readonly SemaphoreSlim _arrived = new(0);
+
+    public VoiceSessionTests()
+    {
+        // The build server has no loudspeaker, and then there is nothing to speak with.
+        try { _tts = new LocalTtsEngine { Enabled = false }; }
+        catch (Exception) { return; }
+        _voice = new VoiceSessionController(_tts, new WakePhrase("Hey Windfall"), true, (_, _) => Task.FromResult<ISpeechRecognizer>(new Deaf())) { EndAfterSilence = TimeSpan.Zero };
+        _voice.UtteranceRecognized += e => { lock (_said) _said.Add(e.Transcript); _arrived.Release(); };
+    }
+
+    public void Dispose() { _voice?.Dispose(); _tts?.Dispose(); }
+
+    private static readonly TimeSpan Moment = TimeSpan.FromSeconds(1);
+
+    [Fact]
+    public async Task Asleep_NothingIsPassedOn_UntilThePhraseIsHeard()
+    {
+        if (_voice is null) return;
+        _voice.OnHeard("Open Spotify.", Moment);
+        _voice.OnHearing("we should open the window");
+        Assert.False(_voice.IsSessionActive);
+
+        _voice.OnHearing("Hey Windfall, open");
+        Assert.True(_voice.IsSessionActive);
+        _voice.OnHeard("Hey Windfall, open Spotify.", Moment);
+        Assert.True(await _arrived.WaitAsync(2000));
+        Assert.Equal(["open Spotify."], _said);
+    }
+
+    [Fact]
+    public async Task TheSession_EndsWhenToldTo_AndNothingMoreIsPassedOn()
+    {
+        if (_voice is null) return;
+        _voice.OnHeard("Hey Windfall.", Moment);
+        Assert.True(_voice.IsSessionActive);
+        _voice.OnHeard("Tack, det var allt.", Moment);
+        Assert.False(_voice.IsSessionActive);
+        _voice.OnHeard("Open Spotify.", Moment);
+        Assert.False(await _arrived.WaitAsync(200));
+    }
+
+    [Fact]
+    public async Task TheSession_EndsByItself_WhenNobodySpeaks_ButNotInTheMiddleOfSomething()
+    {
+        if (_voice is null) return;
+        var busy = true;
+        _voice.IsBusy = () => busy;
+        _voice.EndAfterSilence = TimeSpan.FromMilliseconds(300);
+        _voice.OnHeard("Hey Windfall.", Moment);
+        await Task.Delay(2300);
+        Assert.True(_voice.IsSessionActive);
+        busy = false;
+        await Task.Delay(1500);
+        Assert.False(_voice.IsSessionActive);
+    }
+
+    [Fact]
+    public void Stop_IsHeardAlsoWhileAsleep_WhenTheNameIsSaid()
+    {
+        if (_voice is null) return;
+        var stops = 0;
+        _voice.LocalStopWordTriggered += _ => stops++;
+        _voice.OnHeard("Stop.", Moment);
+        Assert.Equal(0, stops);
+        _voice.OnHeard("Stop, Windfall!", Moment);
+        Assert.Equal(1, stops);
+    }
+
+    [Fact]
+    public async Task AnUnfinishedSentence_WaitsForItsOtherHalf()
+    {
+        if (_voice is null) return;
+        _voice.OnHeard("Hey Windfall.", Moment);
+        _voice.OnHeard("Öppna Excel och", Moment);
+        _voice.OnHeard("sök efter fakturan.", Moment);
+        Assert.True(await _arrived.WaitAsync(2000));
+        Assert.Equal(["Öppna Excel och sök efter fakturan."], _said);
+    }
+}

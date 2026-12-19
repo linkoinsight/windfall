@@ -10,7 +10,7 @@ Contributions are welcome! Windfall is built clean-room in **C# / .NET 9** for W
 2. **UIA-First, Vision-Second:**
    - Prefer 2 ms Direct Windows UI Automation patterns (`InvokePattern`, `ValuePattern`, `SelectionItemPattern`, `TogglePattern`) over moving the user's physical mouse or streaming raw video frames.
 3. **Zero Idle Cloud Tokens:**
-   - Idle microphone listening, Voice Activity Detection (`Silero VAD v5`), streaming speech recognition (`Sherpa-ONNX` + `Whisper.net`), and `SetWinEventHook` World Model updates must run 100% locally.
+   - Idle microphone listening, voice activity detection (Silero VAD), speech recognition (Parakeet v3 through sherpa-onnx), and `SetWinEventHook` World Model updates must run 100% locally.
 
 ## Development & Testing
 
@@ -24,5 +24,7 @@ dotnet test Windfall.sln -c Release
 # Install into Google Antigravity
 .\scripts\install-plugin.ps1
 ```
+
+Windfall's languages are in `src/Windfall.Core/Languages`: `spoken.json` (what can be said) and `risky.json` (words on buttons that need a question). Corrections from people who speak them are very welcome.
 
 Please include unit tests in `tests/Windfall.Tests/` for any new `LocalIntentRouter` pattern, `RiskPolicyEngine` rule, or `AdaptiveBrainClassifier` route.

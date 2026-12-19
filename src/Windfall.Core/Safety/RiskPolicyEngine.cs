@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Windfall.Core.Languages;
 using Windfall.Core.Models;
 
 namespace Windfall.Core.Safety;
@@ -60,21 +61,21 @@ public sealed partial class RiskPolicyEngine
     // The message box in a code editor belongs to an assistant as well. Its terminal is recognised separately.
     private static readonly HashSet<string> EditorProcesses = new(StringComparer.OrdinalIgnoreCase) { "code", "code - insiders", "vscodium" };
 
-    private static readonly Regex MessageField = RiskLexicon.Words(
+    private static readonly Regex MessageField = RiskLexicon.Words([
         "messages?", "compose", "reply", "comments?", "chat", "meddelande", "meddelanden", "svara", "svar", "kommentar", "kommentera", "chatt", "inlägg",
         "melding", "besked", "viesti", "nachricht", "antwort", "antworten", "répondre", "commentaire", "mensaje", "responder", "comentario", "messaggio", "rispondi",
-        "commento", "bericht", "antwoord", "reactie", "mensagem", "comentário", "wiadomość", "odpowiedz", "komentarz");
+        "commento", "bericht", "antwoord", "reactie", "mensagem", "comentário", "wiadomość", "odpowiedz", "komentarz", .. RiskyWords.Of("message")]);
 
-    private static readonly Regex SearchField = RiskLexicon.Words(
+    private static readonly Regex SearchField = RiskLexicon.Words([
         "search", "find", "filter", "address", "url", "sök", "hitta", "filtrera", "adress", "adressfält", "søg", "søk", "haku", "suche", "suchen", "rechercher",
-        "buscar", "cerca", "zoeken", "pesquisar", "szukaj");
+        "buscar", "cerca", "zoeken", "pesquisar", "szukaj", .. RiskyWords.Of("search")]);
 
-    private static readonly Regex Checkout = RiskLexicon.Words(
+    private static readonly Regex Checkout = RiskLexicon.Words([
         "checkout", "payment", "pay", "billing", "kassa", "kassan", "betalning", "betala", "betaling", "kasse", "zahlung", "bezahlen", "paiement", "payer", "pago", "pagar",
         "pagamento", "cassa", "afrekenen", "płatność", "maksu", "order", "purchase", "buy", "köp", "köpet", "beställning", "bestilling", "bestellung", "commande", "pedido", "ordine",
-        "bestelling", "zamówienie", "tilaus", "card number", "name on card", "cardholder", "kortnummer", "korthållare", "namn på kortet");
+        "bestelling", "zamówienie", "tilaus", "card number", "name on card", "cardholder", "kortnummer", "korthållare", "namn på kortet", .. RiskyWords.Of("checkout")]);
 
-    private static readonly Regex RecycleBin = RiskLexicon.Words("recycle bin", "trash", "papperskorgen", "papirkurven?", "papierkorb", "corbeille", "papelera", "cestino", "prullenbak", "roskakori", "kosz", "lixeira");
+    private static readonly Regex RecycleBin = RiskLexicon.Words(["recycle bin", "trash", "papperskorgen", "papirkurven?", "papierkorb", "corbeille", "papelera", "cestino", "prullenbak", "roskakori", "kosz", "lixeira", .. RiskyWords.Of("bin")]);
 
     // "example.com", "example.com:8080/page" or "localhost:3000", with nothing that could be a path or another kind of address.
     private static readonly Regex WebHost = new(
@@ -85,6 +86,8 @@ public sealed partial class RiskPolicyEngine
     private static readonly HashSet<string> Titles = new(StringComparer.OrdinalIgnoreCase) { "ListItem", "DataItem", "Hyperlink", "Link" };
 
     private static readonly HashSet<string> TextControls = new(StringComparer.OrdinalIgnoreCase) { "Edit", "Document", "ComboBox", "Spinner" };
+
+    private static readonly HashSet<string> OwnFolders = new(StringComparer.OrdinalIgnoreCase) { "shell:Downloads", "shell:Personal", "shell:My Pictures", "shell:My Music", "shell:My Video", "shell:Desktop" };
 
     private static readonly string[] KnownBrowsers = ["chrome", "msedge", "edge", "firefox", "brave", "opera", "vivaldi", "arc"];
 
@@ -415,6 +418,22 @@ public sealed partial class RiskPolicyEngine
 
     private static (RiskTier Tier, string Reason) ClassifyLaunch(string app)
     {
+        if (OwnFolders.Contains(app))
+            return (RiskTier.Benign, "Shows one of the user's own folders.");
+
+        // Something from the Start menu, named by what Windows knows it as. Nothing else can be reached this way.
+        const string startMenu = @"shell:AppsFolder\";
+        if (app.StartsWith(startMenu, StringComparison.OrdinalIgnoreCase))
+        {
+            var id = app[startMenu.Length..];
+            var program = ProgramName(id);
+            if (RiskLexicon.MatchLabel(RiskLexicon.SplitIdentifier(program)) is { Tier: RiskTier.Destructive } || program.StartsWith("unins", StringComparison.OrdinalIgnoreCase))
+                return (RiskTier.Destructive, $"'{program}' removes a program.");
+            return TerminalProcesses.Contains(program) || SystemTools.Contains(program) || id.Contains("terminal", StringComparison.OrdinalIgnoreCase) || id.Contains("powershell", StringComparison.OrdinalIgnoreCase) || id.Contains("://", StringComparison.Ordinal)
+                ? (RiskTier.Elevated, $"Launching system/shell executable '{program}'.")
+                : (RiskTier.Benign, "Opens a program from the Start menu.");
+        }
+
         var name = ProgramName(app);
         if (TerminalProcesses.Contains(name) || SystemTools.Contains(name))
             return (RiskTier.Elevated, $"Launching system/shell executable '{app}'.");

@@ -1,247 +1,127 @@
 using NAudio.Wave;
 using Windfall.Audio.Stt;
 using Windfall.Audio.Tts;
-using Windfall.Audio.Vad;
+using Windfall.Core.Languages;
 
 namespace Windfall.Audio;
 
-public sealed record VoiceUtteranceEvent(
-    string Transcript,
-    bool TriggeredByWakeWord,
-    TimeSpan AudioDuration);
+public sealed record VoiceUtteranceEvent(string Transcript, bool TriggeredByWakeWord, TimeSpan AudioDuration);
 
 /// <summary>
-/// Windfall v2 Streaming Voice Pipeline:
-/// - Neural Silero VAD v5 + 400ms pre-roll (0 noise hallucinations, 0 clipped words).
-/// - Live 40ms Streaming Zipformer word partials streamed straight to the Glass HUD Pill while speaking.
-/// - Dynamic screen-hotword-boosted Whisper base.en finalization (<180ms on 12 CPU threads).
-/// - Instant <40ms streaming short-reflex execution for crisp 1-2 word commands ("stop", "scroll down", "new tab").
+/// The voice side of Windfall. Asleep, it listens for the wake phrase and nothing else. Awake, it passes on what is said until it is
+/// told to stop listening or nobody has spoken for a while. Sound never leaves the computer, and is never stored.
 /// </summary>
 public sealed class VoiceSessionController : IDisposable
 {
-    private static readonly HashSet<string> LocalStopWords = new(StringComparer.OrdinalIgnoreCase)
+    // Said together with the name: "Windfall, sleep", "stäng Windfall".
+    private static readonly HashSet<string> NamedSleep = new(StringComparer.Ordinal) { "sleep", "rest", "sov", "vila", "sova", "schlaf", "dors", "duerme", "dorme", "dormi", "spij", "spi", "slaap", "nuku", "aludj" };
+    private static readonly HashSet<string> NamedHide = new(StringComparer.Ordinal)
     {
-        "stop",
-        "cancel",
-        "halt",
-        "abort",
-        "wait",
-        "windfall stop",
-        "stop windfall",
-        "never mind",
-        "nevermind"
-    };
-
-    private static readonly HashSet<string> DormantExplicitStopWords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "windfall stop",
-        "stop windfall"
-    };
-
-    private static readonly HashSet<string> VoiceSleepPhrases = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "go to sleep",
-        "sleep windfall",
-        "windfall sleep",
-        "stop listening",
-        "windfall stop listening",
-        "go to standby"
-    };
-
-    private static readonly HashSet<string> VoiceHidePhrases = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "close windfall",
-        "hide windfall",
-        "exit windfall",
-        "dismiss windfall",
-        "turn off windfall"
-    };
-
-    private static readonly HashSet<string> WakeLeadFillers = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "um", "uh", "er", "ah", "oh", "yeah", "yes", "so", "well", "please"
-    };
-
-    private static readonly HashSet<string> WakeGreetingWords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "hey", "hay", "hi", "hello", "ok", "okay", "yo"
-    };
-
-    private static readonly string[][] WakeTargetTokenPatterns =
-    [
-        ["windfall"],
-        ["winfall"],
-        ["windfull"],
-        ["windful"],
-        ["heywindfall"],
-        ["wind", "fall"],
-        ["win", "fall"],
-        ["wind", "full"],
-        ["win", "full"],
-        ["wind", "for"],
-        ["win", "for"],
-        ["went", "fall"],
-        ["when", "fall"],
-        ["wing", "fall"],
-        ["wind", "fault"],
-        ["wind", "wall"],
-        ["rainfall"]
-    ];
-
-    private static readonly string[][] BareStartWakePatterns =
-    [
-        ["windfall"],
-        ["winfall"],
-        ["windfull"],
-        ["windful"],
-        ["heywindfall"],
-        ["wind", "fall"],
-        ["win", "fall"]
-    ];
-
-    private static readonly HashSet<string> InstantStreamingReflexPhrases = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "scroll down", "scroll up", "page down", "page up",
-        "copy", "paste", "undo", "redo", "save", "new tab", "close tab",
-        "press enter", "go back", "go forward", "maximize", "minimize",
-        "snap left", "snap right"
-    };
-
-    private static readonly HashSet<string> HardCliffhangerTailWords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "a", "an", "the", "to", "without", "in", "on", "at", "for", "with", "from", "into",
-        "of", "by", "my", "your", "this", "that", "which", "if", "whether", "about", "like", "as"
-    };
-
-    private static readonly HashSet<string> SoftConjunctionTailWords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "and", "or", "but", "because", "so"
+        "close", "hide", "exit", "dismiss", "turn off", "stang", "stang av", "dolj", "gom", "avsluta", "lukk", "skjul", "luk", "sulje", "piilota", "schliesse", "schliese", "verstecke", "beende",
+        "sluit", "verberg", "ferme", "cache", "cierra", "oculta", "fecha", "esconde", "chiudi", "nascondi", "inchide", "ascunde", "zamknij", "ukryj", "zavri", "skryj", "zatvor", "bezard", "zatvori", "sakrij",
+        "zapri", "skrij", "затвори", "скрий", "закрой", "скрой", "закрий", "сховай", "κλεισε", "sulge", "peida", "aizver", "paslep", "uzdaryk"
     };
 
     private static readonly string[] DanglingTailPhrases =
     [
-        "what if i", "what if", "can you", "could you", "would you", "i want to",
-        "open a new", "go to", "navigate to", "search for", "and write", "and type",
-        "giving a", "without a", "write a", "type a"
+        "what if i", "what if", "can you", "could you", "would you", "i want to", "open a new", "go to", "navigate to", "search for", "and write", "and type",
+        "giving a", "without a", "write a", "type a", "kan du", "jag vill", "gå till", "sök efter", "öppna en ny"
     ];
 
-    private readonly ISpeechTranscriber _transcriber;
-    private readonly SherpaStreamingSpeechEngine _streamingEngine;
     private readonly LocalTtsEngine _tts;
-    private readonly string _wakePhrase;
+    private readonly Func<IProgress<double>?, CancellationToken, Task<ISpeechRecognizer>> _loadRecognizer;
     private readonly object _holdGate = new();
+    private readonly SemaphoreSlim _loading = new(1, 1);
+    private readonly CancellationTokenSource _closing = new();
+    private readonly Timer _idle;
 
-    private string? _heldIncompleteText;
+    private string? _heldText;
     private TimeSpan _heldDuration;
-    private bool _heldWakeTriggered;
-    private CancellationTokenSource? _holdFlushCts;
+    private bool _heldWake;
+    private CancellationTokenSource? _holdFlush;
 
-    private WaveInEvent? _waveIn;
-    private CancellationTokenSource? _cts;
-    private volatile bool _sessionActive;
-    private volatile bool _wakeWordEnabled;
-    private volatile bool _isListeningHardware;
-    private bool _disposed;
+    private WakePhrase _wakePhrase;
+    private ISpeechRecognizer? _recognizer;
+    private SpeechListener? _listener;
+    private WaveInEvent? _mic;
+    private float[] _chunk = new float[512];
+    private int _chunkFill;
+    private long _lastActivity = Environment.TickCount64;
+    private volatile bool _sessionActive, _wakeWordEnabled, _wokenNow, _disposed;
 
     public bool IsSessionActive => _sessionActive;
     public bool IsWakeWordEnabled => _wakeWordEnabled;
+    public string WakePhraseText => _wakePhrase.Text;
+
+    /// <summary>How long nobody has to speak before the session ends by itself. Zero or less means never.</summary>
+    public TimeSpan EndAfterSilence { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Tells whether Windfall is in the middle of something, so that the session is not ended under it.</summary>
+    public Func<bool>? IsBusy { get; set; }
 
     public event Action<string>? PartialTranscriptChanged;
     public event Action<VoiceUtteranceEvent>? UtteranceRecognized;
     public event Action<string>? LocalStopWordTriggered;
     public event Action<string>? WakeWordTriggered;
+    public event Action<string>? NewWakePhraseRequested;
     public event Action? HideUiRequested;
     public event Action<string>? StatusChanged;
     public event Action<bool>? SessionStateChanged;
 
+    /// <summary>How loud the microphone is, from 0 to 1, about 30 times a second while awake.</summary>
+    public event Action<float>? LevelChanged;
+
     public VoiceSessionController(
-        ISpeechTranscriber transcriber,
         LocalTtsEngine tts,
-        string wakePhrase = "hey windfall",
-        bool enableWakeWord = false)
+        WakePhrase? wakePhrase = null,
+        bool enableWakeWord = false,
+        Func<IProgress<double>?, CancellationToken, Task<ISpeechRecognizer>>? loadRecognizer = null)
     {
-        _transcriber = transcriber;
         _tts = tts;
-        _wakePhrase = NormalizePhrase(wakePhrase);
+        _wakePhrase = wakePhrase ?? new WakePhrase(WakePhrase.Default);
         _wakeWordEnabled = enableWakeWord;
-        _streamingEngine = new SherpaStreamingSpeechEngine();
-        _streamingEngine.PartialTranscriptChanged += OnStreamingPartialTranscript;
+        _loadRecognizer = loadRecognizer ?? LoadParakeetAsync;
+        _idle = new Timer(_ => EndIfQuiet(), null, 1000, 1000);
     }
 
-    private void OnStreamingPartialTranscript(string partial)
+    public void SetWakePhrase(WakePhrase phrase)
     {
-        if (_sessionActive)
-        {
-            if (TryStripWakePhrase(partial, _wakePhrase, out var strippedPartial))
-            {
-                if (!string.IsNullOrWhiteSpace(strippedPartial))
-                    PartialTranscriptChanged?.Invoke(strippedPartial);
-                return;
-            }
-
-            PartialTranscriptChanged?.Invoke(partial);
-            return;
-        }
-
-        // Instant ~40ms Streaming Wake: wake the pill immediately while the user is still speaking!
-        if (_wakeWordEnabled && TryStripWakePhrase(partial, _wakePhrase, out var remainder))
-        {
-            _sessionActive = true;
-            WakeWordTriggered?.Invoke(partial);
-            SessionStateChanged?.Invoke(true);
-            StatusChanged?.Invoke("Awake · Listening hands-free");
-            if (!string.IsNullOrWhiteSpace(remainder))
-                PartialTranscriptChanged?.Invoke(remainder);
-        }
+        _wakePhrase = phrase;
+        if (!_sessionActive) StatusChanged?.Invoke(RestingText);
     }
 
-    public void UpdateDynamicHotwords(IReadOnlyList<string> hotwords) =>
-        _transcriber.SetDynamicHotwords(hotwords);
+    /// <summary>What to tell somebody who wonders how to begin.</summary>
+    public string RestingText => _wakeWordEnabled ? $"Say \"{_wakePhrase.Text}\" or press Ctrl+Space" : "Press Ctrl+Space to talk";
 
     public async Task ToggleSessionAsync()
     {
-        if (_sessionActive)
-            StopSession();
-        else
-            await StartSessionAsync();
+        if (_sessionActive) StopSession();
+        else await StartSessionAsync();
     }
 
     public async Task StartSessionAsync()
     {
-        if (_sessionActive) return;
+        if (_sessionActive || !await ReadyAsync()) return;
+        if (!StartMic()) return;
+        Wake();
+    }
 
-        StatusChanged?.Invoke("Warming neural VAD & speech engine...");
-        _cts ??= new CancellationTokenSource();
-
-        try
-        {
-            var progress = new Progress<string>(msg => StatusChanged?.Invoke(msg));
-            await Task.WhenAll(
-                _streamingEngine.EnsureReadyAsync(progress, _cts.Token),
-                _transcriber.EnsureModelReadyAsync(progress, _cts.Token));
-        }
-        catch (Exception ex)
-        {
-            StatusChanged?.Invoke($"Voice init error: {ex.Message}");
-            return;
-        }
-
+    private void Wake()
+    {
+        Touch();
         _sessionActive = true;
-        EnsureMicStarted();
+        if (_listener is { } listener) listener.OnlyWakePhrase = false;
         SessionStateChanged?.Invoke(true);
-        StatusChanged?.Invoke("Listening · Silent Mode");
     }
 
     public void StopSession()
     {
         if (!_sessionActive) return;
         _sessionActive = false;
+        DropHeld();
+        if (_listener is { } listener) listener.OnlyWakePhrase = true;
+        if (!_wakeWordEnabled) StopMic();
         SessionStateChanged?.Invoke(false);
-
-        if (!_wakeWordEnabled)
-            StopMic();
-        else
-            StatusChanged?.Invoke("Say 'Hey Windfall' or Ctrl+Space");
     }
 
     public async Task SetWakeWordEnabledAsync(bool enabled)
@@ -249,460 +129,289 @@ public sealed class VoiceSessionController : IDisposable
         _wakeWordEnabled = enabled;
         if (enabled)
         {
-            _cts ??= new CancellationTokenSource();
-            try
-            {
-                var progress = new Progress<string>(msg => StatusChanged?.Invoke(msg));
-                await Task.WhenAll(
-                    _streamingEngine.EnsureReadyAsync(progress, _cts.Token),
-                    _transcriber.EnsureModelReadyAsync(progress, _cts.Token));
-                EnsureMicStarted();
-                if (!_sessionActive)
-                    StatusChanged?.Invoke("Say 'Hey Windfall' or Ctrl+Space");
-            }
-            catch (Exception ex)
-            {
-                StatusChanged?.Invoke($"Wake init error: {ex.Message}");
-            }
+            if (!await ReadyAsync() || !StartMic()) return;
+            if (!_sessionActive) StatusChanged?.Invoke(RestingText);
         }
         else if (!_sessionActive)
         {
             StopMic();
-            StatusChanged?.Invoke("Mic Off · Press Ctrl+Space");
-        }
-        else
-        {
-            StatusChanged?.Invoke("Listening · Silent Mode");
+            StatusChanged?.Invoke(RestingText);
         }
     }
 
-    private void EnsureMicStarted()
+    private async Task<bool> ReadyAsync()
     {
-        if (_isListeningHardware) return;
-
+        if (_listener is not null) return true;
         try
         {
-            _waveIn = new WaveInEvent
+            await _loading.WaitAsync(_closing.Token);
+            try
             {
-                WaveFormat = new WaveFormat(16000, 16, 1),
-                BufferMilliseconds = 32 // 512 samples @ 16kHz — exact native Silero VAD v5 window size!
-            };
-            _waveIn.DataAvailable += OnAudioDataAvailable;
-            _waveIn.StartRecording();
-            _isListeningHardware = true;
+                if (_listener is not null) return true;
+                var shown = -1;
+                var progress = new Progress<double>(p =>
+                {
+                    var percent = (int)(p * 100);
+                    if (percent == shown) return;
+                    shown = percent;
+                    StatusChanged?.Invoke(percent >= 100 ? "Starting voice…" : $"Getting voice ready, {percent} %. Only needed once.");
+                });
+                _recognizer = await _loadRecognizer(progress, _closing.Token);
+                var listener = new SpeechListener(_recognizer) { OnlyWakePhrase = !_sessionActive };
+                listener.Hearing += OnHearing;
+                listener.Heard += OnHeard;
+                _listener = listener;
+                return true;
+            }
+            finally { _loading.Release(); }
         }
+        catch (OperationCanceledException) { return false; }
         catch (Exception ex)
         {
-            StatusChanged?.Invoke($"Microphone unavailable: {ex.Message}");
+            StatusChanged?.Invoke(ex is HttpRequestException ? "Voice could not be fetched. Check the internet connection and try again." : $"Voice could not start: {ex.Message}");
+            return false;
+        }
+    }
+
+    private static async Task<ISpeechRecognizer> LoadParakeetAsync(IProgress<double>? progress, CancellationToken ct)
+    {
+        if (!SpeechModel.IsHere) await SpeechModel.FetchAsync(progress, ct);
+        var recognizer = await Task.Run(() => new ParakeetRecognizer(SpeechModel.Folder), ct);
+        SpeechModel.RemoveEarlierModels();
+        return recognizer;
+    }
+
+    private bool StartMic()
+    {
+        if (_mic is not null) return true;
+        try
+        {
+            var mic = new WaveInEvent { WaveFormat = new WaveFormat(16000, 16, 1), BufferMilliseconds = 32 };
+            mic.DataAvailable += OnSound;
+            mic.RecordingStopped += OnMicLost;
+            mic.StartRecording();
+            _mic = mic;
+            return true;
+        }
+        catch (Exception ex) when (ex is NAudio.MmException or InvalidOperationException)
+        {
+            StatusChanged?.Invoke("No microphone found. Connect one, or allow microphone access in Windows settings.");
+            return false;
         }
     }
 
     private void StopMic()
     {
-        if (!_isListeningHardware) return;
-        _isListeningHardware = false;
-
-        try
-        {
-            if (_waveIn is not null)
-            {
-                _waveIn.DataAvailable -= OnAudioDataAvailable;
-                _waveIn.StopRecording();
-                _waveIn.Dispose();
-                _waveIn = null;
-            }
-        }
-        catch { }
+        if (_mic is not { } mic) return;
+        _mic = null;
+        mic.DataAvailable -= OnSound;
+        mic.RecordingStopped -= OnMicLost;
+        try { mic.StopRecording(); mic.Dispose(); }
+        catch (Exception ex) when (ex is NAudio.MmException or InvalidOperationException) { /* It was unplugged. */ }
     }
 
-    private void OnAudioDataAvailable(object? sender, WaveInEventArgs e)
+    /// <summary>A headset that is unplugged or goes to sleep takes the microphone with it. Another one is picked up as soon as there is one.</summary>
+    private void OnMicLost(object? sender, StoppedEventArgs e)
     {
-        if (e.BytesRecorded <= 0) return;
-
-        var sampleCount = e.BytesRecorded / 2;
-        var floats = new float[sampleCount];
-        for (var i = 0; i < sampleCount; i++)
-            floats[i] = BitConverter.ToInt16(e.Buffer, i * 2) / 32768f;
-
-        var segments = _streamingEngine.ProcessChunk(floats, suppressed: _tts.Enabled && _tts.IsSpeaking);
-        foreach (var (seg, streamText) in segments)
+        StopMic();
+        _ = Task.Run(async () =>
         {
-            _ = ProcessCompletedSegmentAsync(seg, streamText);
-        }
+            while (!_disposed && _mic is null && (_sessionActive || _wakeWordEnabled))
+            {
+                await Task.Delay(2000);
+                if (StartMic() && !_sessionActive) StatusChanged?.Invoke(RestingText);
+            }
+        });
     }
 
-    private async Task ProcessCompletedSegmentAsync(VadSegment segment, string? streamingTranscript)
+    private void OnSound(object? sender, WaveInEventArgs e)
     {
-        try
+        if (_listener is not { } listener) return;
+        var loudest = 0;
+        for (var i = 0; i + 1 < e.BytesRecorded; i += 2)
         {
-            var token = _cts?.Token ?? CancellationToken.None;
-
-            // Fast-path #0: If Streaming Zipformer ALREADY recognized a stop word or short reflex command,
-            // fire immediately in <5ms without waiting for Whisper base.en!
-            if (!string.IsNullOrWhiteSpace(streamingTranscript))
-            {
-                var normStream = NormalizePhrase(streamingTranscript);
-                if ((_sessionActive && IsLocalStopWord(normStream)) ||
-                    (!_sessionActive && DormantExplicitStopWords.Contains(normStream)))
-                {
-                    _tts.Stop();
-                    LocalStopWordTriggered?.Invoke(streamingTranscript);
-                    return;
-                }
-
-                if (_sessionActive &&
-                    !TryStripWakePhrase(streamingTranscript, _wakePhrase, out _) &&
-                    InstantStreamingReflexPhrases.Contains(normStream))
-                {
-                    UtteranceRecognized?.Invoke(new VoiceUtteranceEvent(normStream, false, segment.Duration));
-                    return;
-                }
-            }
-
-            // High-accuracy pass: Whisper base.en (with dynamic screen-hotword prompt) in ~160ms on 10-12 threads.
-            var raw = await _transcriber.TranscribeAsync(segment.Samples16kHz, token);
-            if (string.IsNullOrWhiteSpace(raw) && !string.IsNullOrWhiteSpace(streamingTranscript))
-                raw = streamingTranscript;
-
-            if (string.IsNullOrWhiteSpace(raw))
-                return;
-
-            var normalized = NormalizePhrase(raw);
-            if (string.IsNullOrWhiteSpace(normalized))
-                return;
-
-            if ((_sessionActive && IsLocalStopWord(normalized)) ||
-                (!_sessionActive && DormantExplicitStopWords.Contains(normalized)))
-            {
-                _tts.Stop();
-                LocalStopWordTriggered?.Invoke(raw);
-                return;
-            }
-
-            if (!_sessionActive)
-            {
-                if (!_wakeWordEnabled)
-                    return;
-
-                // Match against either Whisper final transcript OR Streaming Zipformer transcript!
-                var matchedWake = TryStripWakePhrase(raw, _wakePhrase, out var remainder) ||
-                                  (!string.IsNullOrWhiteSpace(streamingTranscript) &&
-                                   TryStripWakePhrase(streamingTranscript, _wakePhrase, out remainder));
-
-                if (matchedWake)
-                {
-                    _sessionActive = true;
-                    WakeWordTriggered?.Invoke(raw);
-                    SessionStateChanged?.Invoke(true);
-                    StatusChanged?.Invoke("Awake · Listening hands-free");
-
-                    if (!string.IsNullOrWhiteSpace(remainder))
-                        EmitOrHoldForContinuation(remainder, true, segment.Duration);
-                }
-                return;
-            }
-
-            var wakeTriggered = false;
-            if (TryStripWakePhrase(raw, _wakePhrase, out var stripped) ||
-                (!string.IsNullOrWhiteSpace(streamingTranscript) &&
-                 TryStripWakePhrase(streamingTranscript, _wakePhrase, out stripped)))
-            {
-                if (string.IsNullOrWhiteSpace(stripped))
-                {
-                    StatusChanged?.Invoke("Awake · Listening hands-free");
-                    return;
-                }
-                raw = stripped;
-                normalized = NormalizePhrase(raw);
-                wakeTriggered = true;
-            }
-
-            if (IsHideCommand(normalized))
-            {
-                HideUiRequested?.Invoke();
-                return;
-            }
-
-            if (IsSleepCommand(normalized))
-            {
-                StopSession();
-                return;
-            }
-
-            EmitOrHoldForContinuation(raw, wakeTriggered, segment.Duration);
+            var sample = BitConverter.ToInt16(e.Buffer, i);
+            loudest = Math.Max(loudest, Math.Abs((int)sample));
+            _chunk[_chunkFill++] = sample / 32768f;
+            if (_chunkFill < _chunk.Length) continue;
+            listener.Add(_chunk, _tts.Enabled && _tts.IsSpeaking);
+            (_chunk, _chunkFill) = (new float[512], 0);
         }
-        catch (OperationCanceledException) { }
-        catch (Exception ex)
-        {
-            StatusChanged?.Invoke($"STT error: {ex.Message}");
-        }
+        if (_sessionActive) LevelChanged?.Invoke(Math.Min(1f, MathF.Sqrt(loudest / 32768f) * 1.4f));
     }
 
-    private void EmitOrHoldForContinuation(string transcript, bool wakeTriggered, TimeSpan duration)
+    internal void OnHearing(string text)
     {
-        string combined;
-        TimeSpan combinedDur;
-        bool combinedWake;
+        if (_sessionActive)
+        {
+            Touch();
+            if (_wokenNow && _wakePhrase.TryStrip(text, out var rest)) text = rest;
+            if (text.Length > 0) PartialTranscriptChanged?.Invoke(text);
+            return;
+        }
 
+        // Awake before the sentence is over: "Hey Windfall, open…" shows its words from here on.
+        if (!_wakeWordEnabled || !_wakePhrase.TryStrip(text, out var after)) return;
+        _wokenNow = true;
+        WakeWordTriggered?.Invoke(text);
+        Wake();
+        if (after.Length > 0) PartialTranscriptChanged?.Invoke(after);
+    }
+
+    internal void OnHeard(string text, TimeSpan duration)
+    {
+        Touch();
+        var woken = _wokenNow;
+        _wokenNow = false;
+
+        if (!_sessionActive)
+        {
+            if (!_wakeWordEnabled) return;
+            // Stopping has to work from across the room, also when nobody has said "hey" first.
+            if (IsNamedStop(text, _wakePhrase)) { Stop(text); return; }
+            if (!_wakePhrase.TryStrip(text, out _)) return;
+            woken = true;
+            WakeWordTriggered?.Invoke(text);
+            Wake();
+        }
+
+        var addressed = _wakePhrase.TryAddressed(text, out var said);
+        if (!addressed) said = text;
+        if (said.Length == 0) return;
+
+        if (IsLocalStopWord(said)) { Stop(text); return; }
+        if (IsHideCommand(said) || (addressed && NamedHide.Contains(Letters.Fold(Letters.Plain(said))))) { HideUiRequested?.Invoke(); return; }
+        if (IsSleepCommand(said) || (addressed && NamedSleep.Contains(Letters.Fold(Letters.Plain(said))))) { StopSession(); return; }
+        if (SpokenCommands.NewWakePhrase(said) is { } name) { NewWakePhraseRequested?.Invoke(name); return; }
+
+        EmitOrHold(said, woken || addressed, duration);
+    }
+
+    private void Stop(string said)
+    {
+        _tts.Stop();
+        DropHeld();
+        LocalStopWordTriggered?.Invoke(said);
+    }
+
+    private void Touch() => _lastActivity = Environment.TickCount64;
+
+    private void EndIfQuiet()
+    {
+        if (!_sessionActive || EndAfterSilence <= TimeSpan.Zero) return;
+        var quietFor = TimeSpan.FromMilliseconds(Environment.TickCount64 - _lastActivity);
+        // Something that never answers must not keep the microphone open for ever.
+        if (_listener?.IsSpeaking == true || (IsBusy?.Invoke() == true && quietFor < TimeSpan.FromMinutes(3))) return;
+        if (quietFor > EndAfterSilence) StopSession();
+    }
+
+    /// <summary>Starts the silence over, for when Windfall has just answered.</summary>
+    public void KeepAwake() => Touch();
+
+    private void EmitOrHold(string transcript, bool woken, TimeSpan duration)
+    {
+        VoiceUtteranceEvent ready;
         lock (_holdGate)
         {
-            _holdFlushCts?.Cancel();
-            _holdFlushCts?.Dispose();
-            _holdFlushCts = null;
+            _holdFlush?.Cancel();
+            _holdFlush = null;
 
-            if (!string.IsNullOrWhiteSpace(_heldIncompleteText))
+            if (_heldText is { } held)
             {
-                combined = $"{_heldIncompleteText.TrimEnd('.', ',', '…')} {transcript.Trim()}";
-                combinedDur = _heldDuration + duration;
-                combinedWake = _heldWakeTriggered || wakeTriggered;
-                _heldIncompleteText = null;
-                _heldDuration = TimeSpan.Zero;
-                _heldWakeTriggered = false;
-            }
-            else
-            {
-                combined = transcript.Trim();
-                combinedDur = duration;
-                combinedWake = wakeTriggered;
+                transcript = $"{held.TrimEnd('.', ',', '…')} {transcript.Trim()}";
+                duration += _heldDuration;
+                woken |= _heldWake;
+                _heldText = null;
             }
 
-            var holdMs = GetContinuationHoldMs(combined);
+            var holdMs = GetContinuationHoldMs(transcript);
             if (holdMs > 0)
             {
-                _heldIncompleteText = combined;
-                _heldDuration = combinedDur;
-                _heldWakeTriggered = combinedWake;
-                PartialTranscriptChanged?.Invoke(combined + " …");
-
-                var flushCts = new CancellationTokenSource();
-                _holdFlushCts = flushCts;
-                _ = FlushHeldAfterGraceAsync(holdMs, flushCts.Token);
+                (_heldText, _heldDuration, _heldWake) = (transcript, duration, woken);
+                PartialTranscriptChanged?.Invoke(transcript + " …");
+                _holdFlush = new CancellationTokenSource();
+                _ = FlushHeldAsync(holdMs, _holdFlush.Token);
                 return;
             }
+            ready = new VoiceUtteranceEvent(transcript, woken, duration);
         }
-
-        UtteranceRecognized?.Invoke(new VoiceUtteranceEvent(combined, combinedWake, combinedDur));
+        Emit(ready);
     }
 
-    private async Task FlushHeldAfterGraceAsync(int holdMs, CancellationToken ct)
+    private async Task FlushHeldAsync(int holdMs, CancellationToken ct)
     {
         try
         {
             await Task.Delay(holdMs, ct);
-            // If user already started speaking the next clause, keep holding until that clause finishes!
-            while (_streamingEngine.IsInSpeech && !ct.IsCancellationRequested)
-                await Task.Delay(120, ct);
+            // If the next part is already being said, it belongs to the same sentence.
+            while (_listener?.IsSpeaking == true) await Task.Delay(100, ct);
+            await Task.Delay(120, ct);
 
-            // Tiny grace for Whisper to finish decoding the continuation segment if one just ended.
-            await Task.Delay(180, ct);
-
-            string? toEmit = null;
-            TimeSpan dur = TimeSpan.Zero;
-            bool wake = false;
+            VoiceUtteranceEvent ready;
             lock (_holdGate)
             {
-                if (!ct.IsCancellationRequested && !string.IsNullOrWhiteSpace(_heldIncompleteText))
-                {
-                    toEmit = _heldIncompleteText;
-                    dur = _heldDuration;
-                    wake = _heldWakeTriggered;
-                    _heldIncompleteText = null;
-                    _heldDuration = TimeSpan.Zero;
-                    _heldWakeTriggered = false;
-                }
+                if (ct.IsCancellationRequested || _heldText is not { } held) return;
+                ready = new VoiceUtteranceEvent(held, _heldWake, _heldDuration);
+                _heldText = null;
             }
-
-            if (toEmit is not null)
-                UtteranceRecognized?.Invoke(new VoiceUtteranceEvent(toEmit, wake, dur));
+            Emit(ready);
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) { /* More was said, or the session ended. */ }
     }
 
-    public static bool ShouldHoldForContinuation(string transcript) =>
-        GetContinuationHoldMs(transcript) > 0;
+    private void DropHeld()
+    {
+        lock (_holdGate)
+        {
+            _holdFlush?.Cancel();
+            _holdFlush = null;
+            _heldText = null;
+        }
+    }
+
+    // Carrying out a command takes time, and the next sentence must be heard meanwhile.
+    private void Emit(VoiceUtteranceEvent ready) => Task.Run(() => UtteranceRecognized?.Invoke(ready));
+
+    public static bool ShouldHoldForContinuation(string transcript) => GetContinuationHoldMs(transcript) > 0;
 
     /// <summary>
-    /// Two-tier Syntactic Thought-Hold duration:
-    /// - 0 ms: syntactically complete utterance (fires immediately after 260ms VAD silence).
-    /// - 750 ms: soft trailing conjunction or comma ("...and", "...or", ",").
-    /// - 1350 ms: hard syntactic cliffhanger ending on an article, preposition, or incomplete verb phrase ("...without me giving a").
+    /// How long to wait for the rest of a sentence: not at all when it is whole, three quarters of a second after "and" or a comma,
+    /// and somewhat longer after "without me giving a".
     /// </summary>
     public static int GetContinuationHoldMs(string transcript)
     {
-        if (string.IsNullOrWhiteSpace(transcript))
-            return 0;
+        var said = Letters.Plain(transcript);
+        if (said.Length == 0 || SpokenCommands.Meaning(transcript) is not null) return 0;
 
-        var trimmed = transcript.Trim();
-        var hasTrailingEllipsisOrComma = trimmed.EndsWith("...", StringComparison.Ordinal) ||
-                                         trimmed.EndsWith('…') ||
-                                         trimmed.EndsWith(',');
+        if (DanglingTailPhrases.Any(p => said == p || said.EndsWith(" " + p, StringComparison.Ordinal))) return 1350;
 
-        var norm = NormalizePhrase(trimmed);
-        if (string.IsNullOrWhiteSpace(norm))
-            return 0;
-
-        foreach (var phrase in DanglingTailPhrases)
-        {
-            if (norm.Equals(phrase, StringComparison.OrdinalIgnoreCase) ||
-                norm.EndsWith(" " + phrase, StringComparison.OrdinalIgnoreCase))
-            {
-                return 1350;
-            }
-        }
-
-        var lastSpace = norm.LastIndexOf(' ');
-        var lastWord = lastSpace >= 0 ? norm[(lastSpace + 1)..] : norm;
-        if (HardCliffhangerTailWords.Contains(lastWord))
-            return 1350;
-
-        if (SoftConjunctionTailWords.Contains(lastWord) || hasTrailingEllipsisOrComma)
+        var trimmed = transcript.TrimEnd();
+        var last = said[(said.LastIndexOf(' ') + 1)..];
+        if (last is "and" or "or" or "but" or "because" or "so" or "och" or "eller" or "men" or "und" or "oder" or "et" or "ou" or "y" || trimmed.EndsWith("...", StringComparison.Ordinal) || trimmed.EndsWith('…') || trimmed.EndsWith(','))
             return 750;
-
-        return 0;
+        // A full stop or a question mark is the recogniser's own judgement that the sentence is complete.
+        return !trimmed.EndsWith('.') && !trimmed.EndsWith('?') && !trimmed.EndsWith('!') && SpokenCommands.LooksUnfinished(transcript) ? 1350 : 0;
     }
 
-    public static bool IsLocalStopWord(string normalizedTranscript) =>
-        LocalStopWords.Contains(NormalizePhrase(normalizedTranscript));
+    public static bool IsLocalStopWord(string transcript) =>
+        SpokenCommands.Meaning(transcript, strict: true) == SpokenCommands.Stop || IsNamedStop(transcript, new WakePhrase(WakePhrase.Default));
 
-    public static bool IsSleepCommand(string normalizedTranscript) =>
-        VoiceSleepPhrases.Contains(NormalizePhrase(normalizedTranscript));
+    public static bool IsNamedStop(string transcript, WakePhrase phrase) =>
+        phrase.TryAddressed(transcript, out var rest) && SpokenCommands.Meaning(rest, strict: true) == SpokenCommands.Stop;
 
-    public static bool IsHideCommand(string normalizedTranscript) =>
-        VoiceHidePhrases.Contains(NormalizePhrase(normalizedTranscript));
+    public static bool IsSleepCommand(string transcript) => SpokenCommands.Meaning(transcript) == SpokenCommands.Sleep;
 
-    public static bool TryStripWakePhrase(string rawTranscript, string wakePhrase, out string remainder)
-    {
-        remainder = string.Empty;
-        if (string.IsNullOrWhiteSpace(rawTranscript))
-            return false;
-
-        var customWakeTokens = TokenizeWords(wakePhrase).Select(t => t.Word).ToArray();
-        if (customWakeTokens.Length == 0)
-            return false;
-
-        var spans = TokenizeWords(rawTranscript);
-        if (spans.Count == 0)
-            return false;
-
-        // 1. Exact custom wakePhrase at index 0 (supports user-configured custom wake words like "jarvis" or "computer").
-        if (MatchesTokenPattern(spans, 0, customWakeTokens))
-        {
-            remainder = SliceRemainder(rawTranscript, spans[customWakeTokens.Length - 1].EndIndex);
-            return true;
-        }
-
-        // 2. Allow up to 2 leading conversational filler words ("um", "uh", "oh", "so") before explicit greeting + Windfall.
-        var maxLead = 0;
-        while (maxLead < Math.Min(2, spans.Count) && WakeLeadFillers.Contains(spans[maxLead].Word))
-            maxLead++;
-
-        for (var start = 0; start <= maxLead && start < spans.Count; start++)
-        {
-            var targetStart = -1;
-            if (WakeGreetingWords.Contains(spans[start].Word))
-            {
-                targetStart = start + 1;
-            }
-            else if (start + 1 < spans.Count &&
-                     spans[start].Word.Equals("wake", StringComparison.OrdinalIgnoreCase) &&
-                     spans[start + 1].Word.Equals("up", StringComparison.OrdinalIgnoreCase))
-            {
-                targetStart = start + 2;
-            }
-
-            if (targetStart > 0 && targetStart < spans.Count)
-            {
-                foreach (var pattern in WakeTargetTokenPatterns)
-                {
-                    if (MatchesTokenPattern(spans, targetStart, pattern))
-                    {
-                        var endSpanIdx = targetStart + pattern.Length - 1;
-                        remainder = SliceRemainder(rawTranscript, spans[endSpanIdx].EndIndex);
-                        return true;
-                    }
-                }
-            }
-        }
-
-        // 3. Bare "Windfall" / "Winfall" / "Wind fall" right at the start of an utterance ("Windfall, open Chrome").
-        foreach (var bare in BareStartWakePatterns)
-        {
-            if (MatchesTokenPattern(spans, 0, bare))
-            {
-                remainder = SliceRemainder(rawTranscript, spans[bare.Length - 1].EndIndex);
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool MatchesTokenPattern(IReadOnlyList<(string Word, int EndIndex)> spans, int startIndex, IReadOnlyList<string> pattern)
-    {
-        if (startIndex + pattern.Count > spans.Count)
-            return false;
-
-        for (var i = 0; i < pattern.Count; i++)
-        {
-            if (!spans[startIndex + i].Word.Equals(pattern[i], StringComparison.OrdinalIgnoreCase))
-                return false;
-        }
-        return true;
-    }
-
-    private static string SliceRemainder(string raw, int afterIndex)
-    {
-        if (afterIndex >= raw.Length)
-            return string.Empty;
-
-        return raw[afterIndex..]
-            .TrimStart(' ', '\t', ',', '.', '!', '?', ':', ';', '-', '–', '—')
-            .Trim();
-    }
-
-    private static List<(string Word, int EndIndex)> TokenizeWords(string input)
-    {
-        var result = new List<(string, int)>();
-        if (string.IsNullOrWhiteSpace(input))
-            return result;
-
-        var sb = new System.Text.StringBuilder();
-        for (var i = 0; i < input.Length; i++)
-        {
-            var c = input[i];
-            if (char.IsLetterOrDigit(c))
-            {
-                sb.Append(char.ToLowerInvariant(c));
-            }
-            else if ((c == '\'' || c == '’') && sb.Length > 0 && i + 1 < input.Length && char.IsLetterOrDigit(input[i + 1]))
-            {
-                // Keep contractions ("don't" -> "dont") inside the same word token.
-            }
-            else if (sb.Length > 0)
-            {
-                result.Add((sb.ToString(), i));
-                sb.Clear();
-            }
-        }
-
-        if (sb.Length > 0)
-            result.Add((sb.ToString(), input.Length));
-
-        return result;
-    }
-
-    public static string NormalizePhrase(string input)
-    {
-        return string.Join(' ', TokenizeWords(input).Select(t => t.Word));
-    }
+    public static bool IsHideCommand(string transcript) => SpokenCommands.Meaning(transcript) == SpokenCommands.Hide;
 
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
-        _cts?.Cancel();
+        _closing.Cancel();
+        _idle.Dispose();
+        DropHeld();
         StopMic();
-        _streamingEngine.Dispose();
-        _cts?.Dispose();
+        _listener?.Dispose();
+        _recognizer?.Dispose();
     }
 }

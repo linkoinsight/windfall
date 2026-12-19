@@ -1,6 +1,6 @@
 using System.IO;
 using Windfall.Audio;
-using Windfall.Audio.Stt;
+using Windfall.Core.Languages;
 using Windfall.Core.Brain;
 using Windfall.Core.FastPath;
 using Windfall.Core.Memory;
@@ -39,25 +39,9 @@ public sealed class V3SingularityTests
         bool expectedMatch,
         string expectedRemainder)
     {
-        var matched = VoiceSessionController.TryStripWakePhrase(transcript, "hey windfall", out var remainder);
+        var matched = new WakePhrase("hey windfall").TryStrip(transcript, out var remainder);
         Assert.Equal(expectedMatch, matched);
         Assert.Equal(expectedRemainder, remainder);
-    }
-
-    [Fact]
-    public void SleepCommandsAndPromptEchoArtifacts_AreRecognizedAccurately()
-    {
-        Assert.True(VoiceSessionController.IsSleepCommand("go to sleep"));
-        Assert.True(VoiceSessionController.IsSleepCommand("Stop listening!"));
-        Assert.True(VoiceSessionController.IsSleepCommand("sleep windfall"));
-        Assert.False(VoiceSessionController.IsSleepCommand("open sleep settings"));
-
-        Assert.True(VoiceSessionController.IsHideCommand("close windfall"));
-        Assert.True(VoiceSessionController.IsHideCommand("Hide Windfall!"));
-        Assert.False(VoiceSessionController.IsHideCommand("close chrome"));
-
-        Assert.True(WhisperLocalTranscriber.IsWhisperArtifact("Vocabulary: Windfall, Hey Windfall, Chrome."));
-        Assert.False(WhisperLocalTranscriber.IsWhisperArtifact("Hey Windfall, open Chrome."));
     }
 
     [Fact]

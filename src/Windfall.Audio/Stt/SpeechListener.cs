@@ -1,0 +1,212 @@
+using SherpaOnnx;
+
+namespace Windfall.Audio.Stt;
+
+/// <summary>
+/// Follows the microphone: finds where somebody speaks, shows the words while they are being said, and has the whole sentence
+/// ready the moment it ends. It does so by recognising already at the first short pause, while it still waits to see if more is coming.
+/// </summary>
+public sealed class SpeechListener : IDisposable
+{
+    private const int Rate = 16000;
+    private const int PreRollChunks = 12;          // 12 x 32 ms, so that a soft first sound is not cut off
+    private const int LiveEvery = Rate * 35 / 100; // how often the words on the screen are brought up to date
+    private const int PauseChunks = 3;             // about 100 ms of quiet
+    private const int ShortestSpeech = Rate * 22 / 100;
+
+    // While asleep only the beginning of what is said is looked at, for the wake phrase. A conversation in the room costs next to nothing.
+    private static readonly int[] WakeLooks = [Rate * 12 / 10, Rate * 17 / 10, Rate * 23 / 10];
+
+    private sealed record Piece(long Utterance, float[] Samples, bool Final, int SpokenUntil);
+
+    private readonly ISpeechRecognizer _recognizer;
+    private readonly VoiceActivityDetector _vad;
+    private readonly object _gate = new();
+    private readonly Queue<float[]> _preRoll = new();
+    private readonly List<float> _speech = [];
+    private readonly Queue<Piece> _finished = new();
+    private readonly AutoResetEvent _work = new(false);
+    private readonly Thread _worker;
+
+    private Piece? _live;
+    private long _utterance;
+    private bool _speaking, _pauseSeen, _wake;
+    private int _askedAt, _spokenUntil, _quiet, _looks;
+    private float _loudest;
+    private volatile bool _disposed, _onlyWakePhrase;
+
+    // Used by the worker only.
+    private (long Utterance, int Until, string Text) _known = (-1, 0, string.Empty);
+
+    /// <summary>The words so far, while somebody is still speaking.</summary>
+    public event Action<string>? Hearing;
+
+    /// <summary>A finished sentence.</summary>
+    public event Action<string, TimeSpan>? Heard;
+
+    public bool IsSpeaking { get { lock (_gate) return _speaking; } }
+
+    /// <summary>True while asleep: only the first moments of what is said are recognised.</summary>
+    public bool OnlyWakePhrase { get => _onlyWakePhrase; set => _onlyWakePhrase = value; }
+
+    public SpeechListener(ISpeechRecognizer recognizer)
+    {
+        _recognizer = recognizer;
+        var config = new VadModelConfig();
+        config.SileroVad.Model = Path.Combine(AppContext.BaseDirectory, "Models", "silero_vad.onnx");
+        config.SileroVad.Threshold = 0.42f;
+        config.SileroVad.MinSilenceDuration = 0.26f;
+        config.SileroVad.MinSpeechDuration = 0.16f;
+        config.SileroVad.MaxSpeechDuration = 45f;
+        config.SileroVad.WindowSize = 512;
+        config.SampleRate = Rate;
+        _vad = new VoiceActivityDetector(config, 60f);
+        _worker = new Thread(Work) { IsBackground = true, Name = "Windfall speech" };
+        _worker.Start();
+    }
+
+    /// <param name="chunk">The next 32 ms of sound.</param>
+    /// <param name="ignore">True while Windfall itself is speaking.</param>
+    public void Add(float[] chunk, bool ignore = false)
+    {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            if (ignore)
+            {
+                _vad.Reset();
+                _vad.Clear();
+                Forget();
+                return;
+            }
+
+            _vad.AcceptWaveform(chunk);
+            while (!_vad.IsEmpty()) _vad.Pop();
+            var speaking = _vad.IsSpeechDetected();
+
+            if (!speaking && !_speaking)
+            {
+                _preRoll.Enqueue(chunk);
+                if (_preRoll.Count > PreRollChunks) _preRoll.Dequeue();
+                return;
+            }
+
+            if (!_speaking)
+            {
+                _speaking = true;
+                _utterance++;
+                _speech.Clear();
+                foreach (var early in _preRoll) _speech.AddRange(early);
+                _preRoll.Clear();
+                (_askedAt, _spokenUntil, _quiet, _looks, _loudest, _pauseSeen, _wake) = (_speech.Count, _speech.Count, 0, 0, 0, false, OnlyWakePhrase);
+            }
+
+            _speech.AddRange(chunk);
+            Follow(chunk);
+
+            if (speaking) Ask();
+            else Finish();
+        }
+    }
+
+    private void Follow(float[] chunk)
+    {
+        var sum = 0f;
+        foreach (var s in chunk) sum += s * s;
+        var loudness = MathF.Sqrt(sum / chunk.Length);
+        _loudest = Math.Max(_loudest * 0.998f, loudness);
+        if (loudness > _loudest * 0.14f)
+        {
+            _spokenUntil = _speech.Count;
+            _quiet = 0;
+            _pauseSeen = false;
+        }
+        else
+        {
+            _quiet++;
+        }
+    }
+
+    private void Ask()
+    {
+        var paused = _quiet == PauseChunks && !_pauseSeen;
+        if (_wake && OnlyWakePhrase)
+        {
+            if (_looks >= WakeLooks.Length || (_speech.Count < WakeLooks[_looks] && !paused)) return;
+            while (_looks < WakeLooks.Length && _speech.Count >= WakeLooks[_looks]) _looks++;
+        }
+        else if (!paused && _speech.Count - _askedAt < Math.Max(LiveEvery, _speech.Count / 12))
+        {
+            return;
+        }
+
+        _pauseSeen |= paused;
+        _askedAt = _speech.Count;
+        _live = new Piece(_utterance, [.. _speech], false, _spokenUntil);
+        _work.Set();
+    }
+
+    private void Finish()
+    {
+        _speaking = false;
+        // Somebody talking to somebody else, past the point where the wake phrase would have been.
+        var ignored = _wake && OnlyWakePhrase && _speech.Count > WakeLooks[^1] + Rate / 2;
+        if (!ignored && _spokenUntil > ShortestSpeech)
+        {
+            _finished.Enqueue(new Piece(_utterance, [.. _speech], true, _spokenUntil));
+            _work.Set();
+        }
+        _speech.Clear();
+    }
+
+    private void Forget()
+    {
+        _speaking = false;
+        _speech.Clear();
+        _preRoll.Clear();
+        _live = null;
+    }
+
+    private void Work()
+    {
+        while (!_disposed)
+        {
+            Piece? piece;
+            lock (_gate)
+            {
+                if (_finished.TryDequeue(out piece)) { if (_live?.Utterance <= piece.Utterance) _live = null; }
+                else (piece, _live) = (_live, null);
+            }
+            if (piece is null) { _work.WaitOne(); continue; }
+
+            try { Handle(piece); }
+            catch (Exception ex) when (!_disposed) { System.Diagnostics.Trace.TraceError($"Speech: {ex}"); }
+        }
+    }
+
+    private void Handle(Piece piece)
+    {
+        // What was recognised at the pause is the whole sentence if nothing has been said since.
+        var text = piece.Final && _known.Utterance == piece.Utterance && _known.Until >= piece.SpokenUntil + 1024
+            ? _known.Text
+            : _recognizer.Recognize(piece.Samples);
+        _known = (piece.Utterance, piece.Samples.Length, text);
+        if (_disposed || text.Length == 0) return;
+
+        if (piece.Final) Heard?.Invoke(text, TimeSpan.FromSeconds((double)piece.Samples.Length / Rate));
+        else Hearing?.Invoke(text);
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+        }
+        _work.Set();
+        if (Thread.CurrentThread != _worker) _worker.Join(TimeSpan.FromSeconds(3));
+        _vad.Dispose();
+        _work.Dispose();
+    }
+}

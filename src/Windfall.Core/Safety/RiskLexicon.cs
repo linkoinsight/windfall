@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Windfall.Core.Languages;
 using Windfall.Core.Models;
 
 namespace Windfall.Core.Safety;
@@ -49,7 +50,8 @@ public static class RiskLexicon
         // Portuguese
         "excluir", "apagar", "remover", "finalizar compra", "finalizar pedido", "esvaziar lixeira", "esvaziar reciclagem", "não salvar", "não guardar",
         // Polish
-        "usuń", "kup", "kup teraz", "kupuję", "zapłać", "zamów", "zamawiam", "przelej", "odinstaluj", "formatuj", "opróżnij kosz", "nie zapisuj", "odrzuć"
+        "usuń", "kup", "kup teraz", "kupuję", "zapłać", "zamów", "zamawiam", "przelej", "odinstaluj", "formatuj", "opróżnij kosz", "nie zapisuj", "odrzuć",
+        .. RiskyWords.Of("destructive")
     ];
 
     // Reaches other people or commits the user, but is not destructive in itself. Counted anywhere in a short label.
@@ -67,7 +69,8 @@ public static class RiskLexicon
         "invia", "pubblica", "abbonati", "approva", "firma documento", "firma ora", "firma e invia", "prenota", "conferma",
         "verzenden", "versturen", "verstuur", "indienen", "publiceren", "abonneren", "goedkeuren", "ondertekenen", "boeken", "bevestigen",
         "submeter", "assinar", "aprovar",
-        "wyślij", "opublikuj", "zatwierdź", "podpisz", "zarezerwuj", "potwierdź"
+        "wyślij", "opublikuj", "zatwierdź", "podpisz", "zarezerwuj", "potwierdź",
+        .. RiskyWords.Of("elevated")
     ];
 
     // Verbs that are just as often nouns ("Latest post", "Book review", "Order history"): counted only when the label starts with them.
@@ -76,7 +79,7 @@ public static class RiskLexicon
 
     // "Run" starts a program on a warning, and is just a word in "Run and Debug" or "Run in background". Counted only as the whole label.
     private static readonly Regex Starts = new(
-        @"^\W*(?:run|execute|installer|kör|kjør|suorita|ausführen|trotzdem ausführen|exécuter|ejecutar|esegui|uitvoeren|executar|uruchom)" +
+        @"^\W*(?:run|execute|installer|kör|kjør|suorita|ausführen|trotzdem ausführen|exécuter|ejecutar|esegui|uitvoeren|executar|uruchom|" + string.Join('|', RiskyWords.Of("run").Select(Regex.Escape)) + ")" +
         @"(?: (?:anyway|now|this|the|file|script|command|program|as administrator|ändå|nu|nå|filen|skriptet|kommandot|programmet|som administratör|maintenant|quand même|de todos modos|comunque|toch|mimo to))*\W*$" +
         @"|^\W*starta ändå\W*$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -96,20 +99,21 @@ public static class RiskLexicon
     private static readonly Regex ElevatedStart = Words(atStart: true, [.. Elevated.Concat(ElevatedAtStart).Select(Regex.Escape)]);
 
     // How a question in a dialog describes what is about to happen.
-    private static readonly Regex DialogConsequence = Words(
+    private static readonly Regex DialogConsequence = Words([
         @"cannot be undone", @"can't be undone", @"can not be undone", @"permanently", @"will be (?:deleted|removed|erased|lost|charged|sent)",
         @"kan inte ångras", @"går inte att ångra", @"permanent", @"för alltid", @"raderas", @"tas bort", @"försvinner", @"förlorade?", @"debiteras", @"dras från",
         @"kan ikke (?:angres|fortrydes)", @"slettes", @"rückgängig gemacht werden", @"gelöscht", @"endgültig", @"irréversible", @"définitivement",
-        @"no se puede deshacer", @"permanentemente", @"irreversibile", @"definitivamente", @"ongedaan worden gemaakt", @"permanentemente", @"nie można cofnąć", @"trwale", @"ei voi kumota");
+        @"no se puede deshacer", @"permanentemente", @"irreversibile", @"definitivamente", @"ongedaan worden gemaakt", @"permanentemente", @"nie można cofnąć", @"trwale", @"ei voi kumota", .. RiskyWords.Of("consequence")]);
 
-    private static readonly HashSet<string> PlainYes = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> PlainYes = new(
+    [
         "ok", "okay", "yes", "yes to all", "continue", "proceed", "confirm", "start", "apply", "accept", "i agree", "agree",
         "ja", "ja till alla", "fortsätt", "bekräfta", "starta", "acceptera", "jag godkänner", "fortsett", "fortsæt", "bekreft", "bekræft",
         "kyllä", "jatka", "vahvista", "fortfahren", "weiter", "bestätigen", "starten", "oui", "continuer", "confirmer", "accepter", "démarrer",
         "sí", "si", "continuar", "confirmar", "aceptar", "iniciar", "sì", "continua", "conferma", "accetta", "avvia",
-        "doorgaan", "bevestigen", "accepteren", "sim", "aceitar", "tak", "kontynuuj", "potwierdź"
-    };
+        "doorgaan", "bevestigen", "accepteren", "sim", "aceitar", "tak", "kontynuuj", "potwierdź",
+        .. RiskyWords.Of("yes")
+    ], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The risk of pressing something with this label, or null when nothing in it looks risky.</summary>
     public static (RiskTier Tier, string Word)? MatchLabel(string? label, bool firstWordOnly = false)
@@ -151,18 +155,19 @@ public static class RiskLexicon
         return match.Success ? (RiskTier.Elevated, match.Value) : null;
     }
 
-    private static readonly HashSet<string> Approval = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "approve", "godkänn", "godkend", "godkjenn", "hyväksy", "genehmigen", "approuver", "aprobar", "approva", "goedkeuren", "aprovar", "zatwierdź"
-    };
-    private static readonly Regex Cookies = Words("cookies?", "kakor", "cookie-?filer", "evästeet", "evästeitä", "informasjonskapsler");
+    private static readonly HashSet<string> Approval = new(
+    [
+        "approve", "godkänn", "godkend", "godkjenn", "hyväksy", "genehmigen", "approuver", "aprobar", "approva", "goedkeuren", "aprovar", "zatwierdź",
+        .. RiskyWords.Of("approval")
+    ], StringComparer.OrdinalIgnoreCase);
+    private static readonly Regex Cookies = Words(["cookies?", "kakor", "cookie-?filer", "evästeet", "evästeitä", "informasjonskapsler", .. RiskyWords.Of("cookies")]);
 
     private static readonly Regex Amount = new(
-        @"(?:\p{Sc}|\b(?:sek|eur|usd|gbp|nok|dkk|chf|pln))\s?\d|\d\s?(?:\p{Sc}|(?:kr|:-|sek|nok|dkk|eur|euros?|usd|gbp|chf|zł|pln)(?![\p{L}\p{N}]))",
+        @"(?:\p{Sc}|\b(?:sek|eur|usd|gbp|nok|dkk|chf|pln|czk|huf|ron|rub|uah))\s?\d|\d\s?(?:\p{Sc}|(?:kr|:-|sek|nok|dkk|eur|euros?|usd|gbp|chf|zł|pln|kč|czk|ft|huf|lei|ron|лв|руб|грн|rub|uah|ευρώ|евро|eiro|eurot|eurų)(?![\p{L}\p{N}]))",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex InTheUsersName = new(
-        @"^\W*(?:yes|i |click here|ja|jag |klicka här|klikk her|klik her|kyllä|ich |hier klicken|oui|je |cliquez|sí|sì|clic|haga clic|klik hier|sim|tak)(?![\p{L}\p{N}])|^\W*(?:i|jag|ich|je) ",
+        @"^\W*(?:yes|i |click here|ja|jag |klicka här|klikk her|klik her|kyllä|ich |hier klicken|oui|je |cliquez|sí|sì|clic|haga clic|klik hier|sim|tak|da|ano|áno|igen|да|так|я |ναι|jah|jā|taip|iva|es |aš |kliknite|klikněte|кликнете|нажмите|натисніть)(?![\p{L}\p{N}])|^\W*(?:i|jag|ich|je) ",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     /// <summary>"Approve" and nothing more; "Approve payment" says by itself what it is.</summary>
@@ -200,7 +205,13 @@ public static class RiskLexicon
                 sb.Append(' ');
                 pendingSpace = false;
             }
-            sb.Append(ch is '’' or '‘' or '´' ? '\'' : ch);
+            sb.Append(ch switch
+            {
+                '’' or '‘' or '´' => '\'',
+                // Romanian is written with either of two look-alike letters.
+                'ş' => 'ș', 'Ş' => 'Ș', 'ţ' => 'ț', 'Ţ' => 'Ț',
+                _ => ch
+            });
         }
         return sb.ToString();
     }

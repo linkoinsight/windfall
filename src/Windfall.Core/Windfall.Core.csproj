@@ -4,4 +4,11 @@
     <RootNamespace>Windfall.Core</RootNamespace>
     <AssemblyName>Windfall.Core</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Windfall.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Languages\spoken.json" LogicalName="spoken.json" />
+    <EmbeddedResource Include="Languages\risky.json" LogicalName="risky.json" />
+  </ItemGroup>
 </Project>

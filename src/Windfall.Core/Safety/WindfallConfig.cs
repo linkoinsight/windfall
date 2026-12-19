@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Windfall.Core.Models;
 
@@ -10,6 +11,13 @@ public sealed record WindfallConfig
     public bool EnableVoiceSession { get; init; } = true;
     public bool EnableWakeWord { get; init; } = true;
     public string WakePhrase { get; init; } = "hey windfall";
+
+    // How the speech engine spelled the phrase when it was chosen, for names it has never seen.
+    public IReadOnlyList<string> WakeHeardAs { get; init; } = [];
+
+    // The session ends by itself when nobody has spoken for this long. 0 keeps it open until told otherwise.
+    public int EndSessionAfterSeconds { get; init; } = 30;
+
     public string Hotkey { get; init; } = "Ctrl+Space";
 
     // Silent Visual Dialogue by default (Skydive-style: dedicated AI cursor + HUD chips, 0 TTS chatter).
@@ -164,6 +172,32 @@ public static class ConfigLoader
         }
 
         return config;
+    }
+
+    /// <summary>Changes single settings and leaves the rest of the file as its owner wrote it.</summary>
+    public static void Change(params (string Name, object? Value)[] settings)
+    {
+        WindfallPaths.EnsureDirectories();
+        Change(WindfallPaths.GlobalConfigPath, settings);
+    }
+
+    internal static void Change(string path, (string Name, object? Value)[] settings)
+    {
+        JsonObject all = [];
+        if (File.Exists(path))
+        {
+            // A file with a mistake in it is somebody's work. It is put aside, not written over.
+            try { all = JsonNode.Parse(File.ReadAllText(path), null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject ?? []; }
+            catch (JsonException) { File.Copy(path, path + ".unreadable", overwrite: true); }
+        }
+        foreach (var (name, value) in settings)
+        {
+            var key = all.Select(p => p.Key).FirstOrDefault(k => k.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? JsonNamingPolicy.CamelCase.ConvertName(name);
+            all[key] = JsonSerializer.SerializeToNode(value, JsonOptions);
+        }
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, all.ToJsonString(JsonOptions));
+        File.Move(tmp, path, overwrite: true);
     }
 
     public static void SaveGlobal(WindfallConfig config)
