@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using Windfall.Core.Audit;
@@ -273,6 +274,17 @@ public sealed class TrustOnRealWindowTests : IDisposable
         var told = WindowEnumerator.GetWindowInfo(dialog, new WindfallConfig())!;
         Assert.True(told.IsPrivacyExcluded);
         Assert.Equal(WindowInfo.Private, told.Title);
+    }
+
+    [Fact]
+    public void WhatIsMarked_IsRead_ButNotInAFieldForSecrets()
+    {
+        _window.Run(w => { w.Free.Text = "Hej Anna, vi ses på måndag"; w.Free.Select(4, 4); });
+        AutomationElement Field() => AutomationElement.FromHandle(new nint(_window.Handle)).FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ClassNameProperty, "TextBox"));
+        Assert.Equal("Anna", UiTreeInspector.SelectedText(Field()));
+
+        _window.Run(w => AutomationProperties.SetName(w.Free, "PIN-kod"));
+        Assert.Null(UiTreeInspector.SelectedText(Field()));
     }
 
     private sealed class TestWindow : IDisposable

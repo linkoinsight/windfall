@@ -202,29 +202,22 @@ public sealed class UiTreeInspector
             if (fg is { IsPrivacyExcluded: true })
                 return null;
 
-            var focused = AutomationElement.FocusedElement;
-            if (focused is null || focused.Current.IsPassword)
-                return null;
-            var what = focused.Current;
-            if (RiskPolicyEngine.IsPasswordTarget(new UiElementNode(0, what.ControlType.ProgrammaticName.Replace("ControlType.", ""), what.Name, what.AutomationId, null, default, true, true, true, false, 0, null)))
-                return null;
-
-            if (focused.TryGetCurrentPattern(TextPattern.Pattern, out var patObj) && patObj is TextPattern tp)
-            {
-                var ranges = tp.GetSelection();
-                if (ranges is { Length: > 0 })
-                {
-                    var text = ranges[0].GetText(2000)?.Trim();
-                    return string.IsNullOrEmpty(text) ? null : text;
-                }
-            }
+            return AutomationElement.FocusedElement is { } focused ? SelectedText(focused) : null;
         }
         catch
         {
             // Many controls do not expose TextPattern; ignore quietly.
+            return null;
         }
+    }
 
-        return null;
+    /// <summary>What is marked in the control, unless it is one for secrets.</summary>
+    internal static string? SelectedText(AutomationElement control)
+    {
+        var what = control.Current;
+        if (RiskPolicyEngine.IsPasswordTarget(new UiElementNode(0, NormalizeControlType(what.ControlType), what.Name ?? "", what.AutomationId, null, default, true, true, what.IsPassword, false, 0, null))) return null;
+        if (!control.TryGetCurrentPattern(TextPattern.Pattern, out var pattern) || pattern is not TextPattern text || text.GetSelection() is not { Length: > 0 } marked) return null;
+        return marked[0].GetText(2000)?.Trim() is { Length: > 0 } found ? found : null;
     }
 
     public static FocusedInputInfo? TryReadFocusedInputSafe(WindfallConfig config)

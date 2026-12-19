@@ -63,8 +63,7 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
         before?.Cancel();
         try
         {
-            var client = Client() ?? throw Missing(_choice());
-            lock (_gate) if (_request == mine) _askedOf = client;
+            var client = Client(mine) ?? throw Missing(_choice());
             var request = make();
             mine.Token.ThrowIfCancellationRequested();
             return (client.Name, await client.AskAsync(request, mine.Token));
@@ -121,7 +120,8 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
         }
     }
 
-    private AssistantClient? Client()
+    /// <param name="request">What it is wanted for, so that it is known who to stop if another assistant is chosen meanwhile.</param>
+    private AssistantClient? Client(CancellationTokenSource? request = null)
     {
         var choice = _choice();
         lock (_gate)
@@ -130,7 +130,7 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
             if (_current is { } current && current.Choice == choice)
             {
                 RestLater();
-                return current.Client;
+                return Asked(current.Client);
             }
         }
 
@@ -148,16 +148,23 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             // Somebody else was quicker. This one has not been started, so there is nothing to clear away.
-            if (_current is { } other && other.Choice == choice) return other.Client;
+            if (_current is { } other && other.Choice == choice) return Asked(other.Client);
             old = _current?.Client;
             // What the old one is working on ends with it. What has come since is for the new one.
             orphan = old is not null && _askedOf == old ? _request : null;
             _current = (choice, client);
+            Asked(client);
             RestLater();
         }
         orphan?.Cancel();
         if (old is not null) _ = old.DisposeAsync().AsTask();
         return client;
+
+        AssistantClient Asked(AssistantClient of)
+        {
+            if (request is not null && _request == request) _askedOf = of;
+            return of;
+        }
     }
 
     private void RestLater() { if (!_disposed) _rest.Change(_restAfter, Timeout.InfiniteTimeSpan); }
