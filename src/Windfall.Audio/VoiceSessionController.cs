@@ -40,7 +40,8 @@ public sealed class VoiceSessionController : IDisposable
     private bool _heldWake;
     private CancellationTokenSource? _holdFlush;
 
-    private WakePhrase _wakePhrase;
+    private volatile WakePhrase _wakePhrase;
+    private volatile TaskCompletionSource<string?>? _hearOnce;
     private ISpeechRecognizer? _recognizer;
     private SpeechListener? _listener;
     private WaveInEvent? _mic;
@@ -65,7 +66,13 @@ public sealed class VoiceSessionController : IDisposable
     public event Action<string>? WakeWordTriggered;
     public event Action<string>? NewWakePhraseRequested;
     public event Action? HideUiRequested;
-    public event Action<string>? StatusChanged;
+
+    /// <summary>The speech model is being fetched (0 to 1) or started (null). Happens once, before the first word.</summary>
+    public event Action<double?>? Preparing;
+    public event Action? Ready;
+
+    /// <summary>Something the user has to know or do, in their words.</summary>
+    public event Action<string>? Trouble;
     public event Action<bool>? SessionStateChanged;
 
     /// <summary>How loud the microphone is, from 0 to 1, about 30 times a second while awake.</summary>
@@ -84,14 +91,27 @@ public sealed class VoiceSessionController : IDisposable
         _idle = new Timer(_ => EndIfQuiet(), null, 1000, 1000);
     }
 
-    public void SetWakePhrase(WakePhrase phrase)
-    {
-        _wakePhrase = phrase;
-        if (!_sessionActive) StatusChanged?.Invoke(RestingText);
-    }
+    public void SetWakePhrase(WakePhrase phrase) => _wakePhrase = phrase;
 
-    /// <summary>What to tell somebody who wonders how to begin.</summary>
-    public string RestingText => _wakeWordEnabled ? $"Say \"{_wakePhrase.Text}\" or press Ctrl+Space" : "Press Ctrl+Space to talk";
+    /// <summary>The next thing said, as the recogniser spelled it and without acting on it. Null when the time is up.</summary>
+    public async Task<string?> HearOnceAsync(CancellationToken ct)
+    {
+        if (!await ReadyAsync() || !StartMic()) return null;
+        var next = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _hearOnce = next;
+        if (_listener is { } listener) listener.OnlyWakePhrase = false;
+        await using var _ = ct.Register(() => next.TrySetResult(null));
+        try { return await next.Task; }
+        finally
+        {
+            _hearOnce = null;
+            if (!_sessionActive)
+            {
+                if (_listener is { } l) l.OnlyWakePhrase = true;
+                if (!_wakeWordEnabled) StopMic();
+            }
+        }
+    }
 
     public async Task ToggleSessionAsync()
     {
@@ -129,13 +149,11 @@ public sealed class VoiceSessionController : IDisposable
         _wakeWordEnabled = enabled;
         if (enabled)
         {
-            if (!await ReadyAsync() || !StartMic()) return;
-            if (!_sessionActive) StatusChanged?.Invoke(RestingText);
+            if (await ReadyAsync()) StartMic();
         }
         else if (!_sessionActive)
         {
             StopMic();
-            StatusChanged?.Invoke(RestingText);
         }
     }
 
@@ -152,15 +170,17 @@ public sealed class VoiceSessionController : IDisposable
                 var progress = new Progress<double>(p =>
                 {
                     var percent = (int)(p * 100);
-                    if (percent == shown) return;
+                    if (percent == shown || _listener is not null) return;
                     shown = percent;
-                    StatusChanged?.Invoke(percent >= 100 ? "Starting voice…" : $"Getting voice ready, {percent} %. Only needed once.");
+                    Preparing?.Invoke(percent >= 100 ? null : p);
                 });
+                Preparing?.Invoke(null);
                 _recognizer = await _loadRecognizer(progress, _closing.Token);
                 var listener = new SpeechListener(_recognizer) { OnlyWakePhrase = !_sessionActive };
                 listener.Hearing += OnHearing;
                 listener.Heard += OnHeard;
                 _listener = listener;
+                Ready?.Invoke();
                 return true;
             }
             finally { _loading.Release(); }
@@ -168,7 +188,7 @@ public sealed class VoiceSessionController : IDisposable
         catch (OperationCanceledException) { return false; }
         catch (Exception ex)
         {
-            StatusChanged?.Invoke(ex is HttpRequestException ? "Voice could not be fetched. Check the internet connection and try again." : $"Voice could not start: {ex.Message}");
+            Trouble?.Invoke(ex is HttpRequestException ? "Voice could not be fetched. Check the internet connection and try again." : $"Voice could not start: {ex.Message}");
             return false;
         }
     }
@@ -181,7 +201,7 @@ public sealed class VoiceSessionController : IDisposable
         return recognizer;
     }
 
-    private bool StartMic()
+    private bool StartMic(bool quietly = false)
     {
         if (_mic is not null) return true;
         try
@@ -195,7 +215,7 @@ public sealed class VoiceSessionController : IDisposable
         }
         catch (Exception ex) when (ex is NAudio.MmException or InvalidOperationException)
         {
-            StatusChanged?.Invoke("No microphone found. Connect one, or allow microphone access in Windows settings.");
+            if (!quietly) Trouble?.Invoke("No microphone found. Connect one, or allow microphone access in Windows settings.");
             return false;
         }
     }
@@ -219,7 +239,7 @@ public sealed class VoiceSessionController : IDisposable
             while (!_disposed && _mic is null && (_sessionActive || _wakeWordEnabled))
             {
                 await Task.Delay(2000);
-                if (StartMic() && !_sessionActive) StatusChanged?.Invoke(RestingText);
+                StartMic(quietly: true);
             }
         });
     }
@@ -242,6 +262,7 @@ public sealed class VoiceSessionController : IDisposable
 
     internal void OnHearing(string text)
     {
+        if (_hearOnce is not null) return;
         if (_sessionActive)
         {
             Touch();
@@ -261,6 +282,7 @@ public sealed class VoiceSessionController : IDisposable
     internal void OnHeard(string text, TimeSpan duration)
     {
         Touch();
+        if (_hearOnce is { } once) { once.TrySetResult(text); return; }
         var woken = _wokenNow;
         _wokenNow = false;
 

@@ -1,0 +1,182 @@
+using System.Windows;
+using System.Windows.Controls.Primitives;
+using System.Windows.Threading;
+using Windfall.Core.Formatting;
+using Windfall.Core.Models;
+using Windfall.Daemon.UI;
+using Windfall.Native.Hooks;
+using Windfall.Native.Win32;
+using Xunit;
+
+namespace Windfall.Tests;
+
+public sealed class InterfaceTests
+{
+    private static readonly WindowInfo Mail = new(1, "Hello Anna - Message (HTML) - Outlook", "outlook", 10, new ScreenRect(0, 0, 800, 600), true, false, false, false);
+
+    private static UiElementNode Button(string name) => new(7, "Button", name, null, null, new ScreenRect(0, 0, 80, 24), true, true, false, false, 1, null, UiaCapabilities.Invoke);
+
+    [Fact]
+    public void AnAnswer_IsShownWithoutTheSignsAModelWrites()
+    {
+        Assert.Equal("Today\n\n• Lunch with Anna at 12\n• See the plan\n\ngit status", PlainWords.Reading("## Today\r\n\r\n\r\n* **Lunch** with Anna at `12`\r\n- See [the plan](https://example.com/plan)\r\n\r\n```bash\r\ngit status\r\n```"));
+        Assert.Equal("2 * 3 * 4 = 24, and my_file_name stays", PlainWords.Reading("2 * 3 * 4 = 24, and my_file_name stays"));
+    }
+
+    [Fact]
+    public void AQuestion_IsAskedInPlainWords()
+    {
+        Assert.Equal("Press “Send” in Outlook?", PlainWords.Question(new ActionStep(ActionKind.InvokeOrClickId, ElementId: 7), Button("Send"), Mail));
+        Assert.Equal("Press Ctrl + Enter in Outlook?", PlainWords.Question(new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+Enter"), null, Mail));
+        Assert.Equal("Type “one two” in Outlook?", PlainWords.Question(new ActionStep(ActionKind.TypeText, Text: "one\r\n  two"), null, Mail));
+        Assert.Equal("Open Terminal?", PlainWords.Question(new ActionStep(ActionKind.LaunchApp, AppOrTitle: "shell:AppsFolder\\x", TargetName: "Terminal"), null, null));
+        Assert.Equal("Click here in Outlook?", PlainWords.Question(new ActionStep(ActionKind.ClickXy, X: 1, Y: 1), null, Mail));
+    }
+
+    [Theory]
+    [InlineData("Ctrl+Space", "Ctrl+Space")]
+    [InlineData("shift + ctrl + j", "Ctrl+Shift+J")]
+    [InlineData("F9", "F9")]
+    [InlineData("Win+Alt+W", "Alt+Win+W")]
+    [InlineData("j", null)]            // would be lost to typing
+    [InlineData("Shift+J", null)]
+    [InlineData("Ctrl", null)]
+    [InlineData("Ctrl+J+K", null)]
+    [InlineData("Ctrl+Banana", null)]
+    [InlineData("", null)]
+    public void AShortcut_IsUnderstoodOrTurnedDown(string text, string? means) => Assert.Equal(means, Shortcut.Parse(text)?.ToString());
+
+    [Fact]
+    public void AShortcut_IsOnlyExactlyThoseKeys()
+    {
+        var keys = Shortcut.Parse("Ctrl+Space")!;
+        bool Down(ushort key, params ushort[] held) => keys.IsPressed(key, held.Contains);
+        Assert.True(Down(NativeMethods.VK_SPACE, NativeMethods.VK_CONTROL));
+        Assert.False(Down(NativeMethods.VK_SPACE));
+        Assert.False(Down(NativeMethods.VK_SPACE, NativeMethods.VK_CONTROL, NativeMethods.VK_SHIFT));
+        Assert.False(Down(NativeMethods.VK_TAB, NativeMethods.VK_CONTROL));
+    }
+
+    [Fact]
+    public void LongSpeech_ShowsTheEnd()
+    {
+        static double Letters(string s) => s.Length;
+        Assert.Equal("open Excel", CapsuleWindow.Tail("open Excel", 20, Letters));
+        Assert.Equal("… report to Anna", CapsuleWindow.Tail("open Excel and send the report to Anna", 18, Letters));
+        Assert.Equal("… Donaudampfschifffahrt", CapsuleWindow.Tail("die Donaudampfschifffahrt", 5, Letters));
+    }
+}
+
+/// <summary>The capsule on a real screen. It never takes the keyboard, but it can be seen, so these run where nobody is working.</summary>
+public sealed class CapsuleOnRealWindowTests
+{
+    private static Task OnScreen(Func<CapsuleWindow, Task> test)
+    {
+        var done = new TaskCompletionSource();
+        var thread = new Thread(() =>
+        {
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            var capsule = new CapsuleWindow();
+            Dispatcher.CurrentDispatcher.BeginInvoke(() => { _ = Run(); });
+            Dispatcher.Run();
+
+            async Task Run()
+            {
+                try { await test(capsule); done.SetResult(); }
+                catch (Exception ex) { done.SetException(ex); }
+                finally { capsule.Close(); Dispatcher.CurrentDispatcher.InvokeShutdown(); }
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return done.Task;
+    }
+
+    private static ButtonBase Find(CapsuleWindow capsule, string name) => (ButtonBase)capsule.FindName(name);
+
+    private static void Click(ButtonBase button)
+    {
+        if (button.IsEnabled && button.IsVisible) button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+    }
+
+    private static async Task<bool> Until(Func<bool> isSo, int ms = 5000)
+    {
+        for (var i = 0; i < ms / 25 && !isSo(); i++) await Task.Delay(25);
+        return isSo();
+    }
+
+    private static bool IsSeen(CapsuleWindow capsule) => capsule.IsVisible && ((UIElement)capsule.FindName("Whole")).Opacity > 0.9;
+
+    [Fact]
+    public Task AQuestion_CannotBeAnsweredBeforeItHasBeenSeen() => OnScreen(async capsule =>
+    {
+        var answer = capsule.AskAsync("Press “Send” in Outlook?", "It may send something.");
+        Click(Find(capsule, "Second"));
+        Assert.False(answer.IsCompleted);
+        Assert.True(await Until(() => Find(capsule, "Second").IsEnabled));
+        Assert.True(IsSeen(capsule));
+        Click(Find(capsule, "Second"));
+        Assert.True(await answer);
+    });
+
+    [Fact]
+    public Task AQuestionRightAfterAnother_IsSeenToo() => OnScreen(async capsule =>
+    {
+        var first = capsule.AskAsync("First?", "");
+        await Until(() => IsSeen(capsule));
+        capsule.Deny();
+        Assert.False(await first);
+        var second = capsule.AskAsync("Second?", "");
+        await Task.Delay(700);
+        Assert.True(IsSeen(capsule));
+        Assert.False(second.IsCompleted);
+        Click(Find(capsule, "First"));
+        Assert.False(await second);
+    });
+
+    [Fact]
+    public Task ANewQuestion_IsANoToTheOldOne_AndNothingElseTakesItsPlace() => OnScreen(async capsule =>
+    {
+        var old = capsule.AskAsync("Old?", "");
+        var current = capsule.AskAsync("New?", "");
+        Assert.False(await old);
+        capsule.Say(Face.Done, "Something else");
+        capsule.Answer("A title", "A text", TimeSpan.Zero);
+        capsule.Dismiss();
+        Assert.Equal(Face.Question, capsule.Face);
+        Assert.False(current.IsCompleted);
+        capsule.Deny();
+        Assert.False(await current);
+    });
+
+    [Fact]
+    public Task TheQuestion_NeverTakesTheKeyboard() => OnScreen(async capsule =>
+    {
+        var before = NativeMethods.GetForegroundWindow();
+        _ = capsule.AskAsync("Really?", "");
+        await Until(() => IsSeen(capsule));
+        Assert.False(capsule.IsActive);
+        Assert.Equal(before, NativeMethods.GetForegroundWindow());
+    });
+
+    [Fact]
+    public Task AnAnswer_StaysUntilThereIsSomethingNewToSay() => OnScreen(async capsule =>
+    {
+        capsule.Answer("Weather", "Sunny all day.", TimeSpan.Zero);
+        capsule.Say(Face.Listening);
+        capsule.Say(Face.Done, "Show the weather");
+        Assert.Equal(Face.Answer, capsule.Face);
+        capsule.Say(Face.Hearing, "and tomorrow");
+        Assert.Equal(Face.Hearing, capsule.Face);
+        await Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task WhenItIsOver_NothingIsLeftOnTheScreen() => OnScreen(async capsule =>
+    {
+        capsule.Say(Face.Done, "Done", TimeSpan.FromMilliseconds(200));
+        Assert.True(await Until(() => IsSeen(capsule)));
+        Assert.True(await Until(() => !capsule.IsVisible));
+        Assert.Equal(Face.Rest, capsule.Face);
+    });
+}

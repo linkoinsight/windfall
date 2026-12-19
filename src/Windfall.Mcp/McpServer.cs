@@ -238,11 +238,11 @@ public sealed class McpStdioServer
             """{"type":"object","required":["annotations"],"properties":{"bannerText":{"type":"string"},"clearExisting":{"type":"boolean","default":true},"autoAdvanceSteps":{"type":"boolean","default":true},"annotations":{"type":"array","items":{"type":"object","required":["kind","bounds"],"properties":{"kind":{"type":"string","enum":["Ring","Box","Arrow","Callout"]},"bounds":{"type":"object","required":["x","y","width","height"],"properties":{"x":{"type":"integer"},"y":{"type":"integer"},"width":{"type":"integer"},"height":{"type":"integer"}}},"label":{"type":"string"},"colorHex":{"type":"string","default":"#38BDF8"},"durationMs":{"type":"integer","default":15000},"stepNumber":{"type":"integer"}}}}}}"""),
 
         Tool("desktop_overlay_clear",
-            "Clear all active Guide Mode annotations and HUD cards from the transparent overlay.",
+            "Take away all Guide Mode annotations and any answer that is showing.",
             """{"type":"object","properties":{}}"""),
 
         Tool("desktop_show_card",
-            "SILENT VISUAL DIALOGUE: Display a sleek dismissible floating dark-glass card at top-right of the user's screen (ideal for instant summaries, Q&A answers, translations, or error explanations without switching apps).",
+            "Show the user an answer on the screen, in Windfall's capsule at the top (summaries, answers, translations, explanations of an error), without switching apps. Give a short title and plain text: a few sentences, no Markdown tables.",
             """{"type":"object","required":["title","body"],"properties":{"title":{"type":"string"},"body":{"type":"string"},"durationMs":{"type":"integer","default":10000}}}"""),
 
         Tool("desktop_safety_status",

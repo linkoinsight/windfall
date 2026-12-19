@@ -1,0 +1,363 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using Windfall.Native.Win32;
+using Brushes = System.Windows.Media.Brushes;
+using FlowDirection = System.Windows.FlowDirection;
+using MouseEventArgs = System.Windows.Input.MouseEventArgs;
+using Point = System.Windows.Point;
+using Size = System.Windows.Size;
+
+namespace Windfall.Daemon.UI;
+
+public enum Face { Rest, Listening, Hearing, Working, Done, Notice, Trouble, Paused, Stopped, Guide, Answer, Question }
+
+/// <summary>
+/// Everything Windfall has to say, in one place: a capsule that is there while something goes on and gone when nothing does. It grows
+/// into an answer or a question and back. A question is answered by a click and nothing else: the window never takes the keyboard, so
+/// an Enter the user was typing, or one Windfall sends itself, cannot answer it.
+/// </summary>
+public partial class CapsuleWindow : Window
+{
+    private const double WidestLine = 360;
+    private static readonly TimeSpan AnswerWithin = TimeSpan.FromSeconds(60);
+
+    // Long enough to see the question before the button under the pointer starts to work.
+    private static readonly TimeSpan ReadFirst = TimeSpan.FromMilliseconds(600);
+
+    private readonly DispatcherTimer _later = new();
+    private readonly DispatcherTimer _asking = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    private (Face Face, string Text) _behind = (Face.Rest, "");
+    private TaskCompletionSource<bool>? _question;
+    private DateTime _askedAt;
+    private string _reason = "";
+    private Point? _spot;
+    private bool _pointerOver, _placing, _leaving;
+
+    public CapsuleWindow()
+    {
+        InitializeComponent();
+        Look.Dress(this);
+        Look.StayOutOfTheWay(this);
+        _later.Tick += (_, _) => { if (!_pointerOver) { _later.Stop(); Settle(); } };
+        _asking.Tick += (_, _) => OnAsking();
+        DpiChanged += (_, _) => { if (!_placing) Dispatcher.BeginInvoke(PutInPlace); };
+    }
+
+    public Face Face { get; private set; } = Face.Rest;
+
+    /// <summary>Whether Windfall is listening, so that the capsule knows what to go back to.</summary>
+    public Func<bool>? IsAwake { get; set; }
+
+    /// <summary>Keeps the leaf on the screen when nothing is going on.</summary>
+    public bool StaysOnScreen { get; set; }
+
+    /// <summary>Where the user has put the capsule, as a share of the screen across and down. Null is the top centre.</summary>
+    public Point? Spot { get => _spot; set { _spot = value; if (IsVisible) PutInPlace(); } }
+
+    public event Action? StopClicked;
+    public event Action? ResumeClicked;
+    public event Action? LeafClicked;
+    public event Action? Dismissed;
+    public event Action<Point>? Moved;
+
+    public void Hear(float level) { if (Face is Face.Listening or Face.Hearing) Mark.Level = level; }
+
+    public void Say(Face face, string text = "", TimeSpan? stay = null)
+    {
+        if (_question is not null) { _behind = (face, text); return; }
+        // An answer stays until it has been read, or until there is something new to say.
+        if (Face is Face.Answer or Face.Guide && _later.IsEnabled && face is Face.Rest or Face.Listening or Face.Done) return;
+        Draw(face, text, "");
+        StayFor(stay ?? face switch
+        {
+            Face.Done => TimeSpan.FromSeconds(2.5),
+            Face.Paused => TimeSpan.FromSeconds(4),
+            Face.Notice or Face.Trouble => TimeSpan.FromSeconds(Math.Clamp(3 + text.Length / 14.0, 4, 12)),
+            // The assistant may never say that it is done. Nobody should have to look at that for ever.
+            Face.Working => TimeSpan.FromMinutes(3),
+            Face.Guide => TimeSpan.FromSeconds(90),
+            _ => null
+        });
+    }
+
+    public void Answer(string? title, string body, TimeSpan atLeast)
+    {
+        if (_question is not null) return;
+        Draw(Face.Answer, string.IsNullOrWhiteSpace(title) ? "Windfall" : title.Trim(), body.Trim());
+        var reading = 4 + body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length * 0.3;
+        StayFor(TimeSpan.FromSeconds(Math.Min(60, Math.Max(reading, atLeast.TotalSeconds))));
+    }
+
+    /// <summary>Asks, and waits for a click. Esc, a minute without an answer, or a newer question is a no.</summary>
+    public Task<bool> AskAsync(string question, string reason)
+    {
+        Deny();
+        _behind = (Face is Face.Answer or Face.Guide ? Face.Rest : Face, Words.Text);
+        _question = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _reason = reason;
+        _askedAt = DateTime.UtcNow;
+        _later.Stop();
+        Draw(Face.Question, question, reason);
+        Second.IsEnabled = false;
+        // The pause is for reading, so it starts when the question can be seen and not while it is being drawn.
+        Dispatcher.BeginInvoke(() => { _askedAt = DateTime.UtcNow; if (_question is not null) _asking.Start(); }, DispatcherPriority.ContextIdle);
+        return _question.Task;
+    }
+
+    /// <summary>Closes the question with a no. Safe to call at any time.</summary>
+    public void Deny() => Reply(false);
+
+    private void Reply(bool yes)
+    {
+        if (_question is not { } question) return;
+        _question = null;
+        _asking.Stop();
+        question.TrySetResult(yes);
+        var (face, text) = _behind;
+        Face = Face.Rest;
+        if (yes) Say(Face.Working, face == Face.Working ? text : "Working");
+        else if (face is Face.Stopped or Face.Paused) Say(face, text);
+        else Settle();
+    }
+
+    private void OnAsking()
+    {
+        // A question nobody can see is not one anybody can have said yes to.
+        if (!IsVisible || _leaving || Whole.Opacity < 0.9) _askedAt = DateTime.UtcNow;
+        var open = DateTime.UtcNow - _askedAt;
+        Second.IsEnabled = open >= ReadFirst;
+        var left = AnswerWithin - open;
+        if (left <= TimeSpan.Zero) { Deny(); return; }
+        Body.Text = left.TotalSeconds < 15 ? $"{_reason} Closes as a no in {Math.Ceiling(left.TotalSeconds)} s." : _reason;
+    }
+
+    /// <summary>Takes away an answer or a guide. Nothing happens to a question.</summary>
+    public void Dismiss()
+    {
+        if (Face is not (Face.Answer or Face.Guide or Face.Notice or Face.Trouble or Face.Done)) return;
+        _later.Stop();
+        Settle();
+    }
+
+    private void Settle()
+    {
+        Face = Face.Rest;
+        Say(IsAwake?.Invoke() == true ? Face.Listening : Face.Rest);
+    }
+
+    private void StayFor(TimeSpan? time)
+    {
+        _later.Stop();
+        if (time is not { } t) return;
+        _later.Interval = t;
+        _later.Start();
+    }
+
+    private void Draw(Face face, string text, string body)
+    {
+        // Something new to say while the last thing is fading away has to bring the capsule back, not fade with it.
+        var appearing = _leaving || Whole.Opacity < 0.05 || !IsVisible;
+        Face = face;
+        if (face == Face.Rest && !StaysOnScreen) { Leave(); return; }
+
+        var isCard = face is Face.Answer or Face.Question;
+        Words.Text = face switch
+        {
+            Face.Rest => "",
+            Face.Listening when text.Length == 0 => "Listening",
+            Face.Stopped when text.Length == 0 => "Stopped",
+            Face.Hearing => Tail(text, WidestLine, WidthOf),
+            _ => text
+        };
+        Words.Visibility = face == Face.Rest ? Visibility.Collapsed : Visibility.Visible;
+        Words.TextWrapping = isCard || face is Face.Notice or Face.Trouble or Face.Guide ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        Words.FontWeight = face is Face.Listening or Face.Hearing or Face.Notice or Face.Paused or Face.Trouble ? FontWeights.Normal : FontWeights.SemiBold;
+        Words.SetResourceReference(TextBlock.ForegroundProperty, face is Face.Listening or Face.Paused ? "Soft" : "Ink");
+        Words.Margin = new Thickness(0, 8, face == Face.Answer ? 22 : 16, 8);
+
+        BodyPlace.Visibility = isCard && body.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Body.Text = body;
+        Body.SetResourceReference(TextBlock.ForegroundProperty, face == Face.Answer ? "Ink" : "Soft");
+        BodyPlace.ScrollToTop();
+
+        Mark.Color(face switch { Face.Question => "Ask", Face.Trouble or Face.Stopped => "Wrong", Face.Paused => "Soft", _ => "Leaf" });
+        Mark.IsCheck = face == Face.Done;
+        Mark.IsSwaying = face == Face.Working;
+        if (face is not (Face.Listening or Face.Hearing)) Mark.Level = 0;
+        Mark.Margin = face == Face.Rest ? new Thickness(8) : new Thickness(12, 8, 9, 8);
+
+        var trail = face switch { Face.Working => "M0,0 H8 V8 H0 Z", Face.Answer or Face.Guide => "M0,0 L8,8 M8,0 L0,8", _ => null };
+        Trail.Visibility = trail is null ? Visibility.Collapsed : Visibility.Visible;
+        if (trail is not null) TrailShape.Data = Geometry.Parse(trail);
+        TrailShape.StrokeThickness = face == Face.Working ? 0 : 1.4;
+        Trail.ToolTip = face == Face.Working ? "Stop" : "Close";
+
+        (First.Content, Second.Content) = face switch { Face.Question => ("No", "Yes, go ahead"), Face.Answer => ("Copy", (object?)null), Face.Stopped => (null, "Resume"), _ => (null, null) };
+        First.Visibility = First.Content is null ? Visibility.Collapsed : Visibility.Visible;
+        Second.Visibility = Second.Content is null ? Visibility.Collapsed : Visibility.Visible;
+        First.Margin = new Thickness(0, 0, Second.Content is null ? 0 : 8, 0);
+        Answers.Visibility = First.Content is null && Second.Content is null ? Visibility.Collapsed : Visibility.Visible;
+        // "Stopped" and its button belong on one line.
+        Grid.SetRow(Answers, face == Face.Stopped ? 0 : 2);
+        Grid.SetColumn(Answers, face == Face.Stopped ? 2 : 1);
+        Answers.Margin = face == Face.Stopped ? new Thickness(-4, 0, 3, 0) : new Thickness(0, 0, 11, 11);
+        Second.IsEnabled = true;
+
+        if (appearing) Appear();
+    }
+
+    private void Appear()
+    {
+        _leaving = false;
+        Inside.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Grow(Inside.DesiredSize, 0);
+        if (!IsVisible) Show();
+        PutInPlace();
+        Whole.BeginAnimation(OpacityProperty, Look.To(1, Look.Moves ? 83 : 0));
+        if (Look.Moves) Slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimationUsingKeyFrames
+        {
+            KeyFrames =
+            {
+                new DiscreteDoubleKeyFrame(Whole.VerticalAlignment == VerticalAlignment.Bottom ? 10 : -10, TimeSpan.Zero),
+                new SplineDoubleKeyFrame(0, TimeSpan.FromMilliseconds(250), new KeySpline(0, 0, 0, 1))
+            }
+        });
+    }
+
+    private void Leave()
+    {
+        Mark.IsSwaying = false;
+        if (!IsVisible || _leaving) return;
+        _leaving = true;
+        var fade = Look.To(0, Look.Moves ? 167 : 0);
+        fade.Completed += (_, _) => { if (_leaving) { _leaving = false; Hide(); } };
+        Whole.BeginAnimation(OpacityProperty, fade);
+    }
+
+    private void OnInsideSized(object sender, SizeChangedEventArgs e) => Grow(e.NewSize, Face is Face.Hearing ? 120 : 250);
+
+    private void Grow(Size to, int ms)
+    {
+        // Two more for the line around it.
+        var (width, height) = (to.Width + 2, Math.Max(36, to.Height + 2));
+        if (!Look.Moves || ms == 0 || Whole.Opacity < 0.05 || double.IsNaN(Surface.Width))
+        {
+            Surface.BeginAnimation(WidthProperty, null);
+            Surface.BeginAnimation(HeightProperty, null);
+            (Surface.Width, Surface.Height) = (width, height);
+            return;
+        }
+        Surface.BeginAnimation(WidthProperty, Look.To(width, ms));
+        Surface.BeginAnimation(HeightProperty, Look.To(height, ms));
+    }
+
+    /// <summary>The end of what is being said, for that is the part just spoken.</summary>
+    public static string Tail(string text, double widest, Func<string, double> widthOf)
+    {
+        if (widthOf(text) <= widest) return text;
+        var words = text.Split(' ');
+        for (var from = 1; from < words.Length; from++)
+        {
+            var rest = "… " + string.Join(' ', words[from..]);
+            if (widthOf(rest) <= widest) return rest;
+        }
+        return "… " + words[^1];
+    }
+
+    private double WidthOf(string text) => new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+        new Typeface(FontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), FontSize, Brushes.Black, VisualTreeHelper.GetDpi(this).PixelsPerDip).WidthIncludingTrailingWhitespace;
+
+    private static bool TryGetWorkArea(nint window, out NativeMethods.RECT area)
+    {
+        var info = new NativeMethods.MONITORINFO { cbSize = Marshal.SizeOf<NativeMethods.MONITORINFO>() };
+        var found = NativeMethods.GetMonitorInfo(NativeMethods.MonitorFromWindow(window, NativeMethods.MONITOR_DEFAULTTONEAREST), ref info);
+        area = info.rcWork;
+        return found;
+    }
+
+    /// <summary>On the screen the user is working on, where they last put it.</summary>
+    private void PutInPlace()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == 0 || !TryGetWorkArea(NativeMethods.GetForegroundWindow(), out var area)) return;
+
+        var spot = _spot ?? new Point(0.5, 0);
+        var low = spot.Y > 0.5;
+        Whole.VerticalAlignment = low ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+        Whole.Margin = low ? new Thickness(28, 30, 28, 14) : new Thickness(28, 10, 28, 30);
+
+        _placing = true;
+        try
+        {
+            // The second time with the size the window has on the screen it was moved to.
+            for (var i = 0; i < 2; i++)
+            {
+                var scale = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+                var (w, h) = (Width * scale, Height * scale);
+                var x = area.Left + spot.X * (area.Right - area.Left) - w / 2;
+                var y = area.Top + spot.Y * (area.Bottom - area.Top) - (low ? h : 0);
+                NativeMethods.SetWindowPos(hwnd, -1, (int)x, (int)y, (int)w, (int)h, NativeMethods.SWP_NOACTIVATE);
+            }
+        }
+        finally { _placing = false; }
+    }
+
+    private void OnDrag(object sender, MouseButtonEventArgs e)
+    {
+        var from = (Left, Top);
+        DragMove();
+        if (Math.Abs(Left - from.Left) + Math.Abs(Top - from.Top) < 3)
+        {
+            (Left, Top) = from;
+            if (Face is Face.Rest or Face.Listening) LeafClicked?.Invoke();
+            return;
+        }
+
+        if (!TryGetWorkArea(new WindowInteropHelper(this).Handle, out var area)) return;
+        var top = Surface.PointToScreen(new Point(Surface.ActualWidth / 2, 0));
+        var bottom = Surface.PointToScreen(new Point(0, Surface.ActualHeight));
+        var scale = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        double Down(double y) => Math.Clamp((y - area.Top) / (area.Bottom - area.Top), 0, 1);
+        _spot = new Point(
+            Math.Clamp((top.X - area.Left) / (area.Right - area.Left), 0.08, 0.92),
+            Down(top.Y) > 0.5 ? Down(bottom.Y + 14 * scale) : Down(top.Y - 10 * scale));
+        PutInPlace();
+        Moved?.Invoke(_spot.Value);
+    }
+
+    private void OnPointerOver(object sender, MouseEventArgs e) => _pointerOver = true;
+
+    private void OnPointerAway(object sender, MouseEventArgs e)
+    {
+        _pointerOver = false;
+        // Somebody who has just read it needs a moment, not the whole time over again.
+        if (_later.IsEnabled && Face is Face.Answer) StayFor(TimeSpan.FromSeconds(3));
+    }
+
+    private void OnTrail(object sender, RoutedEventArgs e)
+    {
+        if (Face == Face.Working) { StopClicked?.Invoke(); return; }
+        Dismiss();
+        Dismissed?.Invoke();
+    }
+
+    private void OnFirst(object sender, RoutedEventArgs e)
+    {
+        if (Face == Face.Question) { Deny(); return; }
+        try { System.Windows.Clipboard.SetText(Body.Text); First.Content = "Copied"; }
+        catch (ExternalException) { /* Another program has the clipboard open. The button is still there. */ }
+    }
+
+    private void OnSecond(object sender, RoutedEventArgs e)
+    {
+        if (Face == Face.Question) Reply(true);
+        else ResumeClicked?.Invoke();
+    }
+}

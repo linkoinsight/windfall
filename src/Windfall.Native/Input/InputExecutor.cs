@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Automation;
 using Windfall.Core.Audit;
 using Windfall.Core.FastPath;
+using Windfall.Core.Formatting;
 using Windfall.Core.Macros;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
@@ -91,7 +92,7 @@ public sealed class InputExecutor
         {
             return new ActionBatchResult(
                 false, false, true, false, false, 0,
-                "Emergency stop is latched (Esc x2). Click Resume on the Windfall pill to continue.",
+                "The user has stopped Windfall. It goes on when they click Resume or ask for something new by voice.",
                 []);
         }
 
@@ -100,7 +101,7 @@ public sealed class InputExecutor
         var executedStepsForRecorder = new List<ActionStep>();
         var expectedWindow = request.ExpectedWindow is > 0 ? new nint(request.ExpectedWindow.Value) : nint.Zero;
 
-        StateChangedHandler?.Invoke(AgentVisualState.Acting, request.IntentSummary ?? $"Running {request.Steps.Count} step(s)");
+        StateChangedHandler?.Invoke(AgentVisualState.Acting, request.IntentSummary ?? "Working");
         _guard.BeginAgentActionWindow();
 
         try
@@ -166,7 +167,7 @@ public sealed class InputExecutor
 
                 if (decision.RequiresConfirmation)
                 {
-                    var approved = await AskUserAsync(step, decision, DescribeStep(step, targetEl, window));
+                    var approved = await AskUserAsync(step, decision, PlainWords.Question(step, targetEl, window));
 
                     if (_guard.IsEmergencyStopped)
                         return Finish(false, false, true, false, false, batchClock.ElapsedMilliseconds, "Halted by emergency stop (Esc x2).", outcomes);
@@ -178,7 +179,7 @@ public sealed class InputExecutor
                         return Finish(false, false, false, true, false, batchClock.ElapsedMilliseconds, $"Denied: {decision.Reason}", outcomes);
                     }
 
-                    StateChangedHandler?.Invoke(AgentVisualState.Acting, "Approved");
+                    StateChangedHandler?.Invoke(AgentVisualState.Acting, request.IntentSummary ?? "Working");
                     _guard.BeginAgentActionWindow();
 
                     // The yes was for what was on the screen when the question came up. Anything else needs a new question.

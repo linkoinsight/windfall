@@ -3,6 +3,7 @@ using System.Drawing;
 using System.IO;
 using System.Text.Json.Nodes;
 using System.Windows;
+using Microsoft.Win32;
 using Windfall.Audio;
 using Windfall.Audio.Tts;
 using Windfall.Core.Audit;
@@ -26,17 +27,17 @@ using Windfall.Native.Win32;
 using Windfall.Native.World;
 using Application = System.Windows.Application;
 using Forms = System.Windows.Forms;
+using Point = System.Windows.Point;
+using Shortcut = Windfall.Native.Hooks.Shortcut;
 
 namespace Windfall.Daemon;
 
-public partial class App : Application
+public partial class App : Application, ISettingsHost
 {
     private Mutex? _singleInstanceMutex;
     private WindfallConfig _config = new();
     private SafetyMode _safetyMode = SafetyMode.TieredLive;
-    private BrainGear _brainGear = BrainGear.Auto;
     private AgentVisualState _visualState = AgentVisualState.Idle;
-    private volatile bool _isUiHidden;
     private string? _lastInterruptReason;
 
     private ElementRegistry _registry = null!;
@@ -51,17 +52,26 @@ public partial class App : Application
     private InputExecutor _executor = null!;
     private LocalTtsEngine _tts = null!;
     private InstalledApps _apps = null!;
-    private volatile bool _stoppedByVoice;
     private VoiceSessionController _voice = null!;
     private AntigravityVoiceBridge _bridge = null!;
     private WindfallPipeServer _pipeServer = null!;
 
+    private CapsuleWindow _capsule = null!;
+    private PointerWindow _pointer = null!;
     private OverlayWindow _overlay = null!;
-    private StatusPillWindow _pill = null!;
+    private SettingsWindow? _settings;
     private Forms.NotifyIcon _trayIcon = null!;
-    private Forms.ToolStripMenuItem? _wakeTrayItem;
+    private Forms.ToolStripMenuItem _listenItem = null!;
+    private Forms.ToolStripMenuItem _wakeItem = null!;
 
-    private ConfirmDialogWindow? _openQuestion;
+    // Stopped by voice: the next thing asked for lifts it.
+    private volatile bool _stoppedByVoice;
+
+    // Told to close. Ctrl+Space brings it back.
+    private volatile bool _switchedOff;
+
+    // Somebody has pressed the keys and is looking at the screen.
+    private volatile bool _someoneWaits;
     private (long Window, long AtMs)? _askedIn;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -80,7 +90,6 @@ public partial class App : Application
 
         _config = ConfigLoader.LoadEffective();
         _safetyMode = _config.DefaultSafetyMode;
-        _brainGear = _config.DefaultBrainGear;
 
         _registry = new ElementRegistry();
         _inspector = new UiTreeInspector(_registry);
@@ -90,7 +99,7 @@ public partial class App : Application
         _audit = new AuditLogger();
         _macros = new MacroStore();
         _memory = new WindfallMemoryStore();
-        _inputGuard = new GlobalInputGuard(_config.DoubleEscWindowMs, _config.HumanInterruptMouseDeltaPx);
+        _inputGuard = new GlobalInputGuard(_config.DoubleEscWindowMs, _config.HumanInterruptMouseDeltaPx) { Talk = TalkKeys };
         _executor = new InputExecutor(_registry, _inspector, _capturer, _riskEngine, _inputGuard, _audit, _macros);
 
         _tts = new LocalTtsEngine { Enabled = _config.EnableLocalTts };
@@ -103,238 +112,202 @@ public partial class App : Application
         _bridge = new AntigravityVoiceBridge();
 
         _overlay = new OverlayWindow();
-        _pill = new StatusPillWindow();
-        _overlay.Show();
-        _pill.Show();
+        _pointer = new PointerWindow();
+        _capsule = new CapsuleWindow
+        {
+            IsAwake = () => _voice.IsSessionActive,
+            StaysOnScreen = _config.KeepLeafOnScreen,
+            Spot = _config.CapsuleAt is [var x, var y] ? new Point(x, y) : null
+        };
 
+        SetUpTray();
         WireEvents();
-        SetupTrayIcon();
 
         _inputGuard.Start();
         _worldModel.Start();
         _pipeServer = new WindfallPipeServer(HandleIpcRequestAsync);
         _pipeServer.Start();
 
-        if (_config.EnableWakeWord)
-        {
-            _ = Task.Run(async () => await _voice.SetWakeWordEnabledAsync(true));
-        }
+        if (_config.EnableWakeWord) _ = Task.Run(() => _voice.SetWakeWordEnabledAsync(true));
+        else if (!_config.Introduced) Introduce();
+        _capsule.Say(Face.Rest);
 
-        RefreshUi(AgentVisualState.Idle, _voice.RestingText);
-        _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "daemon_started", _safetyMode.ToString(), "", "Windfall.Daemon", "Windfall v3 Singularity ready", true));
+        _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "daemon_started", _safetyMode.ToString(), "", "Windfall.Daemon", "Windfall is ready", true));
     }
+
+    private Shortcut TalkKeys => Shortcut.Parse(_config.Hotkey) ?? Shortcut.Default;
+
+    private string TalkKeysText => TalkKeys.ToString().Replace("+", " + ");
 
     private void WireEvents()
     {
-        _executor.VirtualCursorHandler = (rect, label, isDirectUia) =>
-            Dispatcher.BeginInvoke(() => _overlay.AnimateVirtualCursor(rect, label, isDirectUia));
-
-        _executor.StateChangedHandler = (state, msg) =>
-            RefreshUi(state, msg);
-
-        _executor.ConfirmationHandler = async (_, decision, prompt) =>
+        _executor.VirtualCursorHandler = (target, _, _) => Dispatcher.BeginInvoke(() => _pointer.PointAt(target));
+        _executor.IsOwnWindow = w => w.ProcessId == Environment.ProcessId;
+        _executor.ConfirmationHandler = async (_, decision, question) => await await Dispatcher.InvokeAsync(() => _capsule.AskAsync(question, decision.Reason));
+        _executor.StateChangedHandler = (state, text) =>
         {
-            return await Dispatcher.InvokeAsync(() =>
-            {
-                var dlg = new ConfirmDialogWindow(decision, prompt);
-                _openQuestion = dlg;
-                try { dlg.ShowDialog(); }
-                finally { _openQuestion = null; }
-                return dlg.Approved;
-            }).Task;
+            _visualState = state;
+            if (state == AgentVisualState.Acting) Say(Face.Working, text);
         };
 
-        _executor.IsOwnWindow = w => w.ProcessId == Environment.ProcessId;
-
-        _inputGuard.PhysicalLeftClickObserved += (x, y) =>
-            Dispatcher.BeginInvoke(() => _overlay.NotifyPhysicalClick(x, y));
-
-        // Single Escape immediately dismisses any floating Reply Card or Guide annotations on screen!
-        _inputGuard.SingleEscapePressed += () =>
-            Dispatcher.BeginInvoke(() =>
-            {
-                _openQuestion?.Deny();
-                _overlay.HideHudCard();
-                _overlay.ClearGuideAnnotations();
-            });
-
+        _inputGuard.PhysicalLeftClickObserved += (x, y) => Dispatcher.BeginInvoke(() => _overlay.NotifyPhysicalClick(x, y));
+        _inputGuard.SingleEscapePressed += () => Dispatcher.BeginInvoke(() =>
+        {
+            _capsule.Deny();
+            _capsule.Dismiss();
+            _overlay.Clear();
+        });
         _inputGuard.EmergencyStopTriggered += reason =>
         {
             _lastInterruptReason = reason;
+            _visualState = AgentVisualState.EmergencyStopped;
             _tts.Stop();
             Dispatcher.BeginInvoke(() =>
             {
-                _openQuestion?.Deny();
-                _overlay.HideHudCard();
+                _capsule.Deny();
+                _overlay.Clear();
+                _capsule.Say(Face.Stopped, _stoppedByVoice ? "Stopped. What would you like instead?" : "Stopped");
             });
-            RefreshUi(AgentVisualState.EmergencyStopped, "Stopped (Esc x2) — click Resume");
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "emergency_stop", _safetyMode.ToString(), "", "", reason, true));
         };
-
         _inputGuard.HumanInterruptTriggered += reason =>
         {
             _lastInterruptReason = reason;
-            RefreshUi(AgentVisualState.Paused, "Paused — Human Wins");
+            _visualState = AgentVisualState.Paused;
+            Say(Face.Paused, "Stopped, because you took over");
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "human_interrupt", _safetyMode.ToString(), "", "", reason, true));
         };
+        _inputGuard.VoiceHotkeyTriggered += () => _ = Task.Run(ToggleListeningAsync);
 
-        _inputGuard.VoiceHotkeyTriggered += () =>
-            _ = Task.Run(async () =>
-            {
-                if (_isUiHidden)
-                    await ShowWindfallUiAsync(startActiveListening: true);
-                else
-                    await _voice.ToggleSessionAsync();
-            });
-
-        _inputGuard.HideToggleHotkeyTriggered += () =>
-            _ = Task.Run(async () =>
-            {
-                if (_isUiHidden)
-                    await ShowWindfallUiAsync(startActiveListening: false);
-                else
-                    await HideWindfallUiAsync();
-            });
-
-        _voice.PartialTranscriptChanged += partial =>
-            Dispatcher.BeginInvoke(() => _pill.ShowStreamingPartialTranscript(partial));
-
-        _voice.StatusChanged += msg =>
-            RefreshUi(_voice.IsSessionActive ? AgentVisualState.Listening : _visualState, msg);
-
+        _voice.PartialTranscriptChanged += words => Say(Face.Hearing, words);
+        _voice.LevelChanged += level => Dispatcher.BeginInvoke(() => _capsule.Hear(level), System.Windows.Threading.DispatcherPriority.Background);
+        _voice.Preparing += done =>
+        {
+            if (done is { } share) Say(Face.Notice, $"Getting the voice ready, {share:P0}. Only needed once.");
+            else if (_someoneWaits) Say(Face.Notice, "One moment…");
+        };
+        _voice.Ready += () => { if (!_config.Introduced) Introduce(); };
+        _voice.Trouble += text => Say(Face.Trouble, text);
         _voice.SessionStateChanged += active =>
-            RefreshUi(active ? AgentVisualState.Listening : AgentVisualState.Idle,
-                active ? "Listening" : _voice.RestingText);
-
-        _voice.WakeWordTriggered += rawWake =>
-            _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "wake_word_triggered", _safetyMode.ToString(), "", "Windfall.Audio", rawWake, true));
-
+        {
+            if (active && _visualState == AgentVisualState.Idle) _visualState = AgentVisualState.Listening;
+            if (!active && _visualState == AgentVisualState.Listening) _visualState = AgentVisualState.Idle;
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (active) _capsule.Say(Face.Listening);
+                else if (_capsule.Face is Face.Listening or Face.Hearing) _capsule.Say(Face.Rest);
+                RefreshTray();
+            });
+        };
+        _voice.WakeWordTriggered += heard =>
+            _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "wake_word_triggered", _safetyMode.ToString(), "", "Windfall.Audio", heard, true));
         _voice.LocalStopWordTriggered += word =>
         {
-            _inputGuard.TriggerEmergencyStop($"Voice stop '{word}'");
             _stoppedByVoice = true;
-            RefreshUi(AgentVisualState.EmergencyStopped, "Stopped. Say what to do next.");
+            _inputGuard.TriggerEmergencyStop($"Voice stop '{word}'");
         };
-
         _voice.NewWakePhraseRequested += ChangeWakePhrase;
+        _voice.HideUiRequested += () => _ = Task.Run(SwitchOffAsync);
+        _voice.UtteranceRecognized += said => _ = HandleVoiceUtteranceAsync(said);
 
-        _voice.HideUiRequested += () =>
-            _ = Task.Run(async () => await HideWindfallUiAsync());
-
-        _voice.UtteranceRecognized += evt => _ = HandleVoiceUtteranceAsync(evt);
-
-        // 3-state Pill Mic cycle: Wake On -> Mic Live -> Mic Off (full hardware mute) -> Wake On
-        _pill.MicToggleRequested += () => _ = Task.Run(async () =>
+        _capsule.StopClicked += () => _inputGuard.TriggerEmergencyStop("Stop was clicked.");
+        _capsule.ResumeClicked += Resume;
+        _capsule.LeafClicked += () => _ = Task.Run(ToggleListeningAsync);
+        _capsule.Dismissed += () => _overlay.Clear();
+        _capsule.Moved += at => Change(c => c with { CapsuleAt = [Math.Round(at.X, 4), Math.Round(at.Y, 4)] }, nameof(WindfallConfig.CapsuleAt));
+        _overlay.StepChanged += text => _capsule.Say(Face.Guide, text);
+        _overlay.Ended += done =>
         {
-            if (_voice.IsSessionActive)
-            {
-                await _voice.SetWakeWordEnabledAsync(false);
-                _voice.StopSession();
-            }
-            else if (_voice.IsWakeWordEnabled)
-            {
-                await _voice.StartSessionAsync();
-            }
-            else
-            {
-                await _voice.SetWakeWordEnabledAsync(true);
-            }
-
-            SyncWakeTrayCheckbox();
-            RefreshUi(
-                _voice.IsSessionActive ? AgentVisualState.Listening : AgentVisualState.Idle,
-                _voice.IsSessionActive ? "Listening" : _voice.RestingText);
-        });
-        _pill.GearCycleRequested += () =>
-        {
-            _brainGear = _brainGear switch
-            {
-                BrainGear.Auto => BrainGear.Lite,
-                BrainGear.Lite => BrainGear.Pro,
-                _ => BrainGear.Auto
-            };
-            RefreshUi(_visualState, $"Brain Gear: {_brainGear}");
+            _visualState = RestingState;
+            if (done) _capsule.Say(Face.Working);
+            _capsule.Say(done ? Face.Done : Face.Rest, done ? "That was the last step" : "");
         };
-        _pill.ModeCycleRequested += () =>
-        {
-            _safetyMode = _safetyMode switch
-            {
-                SafetyMode.TieredLive => SafetyMode.DryRun,
-                SafetyMode.DryRun => SafetyMode.FullLive,
-                _ => SafetyMode.TieredLive
-            };
-            RefreshUi(_visualState, $"Safety: {_safetyMode}");
-        };
-        _pill.StopOrResetRequested += () =>
-        {
-            if (_inputGuard.IsEmergencyStopped)
-            {
-                _inputGuard.ResetSafetyLatches();
-                RefreshUi(_voice.IsSessionActive ? AgentVisualState.Listening : AgentVisualState.Idle, "Resumed");
-            }
-            else
-            {
-                _inputGuard.TriggerEmergencyStop("Stop button clicked on Windfall pill.");
-            }
-        };
-        _pill.ClosePillRequested += () => _ = Task.Run(async () => await HideWindfallUiAsync());
+
+        SystemEvents.UserPreferenceChanged += OnLooksChanged;
     }
 
-    private async Task HideWindfallUiAsync()
+    private AgentVisualState RestingState => _voice.IsSessionActive ? AgentVisualState.Listening : AgentVisualState.Idle;
+
+    private void Say(Face face, string text = "") => Dispatcher.BeginInvoke(() => _capsule.Say(face, text));
+
+    /// <summary>Shows what came of something, and starts the silence over: the user may have more to say now.</summary>
+    private void Finish(ActionBatchResult result, string what)
     {
-        _isUiHidden = true;
+        _visualState = RestingState;
+        _voice.KeepAwake();
+        // These have said so themselves.
+        if (result.InterruptedByHuman || result.EmergencyStopped || result.ConfirmationDenied) return;
+        if (result.Succeeded && result.Unconfirmed == 0) Say(Face.Done, what);
+        else Say(Face.Trouble, result.Summary);
+    }
+
+    private void Answer(string? title, string body, int atLeastMs = 0)
+    {
+        _visualState = RestingState;
+        _voice.KeepAwake();
+        Dispatcher.BeginInvoke(() => _capsule.Answer(title, body, TimeSpan.FromMilliseconds(atLeastMs)));
+    }
+
+    private void Introduce()
+    {
+        Dispatcher.BeginInvoke(() => _capsule.Say(Face.Notice, _config.EnableWakeWord ? $"Say “{_config.WakePhrase}”, or press {TalkKeysText}" : $"Press {TalkKeysText} and say what you want done", TimeSpan.FromSeconds(12)));
+        Change(c => c with { Introduced = true }, nameof(WindfallConfig.Introduced));
+    }
+
+    private async Task ToggleListeningAsync()
+    {
+        if (_inputGuard.IsEmergencyStopped) Resume();
+        _someoneWaits = true;
+        try
+        {
+            if (_switchedOff)
+            {
+                _switchedOff = false;
+                if (_config.EnableWakeWord) await _voice.SetWakeWordEnabledAsync(true);
+            }
+            await _voice.ToggleSessionAsync();
+        }
+        finally { _someoneWaits = false; }
+        _ = Dispatcher.BeginInvoke(RefreshTray);
+    }
+
+    private async Task SwitchOffAsync()
+    {
+        _switchedOff = true;
         _tts.Stop();
         await _voice.SetWakeWordEnabledAsync(false);
         _voice.StopSession();
-        SyncWakeTrayCheckbox();
-
-        await Dispatcher.InvokeAsync(() =>
+        _ = Dispatcher.BeginInvoke(() =>
         {
-            _overlay.ClearGuideAnnotations();
-            _overlay.HideHudCard();
-            _overlay.SetVisualState(AgentVisualState.Idle);
-            _pill.Hide();
-            _overlay.Hide();
+            _overlay.Clear();
+            _capsule.Say(Face.Notice, $"The microphone is off. {TalkKeysText} brings me back.");
+            RefreshTray();
         });
     }
 
-    private async Task ShowWindfallUiAsync(bool startActiveListening)
+    private void Resume()
     {
-        _isUiHidden = false;
+        _stoppedByVoice = false;
         _inputGuard.ResetSafetyLatches();
-
-        await Dispatcher.InvokeAsync(() =>
-        {
-            _overlay.Show();
-            _pill.Show();
-        });
-
-        await _voice.SetWakeWordEnabledAsync(true);
-        SyncWakeTrayCheckbox();
-
-        if (startActiveListening)
-            await _voice.StartSessionAsync();
-        else
-            RefreshUi(AgentVisualState.Idle, _voice.RestingText);
+        _visualState = RestingState;
+        Say(_voice.IsSessionActive ? Face.Listening : Face.Rest);
     }
 
     private void ChangeWakePhrase(string phrase)
     {
         if (WakePhrase.Problem(phrase) is { } problem)
         {
-            Dispatcher.BeginInvoke(() => _overlay.ShowHudCard(new HudCardRequest($"\"{phrase}\" does not work as a wake phrase", problem, 7000)));
+            Answer($"“{phrase}” does not work as a wake phrase", problem);
             return;
         }
-        _voice.SetWakePhrase(new WakePhrase(phrase));
         // Spelled the way the speech engine heard it, so it will recognise it again.
-        ConfigLoader.Change((nameof(WindfallConfig.WakePhrase), phrase), (nameof(WindfallConfig.WakeHeardAs), Array.Empty<string>()));
-        _config = _config with { WakePhrase = phrase, WakeHeardAs = [] };
-        Dispatcher.BeginInvoke(() => _overlay.ShowHudCard(new HudCardRequest("New wake phrase", $"From now on, say \"{phrase}\" to wake me.", 7000)));
+        Change(c => c with { WakePhrase = phrase, WakeHeardAs = [] }, nameof(WindfallConfig.WakePhrase), nameof(WindfallConfig.WakeHeardAs));
+        Say(Face.Done, $"From now on, say “{phrase}”");
     }
 
     private async Task HandleVoiceUtteranceAsync(VoiceUtteranceEvent evt)
     {
-        var totalSw = Stopwatch.StartNew();
+        var clock = Stopwatch.StartNew();
 
         // Having said stop, the next thing the user asks for is also leave to go on. Nothing else lifts it except the button.
         if (_stoppedByVoice)
@@ -343,76 +316,47 @@ public partial class App : Application
             _inputGuard.ResetSafetyLatches();
         }
 
-        // 0A. Voice Brain Gear Switch ("switch to Pro mode" / "use Auto mode") — 0 tokens!
-        if (AdaptiveBrainClassifier.TryMatchGearSwitchVoiceCommand(evt.Transcript, out var switchedGear))
+        if (AdaptiveBrainClassifier.TryMatchGearSwitchVoiceCommand(evt.Transcript, out var gear))
         {
-            _brainGear = switchedGear;
-            RefreshUi(_voice.IsSessionActive ? AgentVisualState.Listening : AgentVisualState.Idle, $"✓ Brain Gear: {_brainGear}", totalSw.ElapsedMilliseconds);
+            Change(c => c with { DefaultBrainGear = gear }, nameof(WindfallConfig.DefaultBrainGear));
+            Say(Face.Done, gear switch { BrainGear.Lite => "Quick thinking", BrainGear.Pro => "Thorough thinking", _ => "Automatic thinking" });
             return;
         }
 
-        // 0B. Voice Memory Teach ("remember my blog is example.com") — 0 tokens!
         if (LocalIntentRouter.TryMatchMemoryTeach(evt.Transcript, out var memKey, out var memVal))
         {
             var fact = _memory.RememberFact(memKey, memVal);
-            await Dispatcher.InvokeAsync(() =>
-                _overlay.ShowHudCard(new HudCardRequest("Memory Saved", $"Remembered: {fact.Key} = {fact.Value}", 6000)));
-            RefreshUi(_voice.IsSessionActive ? AgentVisualState.Listening : AgentVisualState.Idle, $"✓ Remembered '{fact.Key}'", totalSw.ElapsedMilliseconds);
+            Say(Face.Done, $"Remembered: {fact.Key} is {fact.Value}");
             return;
         }
 
-        // 0.0ms perception: read pre-warmed continuous World Model from RAM!
         var world = _worldModel.Current;
         if (world.ActiveWindow is null || (DateTimeOffset.UtcNow - world.CapturedAtUtc).TotalSeconds > 4)
             world = _worldModel.ForceRefreshNow();
 
-        // Tier 0: Saved zero-token deterministic macro
-        var matchedMacro = _macros.MatchVoiceTrigger(evt.Transcript);
-        if (matchedMacro is not null)
+        // 1. A routine the user has saved.
+        if (_macros.MatchVoiceTrigger(evt.Transcript) is { } routine)
         {
-            RefreshUi(AgentVisualState.Acting, $"Macro: {matchedMacro.Name}");
-            var steps = MacroStore.BindParameters(matchedMacro, null);
-            var res = await _executor.ExecuteBatchAsync(
-                new ActionBatchRequest(steps, IntentSummary: matchedMacro.Name),
-                _safetyMode,
-                _config);
-            RefreshUi(_voice.IsSessionActive ? AgentVisualState.Listening : AgentVisualState.Idle, res.Summary, totalSw.ElapsedMilliseconds);
+            Finish(await _executor.ExecuteBatchAsync(new ActionBatchRequest(MacroStore.BindParameters(routine, null), IntentSummary: routine.Name), _safetyMode, _config), routine.Name);
             return;
         }
 
-        // Tier 1: Zero-token <90-150ms Semantic UIA, Browser/URL & Conversational Reflex Engine
-        var fastMatch = LocalIntentRouter.TryMatch(evt.Transcript, world.VisibleWindows, world.ActiveUiTree, _memory, _apps.Current);
-        if (fastMatch is not null)
+        // 2. Something everyday that needs no model.
+        if (LocalIntentRouter.TryMatch(evt.Transcript, world.VisibleWindows, world.ActiveUiTree, _memory, _apps.Current) is { } known)
         {
-            RefreshUi(AgentVisualState.Acting, fastMatch.Description);
-            var res = await _executor.ExecuteBatchAsync(
-                new ActionBatchRequest(fastMatch.Steps, IntentSummary: fastMatch.Description),
-                _safetyMode,
-                _config);
-
-            totalSw.Stop();
+            var result = await _executor.ExecuteBatchAsync(new ActionBatchRequest(known.Steps, IntentSummary: known.Description), _safetyMode, _config);
             _audit.Log(new AuditEntry(
-                DateTimeOffset.UtcNow,
-                "voice_tier1_fastpath",
-                _safetyMode.ToString(),
-                world.ActiveWindow?.Title ?? "",
-                world.ActiveWindow?.ProcessName ?? "",
-                $"{evt.Transcript} -> {fastMatch.Description}",
-                res.Succeeded,
-                $"{totalSw.ElapsedMilliseconds}ms: {res.Summary}"));
-
+                DateTimeOffset.UtcNow, "voice_tier1_fastpath", _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "",
+                $"{evt.Transcript} -> {known.Description}", result.Succeeded, $"{clock.ElapsedMilliseconds}ms: {result.Summary}"));
             _ = Task.Run(() => _worldModel.ForceRefreshNow());
-
-            RefreshUi(
-                _voice.IsSessionActive ? AgentVisualState.Listening : AgentVisualState.Idle,
-                res.Succeeded && res.Unconfirmed == 0 ? $"✓ {fastMatch.Description}" : res.Summary,
-                totalSw.ElapsedMilliseconds);
+            Finish(result, known.Description);
             return;
         }
 
-        // Tier 2: Adaptive 3-Gear Brain (`flash_lite` / `flash`+Vision / `pro` Deep)
-        var route = AdaptiveBrainClassifier.Classify(evt.Transcript, _brainGear, world.ActiveUiTree);
-        RefreshUi(AgentVisualState.Thinking, $"{route.GearBadge} · {evt.Transcript}");
+        // 3. The assistant.
+        var route = AdaptiveBrainClassifier.Classify(evt.Transcript, _config.DefaultBrainGear, world.ActiveUiTree);
+        _visualState = AgentVisualState.Thinking;
+        Say(Face.Working, PlainWords.Short(evt.Transcript, 60));
 
         DeleteLiveFrame();
         string? liveFramePath = null;
@@ -420,62 +364,123 @@ public partial class App : Application
         {
             try
             {
-                var snapImg = _capturer.Capture(
+                var picture = _capturer.Capture(
                     new ScreenshotRequest(Scope: "active_window", MaxEdge: 1152, JpegQuality: 74, AnnotateSetOfMark: true, SkipIfUnchanged: false),
                     _config);
-                if (!string.IsNullOrEmpty(snapImg.ImageBase64))
+                if (!string.IsNullOrEmpty(picture.ImageBase64))
                 {
                     liveFramePath = Path.Combine(WindfallPaths.DataDir, "live_frame.jpg");
-                    await File.WriteAllBytesAsync(liveFramePath, Convert.FromBase64String(snapImg.ImageBase64));
+                    await File.WriteAllBytesAsync(liveFramePath, Convert.FromBase64String(picture.ImageBase64));
                     // A picture of the screen is kept only for as long as it takes to answer the question it was taken for.
                     _ = Task.Delay(TimeSpan.FromMinutes(2)).ContinueWith(_ => DeleteLiveFrame(), TaskScheduler.Default);
                 }
             }
-            catch { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException) { liveFramePath = null; }
         }
 
-        var uiaSummary = world.ActiveUiTree is { Elements.Count: > 0 }
-            ? UiTreeFormatter.ToCompactText(world.ActiveUiTree)
-            : null;
-
+        var uiaSummary = world.ActiveUiTree is { Elements.Count: > 0 } ? UiTreeFormatter.ToCompactText(world.ActiveUiTree) : null;
         var winSummary = string.Join(Environment.NewLine,
             world.VisibleWindows.Take(12).Select(w => $"- \"{w.Title}\" ({w.ProcessName}, hwnd={w.Handle}{(w.IsForeground ? ", FG" : "")})"));
-
-        var memoryHeader = _memory.FormatCompactPromptHeader();
 
         // The answer comes back seconds later through the pipe. Until then, remember which window the user was talking about.
         _askedIn = world.ActiveWindow is { } asked && asked.ProcessId != Environment.ProcessId ? (asked.Handle, Environment.TickCount64) : null;
 
         var dispatch = await _bridge.SendVoiceCommandAsync(
-            evt.Transcript,
-            world.ActiveWindow,
-            _config,
-            route,
-            uiaSummary,
-            winSummary,
-            world.SelectedText,
-            memoryHeader,
-            liveFramePath,
-            world.FocusedInput);
+            evt.Transcript, world.ActiveWindow, _config, route, uiaSummary, winSummary, world.SelectedText, _memory.FormatCompactPromptHeader(), liveFramePath, world.FocusedInput);
 
         _audit.Log(new AuditEntry(
-            DateTimeOffset.UtcNow,
-            dispatch.Dispatched ? "voice_tier2_dispatched" : "voice_dispatch_failed",
-            _safetyMode.ToString(),
-            world.ActiveWindow?.Title ?? "",
-            world.ActiveWindow?.ProcessName ?? "",
-            evt.Transcript,
-            dispatch.Dispatched,
-            $"{route.GearBadge} ({totalSw.ElapsedMilliseconds}ms): {dispatch.Message}"));
+            DateTimeOffset.UtcNow, dispatch.Dispatched ? "voice_tier2_dispatched" : "voice_dispatch_failed", _safetyMode.ToString(),
+            world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "", evt.Transcript, dispatch.Dispatched,
+            $"{route.GearBadge} ({clock.ElapsedMilliseconds}ms): {dispatch.Message}"));
 
-        if (dispatch.Dispatched)
+        if (dispatch.Dispatched) return;
+        _visualState = RestingState;
+        Say(Face.Trouble, dispatch.Message);
+    }
+
+    WindfallConfig ISettingsHost.Config => _config;
+
+    Task<string?> ISettingsHost.HearOnceAsync(CancellationToken ct) => Task.Run(() => _voice.HearOnceAsync(ct), CancellationToken.None);
+
+    bool ISettingsHost.ShortcutPaused { set => _inputGuard.Talk = value ? null : TalkKeys; }
+
+    public void Change(Func<WindfallConfig, WindfallConfig> change, params string[] names)
+    {
+        var before = _config;
+        _config = change(_config);
+        try { ConfigLoader.Change([.. names.Select(n => (n, typeof(WindfallConfig).GetProperty(n)!.GetValue(_config)))]); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Say(Face.Trouble, "That could not be saved, and lasts until Windfall is closed."); }
+
+        _safetyMode = names.Contains(nameof(WindfallConfig.DefaultSafetyMode)) ? _config.DefaultSafetyMode : _safetyMode;
+        _tts.Enabled = _config.EnableLocalTts;
+        _inputGuard.Talk = TalkKeys;
+        _voice.EndAfterSilence = TimeSpan.FromSeconds(_config.EndSessionAfterSeconds);
+        if (before.WakePhrase != _config.WakePhrase || before.WakeHeardAs != _config.WakeHeardAs) _voice.SetWakePhrase(new WakePhrase(_config.WakePhrase, _config.WakeHeardAs));
+        if (before.EnableWakeWord != _config.EnableWakeWord) _ = Task.Run(() => _voice.SetWakeWordEnabledAsync(_config.EnableWakeWord));
+        _ = Dispatcher.BeginInvoke(() =>
         {
-            RefreshUi(AgentVisualState.Thinking, $"{route.GearBadge} · {evt.Transcript}", totalSw.ElapsedMilliseconds);
-        }
-        else
+            if (before.KeepLeafOnScreen != _config.KeepLeafOnScreen)
+            {
+                _capsule.StaysOnScreen = _config.KeepLeafOnScreen;
+                if (_capsule.Face == Face.Rest) _capsule.Say(Face.Rest);
+            }
+            RefreshTray();
+        });
+    }
+
+    private void OpenSettings()
+    {
+        if (_settings is null)
         {
-            RefreshUi(_voice.IsSessionActive ? AgentVisualState.Listening : AgentVisualState.Idle, dispatch.Message);
+            _settings = new SettingsWindow(this);
+            _settings.Closed += (_, _) => _settings = null;
+            _settings.Show();
         }
+        _settings.Activate();
+    }
+
+    private void OnLooksChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category is not (UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.Accessibility)) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            Look.IsDark = Look.ReadIsDark();
+            foreach (var window in new Window?[] { _capsule, _pointer, _overlay, _settings }) if (window is not null) Look.Dress(window);
+        });
+    }
+
+    private void SetUpTray()
+    {
+        _listenItem = new Forms.ToolStripMenuItem("Listen", null, (_, _) => _ = Task.Run(ToggleListeningAsync));
+        _wakeItem = new Forms.ToolStripMenuItem("", null, (_, _) => Change(c => c with { EnableWakeWord = !c.EnableWakeWord }, nameof(WindfallConfig.EnableWakeWord)));
+        var menu = new Forms.ContextMenuStrip { Font = new Font("Segoe UI", 9.5f) };
+        menu.Items.AddRange([
+            _listenItem,
+            _wakeItem,
+            new Forms.ToolStripSeparator(),
+            new Forms.ToolStripMenuItem("Start over with the assistant", null, (_, _) => { _bridge.ResetSession(); Say(Face.Done, "The next thing you ask starts afresh"); }),
+            new Forms.ToolStripMenuItem("Settings…", null, (_, _) => OpenSettings()),
+            new Forms.ToolStripSeparator(),
+            new Forms.ToolStripMenuItem("Quit Windfall", null, (_, _) => Shutdown(0))
+        ]);
+        menu.Opening += (_, _) => RefreshTray();
+
+        using var icon = GetResourceStream(new Uri("pack://application:,,,/Windfall.Daemon;component/Assets/windfall.ico")).Stream;
+        _trayIcon = new Forms.NotifyIcon { Icon = new Icon(icon, Forms.SystemInformation.SmallIconSize), ContextMenuStrip = menu, Visible = true };
+        _trayIcon.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) OpenSettings(); };
+        RefreshTray();
+    }
+
+    private void RefreshTray()
+    {
+        var wakes = _config.EnableWakeWord && !_switchedOff;
+        _listenItem.Text = _voice.IsSessionActive ? "Stop listening" : "Listen";
+        _listenItem.ShortcutKeyDisplayString = TalkKeysText;
+        _wakeItem.Text = $"Wake when I say “{_config.WakePhrase}”";
+        _wakeItem.Checked = wakes;
+        var state = _voice.IsSessionActive ? "Listening" : wakes ? $"Say “{_config.WakePhrase}”" : "Microphone off";
+        // Windows allows 127 characters here.
+        _trayIcon.Text = PlainWords.Short($"Windfall. {state}", 120);
     }
 
     private async Task<IpcResponse> HandleIpcRequestAsync(IpcRequest req, CancellationToken ct)
@@ -536,10 +541,7 @@ public partial class App : Application
                     breq = breq with { ExpectedWindow = asked is { } a && Environment.TickCount64 - a.AtMs < 45_000 ? a.Window : null };
                     var res = await _executor.ExecuteBatchAsync(breq, _safetyMode, cfg, ct);
                     _ = Task.Run(() => _worldModel.ForceRefreshNow());
-                    RefreshUi(
-                        _voice.IsSessionActive ? AgentVisualState.Listening : AgentVisualState.Idle,
-                        res.Summary,
-                        res.ElapsedMs);
+                    Finish(res, breq.IntentSummary ?? "Done");
                     return new IpcResponse(req.Id, true, IpcSerializer.ToNode(res));
                 }
 
@@ -549,8 +551,8 @@ public partial class App : Application
                     if (greq is null)
                         return new IpcResponse(req.Id, false, null, "Invalid OverlayGuideRequest.");
 
-                    await Dispatcher.InvokeAsync(() => _overlay.ShowGuideAnnotations(greq)).Task;
-                    RefreshUi(AgentVisualState.GuideMode, greq.BannerText ?? "Guide Mode");
+                    _visualState = AgentVisualState.GuideMode;
+                    await Dispatcher.InvokeAsync(() => _overlay.Guide(greq)).Task;
                     return new IpcResponse(req.Id, true, new JsonObject { ["shown"] = greq.Annotations.Count, ["autoAdvance"] = greq.AutoAdvanceSteps });
                 }
 
@@ -558,9 +560,8 @@ public partial class App : Application
                 {
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        _overlay.ClearGuideAnnotations();
-                        _overlay.HideHudCard();
-                        _overlay.SetVisualState(_voice.IsSessionActive ? AgentVisualState.Listening : AgentVisualState.Idle);
+                        _overlay.Clear();
+                        _capsule.Dismiss();
                     }).Task;
                     return new IpcResponse(req.Id, true, new JsonObject { ["cleared"] = true });
                 }
@@ -571,8 +572,9 @@ public partial class App : Application
                     if (card is null || string.IsNullOrWhiteSpace(card.Body))
                         return new IpcResponse(req.Id, false, null, "HudCardRequest requires body text.");
 
-                    await Dispatcher.InvokeAsync(() => _overlay.ShowHudCard(card)).Task;
-                    RefreshUi(_voice.IsSessionActive ? AgentVisualState.Listening : AgentVisualState.Idle, $"✓ {card.Title}");
+                    var reading = PlainWords.Reading(card.Body);
+                    Answer(card.Title, reading, card.DurationMs);
+                    if (_tts.Enabled) _tts.SpeakAsync(reading);
                     return new IpcResponse(req.Id, true, new JsonObject { ["shown"] = true });
                 }
 
@@ -599,14 +601,13 @@ public partial class App : Application
                         return new IpcResponse(req.Id, false, null, $"Unknown safety mode '{modeStr}'.");
                     // Any program running as the user can write to this pipe. It may make Windfall more careful, never less.
                     if (newMode > _safetyMode)
-                        return new IpcResponse(req.Id, false, null, "Only the user can loosen the safety mode, on the Windfall pill.");
+                        return new IpcResponse(req.Id, false, null, "Only the user can loosen the safety mode, in Windfall's settings.");
                     _safetyMode = newMode;
-                    RefreshUi(_visualState, $"Safety: {_safetyMode}");
                     return new IpcResponse(req.Id, true, new JsonObject { ["mode"] = _safetyMode.ToString() });
                 }
 
                 case IpcMethods.ResetEmergencyStop:
-                    return new IpcResponse(req.Id, false, null, "Only the user can lift the emergency stop, on the Windfall pill.");
+                    return new IpcResponse(req.Id, false, null, "Only the user can lift the stop, with Resume on the screen.");
 
                 case IpcMethods.Speak:
                 {
@@ -662,6 +663,7 @@ public partial class App : Application
                         _safetyMode,
                         cfg,
                         ct);
+                    Finish(res, macro.Name);
                     return new IpcResponse(req.Id, true, IpcSerializer.ToNode(res));
                 }
 
@@ -717,91 +719,6 @@ public partial class App : Application
         }
     }
 
-    private void SetupTrayIcon()
-    {
-        var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Show / Hide Windfall Bar (Ctrl+Shift+Space)", null, (_, _) => _ = Task.Run(async () =>
-        {
-            if (_isUiHidden) await ShowWindfallUiAsync(startActiveListening: false);
-            else await HideWindfallUiAsync();
-        }));
-        menu.Items.Add("Toggle Hands-Free Voice (Ctrl+Space)", null, (_, _) => _ = Task.Run(async () =>
-        {
-            if (_isUiHidden) await ShowWindfallUiAsync(startActiveListening: true);
-            else await _voice.ToggleSessionAsync();
-        }));
-
-        _wakeTrayItem = new Forms.ToolStripMenuItem("Listen for the wake phrase")
-        {
-            Checked = _config.EnableWakeWord,
-            CheckOnClick = true
-        };
-        _wakeTrayItem.Click += (_, _) => _ = Task.Run(async () =>
-        {
-            await _voice.SetWakeWordEnabledAsync(_wakeTrayItem.Checked);
-            RefreshUi(
-                _voice.IsSessionActive ? AgentVisualState.Listening : AgentVisualState.Idle,
-                _voice.IsSessionActive ? "Listening" : _voice.RestingText);
-        });
-        menu.Items.Add(_wakeTrayItem);
-
-        var ttsItem = new Forms.ToolStripMenuItem("Accessibility Spoken TTS (Off = Silent Skydive Mode)")
-        {
-            Checked = _tts.Enabled,
-            CheckOnClick = true
-        };
-        ttsItem.Click += (_, _) => _tts.Enabled = ttsItem.Checked;
-        menu.Items.Add(ttsItem);
-
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Brain Gear: Auto (Lite / Vision / Pro)", null, (_, _) => { _brainGear = BrainGear.Auto; RefreshUi(_visualState, "Gear: Auto"); });
-        menu.Items.Add("Brain Gear: Lite (Fastest)", null, (_, _) => { _brainGear = BrainGear.Lite; RefreshUi(_visualState, "Gear: Lite"); });
-        menu.Items.Add("Brain Gear: Pro (Deep Reasoning)", null, (_, _) => { _brainGear = BrainGear.Pro; RefreshUi(_visualState, "Gear: Pro"); });
-
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Safety: Tiered Live (Recommended)", null, (_, _) => { _safetyMode = SafetyMode.TieredLive; RefreshUi(_visualState, "Safety: TieredLive"); });
-        menu.Items.Add("Safety: Dry-Run Preview Only", null, (_, _) => { _safetyMode = SafetyMode.DryRun; RefreshUi(_visualState, "Safety: DryRun"); });
-        menu.Items.Add("Safety: Full Live (Confirm Destructive)", null, (_, _) => { _safetyMode = SafetyMode.FullLive; RefreshUi(_visualState, "Safety: FullLive"); });
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Reset Emergency Stop", null, (_, _) => { _inputGuard.ResetSafetyLatches(); RefreshUi(AgentVisualState.Idle, "Safety latch cleared"); });
-        menu.Items.Add("Clear Overlay & Cards", null, (_, _) => Dispatcher.BeginInvoke(() => { _overlay.ClearGuideAnnotations(); _overlay.HideHudCard(); }));
-        menu.Items.Add("Start Fresh Antigravity Voice Thread", null, (_, _) => { _bridge.ResetSession(); RefreshUi(_visualState, "Next AI command starts a fresh thread"); });
-        menu.Items.Add("Open Windfall Data Folder", null, (_, _) => Process.Start(new ProcessStartInfo { FileName = WindfallPaths.DataDir, UseShellExecute = true }));
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Exit Windfall", null, (_, _) => Shutdown(0));
-
-        _trayIcon = new Forms.NotifyIcon
-        {
-            Icon = SystemIcons.Application,
-            Text = "Windfall v3 Singularity (Ctrl+Space · Silent Mode)",
-            Visible = true,
-            ContextMenuStrip = menu
-        };
-        _trayIcon.DoubleClick += (_, _) => _ = Task.Run(async () =>
-        {
-            if (_isUiHidden) await ShowWindfallUiAsync(startActiveListening: false);
-            else await _voice.ToggleSessionAsync();
-        });
-    }
-
-    private void SyncWakeTrayCheckbox()
-    {
-        if (_wakeTrayItem is null) return;
-        Dispatcher.BeginInvoke(() => _wakeTrayItem.Checked = _voice.IsWakeWordEnabled);
-    }
-
-    private void RefreshUi(AgentVisualState state, string detail, long? latencyMs = null)
-    {
-        _visualState = state;
-        var sessionActive = _voice.IsSessionActive;
-        var wakeEnabled = _voice.IsWakeWordEnabled;
-        Dispatcher.BeginInvoke(() =>
-        {
-            _overlay.SetVisualState(state);
-            _pill.UpdateState(state, detail, _safetyMode, sessionActive, latencyMs, _brainGear, wakeEnabled);
-        });
-    }
-
     private static void DeleteLiveFrame()
     {
         try { File.Delete(Path.Combine(WindfallPaths.DataDir, "live_frame.jpg")); }
@@ -810,6 +727,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        SystemEvents.UserPreferenceChanged -= OnLooksChanged;
         DeleteLiveFrame();
         _pipeServer?.Dispose();
         _worldModel?.Dispose();

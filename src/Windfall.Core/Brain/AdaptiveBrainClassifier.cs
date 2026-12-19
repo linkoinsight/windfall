@@ -14,7 +14,7 @@ public sealed record BrainRouteDecision(
 /// - Auto-escalates visual questions ("what do you see on screen/homepage?") to multimodal `flash` + 25ms window JPEG!
 /// - Auto-escalates complex reasoning, architecture, debugging, or coding tasks to frontier `pro` (Neon/Carbon)!
 /// - Keeps routine UI operations on blazing-fast, quota-friendly `flash_lite` (~1.0s)!
-/// - Respects manual `Lite` or `Pro` gear selection from the Windfall Glass Pill or voice switch commands.
+/// - Respects manual `Lite` or `Pro` chosen in the settings or by voice.
 /// </summary>
 public static partial class AdaptiveBrainClassifier
 {

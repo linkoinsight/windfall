@@ -18,9 +18,19 @@ public sealed record WindfallConfig
     // The session ends by itself when nobody has spoken for this long. 0 keeps it open until told otherwise.
     public int EndSessionAfterSeconds { get; init; } = 30;
 
+    // Starts and ends listening from anywhere.
     public string Hotkey { get; init; } = "Ctrl+Space";
 
-    // Silent Visual Dialogue by default (Skydive-style: dedicated AI cursor + HUD chips, 0 TTS chatter).
+    // Where the capsule is, as a share of the screen across and down. Null is the top centre.
+    public IReadOnlyList<double>? CapsuleAt { get; init; }
+
+    // False shows nothing at all when nothing is going on.
+    public bool KeepLeafOnScreen { get; init; }
+
+    // True once the user has been told how to begin.
+    public bool Introduced { get; init; }
+
+    // Answers are shown, and read aloud only for those who want it.
     public bool EnableLocalTts { get; init; } = false;
 
     public int GhostCursorPreviewMs { get; init; } = 25;

@@ -1,0 +1,106 @@
+<Window x:Class="Windfall.Daemon.UI.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:Windfall.Daemon.UI"
+        Title="Windfall" Width="500" SizeToContent="Height" ThemeMode="System" Icon="pack://application:,,,/Windfall.Daemon;component/Assets/windfall.ico" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" UseLayoutRounding="True">
+    <Window.Resources>
+        <Style x:Key="Row" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+            <Setter Property="BorderThickness" Value="0,1,0,0"/>
+            <Setter Property="Padding" Value="0,13"/>
+        </Style>
+        <Style x:Key="Name" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="Why" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Foreground" Value="{DynamicResource Soft}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,2,0,0"/>
+        </Style>
+    </Window.Resources>
+    <StackPanel Margin="24,20,24,20">
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+            <ui:LeafMark Width="26" Height="26" Margin="0,0,10,0"/>
+            <TextBlock Text="Windfall" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        </StackPanel>
+
+        <Border Style="{StaticResource Row}">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Name}" Text="Wake phrase"/>
+                        <TextBlock Style="{StaticResource Why}" Text="Say it and Windfall listens. Any words you like."/>
+                    </StackPanel>
+                    <CheckBox x:Name="Wakes" Grid.Column="1" Content="On" VerticalAlignment="Top" Margin="16,0,0,0" MinWidth="0" Click="OnWakes"/>
+                </Grid>
+                <Grid Margin="0,9,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <TextBox x:Name="Phrase" MaxLength="60" AutomationProperties.Name="Wake phrase" TextChanged="OnPhraseTyped"/>
+                    <Button x:Name="Try" Grid.Column="1" Content="Say it" Margin="8,0,0,0" MinWidth="104" Click="OnTry"/>
+                </Grid>
+                <TextBlock x:Name="PhraseNote" Style="{StaticResource Why}" Margin="0,7,0,0" MinHeight="18" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource Row}">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Name}" Text="Shortcut"/>
+                    <TextBlock x:Name="KeysNote" Style="{StaticResource Why}" Text="Starts and ends listening from anywhere."/>
+                </StackPanel>
+                <Button x:Name="Keys" Grid.Column="1" MinWidth="176" Margin="16,0,0,0" VerticalAlignment="Center" Click="OnKeys" PreviewKeyDown="OnKeyChosen" LostKeyboardFocus="OnKeysLeft"/>
+            </Grid>
+        </Border>
+
+        <Border Style="{StaticResource Row}">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Name}" Text="Stop listening after"/>
+                    <TextBlock Style="{StaticResource Why}" Text="Or just say “that’s all”."/>
+                </StackPanel>
+                <ComboBox x:Name="Quiet" Grid.Column="1" MinWidth="176" Margin="16,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Stop listening after" SelectionChanged="OnQuiet"/>
+            </Grid>
+        </Border>
+
+        <Border Style="{StaticResource Row}">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Name}" Text="Ask me first"/>
+                    <TextBlock x:Name="SafetyNote" Style="{StaticResource Why}"/>
+                </StackPanel>
+                <ComboBox x:Name="Safety" Grid.Column="1" MinWidth="176" Margin="16,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Ask me first" SelectionChanged="OnSafety"/>
+            </Grid>
+        </Border>
+
+        <Border Style="{StaticResource Row}">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Name}" Text="Thinking"/>
+                    <TextBlock Style="{StaticResource Why}" Text="How much thought goes into what cannot be done right away."/>
+                </StackPanel>
+                <ComboBox x:Name="Thinking" Grid.Column="1" MinWidth="176" Margin="16,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Thinking" SelectionChanged="OnThinking"/>
+            </Grid>
+        </Border>
+
+        <Border Style="{StaticResource Row}">
+            <StackPanel>
+                <CheckBox x:Name="Aloud" Content="Read answers aloud" Click="OnAloud"/>
+                <CheckBox x:Name="Stays" Content="Keep the leaf on the screen when nothing is going on" Margin="0,6,0,0" Click="OnStays"/>
+            </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource Row}" Padding="0,13,0,0">
+            <TextBlock Style="{StaticResource Why}" Margin="0">
+                What you say is recognised on this computer and never saved as sound. <Hyperlink x:Name="Folder" Foreground="{DynamicResource Ink}" Click="OnFolder">See what Windfall has done</Hyperlink>
+            </TextBlock>
+        </Border>
+    </StackPanel>
+</Window>

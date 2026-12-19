@@ -7,7 +7,7 @@ namespace Windfall.Native.Hooks;
 /// <summary>
 /// Dedicated native Win32 hook thread providing sub-millisecond:
 /// 1) Double-Escape hard kill switch (Esc x2 within 900ms, releases all modifier keys)
-/// 2) Global Ctrl+Space hands-free voice session toggle
+/// 2) The talk shortcut (Ctrl+Space unless the user chose another)
 /// 3) Deterministic "Human Wins" physical mouse/keyboard override using LLMHF_INJECTED / LLKHF_INJECTED flags
 /// </summary>
 public sealed class GlobalInputGuard : IDisposable
@@ -24,7 +24,7 @@ public sealed class GlobalInputGuard : IDisposable
     private NativeMethods.LowLevelHookProc? _mouseProc;
 
     private long _lastEscTickMs;
-    private long _lastHotkeyTickMs;
+    private volatile bool _talkHeld;
     private volatile bool _isAgentActing;
     private volatile bool _emergencyStopLatched;
     private volatile bool _humanInterrupted;
@@ -37,8 +37,10 @@ public sealed class GlobalInputGuard : IDisposable
     public event Action<string>? HumanInterruptTriggered;
     public event Action? SingleEscapePressed;
     public event Action? VoiceHotkeyTriggered;
-    public event Action? HideToggleHotkeyTriggered;
     public event Action<int, int>? PhysicalLeftClickObserved;
+
+    /// <summary>Starts and ends listening from anywhere. Null while a new one is being chosen.</summary>
+    public Shortcut? Talk { get; set; } = Shortcut.Default;
 
     public bool IsEmergencyStopped => _emergencyStopLatched;
     public bool IsHumanInterrupted => _humanInterrupted;
@@ -183,11 +185,15 @@ public sealed class GlobalInputGuard : IDisposable
             var info = Marshal.PtrToStructure<NativeMethods.KBDLLHOOKSTRUCT>(lParam);
             var isInjected = (info.flags & NativeMethods.LLKHF_INJECTED) != 0;
 
+            // Holding the keys down repeats them; only the first press counts.
+            if (msg is NativeMethods.WM_KEYUP or NativeMethods.WM_SYSKEYUP && info.vkCode == Talk?.Key)
+                _talkHeld = false;
+
             if (!isInjected && (msg == NativeMethods.WM_KEYDOWN || msg == NativeMethods.WM_SYSKEYDOWN))
             {
                 var now = Environment.TickCount64;
 
-                // 1. Single Escape dismisses transient HUD cards; Double-Escape latches emergency kill switch.
+                // 1. One Escape closes an answer or says no to a question; two stop everything.
                 if (info.vkCode == NativeMethods.VK_ESCAPE)
                 {
                     ThreadPool.QueueUserWorkItem(_ => SingleEscapePressed?.Invoke());
@@ -203,36 +209,15 @@ public sealed class GlobalInputGuard : IDisposable
                 }
                 else
                 {
-                    // 2A. Global Ctrl+Shift+Space: Toggle hiding/showing the Windfall bar & muting mic completely.
-                    if (info.vkCode == NativeMethods.VK_SPACE &&
-                        IsKeyDown(NativeMethods.VK_CONTROL) &&
-                        IsKeyDown(NativeMethods.VK_SHIFT) &&
-                        !IsKeyDown(NativeMethods.VK_MENU) &&
-                        !IsKeyDown(NativeMethods.VK_LWIN) &&
-                        !IsKeyDown(NativeMethods.VK_RWIN))
+                    // 2. The talk shortcut. The program in front never sees it.
+                    if (Talk is { } talk && talk.IsPressed(info.vkCode, IsKeyDown))
                     {
-                        if (now - _lastHotkeyTickMs > 300)
+                        if (!_talkHeld)
                         {
-                            _lastHotkeyTickMs = now;
-                            ThreadPool.QueueUserWorkItem(_ => HideToggleHotkeyTriggered?.Invoke());
-                        }
-                        return new nint(1);
-                    }
-
-                    // 2B. Global Ctrl+Space hands-free voice session toggle (also unhides Windfall if hidden!).
-                    if (info.vkCode == NativeMethods.VK_SPACE &&
-                        IsKeyDown(NativeMethods.VK_CONTROL) &&
-                        !IsKeyDown(NativeMethods.VK_MENU) &&
-                        !IsKeyDown(NativeMethods.VK_SHIFT) &&
-                        !IsKeyDown(NativeMethods.VK_LWIN) &&
-                        !IsKeyDown(NativeMethods.VK_RWIN))
-                    {
-                        if (now - _lastHotkeyTickMs > 300)
-                        {
-                            _lastHotkeyTickMs = now;
+                            _talkHeld = true;
                             ThreadPool.QueueUserWorkItem(_ => VoiceHotkeyTriggered?.Invoke());
                         }
-                        return new nint(1); // Swallow Ctrl+Space so it doesn't type a space in active app.
+                        return new nint(1);
                     }
 
                     // 3. "Human Wins" physical keyboard override during agent execution.

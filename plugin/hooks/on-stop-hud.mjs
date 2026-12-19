@@ -9,7 +9,7 @@ async function readStdin() {
 
 function cleanMarkdownForHud(md) {
   return md
-    .replace(/```[\s\S]*?```/g, '[code snippet in chat]')
+    .replace(/```[\s\S]*?```/g, '[the code is in the chat]')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
@@ -60,7 +60,6 @@ try {
     const lines = buf.toString('utf8').split(/\r?\n/).filter(Boolean);
     let alreadyHandledVisually = false;
     let finalContent = '';
-    let modelLabel = 'WINDFALL';
 
     for (let i = lines.length - 1; i >= 0; i--) {
       let step;
@@ -83,16 +82,13 @@ try {
 
       if (!finalContent && step.type === 'PLANNER_RESPONSE' && typeof step.content === 'string' && step.content.trim()) {
         finalContent = step.content.trim();
-        if (typeof step.model === 'string' && step.model) {
-          modelLabel = `WINDFALL · ${step.model.replace(/^gemini-\d+-/i, '').toUpperCase()}`;
-        }
       }
     }
 
     if (!alreadyHandledVisually && finalContent) {
       const cleanBody = cleanMarkdownForHud(finalContent);
       if (cleanBody) {
-        await sendHudCardOverPipe(modelLabel, cleanBody);
+        await sendHudCardOverPipe('Windfall', cleanBody);
       }
     }
   }

@@ -247,7 +247,7 @@ public sealed partial class RiskPolicyEngine
                 (combinedLabel.Contains(pattern, StringComparison.OrdinalIgnoreCase) ||
                  windowTitle.Contains(pattern, StringComparison.OrdinalIgnoreCase)))
             {
-                return (RiskTier.Destructive, $"Matches project protected control '{pattern}'.");
+                return (RiskTier.Destructive, $"The settings protect everything called “{pattern}”.");
             }
         }
 
@@ -305,7 +305,7 @@ public sealed partial class RiskPolicyEngine
 
         if (targetWindow is { IsElevated: true })
         {
-            return (RiskTier.Elevated, $"Target window '{targetWindow.Title}' is running elevated (Administrator).");
+            return (RiskTier.Elevated, "This window runs as administrator.");
         }
 
         return (RiskTier.Benign, "Standard UI interaction.");
@@ -333,7 +333,7 @@ public sealed partial class RiskPolicyEngine
             found = RiskLexicon.MatchLabel(RiskLexicon.SplitIdentifier(autoId));
 
         if (found is { Tier: RiskTier.Destructive } || DestructiveControlRegex.IsMatch(combined))
-            return (RiskTier.Destructive, $"Control '{(label.Length > 0 ? label : autoId)}' looks destructive, financial, or irreversible.");
+            return (RiskTier.Destructive, $"“{(label.Length > 0 ? label : autoId)}” may delete something, cost money, or be impossible to undo.");
 
         if (RiskLexicon.IsPlainYes(safeLabel))
         {
@@ -348,7 +348,7 @@ public sealed partial class RiskPolicyEngine
         }
 
         if (found is not null || ElevatedControlRegex.IsMatch(combined))
-            return (RiskTier.Elevated, $"Control '{(label.Length > 0 ? label : autoId)}' sends, submits or starts something.");
+            return (RiskTier.Elevated, $"“{(label.Length > 0 ? label : autoId)}” may send, submit or start something.");
 
         return null;
     }
@@ -357,7 +357,7 @@ public sealed partial class RiskPolicyEngine
     {
         var norm = NormalizeKeyCombo(keys);
         if (DangerousKeyCombos.Contains(norm))
-            return (RiskTier.Destructive, $"High-impact keyboard shortcut '{keys}'.");
+            return (RiskTier.Destructive, $"{keys} can close or delete something for good.");
 
         var process = window?.ProcessName ?? string.Empty;
         var focused = context.Focused;
@@ -430,13 +430,13 @@ public sealed partial class RiskPolicyEngine
             if (RiskLexicon.MatchLabel(RiskLexicon.SplitIdentifier(program)) is { Tier: RiskTier.Destructive } || program.StartsWith("unins", StringComparison.OrdinalIgnoreCase))
                 return (RiskTier.Destructive, $"'{program}' removes a program.");
             return TerminalProcesses.Contains(program) || SystemTools.Contains(program) || id.Contains("terminal", StringComparison.OrdinalIgnoreCase) || id.Contains("powershell", StringComparison.OrdinalIgnoreCase) || id.Contains("://", StringComparison.Ordinal)
-                ? (RiskTier.Elevated, $"Launching system/shell executable '{program}'.")
+                ? (RiskTier.Elevated, $"{program} can run commands and change the system.")
                 : (RiskTier.Benign, "Opens a program from the Start menu.");
         }
 
         var name = ProgramName(app);
         if (TerminalProcesses.Contains(name) || SystemTools.Contains(name))
-            return (RiskTier.Elevated, $"Launching system/shell executable '{app}'.");
+            return (RiskTier.Elevated, $"{app} can run commands and change the system.");
 
         // "spotify:" only opens the program. With something after the colon the program is told what to do.
         var colon = app.IndexOf(':');

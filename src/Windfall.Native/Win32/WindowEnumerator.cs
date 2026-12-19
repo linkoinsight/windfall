@@ -42,7 +42,7 @@ public static class WindowEnumerator
 
             NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
             if (pid == currentPid)
-                return true; // Skip Windfall's own overlay/pill windows.
+                return true; // Skip Windfall's own windows.
 
             var procName = GetProcessName((int)pid);
             var elevated = IsProcessElevated(pid);

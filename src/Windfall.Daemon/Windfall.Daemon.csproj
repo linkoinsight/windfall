@@ -7,10 +7,15 @@
     <RootNamespace>Windfall.Daemon</RootNamespace>
     <AssemblyName>Windfall.Daemon</AssemblyName>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationIcon>Assets\windfall.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Windfall.Core\Windfall.Core.csproj" />
     <ProjectReference Include="..\Windfall.Native\Windfall.Native.csproj" />
     <ProjectReference Include="..\Windfall.Audio\Windfall.Audio.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\windfall.ico" />
+    <InternalsVisibleTo Include="Windfall.Tests" />
   </ItemGroup>
 </Project>
