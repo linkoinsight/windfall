@@ -59,11 +59,22 @@ public sealed class ClipboardGuardTests
         Assert.False(ClipboardGuard.TryCopy(new HalfReadable(), out _));
     });
 
-    private sealed class HalfReadable : IDataObject
+    [Fact]
+    public void ASecondNameForTheSamePicture_DoesNotStopTheCopy() => OnSta(() =>
     {
-        public string[] GetFormats(bool autoConvert) => [DataFormats.UnicodeText, "Acme Cells"];
+        // This is how Windows hands back a picture copied from a .NET program: listed twice, and unreadable the second time.
+        Assert.True(ClipboardGuard.TryCopy(new HalfReadable("System.Drawing.Bitmap", DataFormats.Bitmap), out var saved));
+        Assert.Equal([DataFormats.Bitmap], saved!.GetFormats(false));
+
+        // Where the second name is the only one, it is contents like any other and may not be lost.
+        Assert.False(ClipboardGuard.TryCopy(new HalfReadable("System.Drawing.Bitmap", DataFormats.UnicodeText), out _));
+    });
+
+    private sealed class HalfReadable(string unreadable = "Acme Cells", string readable = "UnicodeText") : IDataObject
+    {
+        public string[] GetFormats(bool autoConvert) => [readable, unreadable];
         public string[] GetFormats() => GetFormats(true);
-        public object? GetData(string format, bool autoConvert) => format == "Acme Cells" ? null : "1\t2";
+        public object? GetData(string format, bool autoConvert) => format == unreadable ? null : "1\t2";
         public object? GetData(string format) => GetData(format, true);
         public object? GetData(Type format) => null;
         public bool GetDataPresent(string format, bool autoConvert) => true;

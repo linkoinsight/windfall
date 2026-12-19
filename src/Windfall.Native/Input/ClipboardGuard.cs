@@ -17,6 +17,13 @@ internal static class ClipboardGuard
         DataFormats.Locale, DataFormats.OemText, "System.String", "EnhancedMetafile", "MetaFilePict", "Ole Private Data", "DataObject", "Object Descriptor", "Link Source", "Link Source Descriptor", "Embed Source"
     };
 
+    // The same contents once more under another name. Not always readable, and made anew by Windows when the first one is put back.
+    private static readonly Dictionary<string, string> Twins = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["System.Drawing.Bitmap"] = DataFormats.Bitmap, ["System.Windows.Media.Imaging.BitmapSource"] = DataFormats.Bitmap,
+        ["FileName"] = DataFormats.FileDrop, ["FileNameW"] = DataFormats.FileDrop
+    };
+
     // Windows reads these before it stores or sends what is on the clipboard. All of them hold the number 0.
     private static readonly string[] Private = ["ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"];
 
@@ -76,11 +83,11 @@ internal static class ClipboardGuard
 
         var copy = new DataObject();
         var kept = 0;
-        foreach (var format in formats.Where(f => !Derived.Contains(f) && !Private.Contains(f)))
+        foreach (var format in formats.Where(f => !Derived.Contains(f) && !Private.Contains(f) && !(Twins.TryGetValue(f, out var first) && formats.Contains(first, StringComparer.OrdinalIgnoreCase))))
         {
             // Half of what was copied is not what was copied. Then the clipboard is left alone and the text is typed instead.
             object? data;
-            try { data = current!.GetData(format, false); }
+            try { data = Read(current!, format); }
             catch (Exception ex) when (ex is ExternalException or NotSupportedException or OutOfMemoryException) { return false; }
             if (data is null) return false;
 
@@ -99,6 +106,17 @@ internal static class ClipboardGuard
             return false;
         saved = copy;
         return true;
+    }
+
+    private static object? Read(IDataObject from, string format)
+    {
+        const int cannotOpen = unchecked((int)0x800401D0);
+        for (var attempt = 0; ; attempt++)
+        {
+            // Clipboard history and remote desktops look at every new copy for a moment, and the clipboard is closed to others meanwhile.
+            try { return from.GetData(format, false); }
+            catch (COMException ex) when (ex.HResult == cannotOpen && attempt < 8) { Thread.Sleep(40); }
+        }
     }
 
     private static Thread RunSta(Action action)

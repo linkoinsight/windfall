@@ -37,6 +37,8 @@ public sealed class TrustOnRealWindowTests : IDisposable
         {
             ConfirmationHandler = (_, decision, _) =>
             {
+                // The build server runs everything as administrator, and then Windfall asks before touching any window. That comes after all other questions.
+                if (Environment.IsPrivilegedProcess && decision.Reason.Contains("is running elevated")) return Task.FromResult(true);
                 _questions.Add(decision.Reason);
                 return Task.FromResult(_answer);
             }
