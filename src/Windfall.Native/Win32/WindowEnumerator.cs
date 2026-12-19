@@ -50,14 +50,14 @@ public static class WindowEnumerator
 
             list.Add(new WindowInfo(
                 Handle: hWnd.ToInt64(),
-                Title: excluded ? WindowInfo.Private : title,
+                Title: title,
                 ProcessName: procName,
                 ProcessId: (int)pid,
                 Bounds: bounds,
                 IsForeground: hWnd == fg,
                 IsMinimized: NativeMethods.IsIconic(hWnd),
                 IsElevated: elevated,
-                IsPrivacyExcluded: excluded));
+                IsPrivacyExcluded: excluded).Discreet);
 
             return true;
         }, nint.Zero);
@@ -79,14 +79,35 @@ public static class WindowEnumerator
 
         return new WindowInfo(
             Handle: hWnd.ToInt64(),
-            Title: excluded ? WindowInfo.Private : title,
+            Title: title,
             ProcessName: procName,
             ProcessId: (int)pid,
             Bounds: bounds,
             IsForeground: hWnd == NativeMethods.GetForegroundWindow(),
             IsMinimized: NativeMethods.IsIconic(hWnd),
             IsElevated: elevated,
-            IsPrivacyExcluded: excluded);
+            IsPrivacyExcluded: excluded).Discreet;
+    }
+
+    /// <summary>Where on the screen there is something private, also in windows without a title and in the menus and messages that belong to a private window.</summary>
+    public static IReadOnlyList<ScreenRect> ListPrivatePlaces(WindfallConfig config)
+    {
+        var places = new List<ScreenRect>();
+        NativeMethods.EnumWindows((hWnd, _) =>
+        {
+            if (!NativeMethods.IsWindowVisible(hWnd) || NativeMethods.IsIconic(hWnd)) return true;
+            if (NativeMethods.DwmGetWindowAttribute(hWnd, NativeMethods.DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
+            if (!IsPrivate(hWnd) && !(NativeMethods.GetAncestor(hWnd, NativeMethods.GA_ROOTOWNER) is var owner && owner != hWnd && owner != nint.Zero && IsPrivate(owner))) return true;
+            if (GetAccurateWindowBounds(hWnd) is { IsEmpty: false } place) places.Add(place);
+            return true;
+        }, nint.Zero);
+        return places;
+
+        bool IsPrivate(nint hWnd)
+        {
+            NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
+            return pid != Environment.ProcessId && ConfigLoader.IsWindowPrivacyExcluded(GetProcessName((int)pid), GetWindowTitle(hWnd), config);
+        }
     }
 
     public static WindowInfo? GetForegroundWindowInfo(WindfallConfig config)
@@ -222,7 +243,7 @@ public static class WindowEnumerator
     }
 
     /// <summary>The title as it can be told to the assistant.</summary>
-    public static string GetTitleToTell(nint hWnd) => GetWindowInfo(hWnd, ConfigLoader.LoadEffective(null))?.Title ?? "the window";
+    public static string GetTitleToTell(nint hWnd, WindfallConfig config) => GetWindowInfo(hWnd, config)?.Title ?? "the window";
 
     /// <summary>The title as it is, also that of a private window: to compare with, not to pass on.</summary>
     public static string GetWindowTitle(nint hWnd)

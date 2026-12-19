@@ -72,14 +72,14 @@ Antigravity and Claude Code have been tried with real requests. The others follo
 { "assistantCommand": "my-assistant --acp" }
 ```
 
-What goes to the assistant: what you said, the name of the window in front and its controls, the names of the other windows, the text you have selected and the text in the field you are writing in. When the question is about how something looks, or the window has few controls to read, a picture of it too. Passwords are left out, and so is everything in password managers, BankID, online banks and private browsing, the name of the window included.
+What goes to the assistant: what you said, the name of the window in front and its controls, the names of the other windows, the text you have selected, the text in the field you are writing in and what you have asked Windfall to remember. When the question is about how something looks, or the window has few controls to read, a picture of it too. Passwords are left out, and so is everything in password managers, BankID, online banks and private browsing, the name of the window included.
 
 ## What it checks
 
 - **The control it was shown is the control it presses.** If the control is gone, says something else, or a name fits more than one, nothing is pressed and the assistant is told why.
 - **It asks before it sends, pays, deletes, installs or runs something.** Buttons are judged in the same 25 languages and Norwegian, and a plain *OK* or *Yes* by the question next to it. You can choose to be asked only about the serious ones, or to have Windfall do nothing and just tell.
 - **A yes is a mouse click.** The question never takes the keyboard, so typing cannot answer it. It closes as a no on `Esc` or after a minute, and nothing else runs while it is open.
-- **Anything the assistant wants to do by other means**, such as running a command or changing a file, is asked about first.
+- **Anything the assistant wants to do by other means**, such as running a command, changing a file or looking something up, is asked about first. Windfall sets the assistant to ask, also when you have told it to go on by itself in your other work. What it finds harmless, such as reading a file, it can still do without asking. If you have chosen to be asked only about the serious things, it may look things up without asking.
 - **Password fields and private windows are closed to it** in every mode.
 - **It says what it saw.** Typed text and tick boxes are read back, and after a click the window is watched for a change. The assistant is told whether the result was seen.
 - **Your clipboard comes back** after a paste, with pictures, files and formatting.

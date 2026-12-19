@@ -126,7 +126,7 @@
                     <ComboBox x:Name="Model" Style="{StaticResource Choice}" AutomationProperties.Name="Model" SelectionChanged="OnModel"/>
                     <StackPanel Style="{StaticResource Text}">
                         <TextBlock Text="Model"/>
-                        <TextBlock Style="{StaticResource Why}" Text="Automatic is quick with small things."/>
+                        <TextBlock x:Name="ModelNote" Style="{StaticResource Why}"/>
                     </StackPanel>
                 </DockPanel>
                 <DockPanel Style="{StaticResource Row}">

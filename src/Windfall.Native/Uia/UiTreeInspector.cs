@@ -337,7 +337,8 @@ public sealed class UiTreeInspector
             {
                 var caps = DetectCapabilities(element, isPassword);
                 string? value = null;
-                if (isPassword)
+                // A key or a code can be in a field Windows does not know to be secret.
+                if (isPassword || RiskPolicyEngine.IsPasswordTarget(new UiElementNode(0, typeName, name, automationId, null, bounds, isEnabled, isFocusable, false, isOffscreen, depth, parentId)))
                 {
                     value = "[REDACTED_PASSWORD]";
                 }

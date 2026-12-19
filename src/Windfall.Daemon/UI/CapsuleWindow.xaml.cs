@@ -75,6 +75,9 @@ public partial class CapsuleWindow : Window
     /// <summary>Whether everything is stopped until the user says otherwise. "Resume" then stays where it is, whatever else there is to say.</summary>
     public Func<bool>? IsStopped { get; set; }
 
+    /// <summary>What is being worked on, or null. Work that goes on has its Stop button on the screen, whatever came and went on top of it.</summary>
+    public Func<string?>? WorkingOn { get; set; }
+
     /// <summary>Keeps the leaf on the screen when nothing is going on.</summary>
     public bool StaysOnScreen { get; set; }
 
@@ -105,7 +108,7 @@ public partial class CapsuleWindow : Window
             Face.Done => TimeSpan.FromSeconds(2.5),
             Face.Paused => TimeSpan.FromSeconds(4),
             Face.Notice or Face.Trouble => TimeSpan.FromSeconds(Math.Clamp(3 + text.Length / 14.0, 4, 12)),
-            // The assistant may never say that it is done. Nobody should have to look at that for ever.
+            // An assistant in a program of its own may never say that it is done. Nobody should have to look at that for ever.
             Face.Working => TimeSpan.FromMinutes(3),
             Face.Guide => TimeSpan.FromSeconds(90),
             _ => null
@@ -126,6 +129,8 @@ public partial class CapsuleWindow : Window
     /// <param name="serious">True when it cannot be undone or costs money.</param>
     public Task<bool> AskAsync(string question, string reason, string yes = "Go ahead", bool serious = false)
     {
+        // Stopped is stopped, and "Resume" stays where it is.
+        if (IsStopped?.Invoke() == true) return Task.FromResult(false);
         // An answer the question comes in the way of is shown again afterwards.
         var unread = Face == Face.Answer ? (TextNow, BodyText, TimeSpan.Zero) : _unread;
         _unread = null;
@@ -146,6 +151,9 @@ public partial class CapsuleWindow : Window
 
     /// <summary>Closes the question with a no. Safe to call at any time.</summary>
     public void Deny() => Reply(false);
+
+    /// <summary>Closes that question with a no, and leaves alone one that has come after it.</summary>
+    public void Deny(Task<bool> question) { if (_question?.Task == question) Reply(false); }
 
     private void Reply(bool yes)
     {
@@ -195,7 +203,8 @@ public partial class CapsuleWindow : Window
     private void Settle()
     {
         Face = Face.Rest;
-        Say(IsAwake?.Invoke() == true ? Face.Listening : Face.Rest);
+        if (WorkingOn?.Invoke() is { } work) Say(Face.Working, work);
+        else Say(IsAwake?.Invoke() == true ? Face.Listening : Face.Rest);
     }
 
     private void StayFor(TimeSpan? time)

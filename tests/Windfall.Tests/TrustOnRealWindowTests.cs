@@ -35,7 +35,7 @@ public sealed class TrustOnRealWindowTests : IDisposable
         _inspector = new UiTreeInspector(_registry);
         _executor = new InputExecutor(_registry, _inspector, new ScreenCapturer(_registry), new RiskPolicyEngine(), new GlobalInputGuard(), new AuditLogger(_auditPath), _macros)
         {
-            ConfirmationHandler = (_, decision, _) =>
+            ConfirmationHandler = (_, decision, _, _) =>
             {
                 // The build server runs everything as administrator, and then Windfall asks before touching any window. That comes after all other questions.
                 if (Environment.IsPrivilegedProcess && decision.Reason.Contains("runs as administrator")) return Task.FromResult(true);
@@ -124,7 +124,7 @@ public sealed class TrustOnRealWindowTests : IDisposable
     public async Task AYes_DoesNotCoverAButtonThatChangedWhileTheQuestionWasOpen()
     {
         var send = Find(Look(), "Skicka").Id;
-        _executor.ConfirmationHandler = (_, _, _) =>
+        _executor.ConfirmationHandler = (_, _, _, _) =>
         {
             _window.Run(w => w.Send.Content = "Skicka till alla");
             return Task.FromResult(true);
@@ -142,7 +142,7 @@ public sealed class TrustOnRealWindowTests : IDisposable
         var tree = Look();
         var open = new TaskCompletionSource();
         var answer = new TaskCompletionSource<bool>();
-        _executor.ConfirmationHandler = (_, _, _) => { open.SetResult(); return answer.Task; };
+        _executor.ConfirmationHandler = (_, _, _, _) => { open.SetResult(); return answer.Task; };
 
         var asking = Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: Find(tree, "Skicka").Id));
         await open.Task.WaitAsync(TimeSpan.FromSeconds(5));

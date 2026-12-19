@@ -39,7 +39,8 @@ public static class AssistantPrompt
         text.AppendLine($"The user said: \"{said}\"").AppendLine();
 
         text.AppendLine("ON THE SCREEN");
-        text.AppendLine(world.ActiveWindow is { } window
+        text.AppendLine(world.ActiveWindow is { IsPrivacyExcluded: true } ? "Window in front: a private one, which can be neither read nor controlled"
+            : world.ActiveWindow is { } window
             ? $"Window in front: \"{window.Title}\" ({window.ProcessName}, windowHandle={window.Handle}{(window.IsElevated ? ", runs as administrator and cannot be controlled" : "")})"
             : "Window in front: none, the desktop is showing");
         if (hasPicture) text.AppendLine("A picture of that window is attached.");
@@ -47,7 +48,7 @@ public static class AssistantPrompt
         if (world.FocusedInput is { } field)
             text.AppendLine($"The text cursor is in: {field.ControlType} \"{PlainText(field.Name, 80)}\" at ({field.Bounds.CenterX},{field.Bounds.CenterY}), which {(string.IsNullOrEmpty(field.CurrentText) ? "is empty" : $"holds \"{PlainText(field.CurrentText, 1500)}\"")}");
 
-        var others = world.VisibleWindows.Where(w => w.Handle != world.ActiveWindow?.Handle).Take(12).ToArray();
+        var others = world.VisibleWindows.Where(w => w.Handle != world.ActiveWindow?.Handle && !w.IsPrivacyExcluded).Take(12).ToArray();
         if (others.Length > 0)
         {
             text.AppendLine("Other windows:");

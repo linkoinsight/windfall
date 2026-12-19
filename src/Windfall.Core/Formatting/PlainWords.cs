@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Windfall.Core.Assistants;
 using Windfall.Core.Models;
@@ -41,8 +42,12 @@ public static partial class PlainWords
             "move" => ("move this", "Move it"),
             _ => ("do this", "Let it")
         };
-        return new Question($"Let {assistant} {text}?", step.What, yes, step.Kind is "execute" or "delete");
+        return new Question($"Let {assistant} {text}?", AsWritten(step.What), yes, step.Kind is "execute" or "delete");
     }
+
+    /// <summary>With the characters that cannot be seen, some of which make a text look like another one.</summary>
+    private static string AsWritten(string text) =>
+        string.Concat(text.Replace("\r\n", "\n").Select(c => c is not ('\n' or '\t') && CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.Format or UnicodeCategory.Control ? $"\\u{(int)c:X4}" : c.ToString()));
 
     /// <summary>An everyday command as something that has been done: "Open Spotify" becomes "Opened Spotify".</summary>
     public static string Done(string command)

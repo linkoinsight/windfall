@@ -7,7 +7,7 @@ public sealed record AssistantChoice(string? Id = null, string? Command = null, 
 /// The assistant in use: has it ready when the user begins to talk, gives it one request at a time, and lets it go when it has not been
 /// needed for a while.
 /// </summary>
-public sealed class AssistantDesk : IAsyncDisposable
+public sealed class AssistantDesk : IAsyncDisposable, IDisposable
 {
     private readonly string _toolsFile, _folder;
     private readonly Func<AssistantChoice> _choice;
@@ -15,10 +15,12 @@ public sealed class AssistantDesk : IAsyncDisposable
     private readonly Func<Assistant, string, AssistantClient.Line>? _start;
     private readonly TimeSpan _restAfter;
     private readonly Timer _rest;
-    private readonly Lock _gate = new();
 
+    // Held for a moment at a time, for a stop has to get through at once: nothing is started, looked for or told while it is.
+    private readonly Lock _gate = new();
     private (AssistantChoice Choice, AssistantClient Client)? _current;
     private CancellationTokenSource? _request;
+    private bool _disposed;
 
     /// <param name="choice">What the user has chosen, asked for anew each time.</param>
     public AssistantDesk(string toolsFile, string folder, Func<AssistantChoice> choice, Func<AssistantChoice, Assistant?>? find = null,
@@ -27,7 +29,7 @@ public sealed class AssistantDesk : IAsyncDisposable
         (_toolsFile, _folder, _choice, _start) = (toolsFile, folder, choice, start);
         _find = find ?? (c => AssistantCatalog.Choose(c.Id, c.Command));
         _restAfter = restAfter ?? TimeSpan.FromMinutes(20);
-        _rest = new Timer(_ => { if (!IsBusy) Drop(); });
+        _rest = new Timer(_ => Rest());
     }
 
     /// <summary>Asked before the assistant does something by itself, such as running a command.</summary>
@@ -39,38 +41,53 @@ public sealed class AssistantDesk : IAsyncDisposable
     /// <summary>The answer so far.</summary>
     public Action<string>? Writing { get; init; }
 
-    public bool IsBusy => _request is not null;
+    public bool IsBusy { get { lock (_gate) return _request is not null; } }
+
+    /// <summary>Goes off when what the assistant is doing just now is stopped or replaced.</summary>
+    public CancellationToken Stopping { get { lock (_gate) return _request?.Token ?? CancellationToken.None; } }
 
     /// <summary>Starts the program in the background. Nobody waits for it, so what goes wrong is told when something is asked.</summary>
-    public void GetReady() => _ = Task.Run(async () =>
-    {
-        if (Client() is not { } client) return;
-        try { await client.PrepareAsync(); }
-        catch (Exception ex) when (ex is AssistantProblem or ObjectDisposedException) { /* Told when it matters. */ }
-    });
+    public void GetReady() => _ = Task.Run(ModelsAsync);
 
     /// <summary>Asks. Something asked while an answer is on its way takes its place.</summary>
+    /// <param name="make">Puts the request together. Done when it can already be stopped, so that a stop while the screen is being read is not lost.</param>
     /// <exception cref="OperationCanceledException">It was stopped, or something else was asked.</exception>
-    public async Task<(string Name, AssistantReply Reply)> AskAsync(AssistantRequest request)
+    public async Task<(string Name, AssistantReply Reply)> AskAsync(Func<AssistantRequest> make)
     {
-        var client = Client() ?? throw new AssistantProblem(
-            "Windfall needs an assistant for this, such as Antigravity, GitHub Copilot or Claude Code.") { NothingInstalled = true };
         var mine = new CancellationTokenSource();
         CancellationTokenSource? before;
         lock (_gate) (before, _request) = (_request, mine);
         before?.Cancel();
-        try { return (client.Name, await client.AskAsync(request, mine.Token)); }
+        try
+        {
+            var client = Client(mine) ?? throw Missing(_choice());
+            var request = make();
+            mine.Token.ThrowIfCancellationRequested();
+            return (client.Name, await client.AskAsync(request, mine.Token));
+        }
+        // It went wrong, but only after it was stopped, and then there is nobody to tell.
+        catch (AssistantProblem) when (mine.IsCancellationRequested) { throw new OperationCanceledException(mine.Token); }
         finally
         {
-            lock (_gate) if (_request == mine) _request = null;
-            _rest.Change(_restAfter, Timeout.InfiniteTimeSpan);
+            lock (_gate)
+            {
+                if (_request == mine) _request = null;
+                RestLater();
+            }
         }
     }
+
+    private static AssistantProblem Missing(AssistantChoice choice) =>
+        !string.IsNullOrWhiteSpace(choice.Command) ? new AssistantProblem("The assistant in your configuration file was not found.")
+        : !string.IsNullOrWhiteSpace(choice.Id) ? new AssistantProblem($"{AssistantCatalog.NameOf(choice.Id)} was not found on this computer. Choose another in the settings.") { ChosenIsGone = true }
+        : new AssistantProblem("Windfall needs an assistant for this, such as Antigravity, GitHub Copilot or Claude Code.") { NothingInstalled = true };
 
     /// <summary>Stops what is being done, if anything is.</summary>
     public void Cancel()
     {
-        lock (_gate) _request?.Cancel();
+        CancellationTokenSource? request;
+        lock (_gate) request = _request;
+        request?.Cancel();
     }
 
     /// <summary>What has been said so far is forgotten.</summary>
@@ -82,48 +99,85 @@ public sealed class AssistantDesk : IAsyncDisposable
     /// <summary>The models of the assistant in use, which has to be started to tell.</summary>
     public async Task<IReadOnlyList<AssistantModel>> ModelsAsync()
     {
-        if (Client() is not { } client) return [];
-        try { await client.PrepareAsync(); }
-        catch (Exception ex) when (ex is AssistantProblem or ObjectDisposedException) { return []; }
-        return client.Models;
+        try
+        {
+            if (Client() is not { } client) return [];
+            await client.PrepareAsync();
+            return client.Models;
+        }
+        catch (Exception ex) when (ex is AssistantProblem or ObjectDisposedException) { return []; /* Told when something is asked. */ }
     }
 
-    private AssistantClient? Client()
+    private AssistantClient? Client(CancellationTokenSource? mine = null)
     {
+        var choice = _choice();
         lock (_gate)
         {
-            var choice = _choice();
-            if (_current is { } current && current.Choice == choice) return current.Client;
-            if (_find(choice) is not { } assistant) return null;
-            Drop();
-            var client = new AssistantClient(assistant, _toolsFile, _folder, choice.Model, start: _start)
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_current is { } current && current.Choice == choice)
             {
-                MayDo = async (step, ct) => MayDo is { } ask && await ask(assistant.Name, step, ct)
-            };
-            client.Doing += what => Doing?.Invoke(what);
-            client.Writing += text => Writing?.Invoke(text);
-            _current = (choice, client);
-            return client;
+                RestLater();
+                return current.Client;
+            }
         }
-    }
 
-    private void Drop()
-    {
+        if (_find(choice) is not { } assistant) return null;
+        var client = new AssistantClient(assistant, _toolsFile, _folder, choice.Model, start: _start)
+        {
+            MayDo = async (step, ct) => MayDo is { } ask && await ask(assistant.Name, step, ct)
+        };
+        client.Doing += what => Doing?.Invoke(what);
+        client.Writing += text => Writing?.Invoke(text);
+
+        AssistantClient? old;
+        CancellationTokenSource? orphan;
         lock (_gate)
         {
-            if (_current is { } old) _ = old.Client.DisposeAsync().AsTask();
-            _current = null;
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            // Somebody else was quicker. This one has not been started, so there is nothing to clear away.
+            if (_current is { } other && other.Choice == choice) return other.Client;
+            old = _current?.Client;
+            orphan = old is not null && _request != mine ? _request : null;
+            _current = (choice, client);
+            RestLater();
         }
+        orphan?.Cancel();
+        if (old is not null) _ = old.DisposeAsync().AsTask();
+        return client;
     }
 
-    public async ValueTask DisposeAsync()
+    private void RestLater() { if (!_disposed) _rest.Change(_restAfter, Timeout.InfiniteTimeSpan); }
+
+    private void Rest()
     {
-        await _rest.DisposeAsync();
-        Cancel();
-        AssistantClient? client;
-        lock (_gate) (client, _current) = (_current?.Client, null);
-        if (client is not null) await client.DisposeAsync();
+        AssistantClient? old;
+        lock (_gate)
+        {
+            if (_disposed) return;
+            if (_request is not null) { RestLater(); return; }
+            (old, _current) = (_current?.Client, null);
+        }
+        if (old is not null) _ = old.DisposeAsync().AsTask();
     }
+
+    private AssistantClient? End()
+    {
+        AssistantClient? client;
+        CancellationTokenSource? request;
+        lock (_gate)
+        {
+            _disposed = true;
+            (client, _current, request) = (_current?.Client, null, _request);
+        }
+        _rest.Dispose();
+        request?.Cancel();
+        return client;
+    }
+
+    public async ValueTask DisposeAsync() { if (End() is { } client) await client.DisposeAsync(); }
+
+    /// <summary>For when Windfall itself is ending: the assistant's program has ended when this returns.</summary>
+    public void Dispose() => End()?.Dispose();
 
     /// <summary>Windfall.Mcp.exe, which gives the assistant its hands: beside Windfall, where the installers put it, or where it is built.</summary>
     public static string ToolsFile(string programFolder)

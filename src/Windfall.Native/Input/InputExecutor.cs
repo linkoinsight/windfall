@@ -30,7 +30,7 @@ public sealed partial class InputExecutor
     private readonly SemaphoreSlim _turn = new(1, 1);
     private volatile bool _awaitingApproval;
 
-    public Func<ActionStep, RiskDecision, Question, Task<bool>>? ConfirmationHandler { get; set; }
+    public Func<ActionStep, RiskDecision, Question, CancellationToken, Task<bool>>? ConfirmationHandler { get; set; }
 
     /// <summary>
     /// Non-blocking 60fps AI Virtual Cursor overlay callback (targetBounds, label, usedDirectUia).
@@ -59,6 +59,19 @@ public sealed partial class InputExecutor
         _guard = guard;
         _audit = audit;
         _macros = macros;
+    }
+
+    /// <summary>Asks about something that is done elsewhere. Nothing here moves while the question is open, and there is one question at a time.</summary>
+    public async Task<bool> AskAloneAsync(Func<Task<bool>> ask, CancellationToken ct)
+    {
+        await _turn.WaitAsync(ct);
+        _awaitingApproval = true;
+        try { return await ask(); }
+        finally
+        {
+            _awaitingApproval = false;
+            _turn.Release();
+        }
     }
 
     public async Task<ActionBatchResult> ExecuteBatchAsync(
@@ -118,7 +131,7 @@ public sealed partial class InputExecutor
                 var step = AsTypedText(request.Steps[i]);
 
                 // Keys and text without a target go to the window the user was in when they asked, not to whatever came up since.
-                if (effectiveMode != SafetyMode.DryRun && await BringBackAsync(step, expectedWindow, ct) is { } lost)
+                if (effectiveMode != SafetyMode.DryRun && await BringBackAsync(step, expectedWindow, config, ct) is { } lost)
                 {
                     outcomes.Add(Refusal(i, step, "wrong_window", lost));
                     return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, lost, outcomes);
@@ -168,7 +181,7 @@ public sealed partial class InputExecutor
 
                 if (decision.RequiresConfirmation)
                 {
-                    var approved = await AskUserAsync(step, decision, PlainWords.Ask(step, targetEl, window, decision));
+                    var approved = await AskUserAsync(step, decision, PlainWords.Ask(step, targetEl, window, decision), ct);
 
                     if (_guard.IsEmergencyStopped)
                         return Finish(false, false, true, false, false, batchClock.ElapsedMilliseconds, "Halted by emergency stop (Esc x2).", outcomes);
@@ -252,7 +265,7 @@ public sealed partial class InputExecutor
         step.ElementId is null && string.IsNullOrWhiteSpace(step.TargetName) &&
         (RiskPolicyEngine.UsesKeyboard(step) || (step.X is not null && step.Kind is not (ActionKind.HoverXy or ActionKind.Scroll)));
 
-    private async Task<bool> AskUserAsync(ActionStep step, RiskDecision decision, Question question)
+    private async Task<bool> AskUserAsync(ActionStep step, RiskDecision decision, Question question, CancellationToken ct)
     {
         _guard.EndAgentActionWindow();
         StateChangedHandler?.Invoke(AgentVisualState.AwaitingConfirmation, decision.Reason);
@@ -260,7 +273,7 @@ public sealed partial class InputExecutor
             return false;
 
         _awaitingApproval = true;
-        try { return await ConfirmationHandler(step, decision, question); }
+        try { return await ConfirmationHandler(step, decision, question, ct); }
         finally { _awaitingApproval = false; }
     }
 
@@ -441,7 +454,7 @@ public sealed partial class InputExecutor
     private static partial Regex Counter();
 
     /// <returns>Null when the right window is in front, otherwise why nothing may be typed.</returns>
-    private static async Task<string?> BringBackAsync(ActionStep step, nint expectedWindow, CancellationToken ct)
+    private static async Task<string?> BringBackAsync(ActionStep step, nint expectedWindow, WindfallConfig config, CancellationToken ct)
     {
         if (!RiskPolicyEngine.UsesKeyboard(step) || step.ElementId is not null || !string.IsNullOrWhiteSpace(step.TargetName) || step.X is not null)
             return null;
@@ -453,7 +466,7 @@ public sealed partial class InputExecutor
         WindowEnumerator.FocusWindow(hWnd);
         return await WaitUntilForegroundAsync(hWnd, 500, ct)
             ? null
-            : $"Nothing typed: the window this was meant for ('{WindowEnumerator.GetTitleToTell(hWnd)}') is not in front and could not be brought there.";
+            : $"Nothing typed: the window this was meant for ('{WindowEnumerator.GetTitleToTell(hWnd, config)}') is not in front and could not be brought there.";
     }
 
     /// <summary>"Page Down" is a key with a space in its name. A sentence sent as a key combination is text; it is judged and typed as text.</summary>
@@ -623,7 +636,7 @@ public sealed partial class InputExecutor
 
             case ActionKind.TypeText:
             case ActionKind.SetValueOrType:
-                return await TypeAsync(index, step, target, ct);
+                return await TypeAsync(index, step, target, config, ct);
 
             case ActionKind.OpenUrl:
                 return await OpenUrlAsync(index, step, hasFollowUp, config, ct);
@@ -636,7 +649,7 @@ public sealed partial class InputExecutor
                 if (UnknownKey(step.Keys) is { } unknown)
                     return new ActionStepOutcome(index, step.Kind, false, false, false, "unknown_key", $"Nothing pressed: there is no key called '{unknown}'.");
 
-                if (InFrontOfTarget(target) is { } moved)
+                if (InFrontOfTarget(target, config) is { } moved)
                     return new ActionStepOutcome(index, step.Kind, false, false, false, "wrong_window", moved);
 
                 return SendKeyCombo(step.Keys)
@@ -684,7 +697,7 @@ public sealed partial class InputExecutor
                 if (hWnd == nint.Zero)
                     return new ActionStepOutcome(index, step.Kind, false, false, false, "window_not_found", $"Could not find open window '{step.AppOrTitle}'.");
 
-                return await FocusAndCheckAsync(index, step.Kind, hWnd, "ok", ct);
+                return await FocusAndCheckAsync(index, step.Kind, hWnd, "ok", config, ct);
             }
 
             case ActionKind.OpenOrFocusApp:
@@ -694,7 +707,7 @@ public sealed partial class InputExecutor
                 if (existing == nint.Zero)
                     return await LaunchAsync(index, step, hasFollowUp, config, ct);
 
-                var focus = await FocusAndCheckAsync(index, step.Kind, existing, "focused_existing", ct);
+                var focus = await FocusAndCheckAsync(index, step.Kind, existing, "focused_existing", config, ct);
                 if (focus.Executed && step.OpenNewTabIfRunning)
                 {
                     if (!SendKeyCombo("ctrl+n")) return InputBlocked(index, step.Kind);
@@ -802,7 +815,7 @@ public sealed partial class InputExecutor
             ? $"Nothing clicked: '{Label(other.Node)}' lies on top of '{Label(el)}'."
             : null;
 
-    private async Task<ActionStepOutcome> TypeAsync(int index, ActionStep step, Target target, CancellationToken ct)
+    private async Task<ActionStepOutcome> TypeAsync(int index, ActionStep step, Target target, WindfallConfig config, CancellationToken ct)
     {
         var text = step.EffectiveText;
         var targetEl = target.Element;
@@ -830,7 +843,7 @@ public sealed partial class InputExecutor
             if (await FocusFieldAsync(step, targetEl, handle, target.Window, ct) is { } problem)
                 return new ActionStepOutcome(index, step.Kind, false, false, false, "focus_failed", problem, targetEl.Bounds);
         }
-        else if (InFrontOfTarget(target) is { } moved)
+        else if (InFrontOfTarget(target, config) is { } moved)
         {
             return new ActionStepOutcome(index, step.Kind, false, false, false, "wrong_window", moved);
         }
@@ -941,17 +954,17 @@ public sealed partial class InputExecutor
     private static bool SameText(string? a, string b) => a is not null && Squeeze(a) == Squeeze(b);
 
     /// <returns>Null while the window that was judged is still in front, otherwise why nothing is sent.</returns>
-    private static string? InFrontOfTarget(Target target)
+    private static string? InFrontOfTarget(Target target, WindfallConfig config)
     {
         if (target.Window is null) return null;
         var fg = NativeMethods.GetForegroundWindow();
-        return fg.ToInt64() == target.Window.Handle ? null : $"Nothing typed: '{WindowEnumerator.GetTitleToTell(fg)}' came in front of '{target.Window.Title}'.";
+        return fg.ToInt64() == target.Window.Handle ? null : $"Nothing typed: '{WindowEnumerator.GetTitleToTell(fg, config)}' came in front of '{target.Window.Title}'.";
     }
 
-    private static async Task<ActionStepOutcome> FocusAndCheckAsync(int index, ActionKind kind, nint hWnd, string status, CancellationToken ct)
+    private static async Task<ActionStepOutcome> FocusAndCheckAsync(int index, ActionKind kind, nint hWnd, string status, WindfallConfig config, CancellationToken ct)
     {
         WindowEnumerator.FocusWindow(hWnd);
-        var title = WindowEnumerator.GetTitleToTell(hWnd);
+        var title = WindowEnumerator.GetTitleToTell(hWnd, config);
         return await WaitUntilForegroundAsync(hWnd, 400, ct)
             ? new ActionStepOutcome(index, kind, true, false, false, status, $"'{title}' is in front.", null, true)
             : new ActionStepOutcome(index, kind, false, false, false, "focus_failed", $"'{title}' is open but Windows did not let it come to the front.", null, false);
@@ -1020,7 +1033,7 @@ public sealed partial class InputExecutor
         {
             await Task.Delay(75, ct);
             return new ActionStepOutcome(index, step.Kind, true, false, false, "launched_new",
-                $"'{WindowEnumerator.GetTitleToTell(NativeMethods.GetForegroundWindow())}' opened in {sw.ElapsedMilliseconds} ms.", null, true);
+                $"'{WindowEnumerator.GetTitleToTell(NativeMethods.GetForegroundWindow(), config)}' opened in {sw.ElapsedMilliseconds} ms.", null, true);
         }
 
         // Going on would type into whatever window happens to be in front.

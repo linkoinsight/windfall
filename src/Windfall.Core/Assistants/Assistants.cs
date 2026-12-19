@@ -3,7 +3,8 @@ namespace Windfall.Core.Assistants;
 /// <summary>A program that can do the thinking, and how to start it so that Windfall can talk to it.</summary>
 /// <param name="File">The full path of the program.</param>
 /// <param name="SignIn">The program that signs the user in when it is opened.</param>
-public sealed record Assistant(string Id, string Name, string File, IReadOnlyList<string> Arguments, string? SignIn = null);
+/// <param name="AskFirst">A name and a value among its surroundings that make it ask before it does something, for those that are told that way.</param>
+public sealed record Assistant(string Id, string Name, string File, IReadOnlyList<string> Arguments, string? SignIn = null, (string Name, string Value)? AskFirst = null);
 
 /// <summary>
 /// The assistants Windfall knows how to start. Each is the user's own, with the sign-in and the plan they already have. The commands are those of the
@@ -11,7 +12,7 @@ public sealed record Assistant(string Id, string Name, string File, IReadOnlyLis
 /// </summary>
 public static class AssistantCatalog
 {
-    private sealed record Known(string Id, string Name, string[] Commands, string[] Arguments, string? Needs = null);
+    private sealed record Known(string Id, string Name, string[] Commands, string[] Arguments, string? Needs = null, (string Name, string Value)? AskFirst = null);
 
     // In the order they are tried when nothing has been chosen.
     private static readonly Known[] All =
@@ -23,8 +24,9 @@ public static class AssistantCatalog
         new("codex", "Codex", ["npx"], ["-y", "@agentclientprotocol/codex-acp@2.16.1"], Needs: "codex"),
         new("claude", "Claude Code", ["npx"], ["-y", "@agentclientprotocol/claude-agent-acp@0.118.1"], Needs: "claude"),
         new("gemini", "Gemini CLI", ["gemini"], ["--acp"]),
-        new("goose", "Goose", ["goose"], ["acp"]),
-        new("opencode", "OpenCode", ["opencode"], ["acp"]),
+        // Unless told otherwise, these two do everything without asking.
+        new("goose", "Goose", ["goose"], ["acp"], AskFirst: ("GOOSE_MODE", "approve")),
+        new("opencode", "OpenCode", ["opencode"], ["acp"], AskFirst: ("OPENCODE_PERMISSION", """{"bash":"ask","edit":"ask","webfetch":"ask"}""")),
         new("qwen", "Qwen Code", ["qwen"], ["--acp"]),
         new("kimi", "Kimi", ["kimi"], ["acp"]),
         new("cline", "Cline", ["cline"], ["--acp"]),
@@ -38,7 +40,10 @@ public static class AssistantCatalog
         [.. All.Where(k => k.Needs is null || Find(k.Needs, folders) is not null)
             .Select(k => (Known: k, File: k.Commands.Select(c => Find(c, folders)).FirstOrDefault(f => f is not null)))
             .Where(k => k.File is not null)
-            .Select(k => new Assistant(k.Known.Id, k.Known.Name, k.File!, k.Known.Arguments, k.Known.Needs is { } needs ? Find(needs, folders) : k.File))];
+            .Select(k => new Assistant(k.Known.Id, k.Known.Name, k.File!, k.Known.Arguments, k.Known.Needs is { } needs ? Find(needs, folders) : k.File, k.Known.AskFirst))];
+
+    /// <summary>What a known assistant is called, also when it is not on the computer.</summary>
+    public static string NameOf(string id) => All.FirstOrDefault(k => k.Id.Equals(id, StringComparison.OrdinalIgnoreCase))?.Name ?? id;
 
     /// <summary>The chosen one, the first there is when none has been chosen, or null when there is none.</summary>
     /// <param name="command">A command line of the user's own, for an assistant that is not in the list.</param>
@@ -78,7 +83,7 @@ public static class AssistantCatalog
     }
 
     private static string? Find(string command, IReadOnlyList<string> folders) =>
-        folders.SelectMany(_ => (string[])[".exe", ".cmd", ".bat"], (folder, ext) => Path.Combine(folder, command + ext)).FirstOrDefault(File.Exists);
+        folders.SelectMany(_ => Path.GetExtension(command).ToLowerInvariant() is ".exe" or ".cmd" or ".bat" ? (string[])[""] : [".exe", ".cmd", ".bat"], (folder, ext) => Path.Combine(folder, command + ext)).FirstOrDefault(File.Exists);
 
     private static string[] Folders()
     {

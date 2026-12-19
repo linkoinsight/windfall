@@ -48,6 +48,7 @@ public partial class SettingsWindow : Window
     private readonly (string? Id, string Name)[] _assistants;
     private (string? Id, string Name)[] _models = [(null, "Automatic")];
     private bool _ready;
+    private int _fetch;
     private CancellationTokenSource? _hearing;
     private bool _choosingKeys, _typed;
 
@@ -67,16 +68,19 @@ public partial class SettingsWindow : Window
         Safety.SelectedIndex = Math.Max(0, Array.FindIndex(Safeties, s => s.Mode == config.DefaultSafetyMode));
         SafetyNote.Text = Safeties[Safety.SelectedIndex].Why;
 
+        var found = host.Assistants;
+        // One that has been taken off the computer is shown as what it is, so that another can be chosen.
+        var gone = config.Assistant is { Length: > 0 } chosen && found.All(a => !a.Id.Equals(chosen, StringComparison.OrdinalIgnoreCase)) ? chosen : null;
         _assistants = !string.IsNullOrWhiteSpace(config.AssistantCommand) ? [(null, "My own")]
-            : host.Assistants is { Count: > 0 } found ? [.. found.Select(a => ((string?)a.Id, a.Name))]
-            : [(null, "None found")];
+            : [.. gone is null ? [] : new[] { ((string?)gone, $"{AssistantCatalog.NameOf(gone)} (not found)") }, .. found.Select(a => ((string?)a.Id, a.Name))];
+        if (_assistants.Length == 0) _assistants = [(null, "None found")];
         Who.ItemsSource = _assistants.Select(a => a.Name).ToArray();
         Who.SelectedIndex = Math.Max(0, Array.FindIndex(_assistants, a => a.Id is not null && a.Id.Equals(config.Assistant, StringComparison.OrdinalIgnoreCase)));
         Who.IsEnabled = _assistants.Length > 1;
-        var any = _assistants[0].Id is not null || !string.IsNullOrWhiteSpace(config.AssistantCommand);
+        var any = found.Count > 0 || !string.IsNullOrWhiteSpace(config.AssistantCommand);
         WhoNote.Text = any ? "Does the thinking, with your own account." : "Install Antigravity, GitHub Copilot, Claude Code or another.";
         ModelRow.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
-        ShowModels([]);
+        ShowModels(null);
 
         Aloud.IsChecked = config.EnableLocalTts;
         Stays.IsChecked = config.KeepLeafOnScreen;
@@ -216,19 +220,24 @@ public partial class SettingsWindow : Window
         if (!_ready) return;
         // One assistant's models are not another's.
         _host.Change(c => c with { Assistant = _assistants[Who.SelectedIndex].Id, AssistantModel = null }, nameof(WindfallConfig.Assistant), nameof(WindfallConfig.AssistantModel));
-        ShowModels([]);
+        ShowModels(null);
         FetchModels();
     }
 
     private async void FetchModels()
     {
-        var who = Who.SelectedIndex;
-        var models = await _host.ModelsAsync();
-        if (IsLoaded && Who.SelectedIndex == who) ShowModels(models);
+        var mine = ++_fetch;
+        IReadOnlyList<AssistantModel> models = [];
+        try { models = await _host.ModelsAsync(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { /* "Automatic" works without knowing them. */ }
+        if (IsLoaded && mine == _fetch) ShowModels(models);
     }
 
-    private void ShowModels(IReadOnlyList<AssistantModel> models)
+    /// <param name="models">Null while they are being fetched.</param>
+    private void ShowModels(IReadOnlyList<AssistantModel>? models)
     {
+        ModelNote.Text = models is null ? "Looking up what there is to choose from…" : "Automatic is quick with small things.";
+        models ??= [];
         var chosen = _host.Config.AssistantModel;
         var ready = _ready;
         _ready = false;

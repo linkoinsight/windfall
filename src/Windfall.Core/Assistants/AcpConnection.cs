@@ -18,6 +18,9 @@ public sealed class AcpException(int code, string message) : Exception(message)
 /// </summary>
 public sealed class AcpConnection : IDisposable
 {
+    // Long enough for a busy computer. A program that has not read a line by then has stopped reading.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
+
     private readonly Stream _to;
     private readonly StreamReader _from;
     private readonly SemaphoreSlim _writing = new(1, 1);
@@ -62,14 +65,22 @@ public sealed class AcpConnection : IDisposable
     private async Task WriteAsync(JsonObject message)
     {
         var line = Encoding.UTF8.GetBytes(message.ToJsonString() + "\n");
-        await _writing.WaitAsync();
-        try
+        if (!await _writing.WaitAsync(Patience)) throw new IOException("The assistant has stopped reading.");
+        try { await Task.Run(WriteOutAsync).WaitAsync(Patience); }
+        catch (ObjectDisposedException ex) { throw new IOException("The assistant has closed.", ex); }
+        catch (TimeoutException ex)
+        {
+            // Half a line may have been written. Nothing can be said after that.
+            IsGone("The assistant has stopped reading.");
+            throw new IOException("The assistant has stopped reading.", ex);
+        }
+        finally { _writing.Release(); }
+
+        async Task WriteOutAsync()
         {
             await _to.WriteAsync(line);
             await _to.FlushAsync();
         }
-        catch (ObjectDisposedException ex) { throw new IOException("The assistant has closed.", ex); }
-        finally { _writing.Release(); }
     }
 
     private async Task ReadAsync()
@@ -82,21 +93,25 @@ public sealed class AcpConnection : IDisposable
                 // Some programs write a greeting or a warning among the messages.
                 try { message = JsonNode.Parse(line) as JsonObject; }
                 catch (JsonException) { continue; }
-                if (message is not null) Receive(message);
+                // One message that makes no sense is not the end of the conversation.
+                try { if (message is not null) Receive(message); }
+                catch (Exception ex) when (ex is not (OutOfMemoryException or IOException or ObjectDisposedException)) { }
             }
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException) { /* It has gone; those waiting are told below. */ }
-        finally
-        {
-            _closed.TrySetResult();
-            foreach (var waiting in _waiting.Values) waiting.TrySetException(new IOException("The assistant closed before it had answered."));
-        }
+        finally { IsGone("The assistant closed before it had answered."); }
+    }
+
+    private void IsGone(string why)
+    {
+        _closed.TrySetResult();
+        foreach (var waiting in _waiting.Values) waiting.TrySetException(new IOException(why));
     }
 
     private void Receive(JsonObject message)
     {
         var id = message["id"];
-        if (message["method"]?.GetValue<string>() is { } method)
+        if (message["method"].Text() is { } method)
         {
             var parameters = message["params"] as JsonObject ?? [];
             if (id is null) Told?.Invoke(method, parameters);
@@ -106,7 +121,7 @@ public sealed class AcpConnection : IDisposable
 
         if (id is not JsonValue value || !value.TryGetValue<long>(out var number) || !_waiting.TryGetValue(number, out var answer)) return;
         if (message["error"] is JsonObject error)
-            answer.TrySetException(new AcpException(error["code"]?.GetValue<int>() ?? 0, error["message"]?.GetValue<string>() ?? "The assistant reported an error."));
+            answer.TrySetException(new AcpException(error["code"] is JsonValue code && code.TryGetValue<int>(out var known) ? known : 0, error["message"].Text() ?? "The assistant reported an error."));
         else
             answer.TrySetResult(message["result"]?.DeepClone());
     }

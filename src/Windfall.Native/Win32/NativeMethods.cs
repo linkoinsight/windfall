@@ -262,6 +262,7 @@ public static class NativeMethods
     public static extern bool IsWindowVisible(nint hWnd);
 
     public const uint GA_ROOT = 2;
+    public const uint GA_ROOTOWNER = 3;
 
     [DllImport("user32.dll")]
     public static extern nint WindowFromPoint(POINT point);

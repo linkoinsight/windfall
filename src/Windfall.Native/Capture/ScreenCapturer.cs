@@ -152,11 +152,9 @@ public sealed class ScreenCapturer
 
     private static int ApplyPrivacyShield(Bitmap bitmap, ScreenRect captureBounds, WindfallConfig config)
     {
-        var excludedWindows = WindowEnumerator.ListVisibleWindows(config)
-            .Where(w => w.IsPrivacyExcluded && !w.IsMinimized && w.Bounds.Intersects(captureBounds))
-            .ToArray();
+        var places = WindowEnumerator.ListPrivatePlaces(config).Where(p => p.Intersects(captureBounds)).ToArray();
 
-        if (excludedWindows.Length == 0)
+        if (places.Length == 0)
             return 0;
 
         using var g = Graphics.FromImage(bitmap);
@@ -165,9 +163,9 @@ public sealed class ScreenCapturer
         using var textBrush = new SolidBrush(Color.FromArgb(245, 158, 11));
         using var font = new Font("Segoe UI", 12, FontStyle.Bold, GraphicsUnit.Pixel);
 
-        foreach (var win in excludedWindows)
+        foreach (var place in places)
         {
-            var inter = captureBounds.Intersect(win.Bounds);
+            var inter = captureBounds.Intersect(place);
             if (inter.IsEmpty) continue;
 
             var localRect = new Rectangle(
@@ -181,7 +179,7 @@ public sealed class ScreenCapturer
             g.DrawString("REDACTED — WINDFALL PRIVACY SHIELD", font, textBrush, localRect.X + 12, localRect.Y + 12);
         }
 
-        return excludedWindows.Length;
+        return places.Length;
     }
 
     public static int DrawSetOfMark(
