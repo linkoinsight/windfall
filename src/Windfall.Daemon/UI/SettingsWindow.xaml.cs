@@ -44,7 +44,7 @@ public partial class SettingsWindow : Window
     private readonly ISettingsHost _host;
     private readonly bool _ready;
     private CancellationTokenSource? _hearing;
-    private bool _choosingKeys;
+    private bool _choosingKeys, _typed;
 
     public SettingsWindow(ISettingsHost host)
     {
@@ -72,15 +72,15 @@ public partial class SettingsWindow : Window
         {
             _hearing?.Cancel();
             _host.ShortcutPaused = false;
-            if (!IsSaved) SavePhrase([]);
+            // Typed and not tried. One that was tried and not heard is not kept.
+            if (_typed) SavePhrase(Phrase.Text.Trim(), []);
         };
     }
-
-    private bool IsSaved => Phrase.Text.Trim() == _host.Config.WakePhrase;
 
     private void OnPhraseTyped(object sender, TextChangedEventArgs e)
     {
         if (!_ready) return;
+        _typed = true;
         PhraseNote.Text = WakePhrase.Problem(Phrase.Text) ?? Hint;
         Try.IsEnabled = WakePhrase.Problem(Phrase.Text) is null;
     }
@@ -91,6 +91,7 @@ public partial class SettingsWindow : Window
         if (_hearing is { } running) { running.Cancel(); return; }
         using var hearing = _hearing = new CancellationTokenSource(TimeSpan.FromSeconds(25));
         var phrase = Phrase.Text.Trim();
+        _typed = false;
         var heard = new List<string>();
         Try.Content = "Cancel";
         try
@@ -110,7 +111,7 @@ public partial class SettingsWindow : Window
 
         Try.Content = "Say it";
         if (heard.Count < 2) { PhraseNote.Text = "Not changed. Press “Say it” to try again."; return; }
-        SavePhrase([.. heard.Where(h => !new WakePhrase(phrase).TryStrip(h, out _)).Distinct()]);
+        SavePhrase(phrase, [.. heard.Where(h => !new WakePhrase(phrase).TryStrip(h, out _)).Distinct()]);
         PhraseNote.Text = $"From now on, say “{phrase}”.";
     }
 
@@ -120,9 +121,8 @@ public partial class SettingsWindow : Window
         return b.Length >= 4 && WakePhrase.Problem(said) is null && Letters.Distance(a, b, a.Length) <= Math.Max(2, a.Length / 2);
     }
 
-    private void SavePhrase(string[] heardAs)
+    private void SavePhrase(string phrase, string[] heardAs)
     {
-        var phrase = Phrase.Text.Trim();
         if (WakePhrase.Problem(phrase) is null)
             _host.Change(c => c with { WakePhrase = phrase, WakeHeardAs = heardAs }, nameof(WindfallConfig.WakePhrase), nameof(WindfallConfig.WakeHeardAs));
     }

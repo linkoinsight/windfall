@@ -71,6 +71,10 @@ public partial class App : Application, ISettingsHost
     // Told to close. Ctrl+Space brings it back.
     private volatile bool _switchedOff;
 
+    // New keys are being chosen, and pressing them must not start anything.
+    private volatile bool _shortcutPaused;
+    private readonly Lock _changing = new();
+
     // Somebody has pressed the keys and is looking at the screen.
     private volatile bool _someoneWaits;
     private (long Window, long AtMs)? _askedIn;
@@ -117,6 +121,7 @@ public partial class App : Application, ISettingsHost
         _capsule = new CapsuleWindow
         {
             IsAwake = () => _voice.IsSessionActive,
+            IsStopped = () => _inputGuard.IsEmergencyStopped && !_stoppedByVoice,
             StaysOnScreen = _config.KeepLeafOnScreen,
             Spot = _config.CapsuleAt is [var x, var y] ? new Point(x, y) : null
         };
@@ -205,7 +210,8 @@ public partial class App : Application, ISettingsHost
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "wake_word_triggered", _safetyMode.ToString(), "", "Windfall.Audio", heard, true));
         _voice.LocalStopWordTriggered += word =>
         {
-            _stoppedByVoice = true;
+            // Stopped with the keys or the button already: then saying it too does not make it any easier to lift.
+            if (!_inputGuard.IsEmergencyStopped) _stoppedByVoice = true;
             _inputGuard.TriggerEmergencyStop($"{VoiceStop} '{word}'");
         };
         _voice.NewWakePhraseRequested += ChangeWakePhrase;
@@ -221,8 +227,8 @@ public partial class App : Application, ISettingsHost
         _overlay.Ended += done =>
         {
             _visualState = RestingState;
-            if (done) _capsule.Say(Face.Working);
-            _capsule.Say(done ? Face.Done : Face.Rest, done ? "That was the last step" : "");
+            if (_capsule.Face == Face.Guide) _capsule.Dismiss();
+            if (done) _capsule.Say(Face.Done, "That was the last step");
         };
 
         SystemEvents.UserPreferenceChanged += OnLooksChanged;
@@ -258,7 +264,8 @@ public partial class App : Application, ISettingsHost
 
     private async Task ToggleListeningAsync()
     {
-        if (_inputGuard.IsEmergencyStopped) Resume();
+        // Turning the microphone off is not a way of going on.
+        if (_inputGuard.IsEmergencyStopped && !_voice.IsSessionActive) Resume();
         _someoneWaits = true;
         try
         {
@@ -317,6 +324,7 @@ public partial class App : Application, ISettingsHost
             _stoppedByVoice = false;
             _inputGuard.ResetSafetyLatches();
         }
+        if (_inputGuard.IsEmergencyStopped) return;
 
         if (AdaptiveBrainClassifier.TryMatchGearSwitchVoiceCommand(evt.Transcript, out var gear))
         {
@@ -400,25 +408,35 @@ public partial class App : Application, ISettingsHost
         Say(Face.Trouble, dispatch.Message);
     }
 
-    WindfallConfig ISettingsHost.Config => _config;
+    // As things are now, which an assistant may have made more careful and the user may have switched off.
+    WindfallConfig ISettingsHost.Config => _config with { DefaultSafetyMode = _safetyMode, EnableWakeWord = _config.EnableWakeWord && !_switchedOff };
 
     Task<string?> ISettingsHost.HearOnceAsync(CancellationToken ct) => Task.Run(() => _voice.HearOnceAsync(ct), CancellationToken.None);
 
-    bool ISettingsHost.ShortcutPaused { set => _inputGuard.Talk = value ? null : TalkKeys; }
+    bool ISettingsHost.ShortcutPaused { set { _shortcutPaused = value; _inputGuard.Talk = value ? null : TalkKeys; } }
 
     public void Change(Func<WindfallConfig, WindfallConfig> change, params string[] names)
     {
-        var before = _config;
-        _config = change(_config);
-        try { ConfigLoader.Change([.. names.Select(n => (n, typeof(WindfallConfig).GetProperty(n)!.GetValue(_config)))]); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Say(Face.Trouble, "That could not be saved, and lasts until Windfall is closed."); }
+        WindfallConfig before;
+        // The voice and the settings window each have their own thread.
+        lock (_changing)
+        {
+            before = _config;
+            _config = change(_config);
+            try { ConfigLoader.Change([.. names.Select(n => (n, typeof(WindfallConfig).GetProperty(n)!.GetValue(_config)))]); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Say(Face.Trouble, "That could not be saved, and lasts until Windfall is closed."); }
+        }
 
         _safetyMode = names.Contains(nameof(WindfallConfig.DefaultSafetyMode)) ? _config.DefaultSafetyMode : _safetyMode;
         _tts.Enabled = _config.EnableLocalTts;
-        _inputGuard.Talk = TalkKeys;
+        if (before.Hotkey != _config.Hotkey && !_shortcutPaused) _inputGuard.Talk = TalkKeys;
         _voice.EndAfterSilence = TimeSpan.FromSeconds(_config.EndSessionAfterSeconds);
         if (before.WakePhrase != _config.WakePhrase || before.WakeHeardAs != _config.WakeHeardAs) _voice.SetWakePhrase(new WakePhrase(_config.WakePhrase, _config.WakeHeardAs));
-        if (before.EnableWakeWord != _config.EnableWakeWord) _ = Task.Run(() => _voice.SetWakeWordEnabledAsync(_config.EnableWakeWord));
+        if (names.Contains(nameof(WindfallConfig.EnableWakeWord)))
+        {
+            if (_config.EnableWakeWord) _switchedOff = false;
+            _ = Task.Run(() => _voice.SetWakeWordEnabledAsync(_config.EnableWakeWord));
+        }
         _ = Dispatcher.BeginInvoke(() =>
         {
             if (before.KeepLeafOnScreen != _config.KeepLeafOnScreen)
@@ -454,7 +472,11 @@ public partial class App : Application, ISettingsHost
     private void SetUpTray()
     {
         _listenItem = new Forms.ToolStripMenuItem("Listen", null, (_, _) => _ = Task.Run(ToggleListeningAsync));
-        _wakeItem = new Forms.ToolStripMenuItem("", null, (_, _) => Change(c => c with { EnableWakeWord = !c.EnableWakeWord }, nameof(WindfallConfig.EnableWakeWord)));
+        _wakeItem = new Forms.ToolStripMenuItem("", null, (_, _) =>
+        {
+            var on = !(_config.EnableWakeWord && !_switchedOff);
+            Change(c => c with { EnableWakeWord = on }, nameof(WindfallConfig.EnableWakeWord));
+        });
         var menu = new Forms.ContextMenuStrip { Font = new Font("Segoe UI", 9.5f) };
         menu.Items.AddRange([
             _listenItem,
@@ -553,7 +575,7 @@ public partial class App : Application, ISettingsHost
                     if (greq is null)
                         return new IpcResponse(req.Id, false, null, "Invalid OverlayGuideRequest.");
 
-                    _visualState = AgentVisualState.GuideMode;
+                    if (greq.Annotations.Count > 0) _visualState = AgentVisualState.GuideMode;
                     await Dispatcher.InvokeAsync(() => _overlay.Guide(greq)).Task;
                     return new IpcResponse(req.Id, true, new JsonObject { ["shown"] = greq.Annotations.Count, ["autoAdvance"] = greq.AutoAdvanceSteps });
                 }

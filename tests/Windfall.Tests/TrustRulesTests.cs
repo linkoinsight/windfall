@@ -78,6 +78,9 @@ public sealed class TrustRulesTests
     [InlineData("Inbox (3) - Mail", "Inbox (4) - Mail", true)]
     [InlineData("*notes.txt - Notepad", "notes.txt - Notepad", true)]
     [InlineData("Invoice 12 - Shop", "My bank - Shop", false)]
+    [InlineData("Order #10 - Shop", "Order #99 - Shop", false)]
+    [InlineData("45% copied", "46 % copied", true)]
+    [InlineData("Radio 12:01 - Player", "Radio 12:02 - Player", true)]
     public void ATitle_IsTheSameWhenOnlyACountHasChanged(string before, string after, bool same) => Assert.Equal(same, InputExecutor.SameTitle(before, after));
 
     [Theory]

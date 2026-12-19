@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Windows.Automation;
 using Windfall.Core.Audit;
 using Windfall.Core.FastPath;
@@ -15,7 +16,7 @@ using Windfall.Native.Win32;
 
 namespace Windfall.Native.Input;
 
-public sealed class InputExecutor
+public sealed partial class InputExecutor
 {
     private readonly ElementRegistry _registry;
     private readonly UiTreeInspector _inspector;
@@ -423,14 +424,21 @@ public sealed class InputExecutor
 
         var same = now.Window?.Handle == before.Window?.Handle && SameTitle(now.Window?.Title, before.Window?.Title) &&
                    now.Element?.Name == before.Element?.Name && now.Element?.ControlType == before.Element?.ControlType &&
-                   now.Context.Focused?.Name == before.Context.Focused?.Name && now.Context.Focused?.ControlType == before.Context.Focused?.ControlType;
+                   now.Context.Focused?.Name == before.Context.Focused?.Name && now.Context.Focused?.ControlType == before.Context.Focused?.ControlType &&
+                   now.Context.DropTarget?.Name == before.Context.DropTarget?.Name && SameTitle(now.Context.NearbyText, before.Context.NearbyText);
         return same ? now : Target.Refuse("changed_while_waiting", "Nothing done: the window changed while the question was open. Ask again.", before.Element, before.Window);
     }
 
-    /// <summary>The same page or document, whatever has been added to its title since: a count of new messages, a mark for unsaved changes.</summary>
-    internal static bool SameTitle(string? a, string? b) => Letters(a) == Letters(b);
+    /// <summary>
+    /// The same page or document, whatever has been added to its title since: a count of new messages, how far something has come, a clock, a
+    /// mark for unsaved changes. Other numbers count: order 10 is not order 99.
+    /// </summary>
+    internal static bool SameTitle(string? a, string? b) => Essence(a) == Essence(b);
 
-    private static string Letters(string? title) => string.Concat((title ?? string.Empty).Where(char.IsLetter)).ToLowerInvariant();
+    private static string Essence(string? title) => string.Concat(Counter().Replace(title ?? string.Empty, " ").Where(char.IsLetterOrDigit)).ToLowerInvariant();
+
+    [GeneratedRegex(@"[(\[]\s*\d+\+?\s*[)\]]|\d+(?:[.,]\d+)?\s*%|\d{1,2}:\d{2}(?::\d{2})?")]
+    private static partial Regex Counter();
 
     /// <returns>Null when the right window is in front, otherwise why nothing may be typed.</returns>
     private static async Task<string?> BringBackAsync(ActionStep step, nint expectedWindow, CancellationToken ct)

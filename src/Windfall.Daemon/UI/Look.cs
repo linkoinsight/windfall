@@ -14,7 +14,10 @@ namespace Windfall.Daemon.UI;
 public static class Look
 {
     // Windows' own "decelerate": quick to come, and settles without a bounce.
-    private static readonly KeySpline Settle = new(0, 0, 0, 1);
+    private static readonly KeySpline Settle = Frozen(new KeySpline(0, 0, 0, 1));
+
+    // Otherwise it keeps hold of every animation that has ever used it.
+    private static T Frozen<T>(T thing) where T : Freezable { thing.Freeze(); return thing; }
 
     public static bool Moves => SystemParameters.ClientAreaAnimation;
 

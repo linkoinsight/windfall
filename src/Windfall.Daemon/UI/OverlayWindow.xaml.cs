@@ -40,8 +40,11 @@ public partial class OverlayWindow : Window
 
     public void Guide(OverlayGuideRequest request)
     {
-        if (request.ClearExisting) { _steps = []; Sheet.Children.Clear(); }
-        if (request.Annotations.Count == 0) return;
+        if (request.Annotations.Count == 0)
+        {
+            if (request.ClearExisting) Clear();
+            return;
+        }
 
         _steps = request.Annotations;
         _current = 0;

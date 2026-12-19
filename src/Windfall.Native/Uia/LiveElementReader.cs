@@ -143,9 +143,9 @@ public static class LiveElementReader
             var type = current.Current.ControlType;
             var isDialog = type == ControlType.Window;
             var bounds = current.Current.BoundingRectangle;
-            // "Don't ask again" stands in the same row as the button, and the question itself above them. A dialog is about as wide
-            // as its row of buttons; what is much wider is the page behind it.
-            if (found is not null && !isDialog && (type == ControlType.Document || bounds.IsEmpty || bounds.Width > width * 1.35 + 40)) return found;
+            // "Don't ask again" stands in the same row as the button, and the question itself above them. What is much wider than that
+            // row, and wider than dialogs are, is the page behind it.
+            if (found is not null && !isDialog && (type == ControlType.Document || bounds.IsEmpty || bounds.Width > Math.Max(width * 1.35 + 40, WidestDialog))) return found;
 
             var (text, length) = WordsIn(current);
             if (length >= 12 || isDialog)
@@ -157,6 +157,8 @@ public static class LiveElementReader
         }
         return found;
     }, 1500, out inTime);
+
+    private const double WidestDialog = 760;
 
     /// <summary>What is written there, without the words on the buttons themselves.</summary>
     private static (string Text, int Length) WordsIn(AutomationElement place)

@@ -25,6 +25,8 @@ public sealed class GlobalInputGuard : IDisposable
 
     private long _lastEscTickMs;
     private volatile bool _talkHeld;
+    private long _talkSeenMs;
+    private volatile Shortcut? _talk = Shortcut.Default;
     private volatile bool _isAgentActing;
     private volatile bool _emergencyStopLatched;
     private volatile bool _humanInterrupted;
@@ -40,7 +42,17 @@ public sealed class GlobalInputGuard : IDisposable
     public event Action<int, int>? PhysicalLeftClickObserved;
 
     /// <summary>Starts and ends listening from anywhere. Null while a new one is being chosen.</summary>
-    public Shortcut? Talk { get; set; } = Shortcut.Default;
+    public Shortcut? Talk
+    {
+        get => _talk;
+        set
+        {
+            // Those who have just chosen new keys are still holding them down, and do not mean to talk yet.
+            _talkHeld = value is not null && IsKeyDown(value.Key);
+            _talkSeenMs = Environment.TickCount64;
+            _talk = value;
+        }
+    }
 
     public bool IsEmergencyStopped => _emergencyStopLatched;
     public bool IsHumanInterrupted => _humanInterrupted;
@@ -212,7 +224,10 @@ public sealed class GlobalInputGuard : IDisposable
                     // 2. The talk shortcut. The program in front never sees it.
                     if (Talk is { } talk && talk.IsPressed(info.vkCode, IsKeyDown))
                     {
-                        if (!_talkHeld)
+                        // Windows repeats a held key at least once a second. After a longer silence it was let go where Windfall could not see it.
+                        var repeated = _talkHeld && now - _talkSeenMs < 1500;
+                        _talkSeenMs = now;
+                        if (!repeated)
                         {
                             _talkHeld = true;
                             ThreadPool.QueueUserWorkItem(_ => VoiceHotkeyTriggered?.Invoke());

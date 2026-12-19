@@ -67,6 +67,9 @@ public sealed class SpokenLanguageTests
     [InlineData("skriv om det här stycket så det blir kortare")]
     [InlineData("schreibe eine Nachricht an Peter")]
     [InlineData("write something polite to Anna")]
+    [InlineData("Write something nice")]
+    [InlineData("Google doesn't work")]
+    [InlineData("Cerca hay una farmacia")]
     [InlineData("skriv en kort hälsning till Per")]
     [InlineData("schreib etwas Nettes an Anna")]
     [InlineData("Google Chrome has crashed")]
@@ -137,6 +140,8 @@ public sealed class SpokenLanguageTests
     [InlineData("Hey Windfall", "He will fall off that ladder", false, "")]
     [InlineData("Hey Windfall", "So he finds all the files", false, "")]
     [InlineData("Hey Windfall", "He, Windfall, open Excel", true, "open Excel")]
+    [InlineData("Hey Windfall", "He winds all the clocks", false, "")]
+    [InlineData("Hey Peter", "He better come home", false, "")]
     [InlineData("Hey Nova", "Hey Nora, can you come here", false, "")]
     public void AnyPhrase_CanWakeIt(string phrase, string said, bool wakes, string rest)
     {
@@ -275,6 +280,44 @@ public sealed class VoiceSessionTests : IDisposable
             Assert.Equal(1, open());
             voice.StopSession();
             await voice.SetWakeWordEnabledAsync(false);
+            Assert.Equal(0, open());
+        }
+    }
+
+    [Fact]
+    public async Task TheMicrophone_IsNeverLeftOpen_HoweverFastItIsTurnedOnAndOff()
+    {
+        if (_voice is null) return;
+        var (voice, loaded, open) = Slow();
+        using (voice)
+        {
+            loaded.SetResult(new Deaf());
+            for (var round = 0; round < 25; round++)
+            {
+                var start = Task.Run(voice.StartSessionAsync);
+                var wake = Task.Run(() => voice.SetWakeWordEnabledAsync(true));
+                await Task.Delay(round);
+                voice.StopSession();
+                await voice.SetWakeWordEnabledAsync(false);
+                await Task.WhenAll(start, wake);
+                // Whichever came last has its way, and the microphone agrees with it.
+                Assert.Equal(voice.IsSessionActive || voice.IsWakeWordEnabled ? 1 : 0, open());
+                voice.StopSession();
+                await voice.SetWakeWordEnabledAsync(false);
+                Assert.Equal(0, open());
+            }
+        }
+    }
+
+    [Fact]
+    public async Task TryingAPhrase_CanBeCancelledWhileTheVoiceIsStillBeingFetched()
+    {
+        if (_voice is null) return;
+        var (voice, _, open) = Slow();
+        using (voice)
+        using (var cancel = new CancellationTokenSource(50))
+        {
+            Assert.Null(await voice.HearOnceAsync(cancel.Token));
             Assert.Equal(0, open());
         }
     }

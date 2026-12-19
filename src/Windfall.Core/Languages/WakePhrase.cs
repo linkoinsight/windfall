@@ -12,7 +12,7 @@ public sealed class WakePhrase
     {
         "hey", "hay", "he", "hej", "hei", "hi", "hello", "hallo", "halla", "ok", "okay", "okej", "yo", "hola", "ola", "ciao", "salut", "ahoj", "czesc", "oi", "ei", "ej", "moi", "terve", "привет", "привіт", "здравей", "γεια"
     };
-    // Also everyday words: "he will fall" is not "hey Windfall". After these the name has to be heard nearly right.
+    // Also everyday words: "he will fall" is not "hey Windfall". After these the name has to be heard nearly right, and after "he" exactly right.
     private static readonly HashSet<string> AlsoWords = new(StringComparer.Ordinal) { "he", "ei", "ej", "ok", "okay", "okej", "oi", "moi" };
     private static readonly HashSet<string> Fillers = new(StringComparer.Ordinal) { "um", "uh", "er", "ah", "oh", "yeah", "yes", "so", "well", "please", "eh", "ehm", "ja", "jo", "alltsa", "du" };
 
@@ -91,7 +91,7 @@ public sealed class WakePhrase
 
         var afterGreeting = Greetings.Contains(words[at]) ? at + 1 : at + 1 < words.Length && words[at] == "wake" && words[at + 1] == "up" ? at + 2 : 0;
         if (afterGreeting > 0 && afterGreeting < words.Length &&
-            (Match(words, afterGreeting, [_name], _ => _name.Length <= 4 ? 0 : _name.Length <= 6 || AlsoWords.Contains(words[at]) ? 1 : 2) ?? Match(words, afterGreeting, _heardAsName, _ => 0)) is { } greeted)
+            (Match(words, afterGreeting, [_name], _ => _name.Length <= 4 || words[at] == "he" ? 0 : _name.Length <= 6 || AlsoWords.Contains(words[at]) ? 1 : 2) ?? Match(words, afterGreeting, _heardAsName, _ => 0)) is { } greeted)
             return greeted;
 
         // Without the "hey" a name has to be long, or chosen to stand alone, and heard almost right.

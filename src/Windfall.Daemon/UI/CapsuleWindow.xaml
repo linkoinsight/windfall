@@ -44,7 +44,7 @@
             <Border.Effect><DropShadowEffect BlurRadius="22" ShadowDepth="5" Direction="270" Opacity="0.22"/></Border.Effect>
         </Border>
         <Border x:Name="Surface" CornerRadius="18" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
-                MinHeight="36" ClipToBounds="True" MouseLeftButtonDown="OnDrag" MouseEnter="OnPointerOver" MouseLeave="OnPointerAway">
+                MinHeight="36" ClipToBounds="True" MouseLeftButtonDown="OnGrab" MouseMove="OnPull" MouseLeftButtonUp="OnLetGo" LostMouseCapture="OnLost" MouseEnter="OnPointerOver" MouseLeave="OnPointerAway">
             <Canvas>
                 <Grid x:Name="Inside" MinHeight="34" MaxWidth="420" SizeChanged="OnInsideSized">
                     <Grid.ColumnDefinitions>

@@ -384,7 +384,7 @@ public static partial class LocalIntentRouter
 
     // "Write something polite to Anna", "skriv en kort hälsning till Per": a thing to make up, not the words to put down.
     private static readonly Regex SomethingToWrite = new(
-        @"^(?:(?:write|skriv|schreibe?|écris|écrivez|escribe|escreve|escreva|scrivi|schrijf|napisz|kirjoita)\s+(?:something|some|anything|an?|two|three|four|five|några?t?|någonting|nåt|en|ett|et|två|tre|fyra|fem|noe|noget|etwas|eine?n?|quelque chose|une?|algo|una|um|uma|qualcosa|uno|iets|een|coś|jotain)\s+\S+\s+\S|type of\s)",
+        @"^(?:(?:write|skriv|schreibe?|écris|écrivez|escribe|escreve|escreva|scrivi|schrijf|napisz|kirjoita)\s+(?:something|some|anything|an?|two|three|four|five|några?t?|någonting|nåt|en|ett|et|två|tre|fyra|fem|noe|noget|etwas|eine?n?|quelque chose|une?|algo|una|um|uma|qualcosa|uno|iets|een|coś|jotain)\s+\S|type of\s)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static bool AsksForWriting(string command) => WritingTask.IsMatch(command) || SomethingToWrite.IsMatch(command);

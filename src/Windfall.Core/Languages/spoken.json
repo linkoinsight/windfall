@@ -4,7 +4,7 @@
     "and": ["and", "then", "and then"],
     "unfinished": ["a", "an", "the", "to", "without", "in", "on", "at", "for", "with", "from", "into", "of", "by", "my", "your", "this", "that", "which", "if", "whether", "about", "like", "as", "and", "or", "but", "because", "so"],
     "open": ["open", "launch", "start"], "switch": ["switch to", "go to", "focus"], "click": ["click on", "click", "press", "tap", "select"], "type": ["type", "write"], "search": ["search for", "search the web for", "look up", "google"],
-    "notVerb": ["google chrome", "google drive", "google docs", "google sheets", "google maps", "google calendar", "google translate", "google meet", "google photos", "google home", "google is", "google was", "google has", "google and", "type of", "tape it", "tape the", "tape this", "select committee", "look up at"],
+    "notVerb": ["google chrome", "google drive", "google docs", "google sheets", "google maps", "google calendar", "google translate", "google meet", "google photos", "google home", "google account", "google is", "google was", "google has", "google and", "google does", "google doesn't", "google isn't", "google won't", "google can't", "google says", "google keeps", "type of", "tape it", "tape the", "tape this", "tape that", "tape my", "tape up", "select committee", "look up at"],
     "say": {
       "stop": ["stop", "cancel", "halt", "abort", "wait", "never mind", "nevermind", "stop it"],
       "sleep": ["go to sleep", "stop listening", "that's all", "that is all", "thanks that's all", "thank you that's all", "that will be all", "go to standby", "end session", "goodbye"],
@@ -98,7 +98,7 @@
   },
   "es": {
     "polite": ["puedes", "podrías", "puede", "por favor", "quiero que"], "and": ["y", "luego", "y luego", "después"], "unfinished": ["un", "una", "el", "la", "los", "las", "a", "sin", "en", "para", "con", "de", "del", "mi", "tu", "que", "si", "y", "o", "pero", "porque"],
-    "open": ["abre", "abra", "abrir", "inicia"], "switch": ["cambia a", "ve a", "ir a"], "click": ["haz clic en", "haga clic en", "pulsa", "presiona", "selecciona"], "type": ["escribe", "escriba", "escribir"], "search": ["busca", "buscar"], "notVerb": ["cerca de", "cerca del"],
+    "open": ["abre", "abra", "abrir", "inicia"], "switch": ["cambia a", "ve a", "ir a"], "click": ["haz clic en", "haga clic en", "pulsa", "presiona", "selecciona"], "type": ["escribe", "escriba", "escribir"], "search": ["busca", "buscar"], "notVerb": ["cerca de", "cerca del", "cerca hay", "cerca está", "cerca estoy"],
     "say": {
       "stop": ["para", "para ya", "párate", "alto", "detente", "cancela", "cancelar", "espera", "olvídalo"], "sleep": ["deja de escuchar", "vete a dormir", "eso es todo", "gracias eso es todo", "adiós", "hasta luego"],
       "volume up": ["sube el volumen", "más alto", "más fuerte"], "volume down": ["baja el volumen", "más bajo"], "mute": ["silencio", "silencia", "quita el sonido"], "play pause": ["pausa", "pon música", "reproduce música"], "next track": ["siguiente canción", "canción siguiente"], "previous track": ["canción anterior"],

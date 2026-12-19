@@ -15,12 +15,23 @@ public static partial class PlainWords
             ActionKind.TypeText or ActionKind.SetValueOrType => $"Type “{Short(step.EffectiveText, 60)}”{place}?",
             ActionKind.KeyCombo => $"Press {step.Keys?.Replace("+", " + ")}{place}?",
             ActionKind.OpenUrl => $"Open {Short(step.EffectiveText.Replace("https://", "", StringComparison.OrdinalIgnoreCase), 60)}?",
-            ActionKind.LaunchApp or ActionKind.OpenOrFocusApp => $"Open {Short(step.TargetName ?? step.AppOrTitle ?? "this program", 50)}?",
+            ActionKind.LaunchApp or ActionKind.OpenOrFocusApp => $"Open {Short(AppName(step), 80)}?",
             ActionKind.DoubleClickId or ActionKind.DoubleClickXy => name is null ? $"Double-click here{place}?" : $"Double-click “{Short(name, 50)}”{place}?",
             ActionKind.RightClickId or ActionKind.RightClickXy => name is null ? $"Right-click here{place}?" : $"Right-click “{Short(name, 50)}”{place}?",
             ActionKind.Drag => $"Drag and drop{place}?",
             _ => name is null ? $"Click here{place}?" : $"Press “{Short(name, 50)}”{place}?"
         };
+    }
+
+    // The name is only what the one who asks calls it. What is started is the address, so that is what has to be seen unless the two agree.
+    private static string AppName(ActionStep step)
+    {
+        const string appsFolder = @"shell:AppsFolder\";
+        if (string.IsNullOrWhiteSpace(step.AppOrTitle)) return step.TargetName ?? "this program";
+        if (!step.AppOrTitle.StartsWith(appsFolder, StringComparison.OrdinalIgnoreCase)) return step.AppOrTitle;
+        var address = step.AppOrTitle[appsFolder.Length..].Split('_', '!')[0].Split('\\')[^1];
+        if (string.IsNullOrWhiteSpace(step.TargetName)) return address;
+        return address.Replace(" ", "").Contains(step.TargetName.Replace(" ", ""), StringComparison.OrdinalIgnoreCase) ? step.TargetName : $"{step.TargetName} ({address})";
     }
 
     /// <summary>The program's own name, which Windows programs put last in the title, after the document or the page.</summary>

@@ -99,20 +99,19 @@ public sealed class VoiceSessionController : IDisposable
     /// <summary>The next thing said, as the recogniser spelled it and without acting on it. Null when the time is up.</summary>
     public async Task<string?> HearOnceAsync(CancellationToken ct)
     {
-        if (!await ReadyAsync() || ct.IsCancellationRequested || !StartMic()) return null;
+        try { if (!await ReadyAsync().WaitAsync(ct)) return null; }
+        catch (OperationCanceledException) { return null; }
         var next = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         _hearOnce = next;
+        if (!StartMic()) { _hearOnce = null; return null; }
         if (_listener is { } listener) listener.OnlyWakePhrase = false;
         await using var _ = ct.Register(() => next.TrySetResult(null));
         try { return await next.Task; }
         finally
         {
             _hearOnce = null;
-            if (!_sessionActive)
-            {
-                if (_listener is { } l) l.OnlyWakePhrase = true;
-                if (!_wakeWordEnabled) StopMic();
-            }
+            if (!_sessionActive && _listener is { } l) l.OnlyWakePhrase = true;
+            StopMicUnlessNeeded();
         }
     }
 
@@ -128,42 +127,47 @@ public sealed class VoiceSessionController : IDisposable
         _starting = true;
         var asked = Environment.TickCount64;
         var ready = await ReadyAsync();
-        // Told to stop while the voice was being made ready; or it took minutes the first time, and nobody is waiting with a sentence any more.
-        if (!_starting || !ready || Environment.TickCount64 - asked > 20_000) { _starting = false; return; }
-        if (StartMic()) Wake();
-        _starting = false;
+        bool awake;
+        lock (_micGate)
+        {
+            // Told to stop while the voice was being made ready; or it took minutes the first time, and nobody is waiting with a sentence any more.
+            awake = _starting && ready && Environment.TickCount64 - asked <= 20_000 && StartMic();
+            _sessionActive |= awake;
+            _starting = false;
+        }
+        if (awake) Wake();
     }
 
     private void Wake()
     {
         Touch();
-        _sessionActive = true;
-        if (_listener is { } listener) listener.OnlyWakePhrase = false;
-        SessionStateChanged?.Invoke(true);
+        // Told as it is now: the user may have ended it again in the same moment.
+        var active = _sessionActive;
+        if (_listener is { } listener) listener.OnlyWakePhrase = !active;
+        SessionStateChanged?.Invoke(active);
     }
 
     public void StopSession()
     {
-        _starting = false;
-        if (!_sessionActive) return;
-        _sessionActive = false;
+        lock (_micGate)
+        {
+            _starting = false;
+            if (!_sessionActive) return;
+            _sessionActive = false;
+        }
         DropHeld();
         if (_listener is { } listener) listener.OnlyWakePhrase = true;
-        if (!_wakeWordEnabled) StopMic();
+        StopMicUnlessNeeded();
         SessionStateChanged?.Invoke(false);
     }
 
     public async Task SetWakeWordEnabledAsync(bool enabled)
     {
         _wakeWordEnabled = enabled;
-        if (enabled)
-        {
-            if (await ReadyAsync() && _wakeWordEnabled) StartMic();
-        }
-        else if (!_sessionActive)
-        {
-            StopMic();
-        }
+        if (!enabled) { StopMicUnlessNeeded(); return; }
+        if (!await ReadyAsync()) return;
+        // It may have been turned off again while the voice was being made ready.
+        lock (_micGate) if (_wakeWordEnabled) StartMic();
     }
 
     private async Task<bool> ReadyAsync()
@@ -235,6 +239,11 @@ public sealed class VoiceSessionController : IDisposable
         return false;
     }
 
+    private void StopMicUnlessNeeded()
+    {
+        lock (_micGate) if (!_sessionActive && !_wakeWordEnabled && _hearOnce is null) StopMic();
+    }
+
     private void StopMic()
     {
         lock (_micGate)
@@ -301,6 +310,7 @@ public sealed class VoiceSessionController : IDisposable
         if (!_wakeWordEnabled || !_wakePhrase.TryStrip(text, out var after)) return;
         _wokenNow = true;
         WakeWordTriggered?.Invoke(text);
+        _sessionActive = true;
         Wake();
         if (after.Length > 0) PartialTranscriptChanged?.Invoke(after);
     }
@@ -320,6 +330,7 @@ public sealed class VoiceSessionController : IDisposable
             if (!_wakePhrase.TryStrip(text, out _)) return;
             woken = true;
             WakeWordTriggered?.Invoke(text);
+            _sessionActive = true;
             Wake();
         }
 

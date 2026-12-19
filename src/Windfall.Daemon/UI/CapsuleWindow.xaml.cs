@@ -34,11 +34,16 @@ public partial class CapsuleWindow : Window
     private readonly DispatcherTimer _later = new();
     private readonly DispatcherTimer _asking = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private (Face Face, string Text) _behind = (Face.Rest, "");
+    private (string? Title, string Body, TimeSpan AtLeast)? _unread;
     private TaskCompletionSource<bool>? _question;
-    private DateTime _askedAt;
+    private DateTime _askedAt, _opened;
     private string _reason = "";
     private Point? _spot;
     private bool _pointerOver, _placing, _leaving;
+    private Grip? _grip;
+
+    /// <summary>Where the pointer took hold and where the window was then, in the pixels of the screen.</summary>
+    private sealed record Grip(int X, int Y, int Left, int Top) { public bool Moved { get; set; } }
 
     public CapsuleWindow()
     {
@@ -47,13 +52,23 @@ public partial class CapsuleWindow : Window
         Look.StayOutOfTheWay(this);
         _later.Tick += (_, _) => { if (!_pointerOver) { _later.Stop(); Settle(); } };
         _asking.Tick += (_, _) => OnAsking();
-        DpiChanged += (_, _) => { if (!_placing) Dispatcher.BeginInvoke(PutInPlace); };
+        DpiChanged += (_, _) => { if (!_placing && _grip is null) Dispatcher.BeginInvoke(PutInPlace); };
+        // It lasts as long as Windfall does. Somebody who closes it means what is in it.
+        Closing += (_, e) =>
+        {
+            e.Cancel = true;
+            Deny();
+            Dismiss();
+        };
     }
 
     public Face Face { get; private set; } = Face.Rest;
 
     /// <summary>Whether Windfall is listening, so that the capsule knows what to go back to.</summary>
     public Func<bool>? IsAwake { get; set; }
+
+    /// <summary>Whether everything is stopped until the user says otherwise. "Resume" then stays where it is, whatever else there is to say.</summary>
+    public Func<bool>? IsStopped { get; set; }
 
     /// <summary>Keeps the leaf on the screen when nothing is going on.</summary>
     public bool StaysOnScreen { get; set; }
@@ -72,6 +87,7 @@ public partial class CapsuleWindow : Window
     public void Say(Face face, string text = "", TimeSpan? stay = null)
     {
         if (_question is not null) { _behind = (face, text); return; }
+        if (face != Face.Stopped && IsStopped?.Invoke() == true) return;
         // An answer stays until it has been read, or until there is something new to say.
         if (Face is Face.Answer or Face.Guide && _later.IsEnabled && face is Face.Rest or Face.Listening or Face.Done) return;
         Draw(face, text, "");
@@ -89,7 +105,8 @@ public partial class CapsuleWindow : Window
 
     public void Answer(string? title, string body, TimeSpan atLeast)
     {
-        if (_question is not null) return;
+        if (IsStopped?.Invoke() == true) return;
+        if (_question is not null) { _unread = (title, body, atLeast); return; }
         Draw(Face.Answer, string.IsNullOrWhiteSpace(title) ? "Windfall" : title.Trim(), body.Trim());
         var reading = 4 + body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length * 0.3;
         StayFor(TimeSpan.FromSeconds(Math.Min(60, Math.Max(reading, atLeast.TotalSeconds))));
@@ -98,11 +115,15 @@ public partial class CapsuleWindow : Window
     /// <summary>Asks, and waits for a click. Esc, a minute without an answer, or a newer question is a no.</summary>
     public Task<bool> AskAsync(string question, string reason)
     {
+        // An answer the question comes in the way of is shown again afterwards.
+        var unread = Face == Face.Answer ? (Words.Text, Body.Text, TimeSpan.Zero) : _unread;
+        _unread = null;
         Deny();
+        _unread = unread;
         _behind = (Face is Face.Answer or Face.Guide ? Face.Rest : Face, Words.Text);
         _question = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _reason = reason;
-        _askedAt = DateTime.UtcNow;
+        _askedAt = _opened = DateTime.UtcNow;
         _later.Stop();
         Draw(Face.Question, question, reason);
         Second.IsEnabled = false;
@@ -125,12 +146,16 @@ public partial class CapsuleWindow : Window
         if (yes) Say(Face.Working, face == Face.Working ? text : "Working");
         else if (face is Face.Stopped or Face.Paused) Say(face, text);
         else Settle();
+        if (_unread is not { } unread) return;
+        _unread = null;
+        if (face is not (Face.Stopped or Face.Paused)) Answer(unread.Title, unread.Body, unread.AtLeast);
     }
 
     private void OnAsking()
     {
         // A question nobody can see is not one anybody can have said yes to.
         if (!IsVisible || _leaving || Whole.Opacity < 0.9) _askedAt = DateTime.UtcNow;
+        if (_askedAt - _opened > AnswerWithin) { Deny(); return; }
         var open = DateTime.UtcNow - _askedAt;
         Second.IsEnabled = open >= ReadFirst;
         var left = AnswerWithin - open;
@@ -309,13 +334,30 @@ public partial class CapsuleWindow : Window
         finally { _placing = false; }
     }
 
-    private void OnDrag(object sender, MouseButtonEventArgs e)
+    // Windows' own way of moving a window also gives it the keyboard, in the middle of what the user is writing.
+    private void OnGrab(object sender, MouseButtonEventArgs e)
     {
-        var from = (Left, Top);
-        DragMove();
-        if (Math.Abs(Left - from.Left) + Math.Abs(Top - from.Top) < 3)
+        if (!NativeMethods.GetCursorPos(out var at) || !NativeMethods.GetWindowRect(new WindowInteropHelper(this).Handle, out var window)) return;
+        if (Surface.CaptureMouse()) _grip = new Grip(at.X, at.Y, window.Left, window.Top);
+    }
+
+    private void OnPull(object sender, MouseEventArgs e)
+    {
+        if (_grip is not { } grip || !NativeMethods.GetCursorPos(out var at)) return;
+        var (dx, dy) = (at.X - grip.X, at.Y - grip.Y);
+        if (!grip.Moved && Math.Abs(dx) + Math.Abs(dy) < 4) return;
+        grip.Moved = true;
+        NativeMethods.SetWindowPos(new WindowInteropHelper(this).Handle, 0, grip.Left + dx, grip.Top + dy, 0, 0, NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE);
+    }
+
+    private void OnLost(object sender, MouseEventArgs e) => _grip = null;
+
+    private void OnLetGo(object sender, MouseButtonEventArgs e)
+    {
+        if (_grip is not { } grip) return;
+        Surface.ReleaseMouseCapture();
+        if (!grip.Moved)
         {
-            (Left, Top) = from;
             if (Face is Face.Rest or Face.Listening) LeafClicked?.Invoke();
             return;
         }

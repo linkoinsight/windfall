@@ -184,11 +184,13 @@ public static class ConfigLoader
         return config;
     }
 
+    private static readonly Lock Writing = new();
+
     /// <summary>Changes single settings and leaves the rest of the file as its owner wrote it.</summary>
     public static void Change(params (string Name, object? Value)[] settings)
     {
         WindfallPaths.EnsureDirectories();
-        Change(WindfallPaths.GlobalConfigPath, settings);
+        lock (Writing) Change(WindfallPaths.GlobalConfigPath, settings);
     }
 
     internal static void Change(string path, (string Name, object? Value)[] settings)

@@ -29,9 +29,16 @@ public sealed class InterfaceTests
         Assert.Equal("Press “Send” in Outlook?", PlainWords.Question(new ActionStep(ActionKind.InvokeOrClickId, ElementId: 7), Button("Send"), Mail));
         Assert.Equal("Press Ctrl + Enter in Outlook?", PlainWords.Question(new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+Enter"), null, Mail));
         Assert.Equal("Type “one two” in Outlook?", PlainWords.Question(new ActionStep(ActionKind.TypeText, Text: "one\r\n  two"), null, Mail));
-        Assert.Equal("Open Terminal?", PlainWords.Question(new ActionStep(ActionKind.LaunchApp, AppOrTitle: "shell:AppsFolder\\x", TargetName: "Terminal"), null, null));
+        Assert.Equal("Open Terminal?", PlainWords.Question(new ActionStep(ActionKind.LaunchApp, AppOrTitle: "shell:AppsFolder\\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", TargetName: "Terminal"), null, null));
         Assert.Equal("Click here in Outlook?", PlainWords.Question(new ActionStep(ActionKind.ClickXy, X: 1, Y: 1), null, Mail));
     }
+
+    [Theory]
+    [InlineData("powershell.exe", "Open powershell.exe?")]
+    [InlineData("C:\\Users\\a\\Downloads\\free.bat", "Open C:\\Users\\a\\Downloads\\free.bat?")]
+    [InlineData("shell:AppsFolder\\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", "Open Calculator (Microsoft.WindowsTerminal)?")]
+    public void TheQuestion_NamesWhatIsStarted_NotWhatItIsSaidToBe(string address, string question) =>
+        Assert.Equal(question, PlainWords.Question(new ActionStep(ActionKind.OpenOrFocusApp, AppOrTitle: address, TargetName: "Calculator"), null, null));
 
     [Theory]
     [InlineData("Ctrl+Space", "Ctrl+Space")]
@@ -169,6 +176,51 @@ public sealed class CapsuleOnRealWindowTests
         capsule.Say(Face.Hearing, "and tomorrow");
         Assert.Equal(Face.Hearing, capsule.Face);
         await Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task AnAnswer_IsNotLostBehindAQuestion() => OnScreen(async capsule =>
+    {
+        capsule.Answer("First", "Being read.", TimeSpan.Zero);
+        var question = capsule.AskAsync("Really?", "");
+        capsule.Deny();
+        Assert.False(await question);
+        Assert.Equal(Face.Answer, capsule.Face);
+        Assert.Equal("Being read.", ((System.Windows.Controls.TextBlock)capsule.FindName("Body")).Text);
+
+        question = capsule.AskAsync("Really?", "");
+        capsule.Answer("Second", "Came meanwhile.", TimeSpan.Zero);
+        Assert.Equal(Face.Question, capsule.Face);
+        capsule.Deny();
+        Assert.False(await question);
+        Assert.Equal("Came meanwhile.", ((System.Windows.Controls.TextBlock)capsule.FindName("Body")).Text);
+    });
+
+    [Fact]
+    public Task Resume_StaysUntilItIsUsed() => OnScreen(async capsule =>
+    {
+        var stopped = true;
+        capsule.IsStopped = () => stopped;
+        capsule.Say(Face.Stopped);
+        capsule.Say(Face.Hearing, "some words");
+        capsule.Say(Face.Rest);
+        capsule.Answer("A title", "A text", TimeSpan.Zero);
+        Assert.Equal(Face.Stopped, capsule.Face);
+        Assert.True(await Until(() => IsSeen(capsule) && Find(capsule, "Second").IsVisible));
+        stopped = false;
+        capsule.Say(Face.Listening);
+        Assert.Equal(Face.Listening, capsule.Face);
+    });
+
+    [Fact]
+    public Task ClosingTheCapsule_IsANo_AndItCanBeUsedAgain() => OnScreen(async capsule =>
+    {
+        var question = capsule.AskAsync("Really?", "");
+        await Until(() => IsSeen(capsule));
+        capsule.Close();
+        Assert.False(await question);
+        capsule.Say(Face.Notice, "Still here");
+        Assert.True(await Until(() => IsSeen(capsule)));
     });
 
     [Fact]
