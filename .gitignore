@@ -20,3 +20,5 @@
 audit.jsonl
 session.json
 live_frame.jpg
+# The small speech detector is part of the program; everything else in this list is fetched.
+!src/Windfall.Audio/Models/silero_vad.onnx
