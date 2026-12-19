@@ -52,6 +52,10 @@ public sealed class V3SingularityTests
         Assert.True(VoiceSessionController.IsSleepCommand("sleep windfall"));
         Assert.False(VoiceSessionController.IsSleepCommand("open sleep settings"));
 
+        Assert.True(VoiceSessionController.IsHideCommand("close windfall"));
+        Assert.True(VoiceSessionController.IsHideCommand("Hide Windfall!"));
+        Assert.False(VoiceSessionController.IsHideCommand("close chrome"));
+
         Assert.True(WhisperLocalTranscriber.IsWhisperArtifact("Vocabulary: Windfall, Hey Windfall, Chrome."));
         Assert.False(WhisperLocalTranscriber.IsWhisperArtifact("Hey Windfall, open Chrome."));
     }

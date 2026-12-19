@@ -14,6 +14,7 @@ public partial class StatusPillWindow : Window
     public event Action? GearCycleRequested;
     public event Action? ModeCycleRequested;
     public event Action? StopOrResetRequested;
+    public event Action? ClosePillRequested;
 
     private bool _emergencyLatched;
 
@@ -150,4 +151,5 @@ public partial class StatusPillWindow : Window
     private void OnGearClick(object sender, RoutedEventArgs e) => GearCycleRequested?.Invoke();
     private void OnModeClick(object sender, RoutedEventArgs e) => ModeCycleRequested?.Invoke();
     private void OnStopClick(object sender, RoutedEventArgs e) => StopOrResetRequested?.Invoke();
+    private void OnCloseClick(object sender, RoutedEventArgs e) => ClosePillRequested?.Invoke();
 }

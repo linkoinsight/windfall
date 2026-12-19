@@ -36,6 +36,7 @@ public partial class App : Application
     private SafetyMode _safetyMode = SafetyMode.TieredLive;
     private BrainGear _brainGear = BrainGear.Auto;
     private AgentVisualState _visualState = AgentVisualState.Idle;
+    private volatile bool _isUiHidden;
     private string? _lastInterruptReason;
 
     private ElementRegistry _registry = null!;
@@ -141,6 +142,14 @@ public partial class App : Application
         _inputGuard.PhysicalLeftClickObserved += (x, y) =>
             Dispatcher.BeginInvoke(() => _overlay.NotifyPhysicalClick(x, y));
 
+        // Single Escape immediately dismisses any floating Reply Card or Guide annotations on screen!
+        _inputGuard.SingleEscapePressed += () =>
+            Dispatcher.BeginInvoke(() =>
+            {
+                _overlay.HideHudCard();
+                _overlay.ClearGuideAnnotations();
+            });
+
         _inputGuard.EmergencyStopTriggered += reason =>
         {
             _lastInterruptReason = reason;
@@ -158,7 +167,22 @@ public partial class App : Application
         };
 
         _inputGuard.VoiceHotkeyTriggered += () =>
-            _ = Task.Run(async () => await _voice.ToggleSessionAsync());
+            _ = Task.Run(async () =>
+            {
+                if (_isUiHidden)
+                    await ShowWindfallUiAsync(startActiveListening: true);
+                else
+                    await _voice.ToggleSessionAsync();
+            });
+
+        _inputGuard.HideToggleHotkeyTriggered += () =>
+            _ = Task.Run(async () =>
+            {
+                if (_isUiHidden)
+                    await ShowWindfallUiAsync(startActiveListening: false);
+                else
+                    await HideWindfallUiAsync();
+            });
 
         _voice.PartialTranscriptChanged += partial =>
             Dispatcher.BeginInvoke(() => _pill.ShowStreamingPartialTranscript(partial));
@@ -177,6 +201,9 @@ public partial class App : Application
 
         _voice.LocalStopWordTriggered += word =>
             _inputGuard.TriggerEmergencyStop($"Voice stop '{word}'");
+
+        _voice.HideUiRequested += () =>
+            _ = Task.Run(async () => await HideWindfallUiAsync());
 
         _voice.UtteranceRecognized += evt => _ = HandleVoiceUtteranceAsync(evt);
 
@@ -236,6 +263,45 @@ public partial class App : Application
                 _inputGuard.TriggerEmergencyStop("Stop button clicked on Windfall pill.");
             }
         };
+        _pill.ClosePillRequested += () => _ = Task.Run(async () => await HideWindfallUiAsync());
+    }
+
+    private async Task HideWindfallUiAsync()
+    {
+        _isUiHidden = true;
+        _tts.Stop();
+        await _voice.SetWakeWordEnabledAsync(false);
+        _voice.StopSession();
+        SyncWakeTrayCheckbox();
+
+        await Dispatcher.InvokeAsync(() =>
+        {
+            _overlay.ClearGuideAnnotations();
+            _overlay.HideHudCard();
+            _overlay.SetVisualState(AgentVisualState.Idle);
+            _pill.Hide();
+            _overlay.Hide();
+        });
+    }
+
+    private async Task ShowWindfallUiAsync(bool startActiveListening)
+    {
+        _isUiHidden = false;
+        _inputGuard.ResetSafetyLatches();
+
+        await Dispatcher.InvokeAsync(() =>
+        {
+            _overlay.Show();
+            _pill.Show();
+        });
+
+        await _voice.SetWakeWordEnabledAsync(true);
+        SyncWakeTrayCheckbox();
+
+        if (startActiveListening)
+            await _voice.StartSessionAsync();
+        else
+            RefreshUi(AgentVisualState.Idle, "Say 'Hey Windfall' or Ctrl+Space");
     }
 
     private async Task HandleVoiceUtteranceAsync(VoiceUtteranceEvent evt)
@@ -611,7 +677,16 @@ public partial class App : Application
     private void SetupTrayIcon()
     {
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Toggle Hands-Free Voice (Ctrl+Space)", null, (_, _) => _ = _voice.ToggleSessionAsync());
+        menu.Items.Add("Show / Hide Windfall Bar (Ctrl+Shift+Space)", null, (_, _) => _ = Task.Run(async () =>
+        {
+            if (_isUiHidden) await ShowWindfallUiAsync(startActiveListening: false);
+            else await HideWindfallUiAsync();
+        }));
+        menu.Items.Add("Toggle Hands-Free Voice (Ctrl+Space)", null, (_, _) => _ = Task.Run(async () =>
+        {
+            if (_isUiHidden) await ShowWindfallUiAsync(startActiveListening: true);
+            else await _voice.ToggleSessionAsync();
+        }));
 
         _wakeTrayItem = new Forms.ToolStripMenuItem("Enable Wake Word (\"Hey Windfall\")")
         {
@@ -661,7 +736,11 @@ public partial class App : Application
             Visible = true,
             ContextMenuStrip = menu
         };
-        _trayIcon.DoubleClick += (_, _) => _ = _voice.ToggleSessionAsync();
+        _trayIcon.DoubleClick += (_, _) => _ = Task.Run(async () =>
+        {
+            if (_isUiHidden) await ShowWindfallUiAsync(startActiveListening: false);
+            else await _voice.ToggleSessionAsync();
+        });
     }
 
     private void SyncWakeTrayCheckbox()

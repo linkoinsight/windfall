@@ -60,7 +60,8 @@ Then open **Plugins → Installed → Windfall Desktop** in Antigravity and clic
 - **`"Hey Windfall"` (Wake On by default) or `Ctrl+Space`:** Wake hands-free in ~40 ms while speaking (streams live words on the top Glass Pill; 0 idle cloud tokens). Say *"go to sleep"* / *"stop listening"* or press `Ctrl+Space` to return to `Wake On` standby, or click the pill button (`Wake On` → `Mic Live` → `Mic Off`).
 - **In-Place Focused Text Rewriting:** Pre-reads whichever non-password input box your blinking cursor is sitting in so *"Hey Windfall, fix what I just wrote"* rewrites drafts cleanly in ~65 ms across Electron (Antigravity, VS Code, Slack), browsers, and native apps.
 - **Physical Mouse / Keyboard ("Human Wins"):** Moving your mouse or typing during execution pauses Windfall in `<5 ms` (deterministically distinguishing hardware input from `LLMHF_INJECTED` synthetic events).
-- **`Esc` ×2 (within 900 ms) or `"Stop"`:** Hard emergency stop; releases all modifier keys immediately.
+- **`✕` Pill Button / `Ctrl+Shift+Space` / *"close Windfall"*:** Completely hides the Windfall bar & overlay from your screen and shuts off the microphone (`0` mic access). Press **`Ctrl+Space`**, **`Ctrl+Shift+Space`**, or double-click the Windfall system-tray icon anytime to bring it right back.
+- **`Esc` (Single) / `Esc` ×2 (within 900 ms) or `"Stop"`:** Single `Esc` dismisses any floating reply card; `Esc` ×2 latches the hard emergency stop and releases all modifier keys immediately.
 - **Pill Brain Gear (`Auto` / `Lite` / `Pro`):**
   - `Auto`: `<90 ms` 0-token local reflex for apps/URLs/UIA clicks → `flash_lite` for routine UI → `flash` + 25 ms screenshot for *"what do you see?"* → `pro` for deep reasoning/coding.
 - **Pill Safety Mode (`Tiered` / `Dry-Run` / `Live`):**

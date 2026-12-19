@@ -35,7 +35,9 @@ public sealed class GlobalInputGuard : IDisposable
 
     public event Action<string>? EmergencyStopTriggered;
     public event Action<string>? HumanInterruptTriggered;
+    public event Action? SingleEscapePressed;
     public event Action? VoiceHotkeyTriggered;
+    public event Action? HideToggleHotkeyTriggered;
     public event Action<int, int>? PhysicalLeftClickObserved;
 
     public bool IsEmergencyStopped => _emergencyStopLatched;
@@ -185,9 +187,10 @@ public sealed class GlobalInputGuard : IDisposable
             {
                 var now = Environment.TickCount64;
 
-                // 1. Double-Escape hard kill switch (always active).
+                // 1. Single Escape dismisses transient HUD cards; Double-Escape latches emergency kill switch.
                 if (info.vkCode == NativeMethods.VK_ESCAPE)
                 {
+                    ThreadPool.QueueUserWorkItem(_ => SingleEscapePressed?.Invoke());
                     if (now - _lastEscTickMs <= _doubleEscWindowMs)
                     {
                         _lastEscTickMs = 0;
@@ -200,7 +203,23 @@ public sealed class GlobalInputGuard : IDisposable
                 }
                 else
                 {
-                    // 2. Global Ctrl+Space hands-free voice session toggle (when Alt/Shift/Win not held).
+                    // 2A. Global Ctrl+Shift+Space: Toggle hiding/showing the Windfall bar & muting mic completely.
+                    if (info.vkCode == NativeMethods.VK_SPACE &&
+                        IsKeyDown(NativeMethods.VK_CONTROL) &&
+                        IsKeyDown(NativeMethods.VK_SHIFT) &&
+                        !IsKeyDown(NativeMethods.VK_MENU) &&
+                        !IsKeyDown(NativeMethods.VK_LWIN) &&
+                        !IsKeyDown(NativeMethods.VK_RWIN))
+                    {
+                        if (now - _lastHotkeyTickMs > 300)
+                        {
+                            _lastHotkeyTickMs = now;
+                            ThreadPool.QueueUserWorkItem(_ => HideToggleHotkeyTriggered?.Invoke());
+                        }
+                        return new nint(1);
+                    }
+
+                    // 2B. Global Ctrl+Space hands-free voice session toggle (also unhides Windfall if hidden!).
                     if (info.vkCode == NativeMethods.VK_SPACE &&
                         IsKeyDown(NativeMethods.VK_CONTROL) &&
                         !IsKeyDown(NativeMethods.VK_MENU) &&

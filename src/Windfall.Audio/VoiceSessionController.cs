@@ -48,6 +48,15 @@ public sealed class VoiceSessionController : IDisposable
         "go to standby"
     };
 
+    private static readonly HashSet<string> VoiceHidePhrases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "close windfall",
+        "hide windfall",
+        "exit windfall",
+        "dismiss windfall",
+        "turn off windfall"
+    };
+
     private static readonly HashSet<string> WakeLeadFillers = new(StringComparer.OrdinalIgnoreCase)
     {
         "um", "uh", "er", "ah", "oh", "yeah", "yes", "so", "well", "please"
@@ -141,6 +150,7 @@ public sealed class VoiceSessionController : IDisposable
     public event Action<VoiceUtteranceEvent>? UtteranceRecognized;
     public event Action<string>? LocalStopWordTriggered;
     public event Action<string>? WakeWordTriggered;
+    public event Action? HideUiRequested;
     public event Action<string>? StatusChanged;
     public event Action<bool>? SessionStateChanged;
 
@@ -407,6 +417,12 @@ public sealed class VoiceSessionController : IDisposable
                 wakeTriggered = true;
             }
 
+            if (IsHideCommand(normalized))
+            {
+                HideUiRequested?.Invoke();
+                return;
+            }
+
             if (IsSleepCommand(normalized))
             {
                 StopSession();
@@ -550,6 +566,9 @@ public sealed class VoiceSessionController : IDisposable
 
     public static bool IsSleepCommand(string normalizedTranscript) =>
         VoiceSleepPhrases.Contains(NormalizePhrase(normalizedTranscript));
+
+    public static bool IsHideCommand(string normalizedTranscript) =>
+        VoiceHidePhrases.Contains(NormalizePhrase(normalizedTranscript));
 
     public static bool TryStripWakePhrase(string rawTranscript, string wakePhrase, out string remainder)
     {
