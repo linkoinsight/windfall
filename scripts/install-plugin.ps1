@@ -33,6 +33,9 @@ New-Item -ItemType Directory -Force -Path $daemonBinTarget | Out-Null
 New-Item -ItemType Directory -Force -Path $mcpBinTarget | Out-Null
 
 # Copy plugin template files
+# Left behind by an earlier update; those still in use stay until next time.
+Get-ChildItem -Path (Join-Path $pluginTarget "bin") -Recurse -File -Filter "*.old" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+
 Copy-Item -Recurse -Force (Join-Path $repoRoot "plugin\*") $pluginTarget
 
 function Copy-DirBestEffort([string]$SourceDir, [string]$DestDir) {
@@ -45,7 +48,10 @@ function Copy-DirBestEffort([string]$SourceDir, [string]$DestDir) {
             try {
                 Copy-Item -Force $_.FullName $dest
             } catch {
-                Write-Host "  (skipped in-use file: $rel)" -ForegroundColor DarkGray
+                # A file in use cannot be overwritten, but it can be moved aside: what is running keeps the old one, the next start gets the new one.
+                Move-Item -Force $dest "$dest.$([DateTime]::UtcNow.Ticks).old"
+                Copy-Item -Force $_.FullName $dest
+                Write-Host "  (in use, replaced at next start: $rel)" -ForegroundColor DarkGray
             }
         }
     }
