@@ -42,6 +42,10 @@ public sealed class InterfaceTests
     public void TheQuestion_NamesWhatIsStarted_NotWhatItIsSaidToBe(string address, string question) =>
         Assert.Equal(question, PlainWords.Question(new ActionStep(ActionKind.OpenOrFocusApp, AppOrTitle: address, TargetName: "Calculator"), null, null));
 
+    [Fact]
+    public void PartOfAnAddress_IsNotItsName() =>
+        Assert.Equal("Open Windows (Microsoft.WindowsTerminal)?", PlainWords.Question(new ActionStep(ActionKind.LaunchApp, AppOrTitle: "shell:AppsFolder\\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", TargetName: "Windows"), null, null));
+
     [Theory]
     [InlineData(ActionKind.InvokeOrClickId, "Send", "Send")]
     [InlineData(ActionKind.InvokeOrClickId, "Ta bort", "Ta bort")]
@@ -69,10 +73,6 @@ public sealed class InterfaceTests
     [InlineData("Copy", "Copied")]
     [InlineData("Backup plan", "Backup plan")]
     public void WhatHasBeenDone_IsToldAsDone(string command, string done) => Assert.Equal(done, PlainWords.Done(command));
-
-    [Fact]
-    public void PartOfAnAddress_IsNotItsName() =>
-        Assert.Equal("Open Windows (Microsoft.WindowsTerminal)?", PlainWords.Question(new ActionStep(ActionKind.LaunchApp, AppOrTitle: "shell:AppsFolder\\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", TargetName: "Windows"), null, null));
 
     [Theory]
     [InlineData("Ctrl+Space", "Ctrl+Space")]
