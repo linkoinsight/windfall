@@ -42,6 +42,14 @@ public sealed class ClipboardGuardTests
     });
 
     [Fact]
+    public void ACopiedPicture_CanBePutBackFromAnotherThread()
+    {
+        IDataObject? saved = null;
+        OnSta(() => Assert.True(ClipboardGuard.TryCopy(Everything(), out saved)));
+        OnSta(() => Assert.Equal(40, ((BitmapSource)saved!.GetData(DataFormats.Bitmap)!).PixelWidth));
+    }
+
+    [Fact]
     public void AnEmptyClipboard_NeedsNothingPutBack()
     {
         Assert.True(ClipboardGuard.TryCopy(null, out var saved));

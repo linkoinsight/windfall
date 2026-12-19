@@ -99,6 +99,12 @@ internal static class ClipboardGuard
                 own.Position = 0;
                 data = own;
             }
+            // A picture belongs to the thread that read it, and it is put back from another one.
+            if (data is Freezable { IsFrozen: false } picture)
+            {
+                if (!picture.CanFreeze) return false;
+                picture.Freeze();
+            }
             copy.SetData(format, data, false);
             kept++;
         }
