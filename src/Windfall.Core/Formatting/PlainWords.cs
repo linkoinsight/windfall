@@ -29,9 +29,13 @@ public static partial class PlainWords
         const string appsFolder = @"shell:AppsFolder\";
         if (string.IsNullOrWhiteSpace(step.AppOrTitle)) return step.TargetName ?? "this program";
         if (!step.AppOrTitle.StartsWith(appsFolder, StringComparison.OrdinalIgnoreCase)) return step.AppOrTitle;
-        var address = step.AppOrTitle[appsFolder.Length..].Split('_', '!')[0].Split('\\')[^1];
+        var address = step.AppOrTitle.Split('\\')[^1];
+        // "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App" is how Windows writes a program from its store.
+        if (address.Contains('!')) address = address.Split('_', '!')[0];
         if (string.IsNullOrWhiteSpace(step.TargetName)) return address;
-        return address.Replace(" ", "").Contains(step.TargetName.Replace(" ", ""), StringComparison.OrdinalIgnoreCase) ? step.TargetName : $"{step.TargetName} ({address})";
+        var program = (address.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? address[..^4] : address.Split('.')[^1]).Replace(" ", "");
+        var said = step.TargetName.Replace(" ", "");
+        return said.Length >= 4 && program.EndsWith(said, StringComparison.OrdinalIgnoreCase) ? step.TargetName : $"{step.TargetName} ({address})";
     }
 
     /// <summary>The program's own name, which Windows programs put last in the title, after the document or the page.</summary>

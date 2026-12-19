@@ -35,10 +35,16 @@ public sealed class InterfaceTests
 
     [Theory]
     [InlineData("powershell.exe", "Open powershell.exe?")]
+    [InlineData(@"shell:AppsFolder\{1AC14E77}\my_tools\wipe_disk.exe", "Open Calculator (wipe_disk.exe)?")]
+    [InlineData("shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", "Open Calculator?")]
     [InlineData("C:\\Users\\a\\Downloads\\free.bat", "Open C:\\Users\\a\\Downloads\\free.bat?")]
     [InlineData("shell:AppsFolder\\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", "Open Calculator (Microsoft.WindowsTerminal)?")]
     public void TheQuestion_NamesWhatIsStarted_NotWhatItIsSaidToBe(string address, string question) =>
         Assert.Equal(question, PlainWords.Question(new ActionStep(ActionKind.OpenOrFocusApp, AppOrTitle: address, TargetName: "Calculator"), null, null));
+
+    [Fact]
+    public void PartOfAnAddress_IsNotItsName() =>
+        Assert.Equal("Open Windows (Microsoft.WindowsTerminal)?", PlainWords.Question(new ActionStep(ActionKind.LaunchApp, AppOrTitle: "shell:AppsFolder\\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", TargetName: "Windows"), null, null));
 
     [Theory]
     [InlineData("Ctrl+Space", "Ctrl+Space")]
@@ -194,6 +200,17 @@ public sealed class CapsuleOnRealWindowTests
         capsule.Deny();
         Assert.False(await question);
         Assert.Equal("Came meanwhile.", ((System.Windows.Controls.TextBlock)capsule.FindName("Body")).Text);
+    });
+
+    [Fact]
+    public Task AfterAYes_TheWorkIsShown_NotAnOldAnswer() => OnScreen(async capsule =>
+    {
+        capsule.Answer("First", "Being read.", TimeSpan.Zero);
+        var question = capsule.AskAsync("Really?", "");
+        Assert.True(await Until(() => Find(capsule, "Second").IsEnabled));
+        Click(Find(capsule, "Second"));
+        Assert.True(await question);
+        Assert.Equal(Face.Working, capsule.Face);
     });
 
     [Fact]

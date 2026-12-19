@@ -148,7 +148,8 @@ public partial class CapsuleWindow : Window
         else Settle();
         if (_unread is not { } unread) return;
         _unread = null;
-        if (face is not (Face.Stopped or Face.Paused)) Answer(unread.Title, unread.Body, unread.AtLeast);
+        // After a yes there is work going on, and its Stop button matters more.
+        if (!yes && face is not (Face.Stopped or Face.Paused)) Answer(unread.Title, unread.Body, unread.AtLeast);
     }
 
     private void OnAsking()
