@@ -40,6 +40,7 @@ Copy-Item -Recurse -Force (Join-Path $repoRoot "plugin\*") $pluginTarget
 
 function Copy-DirBestEffort([string]$SourceDir, [string]$DestDir) {
     Get-ChildItem -Path $SourceDir -Recurse | ForEach-Object {
+        $source = $_.FullName
         $rel = $_.FullName.Substring($SourceDir.Length).TrimStart('\')
         $dest = Join-Path $DestDir $rel
         if ($_.PSIsContainer) {
@@ -50,7 +51,7 @@ function Copy-DirBestEffort([string]$SourceDir, [string]$DestDir) {
             } catch {
                 # A file in use cannot be overwritten, but it can be moved aside: what is running keeps the old one, the next start gets the new one.
                 Move-Item -Force $dest "$dest.$([DateTime]::UtcNow.Ticks).old"
-                Copy-Item -Force $_.FullName $dest
+                Copy-Item -Force $source $dest
                 Write-Host "  (in use, replaced at next start: $rel)" -ForegroundColor DarkGray
             }
         }
