@@ -20,6 +20,9 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
     private readonly Lock _gate = new();
     private (AssistantChoice Choice, AssistantClient Client)? _current;
     private CancellationTokenSource? _request;
+    // Who the request was put to, once that is known.
+    private AssistantClient? _askedOf;
+    private int _preparing;
     private bool _disposed;
 
     /// <param name="choice">What the user has chosen, asked for anew each time.</param>
@@ -56,11 +59,12 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
     {
         var mine = new CancellationTokenSource();
         CancellationTokenSource? before;
-        lock (_gate) (before, _request) = (_request, mine);
+        lock (_gate) (before, _request, _askedOf) = (_request, mine, null);
         before?.Cancel();
         try
         {
-            var client = Client(mine) ?? throw Missing(_choice());
+            var client = Client() ?? throw Missing(_choice());
+            lock (_gate) if (_request == mine) _askedOf = client;
             var request = make();
             mine.Token.ThrowIfCancellationRequested();
             return (client.Name, await client.AskAsync(request, mine.Token));
@@ -71,7 +75,7 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
         {
             lock (_gate)
             {
-                if (_request == mine) _request = null;
+                if (_request == mine) (_request, _askedOf) = (null, null);
                 RestLater();
             }
         }
@@ -99,6 +103,7 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
     /// <summary>The models of the assistant in use, which has to be started to tell.</summary>
     public async Task<IReadOnlyList<AssistantModel>> ModelsAsync()
     {
+        lock (_gate) _preparing++;
         try
         {
             if (Client() is not { } client) return [];
@@ -106,9 +111,17 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
             return client.Models;
         }
         catch (Exception ex) when (ex is AssistantProblem or ObjectDisposedException) { return []; /* Told when something is asked. */ }
+        finally
+        {
+            lock (_gate)
+            {
+                _preparing--;
+                RestLater();
+            }
+        }
     }
 
-    private AssistantClient? Client(CancellationTokenSource? mine = null)
+    private AssistantClient? Client()
     {
         var choice = _choice();
         lock (_gate)
@@ -137,7 +150,8 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
             // Somebody else was quicker. This one has not been started, so there is nothing to clear away.
             if (_current is { } other && other.Choice == choice) return other.Client;
             old = _current?.Client;
-            orphan = old is not null && _request != mine ? _request : null;
+            // What the old one is working on ends with it. What has come since is for the new one.
+            orphan = old is not null && _askedOf == old ? _request : null;
             _current = (choice, client);
             RestLater();
         }
@@ -154,7 +168,7 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
         lock (_gate)
         {
             if (_disposed) return;
-            if (_request is not null) { RestLater(); return; }
+            if (_request is not null || _preparing > 0) { RestLater(); return; }
             (old, _current) = (_current?.Client, null);
         }
         if (old is not null) _ = old.DisposeAsync().AsTask();

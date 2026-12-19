@@ -60,7 +60,7 @@ public sealed class AssistantTests : IDisposable
                     "session/new" => NeedsSignIn ? null : new JsonObject { ["sessionId"] = $"talk-{++_conversations}", ["configOptions"] = options?.DeepClone(), ["modes"] = Modes?.DeepClone() },
                     "session/set_mode" => new JsonObject(),
                     "session/prompt" => await prompt(this, parameters),
-                    "session/set_config_option" => Chosen(options!, parameters),
+                    "session/set_config_option" => Refuses ? null : Chosen(options!, parameters),
                     _ => null
                 };
                 Send(result is null
@@ -76,6 +76,7 @@ public sealed class AssistantTests : IDisposable
         public bool NeedsSignIn { get; init; }
         public Task Wakes { get; init; } = Task.CompletedTask;
         public JsonNode? Modes { get; init; }
+        public bool Refuses { get; init; }
         public bool IsGone { get; private set; }
 
         public string[] Methods { get { lock (_gate) return [.. Got.Select(m => m["method"]?.ToString()).OfType<string>()]; } }
@@ -143,10 +144,10 @@ public sealed class AssistantTests : IDisposable
         return call;
     }
 
-    private AssistantClient Client(Func<Actor, string, JsonObject, Task> play, JsonNode? options = null, string? model = null, int perConversation = 25, Assistant? who = null, bool seesPictures = true, bool needsSignIn = false, Task? wakes = null, TimeSpan? silence = null, JsonNode? modes = null) =>
+    private AssistantClient Client(Func<Actor, string, JsonObject, Task> play, JsonNode? options = null, string? model = null, int perConversation = 25, Assistant? who = null, bool seesPictures = true, bool needsSignIn = false, Task? wakes = null, TimeSpan? silence = null, JsonNode? modes = null, bool refuses = false) =>
         new(who ?? Someone, "Windfall.Mcp.exe", _folder, model, perConversation, (_, _) =>
         {
-            var actor = new Actor(async (a, p) => { await play(a, p["sessionId"]!.ToString(), p); return EndTurn.DeepClone(); }, options) { SeesPictures = seesPictures, NeedsSignIn = needsSignIn, Wakes = wakes ?? Task.CompletedTask, Modes = modes };
+            var actor = new Actor(async (a, p) => { await play(a, p["sessionId"]!.ToString(), p); return EndTurn.DeepClone(); }, options) { SeesPictures = seesPictures, NeedsSignIn = needsSignIn, Wakes = wakes ?? Task.CompletedTask, Modes = modes, Refuses = refuses };
             _started.Add(actor);
             return actor.Line;
         }, silence);
@@ -341,10 +342,12 @@ public sealed class AssistantTests : IDisposable
         var client = new AssistantClient(Someone, "Windfall.Mcp.exe", _folder, start: (_, _) => { begun.Set(); goOn.Wait(); return actor.Line; });
         var first = client.AskAsync(Ask("first"));
         Assert.True(await Task.Run(() => begun.Wait(5000)));
-        await client.DisposeAsync();
+        var gone = client.DisposeAsync();
         goOn.Set();
+        await gone;
+        Assert.True(actor.IsGone);
         await Assert.ThrowsAsync<AssistantProblem>(() => first);
-        await Until(() => actor.IsGone);
+        await Assert.ThrowsAsync<AssistantProblem>(() => client.AskAsync(Ask("second")));
     }
 
     [Fact]
@@ -423,7 +426,8 @@ public sealed class AssistantTests : IDisposable
     [Theory]
     [InlineData("auto", "default", "acceptEdits", "default", "auto", "bypassPermissions")]
     [InlineData("auto", "approve", "auto", "approve", "smart_approve", "chat")]
-    [InlineData("agent", "workspace-write", "read-only", "workspace-write", "agent", "agent-full-access")]
+    [InlineData("agent", "read-only", "read-only", "workspace-write", "agent", "agent-full-access")]
+    [InlineData("read-only", null, "read-only", "workspace-write", "agent", "agent-full-access")]
     [InlineData("default", null, "default", "auto")]
     [InlineData("act", null, "plan", "act")]
     public async Task AnAssistantThatGoesOnByItself_IsToldToAskFirst(string now, string? becomes, params string[] offered)
@@ -447,12 +451,54 @@ public sealed class AssistantTests : IDisposable
         Assert.Equal(becomes is null ? [] : [becomes, becomes], _started[1].Sent("session/set_mode").Select(p => p["modeId"]!.ToString()));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OneThatWillNotAskFirst_IsNotUsed_UnlessItKnowsTheOlderWay(bool knowsOlder)
+    {
+        JsonObject[] offered = [new() { ["value"] = "auto", ["id"] = "auto" }, new() { ["value"] = "default", ["id"] = "default" }];
+        var options = new JsonArray(new JsonObject { ["id"] = "x", ["category"] = "mode", ["type"] = "select", ["currentValue"] = "auto", ["options"] = new JsonArray([.. offered]) });
+        var modes = knowsOlder ? new JsonObject { ["currentModeId"] = "auto", ["availableModes"] = new JsonArray([.. offered.Select(o => o.DeepClone())]) } : null;
+        await using var client = Client((a, c, p) =>
+        {
+            if (TextOf(p).EndsWith("two")) a.Tell(c, new JsonObject { ["sessionUpdate"] = "current_mode_update", ["currentModeId"] = "auto" });
+            a.Says(c, "Yes.");
+            return Task.CompletedTask;
+        }, options, modes: modes, refuses: true);
+        if (!knowsOlder)
+        {
+            Assert.Contains("ask before", (await Assert.ThrowsAsync<AssistantProblem>(() => client.AskAsync(Ask("one")))).Message);
+            Assert.Empty(_started[0].Sent("session/prompt"));
+            return;
+        }
+        foreach (var what in new[] { "one", "two", "three" }) Assert.Equal("Yes.", (await client.AskAsync(Ask(what))).Text);
+        // Changed by itself after the second, and changed back.
+        Assert.Equal(2, _started[0].Sent("session/set_mode").Length);
+    }
+
+    [Fact]
+    public async Task ACommand_IsShownWithThePlaceItIsRunIn_AndWhatIsSentWithAnAddress()
+    {
+        var asked = new List<string>();
+        await using var client = Client(async (a, c, _) =>
+        {
+            await a.MayI(c, Call("1", "run_command", "execute", new JsonObject { ["CommandLine"] = "del *.*", ["Cwd"] = "C:\\Photos", ["Blocking"] = true }));
+            await a.MayI(c, Call("2", "fetch", "fetch", new JsonObject { ["url"] = "https://a.example", ["method"] = "POST", ["body"] = "everything" }));
+        });
+        client.MayDo = (step, _) => { asked.Add(step.What); return Task.FromResult(false); };
+        await client.AskAsync(Ask("tidy up"));
+        Assert.Equal("del *.*\n(in C:\\Photos)", asked[0]);
+        Assert.Contains("\"body\":\"everything\"", asked[1]);
+    }
+
     [Fact]
     public void ThoseThatAreToldFromOutside_AreToldToAskFirst()
     {
         Put("goose.exe");
         Put("opencode.exe");
-        Assert.Equal(["GOOSE_MODE", "OPENCODE_PERMISSION"], AssistantCatalog.Installed([_folder]).Select(a => a.AskFirst?.Name));
+        var told = AssistantCatalog.Installed([_folder]).Select(a => a.AskFirst!.Value).ToArray();
+        Assert.Equal(["GOOSE_MODE", "OPENCODE_PERMISSION"], told.Select(t => t.Name));
+        Assert.Equal("ask", JsonNode.Parse(told[1].Value)!["*"]!.ToString());
     }
 
     [Fact]
@@ -543,6 +589,33 @@ public sealed class AssistantTests : IDisposable
         Assert.True(stopping.IsCancellationRequested);
         Assert.False(desk.Stopping.CanBeCanceled);
         Assert.Empty(actor.Methods);
+    }
+
+    [Fact]
+    public async Task WhatIsAskedAfterAnotherIsChosen_IsNotStoppedWithTheOldOne()
+    {
+        var choice = new AssistantChoice();
+        using var looking = new ManualResetEventSlim();
+        using var found = new ManualResetEventSlim();
+        var looks = 0;
+        await using var desk = new AssistantDesk("Windfall.Mcp.exe", _folder, () => choice, c =>
+        {
+            // The settings look for the new one, and are still at it when something is asked.
+            if (c.Model is not null && Interlocked.Increment(ref looks) == 1) { looking.Set(); found.Wait(5000); }
+            else if (c.Model is not null) { found.Set(); Thread.Sleep(150); }
+            return Someone;
+        }, (_, _) =>
+        {
+            var actor = new Actor((a, p) => { a.Says(p["sessionId"]!.ToString(), "Done."); return Task.FromResult<JsonNode?>(EndTurn.DeepClone()); }, null);
+            lock (_started) _started.Add(actor);
+            return actor.Line;
+        });
+        await desk.AskAsync(() => Ask("first"));
+        choice = new AssistantChoice(Model: "big");
+        var models = Task.Run(desk.ModelsAsync);
+        Assert.True(await Task.Run(() => looking.Wait(5000)));
+        Assert.Equal("Done.", (await Task.Run(() => desk.AskAsync(() => Ask("second")))).Reply.Text);
+        await models;
     }
 
     [Fact]

@@ -205,6 +205,9 @@ public sealed class UiTreeInspector
             var focused = AutomationElement.FocusedElement;
             if (focused is null || focused.Current.IsPassword)
                 return null;
+            var what = focused.Current;
+            if (RiskPolicyEngine.IsPasswordTarget(new UiElementNode(0, what.ControlType.ProgrammaticName.Replace("ControlType.", ""), what.Name, what.AutomationId, null, default, true, true, true, false, 0, null)))
+                return null;
 
             if (focused.TryGetCurrentPattern(TextPattern.Pattern, out var patObj) && patObj is TextPattern tp)
             {

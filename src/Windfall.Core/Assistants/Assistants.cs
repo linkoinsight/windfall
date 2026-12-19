@@ -26,7 +26,7 @@ public static class AssistantCatalog
         new("gemini", "Gemini CLI", ["gemini"], ["--acp"]),
         // Unless told otherwise, these two do everything without asking.
         new("goose", "Goose", ["goose"], ["acp"], AskFirst: ("GOOSE_MODE", "approve")),
-        new("opencode", "OpenCode", ["opencode"], ["acp"], AskFirst: ("OPENCODE_PERMISSION", """{"bash":"ask","edit":"ask","webfetch":"ask"}""")),
+        new("opencode", "OpenCode", ["opencode"], ["acp"], AskFirst: ("OPENCODE_PERMISSION", """{"*":"ask","read":{"*":"allow","*.env":"ask","*.env.*":"ask"},"glob":"allow","grep":"allow","todowrite":"allow","windfall_*":"allow"}""")),
         new("qwen", "Qwen Code", ["qwen"], ["--acp"]),
         new("kimi", "Kimi", ["kimi"], ["acp"]),
         new("cline", "Cline", ["cline"], ["--acp"]),

@@ -46,7 +46,7 @@ public static class WindowEnumerator
 
             var procName = GetProcessName((int)pid);
             var elevated = IsProcessElevated(pid);
-            var excluded = ConfigLoader.IsWindowPrivacyExcluded(procName, title, config);
+            var excluded = IsPrivate(hWnd, procName, title, config);
 
             list.Add(new WindowInfo(
                 Handle: hWnd.ToInt64(),
@@ -75,7 +75,7 @@ public static class WindowEnumerator
         NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
         var procName = GetProcessName((int)pid);
         var elevated = IsProcessElevated(pid);
-        var excluded = ConfigLoader.IsWindowPrivacyExcluded(procName, title, config);
+        var excluded = IsPrivate(hWnd, procName, title, config);
 
         return new WindowInfo(
             Handle: hWnd.ToInt64(),
@@ -97,16 +97,30 @@ public static class WindowEnumerator
         {
             if (!NativeMethods.IsWindowVisible(hWnd) || NativeMethods.IsIconic(hWnd)) return true;
             if (NativeMethods.DwmGetWindowAttribute(hWnd, NativeMethods.DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
-            if (!IsPrivate(hWnd) && !(NativeMethods.GetAncestor(hWnd, NativeMethods.GA_ROOTOWNER) is var owner && owner != hWnd && owner != nint.Zero && IsPrivate(owner))) return true;
+            NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
+            if (pid == Environment.ProcessId || !IsPrivate(hWnd, GetProcessName((int)pid), GetWindowTitle(hWnd), config)) return true;
             if (GetAccurateWindowBounds(hWnd) is { IsEmpty: false } place) places.Add(place);
             return true;
         }, nint.Zero);
         return places;
+    }
 
-        bool IsPrivate(nint hWnd)
+    /// <summary>A dialog is as private as the window it belongs to, whatever it is called itself.</summary>
+    private static bool IsPrivate(nint hWnd, string program, string title, WindfallConfig config)
+    {
+        if (ConfigLoader.IsWindowPrivacyExcluded(program, title, config)) return true;
+        // GetAncestor knows whom a menu belongs to, but passes over the owner of a window with an ordinary frame, so those are walked step by step.
+        if (Belongs(NativeMethods.GetAncestor(hWnd, NativeMethods.GA_ROOTOWNER))) return true;
+        var owner = hWnd;
+        for (var step = 0; step < 8 && (owner = NativeMethods.GetWindow(owner, NativeMethods.GW_OWNER)) != nint.Zero; step++)
+            if (Belongs(owner)) return true;
+        return false;
+
+        bool Belongs(nint to)
         {
-            NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
-            return pid != Environment.ProcessId && ConfigLoader.IsWindowPrivacyExcluded(GetProcessName((int)pid), GetWindowTitle(hWnd), config);
+            if (to == nint.Zero || to == hWnd) return false;
+            NativeMethods.GetWindowThreadProcessId(to, out var pid);
+            return ConfigLoader.IsWindowPrivacyExcluded(GetProcessName((int)pid), GetWindowTitle(to), config);
         }
     }
 

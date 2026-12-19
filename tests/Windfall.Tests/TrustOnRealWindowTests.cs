@@ -263,6 +263,18 @@ public sealed class TrustOnRealWindowTests : IDisposable
         Assert.Empty(_window.PressedSoFar());
     }
 
+    [Fact]
+    public void ADialogOfAPrivateWindow_IsPrivateToo()
+    {
+        var dialog = _window.OpenDialog("Spara som");
+        Assert.False(WindowEnumerator.GetWindowInfo(dialog, new WindfallConfig())!.IsPrivacyExcluded);
+
+        _window.Run(w => w.Rename("Acme Bank, konto 1234 - InPrivate"));
+        var told = WindowEnumerator.GetWindowInfo(dialog, new WindfallConfig())!;
+        Assert.True(told.IsPrivacyExcluded);
+        Assert.Equal(WindowInfo.Private, told.Title);
+    }
+
     private sealed class TestWindow : IDisposable
     {
         private readonly Thread _thread;
@@ -341,6 +353,14 @@ public sealed class TrustOnRealWindowTests : IDisposable
         public string[] PressedSoFar() => _form.Dispatcher.Invoke(() => _pressed.ToArray(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
 
         public void Rename(string title) => _form.Title = title;
+
+        /// <summary>A window that belongs to this one, the way a "Save as" does. It closes with it.</summary>
+        public nint OpenDialog(string title) => _form.Dispatcher.Invoke(() =>
+        {
+            var dialog = new Window { Owner = _form, Title = title, Width = 200, Height = 120, ShowActivated = false, ShowInTaskbar = false };
+            dialog.Show();
+            return new WindowInteropHelper(dialog).Handle;
+        });
 
         public T Get<T>(Func<TestWindow, T> read) => _form.Dispatcher.Invoke(() => read(this));
 

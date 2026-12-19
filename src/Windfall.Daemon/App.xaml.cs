@@ -270,8 +270,10 @@ public partial class App : Application, ISettingsHost
         if (_assistant.IsBusy && byVoice)
         {
             if (_visualState == AgentVisualState.Acting) _visualState = AgentVisualState.Thinking;
+            // That stops the assistant too, and has been told.
+            if (result.InterruptedByHuman || result.EmergencyStopped) return;
             // Done is done and can be seen. The assistant's work, with its Stop button, goes on.
-            if (result.Succeeded || result.InterruptedByHuman || result.EmergencyStopped || result.ConfirmationDenied) Say(Face.Working, Volatile.Read(ref _work)?.Text ?? "Working");
+            if (result.Succeeded || result.ConfirmationDenied) Say(Face.Working, Volatile.Read(ref _work)?.Text ?? "Working");
             else Say(Face.Trouble, result.Summary);
             return;
         }
@@ -440,8 +442,9 @@ public partial class App : Application, ISettingsHost
         try
         {
             var (name, reply) = await _assistant.AskAsync(Make);
-            Interlocked.CompareExchange(ref _work, null, work);
             Log("assistant_answered", true, $"{name}, {thought}{(reply.Acted ? ", acted" : "")}");
+            // Something else has been asked since, and that is what the screen is for now.
+            if (Interlocked.CompareExchange(ref _work, null, work) != work) return;
             Show(name, said, reply);
         }
         catch (OperationCanceledException)
@@ -454,8 +457,9 @@ public partial class App : Application, ISettingsHost
         }
         catch (AssistantProblem ex)
         {
-            Interlocked.CompareExchange(ref _work, null, work);
             Log("assistant_failed", false, ex.Message);
+            // Without an assistant the work was never begun.
+            if (Interlocked.CompareExchange(ref _work, null, work) is { } other && other != work) return;
             _visualState = RestingState;
             _voice.KeepAwake();
             Say(Face.Trouble, ex.Message, ex switch
@@ -819,12 +823,14 @@ public partial class App : Application, ISettingsHost
                     var argsDict = IpcSerializer.FromNode<Dictionary<string, string>>(req.Params?["args"]);
                     var boundSteps = MacroStore.BindParameters(macro, argsDict);
                     var cfg = ConfigLoader.LoadEffective(ws);
+                    var stopping = _assistant.Stopping;
+                    using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, stopping);
                     var res = await _executor.ExecuteBatchAsync(
                         new ActionBatchRequest(boundSteps, IntentSummary: macro.Name, WorkspacePath: ws),
                         _safetyMode,
                         cfg,
-                        ct);
-                    Finish(res, macro.Name);
+                        either.Token);
+                    if (!stopping.IsCancellationRequested) Finish(res, macro.Name);
                     return new IpcResponse(req.Id, true, IpcSerializer.ToNode(res));
                 }
 

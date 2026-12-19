@@ -273,6 +273,11 @@ public static class NativeMethods
     [DllImport("user32.dll")]
     public static extern nint GetAncestor(nint hWnd, uint gaFlags);
 
+    public const uint GW_OWNER = 4;
+
+    [DllImport("user32.dll")]
+    public static extern nint GetWindow(nint hWnd, uint uCmd);
+
     [DllImport("user32.dll")]
     public static extern bool IsIconic(nint hWnd);
 

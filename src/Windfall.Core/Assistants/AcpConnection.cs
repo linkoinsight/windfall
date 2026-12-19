@@ -65,16 +65,20 @@ public sealed class AcpConnection : IDisposable
     private async Task WriteAsync(JsonObject message)
     {
         var line = Encoding.UTF8.GetBytes(message.ToJsonString() + "\n");
+        if (_closed.Task.IsCompleted) throw new IOException("The assistant has closed.");
         if (!await _writing.WaitAsync(Patience)) throw new IOException("The assistant has stopped reading.");
-        try { await Task.Run(WriteOutAsync).WaitAsync(Patience); }
+        var writing = Task.Run(WriteOutAsync);
+        try { await writing.WaitAsync(Patience); }
         catch (ObjectDisposedException ex) { throw new IOException("The assistant has closed.", ex); }
         catch (TimeoutException ex)
         {
             // Half a line may have been written. Nothing can be said after that.
+            _ = writing.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
             IsGone("The assistant has stopped reading.");
             throw new IOException("The assistant has stopped reading.", ex);
         }
-        finally { _writing.Release(); }
+        // While half a line is on its way there is no room for another.
+        finally { if (writing.IsCompleted) _writing.Release(); }
 
         async Task WriteOutAsync()
         {
