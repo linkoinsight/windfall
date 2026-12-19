@@ -1,0 +1,222 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Windfall.Core.Models;
+
+namespace Windfall.Core.Safety;
+
+public sealed record WindfallConfig
+{
+    public SafetyMode DefaultSafetyMode { get; init; } = SafetyMode.TieredLive;
+    public bool EnableVoiceSession { get; init; } = true;
+    public bool EnableWakeWord { get; init; } = true;
+    public string WakePhrase { get; init; } = "hey windfall";
+    public string Hotkey { get; init; } = "Ctrl+Space";
+
+    // Silent Visual Dialogue by default (Skydive-style: dedicated AI cursor + HUD chips, 0 TTS chatter).
+    public bool EnableLocalTts { get; init; } = false;
+
+    public int GhostCursorPreviewMs { get; init; } = 25;
+    public int HumanInterruptMouseDeltaPx { get; init; } = 16;
+    public int DoubleEscWindowMs { get; init; } = 900;
+    public int DefaultScreenshotMaxEdge { get; init; } = 1280;
+    public int DefaultJpegQuality { get; init; } = 75;
+    public string? DefaultProjectId { get; init; }
+    public string? PinnedConversationId { get; init; }
+    public string VoiceModelProfile { get; init; } = "flash_lite";
+    public BrainGear DefaultBrainGear { get; init; } = BrainGear.Auto;
+    public int MaxTurnsBeforeAutoRotate { get; init; } = 25;
+
+    public IReadOnlyList<string> PrivacyExcludeProcesses { get; init; } =
+    [
+        "1password",
+        "bitwarden",
+        "keepass",
+        "keepassxc",
+        "dashlane",
+        "lastpass",
+        "nordpass",
+        "enpass",
+        "credentialuibroker",
+        "consent"
+    ];
+
+    public IReadOnlyList<string> PrivacyExcludeTitlePatterns { get; init; } =
+    [
+        "password manager",
+        "1password",
+        "bitwarden",
+        "keepass",
+        "inprivate",
+        "incognito",
+        "windows security",
+        "credential manager",
+        "sign in - bank",
+        "online banking"
+    ];
+
+    public IReadOnlyList<string> ProtectedControlPatterns { get; init; } = [];
+    public IReadOnlyList<string> DefaultTargetApps { get; init; } = [];
+    public string? ProjectMacrosDir { get; init; }
+}
+
+public sealed record ProjectWindfallConfig
+{
+    public IReadOnlyList<string>? DefaultTargetApps { get; init; }
+    public IReadOnlyList<string>? PrivacyExcludeProcesses { get; init; }
+    public IReadOnlyList<string>? PrivacyExcludeTitlePatterns { get; init; }
+    public IReadOnlyList<string>? ProtectedControlPatterns { get; init; }
+    public SafetyMode? DefaultSafetyMode { get; init; }
+    public string? MacrosDir { get; init; }
+}
+
+public static class WindfallPaths
+{
+    public static string DataDir =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Windfall");
+
+    public static string GlobalConfigPath => Path.Combine(DataDir, "config.json");
+    public static string ModelsDir => Path.Combine(DataDir, "models");
+    public static string GlobalMacrosDir => Path.Combine(DataDir, "macros");
+    public static string AuditLogPath => Path.Combine(DataDir, "audit.jsonl");
+    public static string SessionStatePath => Path.Combine(DataDir, "session.json");
+    public static string MemoryPath => Path.Combine(DataDir, "memory.json");
+
+    public static void EnsureDirectories()
+    {
+        Directory.CreateDirectory(DataDir);
+        Directory.CreateDirectory(ModelsDir);
+        Directory.CreateDirectory(GlobalMacrosDir);
+    }
+}
+
+public static class ConfigLoader
+{
+    public static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        WriteIndented = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
+    };
+
+    public static WindfallConfig LoadEffective(string? workspacePath = null)
+    {
+        var config = new WindfallConfig();
+
+        if (File.Exists(WindfallPaths.GlobalConfigPath))
+        {
+            try
+            {
+                var loaded = JsonSerializer.Deserialize<WindfallConfig>(
+                    File.ReadAllText(WindfallPaths.GlobalConfigPath), JsonOptions);
+                if (loaded is not null)
+                    config = loaded;
+            }
+            catch
+            {
+                // Fall back to safe defaults if user config has syntax error.
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(workspacePath))
+        {
+            var projectConfigPath = FindProjectConfig(workspacePath);
+            if (projectConfigPath is not null)
+            {
+                try
+                {
+                    var proj = JsonSerializer.Deserialize<ProjectWindfallConfig>(
+                        File.ReadAllText(projectConfigPath), JsonOptions);
+                    if (proj is not null)
+                        config = Merge(config, proj, Path.GetDirectoryName(Path.GetDirectoryName(projectConfigPath))!);
+                }
+                catch
+                {
+                    // Ignore malformed project override; never weaken baseline privacy rules.
+                }
+            }
+        }
+
+        return config;
+    }
+
+    public static void SaveGlobal(WindfallConfig config)
+    {
+        WindfallPaths.EnsureDirectories();
+        var tmp = WindfallPaths.GlobalConfigPath + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(config, JsonOptions));
+        File.Move(tmp, WindfallPaths.GlobalConfigPath, overwrite: true);
+    }
+
+    public static string? FindProjectConfig(string startDir)
+    {
+        var dir = new DirectoryInfo(startDir);
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir.FullName, ".agents", "windfall.json");
+            if (File.Exists(candidate))
+                return candidate;
+            if (Directory.Exists(Path.Combine(dir.FullName, ".git")))
+                break;
+            dir = dir.Parent;
+        }
+        return null;
+    }
+
+    private static WindfallConfig Merge(WindfallConfig baseCfg, ProjectWindfallConfig proj, string projectRoot)
+    {
+        var excludeProcs = baseCfg.PrivacyExcludeProcesses
+            .Concat(proj.PrivacyExcludeProcesses ?? [])
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        var excludeTitles = baseCfg.PrivacyExcludeTitlePatterns
+            .Concat(proj.PrivacyExcludeTitlePatterns ?? [])
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        var protectedControls = baseCfg.ProtectedControlPatterns
+            .Concat(proj.ProtectedControlPatterns ?? [])
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        var macrosDir = proj.MacrosDir is not null
+            ? Path.GetFullPath(Path.Combine(projectRoot, proj.MacrosDir))
+            : Path.Combine(projectRoot, ".agents", "windfall-macros");
+
+        return baseCfg with
+        {
+            DefaultSafetyMode = proj.DefaultSafetyMode ?? baseCfg.DefaultSafetyMode,
+            DefaultTargetApps = proj.DefaultTargetApps ?? baseCfg.DefaultTargetApps,
+            PrivacyExcludeProcesses = excludeProcs,
+            PrivacyExcludeTitlePatterns = excludeTitles,
+            ProtectedControlPatterns = protectedControls,
+            ProjectMacrosDir = macrosDir
+        };
+    }
+
+    public static bool IsWindowPrivacyExcluded(string processName, string title, WindfallConfig config)
+    {
+        var normProc = processName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            ? processName[..^4]
+            : processName;
+
+        if (config.PrivacyExcludeProcesses.Any(p =>
+            normProc.Equals(p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? p[..^4] : p,
+                StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrEmpty(title) &&
+            config.PrivacyExcludeTitlePatterns.Any(pat =>
+                title.Contains(pat, StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        return false;
+    }
+}

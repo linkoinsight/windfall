@@ -1,0 +1,487 @@
+using System.Text.RegularExpressions;
+using Windfall.Core.Memory;
+using Windfall.Core.Models;
+
+namespace Windfall.Core.FastPath;
+
+public sealed record LocalFastPathMatch(
+    string Description,
+    IReadOnlyList<ActionStep> Steps);
+
+/// <summary>
+/// Tier 1 Semantic UIA & Conversational Reflex Engine (<50-150ms, 0 cloud tokens).
+/// - Strips polite/natural conversational prefixes ("Can you please...", "Go ahead and...").
+/// - Repairs common ASR phonetic near-misses ("note book" -> "notepad", "in bright" -> "and write").
+/// - Resolves "Click <X>" / "Select <X>" directly against the 0ms in-RAM active UIA tree
+///   (including bilingual English <-> Swedish Windows 11 UI synonyms!).
+/// - Handles window snapping & dual-window tiling locally via Win32 SetWindowPos.
+/// </summary>
+public static partial class LocalIntentRouter
+{
+    private static readonly Dictionary<string, (string Exec, string ProcessHint, string Display)> AppAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["notepad"] = ("notepad.exe", "notepad", "Notepad"),
+        ["notebook"] = ("notepad.exe", "notepad", "Notepad"),
+        ["note book"] = ("notepad.exe", "notepad", "Notepad"),
+        ["notes"] = ("notepad.exe", "notepad", "Notepad"),
+        ["anteckningar"] = ("notepad.exe", "notepad", "Notepad"),
+        ["calculator"] = ("calc.exe", "calculatorapp", "Calculator"),
+        ["calc"] = ("calc.exe", "calculatorapp", "Calculator"),
+        ["kalkylator"] = ("calc.exe", "calculatorapp", "Calculator"),
+        ["explorer"] = ("explorer.exe", "explorer", "File Explorer"),
+        ["file explorer"] = ("explorer.exe", "explorer", "File Explorer"),
+        ["files"] = ("explorer.exe", "explorer", "File Explorer"),
+        ["utforskaren"] = ("explorer.exe", "explorer", "File Explorer"),
+        ["settings"] = ("ms-settings:", "systemsettings", "Settings"),
+        ["inställningar"] = ("ms-settings:", "systemsettings", "Settings"),
+        ["paint"] = ("mspaint.exe", "mspaint", "Paint"),
+        ["chrome"] = ("chrome.exe", "chrome", "Chrome"),
+        ["google chrome"] = ("chrome.exe", "chrome", "Chrome"),
+        ["edge"] = ("msedge.exe", "msedge", "Edge"),
+        ["microsoft edge"] = ("msedge.exe", "msedge", "Edge"),
+        ["browser"] = ("msedge.exe", "msedge", "Edge"),
+        ["firefox"] = ("firefox.exe", "firefox", "Firefox"),
+        ["spotify"] = ("spotify.exe", "spotify", "Spotify"),
+        ["vscode"] = ("code", "code", "VS Code"),
+        ["vs code"] = ("code", "code", "VS Code"),
+        ["visual studio code"] = ("code", "code", "VS Code"),
+        ["snipping tool"] = ("snippingtool.exe", "snippingtool", "Snipping Tool"),
+        ["task manager"] = ("taskmgr.exe", "taskmgr", "Task Manager")
+    };
+
+    // Bilingual English <-> Swedish UIA control synonyms for instant zero-token on-screen clicking.
+    private static readonly Dictionary<string, string[]> UiControlSynonyms = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["file"] = ["fil", "file", "arkiv"],
+        ["edit"] = ["redigera", "edit"],
+        ["view"] = ["visa", "view"],
+        ["new tab"] = ["lägg till ny flik", "ny flik", "new tab", "add new tab"],
+        ["close tab"] = ["stäng flik", "close tab"],
+        ["save"] = ["spara", "save"],
+        ["save as"] = ["spara som", "save as"],
+        ["settings"] = ["inställningar", "settings"],
+        ["search"] = ["sök", "search", "find"],
+        ["back"] = ["bakåt", "back"],
+        ["forward"] = ["framåt", "forward"],
+        ["refresh"] = ["uppdatera", "refresh", "reload"],
+        ["close"] = ["stäng", "close"],
+        ["cancel"] = ["avbryt", "cancel"],
+        ["ok"] = ["ok", "okej"]
+    };
+
+    private static readonly WindfallMemoryStore DefaultMemory = new();
+
+    public static bool TryMatchMemoryTeach(string rawTranscript, out string key, out string value)
+    {
+        key = string.Empty;
+        value = string.Empty;
+        if (string.IsNullOrWhiteSpace(rawTranscript))
+            return false;
+
+        var clean = NormalizeConversationalIntent(rawTranscript);
+        var m = MemoryTeachRegex().Match(clean);
+        if (!m.Success)
+            return false;
+
+        key = m.Groups["key"].Value.Trim().Trim('"', '\'');
+        value = m.Groups["val"].Value.Trim().Trim('"', '\'');
+        return !string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(value);
+    }
+
+    public static LocalFastPathMatch? TryMatch(
+        string rawTranscript,
+        IReadOnlyList<WindowInfo>? openWindows = null,
+        UiTreeSnapshot? activeUiTree = null,
+        WindfallMemoryStore? memory = null)
+    {
+        if (string.IsNullOrWhiteSpace(rawTranscript))
+            return null;
+
+        var mem = memory ?? DefaultMemory;
+        var clean = NormalizeConversationalIntent(rawTranscript);
+        if (string.IsNullOrWhiteSpace(clean))
+            return null;
+
+        // 0A. Web Search Reflex: "search YouTube for <q>", "search Google for <q>"
+        var searchMatch = WebSearchRegex().Match(clean);
+        if (searchMatch.Success)
+        {
+            var engine = searchMatch.Groups["engine"].Value.Trim().ToLowerInvariant();
+            var query = searchMatch.Groups["q"].Value.Trim().Trim('"', '\'');
+            if (!string.IsNullOrEmpty(query))
+            {
+                var url = engine == "youtube"
+                    ? $"https://www.youtube.com/results?search_query={Uri.EscapeDataString(query)}"
+                    : $"https://www.google.com/search?q={Uri.EscapeDataString(query)}";
+                return new LocalFastPathMatch(
+                    $"Search {(engine == "youtube" ? "YouTube" : "Google")}: {Truncate(query, 22)}",
+                    [new ActionStep(ActionKind.OpenUrl, Url: url, OpenNewTabIfRunning: true)]);
+            }
+        }
+
+        // 0B. Browser + URL Navigation: "open my Chrome and go to example.com", "open a new tab and open YouTube"
+        var browserNav = BrowserAndNavigateRegex().Match(clean);
+        if (browserNav.Success)
+        {
+            var browserKey = browserNav.Groups["browser"].Value.Trim();
+            var siteRaw = browserNav.Groups["site"].Value.Trim();
+            if (mem.TryResolveSiteOrUrl(siteRaw, out var resolvedUrl))
+            {
+                string? browserExe = null;
+                if (!string.IsNullOrEmpty(browserKey) && AppAliases.TryGetValue(browserKey, out var bAlias))
+                    browserExe = bAlias.Exec;
+
+                return new LocalFastPathMatch(
+                    $"Open {Truncate(resolvedUrl.Replace("https://", ""), 28)}",
+                    [new ActionStep(ActionKind.OpenUrl, AppOrTitle: browserExe, Url: resolvedUrl, OpenNewTabIfRunning: true)]);
+            }
+        }
+
+        // 0C. Direct "go to <site/url>" or "open <known site / domain>" (e.g. "open YouTube", "go to github.com")
+        var directNav = DirectNavigateRegex().Match(clean);
+        if (directNav.Success)
+        {
+            var verb = directNav.Groups["verb"].Value.Trim().ToLowerInvariant();
+            var siteRaw = directNav.Groups["site"].Value.Trim();
+            // For "open X", only route as URL if X is NOT a local desktop app alias ("notepad", "chrome", etc.)
+            if ((verb != "open" || !AppAliases.ContainsKey(siteRaw)) &&
+                mem.TryResolveSiteOrUrl(siteRaw, out var directUrl))
+            {
+                return new LocalFastPathMatch(
+                    $"Open {Truncate(directUrl.Replace("https://", ""), 28)}",
+                    [new ActionStep(ActionKind.OpenUrl, Url: directUrl, OpenNewTabIfRunning: true)]);
+            }
+        }
+
+        // 1. Dual-window choreography: "put <appA> on the left and <appB> on the right"
+        var dualSnap = DualWindowSnapRegex().Match(clean);
+        if (dualSnap.Success)
+        {
+            var appA = ResolveWindowTarget(dualSnap.Groups["a"].Value.Trim());
+            var sideA = ParseSnapSide(dualSnap.Groups["sideA"].Value);
+            var appB = ResolveWindowTarget(dualSnap.Groups["b"].Value.Trim());
+            var sideB = ParseSnapSide(dualSnap.Groups["sideB"].Value);
+            if (sideA is not null && sideB is not null)
+            {
+                return new LocalFastPathMatch(
+                    $"Snap {appA} {sideA} · {appB} {sideB}",
+                    [
+                        new ActionStep(ActionKind.SnapWindow, AppOrTitle: appA, Snap: sideA),
+                        new ActionStep(ActionKind.SnapWindow, AppOrTitle: appB, Snap: sideB)
+                    ]);
+            }
+        }
+
+        // 2. Single-window snap / maximize / minimize
+        var singleSnap = SingleWindowSnapRegex().Match(clean);
+        if (singleSnap.Success)
+        {
+            var pos = ParseSnapVerb(singleSnap.Groups["verb"].Value, singleSnap.Groups["side"].Value);
+            if (pos is not null)
+            {
+                var target = singleSnap.Groups["target"].Value.Trim();
+                return new LocalFastPathMatch(
+                    $"Window {pos}",
+                    [new ActionStep(ActionKind.SnapWindow, AppOrTitle: string.IsNullOrEmpty(target) ? null : ResolveWindowTarget(target), Snap: pos)]);
+            }
+        }
+
+        // 3. "open/launch <app> and write/type <text>" (handles polite prefixes & phonetic near-misses!)
+        var openAndType = OpenAndTypeRegex().Match(clean);
+        if (openAndType.Success)
+        {
+            var appKey = openAndType.Groups["app"].Value.Trim();
+            var text = openAndType.Groups["text"].Value.Trim().Trim('"', '\'');
+            if (AppAliases.TryGetValue(appKey, out var app) && !string.IsNullOrEmpty(text))
+            {
+                var isEditor = app.ProcessHint.Equals("notepad", StringComparison.OrdinalIgnoreCase);
+                return new LocalFastPathMatch(
+                    $"{app.Display} · Type \"{Truncate(text, 24)}\"",
+                    [
+                        new ActionStep(
+                            ActionKind.OpenOrFocusApp,
+                            AppOrTitle: app.Exec,
+                            TargetName: app.ProcessHint,
+                            OpenNewTabIfRunning: isEditor,
+                            TimeoutMs: 1200),
+                        new ActionStep(ActionKind.SetValueOrType, Text: text)
+                    ]);
+            }
+        }
+
+        // 4. "open/launch <app>"
+        var openOnly = OpenOnlyRegex().Match(clean);
+        if (openOnly.Success)
+        {
+            var appKey = openOnly.Groups["app"].Value.Trim();
+            if (AppAliases.TryGetValue(appKey, out var app))
+            {
+                return new LocalFastPathMatch(
+                    $"Open {app.Display}",
+                    [
+                        new ActionStep(
+                            ActionKind.OpenOrFocusApp,
+                            AppOrTitle: app.Exec,
+                            TargetName: app.ProcessHint,
+                            TimeoutMs: 1200)
+                    ]);
+            }
+        }
+
+        // 5. "switch to / focus <window>"
+        var focusMatch = FocusWindowRegex().Match(clean);
+        if (focusMatch.Success)
+        {
+            var rawTarget = focusMatch.Groups["target"].Value.Trim();
+            if (!string.IsNullOrEmpty(rawTarget))
+            {
+                var resolved = AppAliases.TryGetValue(rawTarget, out var alias) ? alias.ProcessHint : rawTarget;
+                var display = AppAliases.TryGetValue(rawTarget, out var alias2) ? alias2.Display : rawTarget;
+                if (openWindows is null || openWindows.Any(w =>
+                    w.Title.Contains(display, StringComparison.OrdinalIgnoreCase) ||
+                    w.Title.Contains(rawTarget, StringComparison.OrdinalIgnoreCase) ||
+                    w.ProcessName.Contains(resolved, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return new LocalFastPathMatch(
+                        $"Focus {display}",
+                        [new ActionStep(ActionKind.FocusWindow, AppOrTitle: resolved)]);
+                }
+            }
+        }
+
+        // 6. Live On-Screen Semantic UIA Control Click ("click File", "press Save", "click New tab")
+        var clickCtrl = ClickControlRegex().Match(clean);
+        if (clickCtrl.Success)
+        {
+            var fullLabel = clickCtrl.Groups["full"].Value.Trim().Trim('"', '\'');
+            var strippedLabel = clickCtrl.Groups["label"].Value.Trim().Trim('"', '\'');
+
+            foreach (var candidateLabel in new[] { fullLabel, strippedLabel }.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (string.IsNullOrEmpty(candidateLabel) || LooksComplexQuery(candidateLabel))
+                    continue;
+
+                var matchedNode = FindMatchingUiaElement(candidateLabel, activeUiTree);
+                if (matchedNode is not null)
+                {
+                    return new LocalFastPathMatch(
+                        $"Click '{matchedNode.Name}'",
+                        [new ActionStep(ActionKind.InvokeOrClickId, ElementId: matchedNode.Id, TargetName: matchedNode.Name)]);
+                }
+
+                if (UiControlSynonyms.ContainsKey(candidateLabel))
+                {
+                    return new LocalFastPathMatch(
+                        $"Click '{candidateLabel}'",
+                        [new ActionStep(ActionKind.ClickSemantic, TargetName: candidateLabel)]);
+                }
+            }
+        }
+
+        // 7. "type/write <text>" directly into focused field (exclude spatial/contextual instructions like "write in this window...")
+        var typeOnly = TypeOnlyRegex().Match(clean);
+        if (typeOnly.Success)
+        {
+            var text = typeOnly.Groups["text"].Value.Trim().Trim('"', '\'');
+            if (!string.IsNullOrEmpty(text) && !SpatialWriteInstructionRegex().IsMatch(text))
+            {
+                return new LocalFastPathMatch(
+                    $"Type \"{Truncate(text, 28)}\"",
+                    [new ActionStep(ActionKind.SetValueOrType, Text: text)]);
+            }
+        }
+
+        // 8. Instant zero-token desktop reflexes
+        var lower = clean.ToLowerInvariant();
+        return lower switch
+        {
+            "scroll down" => new LocalFastPathMatch("Scroll down", [new ActionStep(ActionKind.Scroll, ScrollDelta: -480)]),
+            "scroll down more" or "page down" => new LocalFastPathMatch("Page down", [new ActionStep(ActionKind.KeyCombo, Keys: "PageDown")]),
+            "scroll up" => new LocalFastPathMatch("Scroll up", [new ActionStep(ActionKind.Scroll, ScrollDelta: 480)]),
+            "scroll up more" or "page up" => new LocalFastPathMatch("Page up", [new ActionStep(ActionKind.KeyCombo, Keys: "PageUp")]),
+            "copy" or "copy that" => new LocalFastPathMatch("Copy", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+C")]),
+            "paste" or "paste it" => new LocalFastPathMatch("Paste", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+V")]),
+            "undo" or "undo that" => new LocalFastPathMatch("Undo", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+Z")]),
+            "redo" => new LocalFastPathMatch("Redo", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+Y")]),
+            "select all" => new LocalFastPathMatch("Select all", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+A")]),
+            "save" or "save file" => new LocalFastPathMatch("Save", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+S")]),
+            "new tab" or "open new tab" or "open a new tab" => new LocalFastPathMatch("New tab", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+T")]),
+            "new file" or "new document" => new LocalFastPathMatch("New document", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+N")]),
+            "close tab" => new LocalFastPathMatch("Close tab", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+W")]),
+            "press enter" or "hit enter" or "enter" => new LocalFastPathMatch("Enter", [new ActionStep(ActionKind.KeyCombo, Keys: "Enter")]),
+            "go back" => new LocalFastPathMatch("Back", [new ActionStep(ActionKind.KeyCombo, Keys: "Alt+Left")]),
+            "go forward" => new LocalFastPathMatch("Forward", [new ActionStep(ActionKind.KeyCombo, Keys: "Alt+Right")]),
+            "minimize all" or "show desktop" => new LocalFastPathMatch("Show desktop", [new ActionStep(ActionKind.KeyCombo, Keys: "Win+D")]),
+            _ => null
+        };
+    }
+
+    public static UiElementNode? FindMatchingUiaElement(string query, UiTreeSnapshot? tree, string? preferredControlType = null)
+    {
+        if (tree is null || tree.Elements.Count == 0 || string.IsNullOrWhiteSpace(query))
+            return null;
+
+        var candidates = UiControlSynonyms.TryGetValue(query.Trim(), out var syns)
+            ? syns
+            : [query.Trim()];
+
+        UiElementNode? best = null;
+        var bestScore = 0;
+
+        foreach (var el in tree.Elements)
+        {
+            if (!el.IsEnabled || el.IsPassword || el.Bounds.IsEmpty)
+                continue;
+
+            var score = ScoreElementMatch(el, candidates, preferredControlType);
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = el;
+            }
+        }
+
+        return bestScore >= 60 ? best : null;
+    }
+
+    private static int ScoreElementMatch(UiElementNode el, IReadOnlyList<string> candidates, string? preferredType)
+    {
+        var score = 0;
+        foreach (var cand in candidates)
+        {
+            if (!string.IsNullOrEmpty(el.Name))
+            {
+                if (el.Name.Equals(cand, StringComparison.OrdinalIgnoreCase))
+                    score = Math.Max(score, 100);
+                else if (el.Name.StartsWith(cand, StringComparison.OrdinalIgnoreCase))
+                    score = Math.Max(score, 82);
+                else if (el.Name.Contains(cand, StringComparison.OrdinalIgnoreCase) && cand.Length >= 3)
+                    score = Math.Max(score, 68);
+            }
+
+            if (!string.IsNullOrEmpty(el.AutomationId) &&
+                el.AutomationId.Equals(cand, StringComparison.OrdinalIgnoreCase))
+            {
+                score = Math.Max(score, 90);
+            }
+        }
+
+        if (score == 0) return 0;
+
+        if (preferredType is not null && el.ControlType.Equals(preferredType, StringComparison.OrdinalIgnoreCase))
+            score += 10;
+
+        if (el.Capabilities != UiaCapabilities.None)
+            score += 5;
+
+        return score;
+    }
+
+    public static string NormalizeConversationalIntent(string raw)
+    {
+        var s = raw.Trim().TrimEnd('.', '!', '?').Trim();
+
+        // Repair common ASR phonetic slips observed in live telemetry before parsing.
+        s = NoteBookPhoneticRegex().Replace(s, "notepad");
+        s = OpenMisheardAsARegex().Replace(s, "open $1 and write ");
+        s = AndBrightPhoneticRegex().Replace(s, " and write ");
+
+        // Strip polite conversational wrappers iteratively ("Hey Windfall, can you please ...").
+        while (true)
+        {
+            var stripped = PolitePrefixRegex().Replace(s, "").TrimStart(' ', ',', ':');
+            if (stripped.Length == s.Length || string.IsNullOrWhiteSpace(stripped))
+                break;
+            s = stripped;
+        }
+
+        return s.Trim();
+    }
+
+    private static string ResolveWindowTarget(string input) =>
+        AppAliases.TryGetValue(input, out var alias) ? alias.ProcessHint : input;
+
+    private static WindowSnapPosition? ParseSnapSide(string side) =>
+        side.Trim().ToLowerInvariant() switch
+        {
+            "left" or "left side" => WindowSnapPosition.Left,
+            "right" or "right side" => WindowSnapPosition.Right,
+            _ => null
+        };
+
+    private static WindowSnapPosition? ParseSnapVerb(string verb, string side)
+    {
+        var v = verb.Trim().ToLowerInvariant();
+        var s = side.Trim().ToLowerInvariant();
+        if (v is "maximize" or "fullscreen") return WindowSnapPosition.Maximize;
+        if (v is "minimize") return WindowSnapPosition.Minimize;
+        if (v is "restore") return WindowSnapPosition.Restore;
+        if (v is "center") return WindowSnapPosition.Center;
+        return s switch
+        {
+            "left" => WindowSnapPosition.Left,
+            "right" => WindowSnapPosition.Right,
+            "top left" => WindowSnapPosition.TopLeft,
+            "top right" => WindowSnapPosition.TopRight,
+            "bottom left" => WindowSnapPosition.BottomLeft,
+            "bottom right" => WindowSnapPosition.BottomRight,
+            _ => null
+        };
+    }
+
+    private static bool LooksComplexQuery(string label) =>
+        label.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length > 4 ||
+        label.Contains(" and ", StringComparison.OrdinalIgnoreCase) ||
+        label.Contains(" where ", StringComparison.OrdinalIgnoreCase);
+
+    private static string Truncate(string s, int max) =>
+        s.Length <= max ? s : s[..(max - 1)] + "…";
+
+    [GeneratedRegex(@"^(?:hey\s+windfall|windfall|can\s+you|could\s+you|would\s+you|will\s+you|please|go\s+ahead\s+and|i\s+want\s+you\s+to|i'd\s+like\s+you\s+to|just)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex PolitePrefixRegex();
+
+    [GeneratedRegex(@"\bnote\s+book\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex NoteBookPhoneticRegex();
+
+    [GeneratedRegex(@"^(?:a|in)\s+(notepad|notebook)\s+(?:in\s+bright|and\s+bright|and\s+right|in\s+right|and\s+write)\s+", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex OpenMisheardAsARegex();
+
+    [GeneratedRegex(@"\s+(?:in\s+bright|and\s+bright|and\s+right)\s+", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex AndBrightPhoneticRegex();
+
+    [GeneratedRegex(@"^(?:open|launch|start)\s+(?:the\s+|a\s+)?(?<app>[a-zA-Z0-9\s]+?)\s+(?:and|,?\s*then)\s+(?:write|type|say|enter|put)\s+(?<text>.+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex OpenAndTypeRegex();
+
+    [GeneratedRegex(@"^(?:open|launch|start)\s+(?:the\s+|a\s+)?(?<app>[a-zA-Z0-9\s]+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex OpenOnlyRegex();
+
+    [GeneratedRegex(@"^(?:switch\s+to|focus|go\s+to|bring\s+up|activate)\s+(?:the\s+)?(?<target>[a-zA-Z0-9\s.\-_]+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex FocusWindowRegex();
+
+    [GeneratedRegex(@"^(?:click|press|tap|select|hit|choose|toggle)\s+(?:on\s+)?(?:the\s+)?(?<full>(?<label>[a-zA-Z0-9åäöÅÄÖ\s+\-_]+?)(?:\s+(?:button|tab|menu|item|link))?)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex ClickControlRegex();
+
+    [GeneratedRegex(@"^(?:put|snap|move|place)\s+(?<a>[a-zA-Z0-9\s]+?)\s+(?:on|to)\s+(?:the\s+)?(?<sideA>left|right)(?:\s+side)?\s+and\s+(?<b>[a-zA-Z0-9\s]+?)\s+(?:on|to)\s+(?:the\s+)?(?<sideB>left|right)(?:\s+side)?$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex DualWindowSnapRegex();
+
+    [GeneratedRegex(@"^(?<verb>snap|maximize|minimize|restore|center)(?:\s+(?:the\s+)?(?:window|(?<target>[a-zA-Z0-9\s]+?)))?(?:\s+(?:to\s+the\s+|on\s+the\s+)?(?<side>top\s+left|top\s+right|bottom\s+left|bottom\s+right|left|right))?$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex SingleWindowSnapRegex();
+
+    [GeneratedRegex(@"^(?:type|write|dictate|insert)\s+(?<text>.+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex TypeOnlyRegex();
+
+    [GeneratedRegex(@"^(?:it\s+)?(?:in|into|inside|on|at|there\b|here\b)\s+(?:this|that|the|my|your)\s+(?:window|box|field|input|chat|app|tab|page)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex SpatialWriteInstructionRegex();
+
+    [GeneratedRegex(@"^remember\s+(?:that\s+)?(?:my\s+)?(?<key>[a-zA-Z0-9\s\-_]{2,32}?)\s+(?:is|equals|=)\s+(?<val>.+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex MemoryTeachRegex();
+
+    [GeneratedRegex(@"^search\s+(?<engine>youtube|google)\s+for\s+(?<q>.+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex WebSearchRegex();
+
+    [GeneratedRegex(@"^(?:open|launch|start|in)\s+(?:my\s+|the\s+|a\s+)?(?:(?<browser>chrome|google\s+chrome|edge|microsoft\s+edge|firefox|browser)|new\s+tab)\s+and\s+(?:go\s+to|navigate\s+to|open|visit)\s+(?<site>.+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex BrowserAndNavigateRegex();
+
+    [GeneratedRegex(@"^(?<verb>go\s+to|navigate\s+to|visit|open)\s+(?:the\s+website\s+)?(?<site>[a-zA-Z0-9.\-:/]+(?:\s+dot\s+[a-zA-Z]{2,4})?|svt\s+play|google\s+calendar|google\s+drive)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex DirectNavigateRegex();
+}

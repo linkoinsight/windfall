@@ -1,0 +1,12 @@
+{
+  "name": "windfall",
+  "displayName": "Windfall Desktop",
+  "version": "0.3.0",
+  "description": "Windfall v3 Singularity: Zero-alt-tab Windows 11 voice & 2ms Direct-UIA desktop agent with 60fps AI Virtual Cursor, Adaptive 3-Gear Brain, and Persistent Memory.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Inspect my active Windows app and show me where its settings are using Auto-Advancing Guide Mode",
+    "List my open windows and snap two apps side-by-side",
+    "Show my Windfall safety status and persistent memory shortcuts"
+  ]
+}

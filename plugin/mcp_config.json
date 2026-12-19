@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "windfall": {
+      "command": "__WINDFALL_MCP_BIN__/Windfall.Mcp.exe",
+      "args": []
+    }
+  }
+}

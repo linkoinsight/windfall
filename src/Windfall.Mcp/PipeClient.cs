@@ -1,0 +1,108 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Text;
+using System.Text.Json.Nodes;
+using Windfall.Core.Ipc;
+
+namespace Windfall.Mcp;
+
+public sealed class WindfallPipeClient
+{
+    private readonly string? _daemonExePath;
+
+    public WindfallPipeClient(string? daemonExePath = null)
+    {
+        _daemonExePath = daemonExePath ?? FindSiblingDaemonExe();
+    }
+
+    public async Task<IpcResponse> CallAsync(string method, JsonNode? parameters = null, CancellationToken ct = default)
+    {
+        var req = new IpcRequest(Guid.NewGuid().ToString("N")[..8], method, parameters);
+
+        try
+        {
+            return await SendOnceAsync(req, timeoutMs: 1200, ct);
+        }
+        catch (TimeoutException)
+        {
+            // Auto-launch Windfall.Daemon if not already running.
+            if (TryStartDaemon())
+            {
+                for (var attempt = 0; attempt < 20; attempt++)
+                {
+                    await Task.Delay(250, ct);
+                    try
+                    {
+                        return await SendOnceAsync(req, timeoutMs: 1500, ct);
+                    }
+                    catch (TimeoutException)
+                    {
+                        // Keep waiting for daemon pipe to come up.
+                    }
+                }
+            }
+
+            return new IpcResponse(req.Id, false, null,
+                "Could not connect to Windfall.Daemon over Named Pipe. Start Windfall.Daemon.exe or enable the Windfall sidecar in Antigravity.");
+        }
+        catch (Exception ex)
+        {
+            return new IpcResponse(req.Id, false, null, $"IPC error: {ex.Message}");
+        }
+    }
+
+    private static async Task<IpcResponse> SendOnceAsync(IpcRequest req, int timeoutMs, CancellationToken ct)
+    {
+        await using var pipe = new NamedPipeClientStream(".", IpcConstants.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        await pipe.ConnectAsync(timeoutMs, ct);
+
+        using var writer = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
+        using var reader = new StreamReader(pipe, Encoding.UTF8, leaveOpen: true);
+
+        await writer.WriteLineAsync(IpcSerializer.Serialize(req));
+        var line = await reader.ReadLineAsync(ct);
+        if (string.IsNullOrWhiteSpace(line))
+            return new IpcResponse(req.Id, false, null, "Daemon closed connection without response.");
+
+        return IpcSerializer.Deserialize<IpcResponse>(line)
+               ?? new IpcResponse(req.Id, false, null, "Malformed daemon response JSON.");
+    }
+
+    private bool TryStartDaemon()
+    {
+        if (string.IsNullOrWhiteSpace(_daemonExePath) || !File.Exists(_daemonExePath))
+            return false;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = _daemonExePath,
+                UseShellExecute = false,
+                WorkingDirectory = Path.GetDirectoryName(_daemonExePath)
+            });
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string? FindSiblingDaemonExe()
+    {
+        var baseDir = AppContext.BaseDirectory;
+        var direct = Path.Combine(baseDir, "Windfall.Daemon.exe");
+        if (File.Exists(direct)) return direct;
+
+        var splitDaemon = Path.GetFullPath(Path.Combine(baseDir, "..", "daemon", "Windfall.Daemon.exe"));
+        if (File.Exists(splitDaemon)) return splitDaemon;
+
+        // Dev build fallback: sibling project bin folder.
+        var candidate = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "Windfall.Daemon", "bin", "Release", "net9.0-windows", "Windfall.Daemon.exe"));
+        if (File.Exists(candidate)) return candidate;
+
+        var debugCandidate = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "Windfall.Daemon", "bin", "Debug", "net9.0-windows", "Windfall.Daemon.exe"));
+        return File.Exists(debugCandidate) ? debugCandidate : null;
+    }
+}

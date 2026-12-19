@@ -1,0 +1,22 @@
+# .NET build outputs
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+
+# Visual Studio / Rider / VS Code caches
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Local runtime artifacts & downloaded speech weights
+models/
+*.onnx
+*.bin
+*.tar.bz2
+audit.jsonl
+session.json
+live_frame.jpg

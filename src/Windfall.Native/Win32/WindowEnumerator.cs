@@ -1,0 +1,283 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using Windfall.Core.Models;
+using Windfall.Core.Safety;
+
+namespace Windfall.Native.Win32;
+
+public static class WindowEnumerator
+{
+    public static ScreenRect GetVirtualScreenBounds()
+    {
+        var x = NativeMethods.GetSystemMetrics(NativeMethods.SM_XVIRTUALSCREEN);
+        var y = NativeMethods.GetSystemMetrics(NativeMethods.SM_YVIRTUALSCREEN);
+        var w = NativeMethods.GetSystemMetrics(NativeMethods.SM_CXVIRTUALSCREEN);
+        var h = NativeMethods.GetSystemMetrics(NativeMethods.SM_CYVIRTUALSCREEN);
+        return new ScreenRect(x, y, w, h);
+    }
+
+    public static IReadOnlyList<WindowInfo> ListVisibleWindows(WindfallConfig config)
+    {
+        var list = new List<WindowInfo>();
+        var fg = NativeMethods.GetForegroundWindow();
+        var currentPid = Environment.ProcessId;
+
+        NativeMethods.EnumWindows((hWnd, _) =>
+        {
+            if (!NativeMethods.IsWindowVisible(hWnd))
+                return true;
+
+            // Skip cloaked UWP/virtual-desktop background windows.
+            if (NativeMethods.DwmGetWindowAttribute(hWnd, NativeMethods.DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0)
+                return true;
+
+            var title = GetWindowTitle(hWnd);
+            if (string.IsNullOrWhiteSpace(title))
+                return true;
+
+            var bounds = GetAccurateWindowBounds(hWnd);
+            if (bounds.Width < 40 || bounds.Height < 20)
+                return true;
+
+            NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
+            if (pid == currentPid)
+                return true; // Skip Windfall's own overlay/pill windows.
+
+            var procName = GetProcessName((int)pid);
+            var elevated = IsProcessElevated(pid);
+            var excluded = ConfigLoader.IsWindowPrivacyExcluded(procName, title, config);
+
+            list.Add(new WindowInfo(
+                Handle: hWnd.ToInt64(),
+                Title: title,
+                ProcessName: procName,
+                ProcessId: (int)pid,
+                Bounds: bounds,
+                IsForeground: hWnd == fg,
+                IsMinimized: NativeMethods.IsIconic(hWnd),
+                IsElevated: elevated,
+                IsPrivacyExcluded: excluded));
+
+            return true;
+        }, nint.Zero);
+
+        return list;
+    }
+
+    public static WindowInfo? GetWindowInfo(nint hWnd, WindfallConfig config)
+    {
+        if (hWnd == nint.Zero || !NativeMethods.IsWindowVisible(hWnd))
+            return null;
+
+        var title = GetWindowTitle(hWnd);
+        var bounds = GetAccurateWindowBounds(hWnd);
+        NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
+        var procName = GetProcessName((int)pid);
+        var elevated = IsProcessElevated(pid);
+        var excluded = ConfigLoader.IsWindowPrivacyExcluded(procName, title, config);
+
+        return new WindowInfo(
+            Handle: hWnd.ToInt64(),
+            Title: title,
+            ProcessName: procName,
+            ProcessId: (int)pid,
+            Bounds: bounds,
+            IsForeground: hWnd == NativeMethods.GetForegroundWindow(),
+            IsMinimized: NativeMethods.IsIconic(hWnd),
+            IsElevated: elevated,
+            IsPrivacyExcluded: excluded);
+    }
+
+    public static WindowInfo? GetForegroundWindowInfo(WindfallConfig config)
+    {
+        var fg = NativeMethods.GetForegroundWindow();
+        return fg == nint.Zero ? null : GetWindowInfo(fg, config);
+    }
+
+    public static bool FocusWindow(nint hWnd)
+    {
+        if (hWnd == nint.Zero)
+            return false;
+
+        if (NativeMethods.IsIconic(hWnd))
+            NativeMethods.ShowWindow(hWnd, NativeMethods.SW_RESTORE);
+
+        var fg = NativeMethods.GetForegroundWindow();
+        var fgThread = fg != nint.Zero ? NativeMethods.GetWindowThreadProcessId(fg, out _) : 0;
+        var targetThread = NativeMethods.GetWindowThreadProcessId(hWnd, out _);
+        var currentThread = NativeMethods.GetCurrentThreadId();
+
+        var attachedFg = false;
+        var attachedTarget = false;
+        try
+        {
+            if (fgThread != 0 && fgThread != currentThread)
+                attachedFg = NativeMethods.AttachThreadInput(currentThread, fgThread, true);
+            if (targetThread != 0 && targetThread != currentThread)
+                attachedTarget = NativeMethods.AttachThreadInput(currentThread, targetThread, true);
+
+            NativeMethods.BringWindowToTop(hWnd);
+            return NativeMethods.SetForegroundWindow(hWnd);
+        }
+        finally
+        {
+            if (attachedTarget)
+                NativeMethods.AttachThreadInput(currentThread, targetThread, false);
+            if (attachedFg)
+                NativeMethods.AttachThreadInput(currentThread, fgThread, false);
+        }
+    }
+
+    public static bool SnapWindowToMonitor(nint hWnd, WindowSnapPosition snap)
+    {
+        if (hWnd == nint.Zero)
+            hWnd = NativeMethods.GetForegroundWindow();
+        if (hWnd == nint.Zero)
+            return false;
+
+        switch (snap)
+        {
+            case WindowSnapPosition.Maximize:
+                return NativeMethods.ShowWindow(hWnd, NativeMethods.SW_MAXIMIZE);
+            case WindowSnapPosition.Minimize:
+                return NativeMethods.ShowWindow(hWnd, NativeMethods.SW_MINIMIZE);
+            case WindowSnapPosition.Restore:
+                return NativeMethods.ShowWindow(hWnd, NativeMethods.SW_RESTORE);
+        }
+
+        // Restore from maximized/minimized before positioning.
+        NativeMethods.ShowWindow(hWnd, NativeMethods.SW_RESTORE);
+
+        var hMon = NativeMethods.MonitorFromWindow(hWnd, NativeMethods.MONITOR_DEFAULTTONEAREST);
+        var mi = new NativeMethods.MONITORINFO { cbSize = Marshal.SizeOf<NativeMethods.MONITORINFO>() };
+        ScreenRect work;
+        if (hMon != nint.Zero && NativeMethods.GetMonitorInfo(hMon, ref mi))
+        {
+            work = new ScreenRect(
+                mi.rcWork.Left,
+                mi.rcWork.Top,
+                Math.Max(200, mi.rcWork.Right - mi.rcWork.Left),
+                Math.Max(200, mi.rcWork.Bottom - mi.rcWork.Top));
+        }
+        else
+        {
+            work = GetVirtualScreenBounds();
+        }
+
+        var halfW = work.Width / 2;
+        var halfH = work.Height / 2;
+
+        var target = snap switch
+        {
+            WindowSnapPosition.Left => new ScreenRect(work.X, work.Y, halfW, work.Height),
+            WindowSnapPosition.Right => new ScreenRect(work.X + halfW, work.Y, work.Width - halfW, work.Height),
+            WindowSnapPosition.TopLeft => new ScreenRect(work.X, work.Y, halfW, halfH),
+            WindowSnapPosition.TopRight => new ScreenRect(work.X + halfW, work.Y, work.Width - halfW, halfH),
+            WindowSnapPosition.BottomLeft => new ScreenRect(work.X, work.Y + halfH, halfW, work.Height - halfH),
+            WindowSnapPosition.BottomRight => new ScreenRect(work.X + halfW, work.Y + halfH, work.Width - halfW, work.Height - halfH),
+            WindowSnapPosition.Center => new ScreenRect(
+                work.X + (int)(work.Width * 0.12),
+                work.Y + (int)(work.Height * 0.10),
+                (int)(work.Width * 0.76),
+                (int)(work.Height * 0.80)),
+            _ => work
+        };
+
+        return NativeMethods.SetWindowPos(
+            hWnd,
+            nint.Zero,
+            target.X,
+            target.Y,
+            target.Width,
+            target.Height,
+            NativeMethods.SWP_NOZORDER | NativeMethods.SWP_SHOWWINDOW);
+    }
+
+    public static ScreenRect GetAccurateWindowBounds(nint hWnd)
+    {
+        if (NativeMethods.DwmGetWindowAttribute(
+                hWnd,
+                NativeMethods.DWMWA_EXTENDED_FRAME_BOUNDS,
+                out NativeMethods.RECT dwmRect,
+                Marshal.SizeOf<NativeMethods.RECT>()) == 0)
+        {
+            return new ScreenRect(
+                dwmRect.Left,
+                dwmRect.Top,
+                Math.Max(0, dwmRect.Right - dwmRect.Left),
+                Math.Max(0, dwmRect.Bottom - dwmRect.Top));
+        }
+
+        if (NativeMethods.GetWindowRect(hWnd, out var rect))
+        {
+            return new ScreenRect(
+                rect.Left,
+                rect.Top,
+                Math.Max(0, rect.Right - rect.Left),
+                Math.Max(0, rect.Bottom - rect.Top));
+        }
+
+        return new ScreenRect(0, 0, 0, 0);
+    }
+
+    public static string GetWindowTitle(nint hWnd)
+    {
+        var len = NativeMethods.GetWindowTextLength(hWnd);
+        if (len <= 0) return string.Empty;
+        var sb = new StringBuilder(len + 1);
+        NativeMethods.GetWindowText(hWnd, sb, sb.Capacity);
+        return sb.ToString();
+    }
+
+    public static string GetProcessName(int pid)
+    {
+        try
+        {
+            using var proc = Process.GetProcessById(pid);
+            return proc.ProcessName;
+        }
+        catch
+        {
+            return "unknown";
+        }
+    }
+
+    public static bool IsProcessElevated(uint pid)
+    {
+        var hProcess = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (hProcess == nint.Zero)
+        {
+            // Access denied from a non-elevated process strongly indicates an elevated/system process.
+            return Marshal.GetLastWin32Error() == 5;
+        }
+
+        try
+        {
+            if (!NativeMethods.OpenProcessToken(hProcess, NativeMethods.TOKEN_QUERY, out var hToken))
+                return false;
+
+            try
+            {
+                if (NativeMethods.GetTokenInformation(
+                        hToken,
+                        NativeMethods.TokenElevation,
+                        out var elevation,
+                        Marshal.SizeOf<NativeMethods.TOKEN_ELEVATION>(),
+                        out _))
+                {
+                    return elevation.TokenIsElevated != 0;
+                }
+                return false;
+            }
+            finally
+            {
+                NativeMethods.CloseHandle(hToken);
+            }
+        }
+        finally
+        {
+            NativeMethods.CloseHandle(hProcess);
+        }
+    }
+}

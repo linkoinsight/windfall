@@ -1,0 +1,27 @@
+{
+  "command": "__WINDFALL_DAEMON_BIN__/Windfall.Daemon.exe",
+  "args": [],
+  "restart_policy": "always",
+  "display_name": "Windfall Voice & Overlay",
+  "description": "Windfall v3 Singularity: Zero-alt-tab Floating Glass HUD, 60fps AI cursor, neural Silero VAD + Streaming Zipformer voice, Adaptive 3-Gear Brain, and 2ms Direct UIA engine.",
+  "agent_permissions": {
+    "access_grants": [
+      "mcp(windfall_windfall/desktop_get_world)",
+      "mcp(windfall_windfall/desktop_list_windows)",
+      "mcp(windfall_windfall/desktop_inspect)",
+      "mcp(windfall_windfall/desktop_screenshot)",
+      "mcp(windfall_windfall/desktop_act_batch)",
+      "mcp(windfall_windfall/desktop_overlay_guide)",
+      "mcp(windfall_windfall/desktop_overlay_clear)",
+      "mcp(windfall_windfall/desktop_show_card)",
+      "mcp(windfall_windfall/desktop_safety_status)",
+      "mcp(windfall_windfall/desktop_speak)",
+      "mcp(windfall_windfall/desktop_macro_list)",
+      "mcp(windfall_windfall/desktop_macro_run)",
+      "mcp(windfall_windfall/desktop_macro_save_last)",
+      "mcp(windfall_windfall/desktop_memory_list)",
+      "mcp(windfall_windfall/desktop_memory_remember)",
+      "mcp(windfall_windfall/desktop_memory_forget)"
+    ]
+  }
+}

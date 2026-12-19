@@ -1,0 +1,11 @@
+{
+  "windfall-auto-reply-hud": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./hooks/on-stop-hud.mjs",
+        "timeout": 4
+      }
+    ]
+  }
+}

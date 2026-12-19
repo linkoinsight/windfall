@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>Windfall.Daemon</RootNamespace>
+    <AssemblyName>Windfall.Daemon</AssemblyName>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Windfall.Core\Windfall.Core.csproj" />
+    <ProjectReference Include="..\Windfall.Native\Windfall.Native.csproj" />
+    <ProjectReference Include="..\Windfall.Audio\Windfall.Audio.csproj" />
+  </ItemGroup>
+</Project>

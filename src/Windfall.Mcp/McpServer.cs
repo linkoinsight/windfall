@@ -1,0 +1,287 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Windfall.Core.Formatting;
+using Windfall.Core.Ipc;
+using Windfall.Core.Models;
+
+namespace Windfall.Mcp;
+
+public sealed class McpStdioServer
+{
+    private readonly WindfallPipeClient _pipe;
+    private static readonly JsonSerializerOptions JsonOut = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = false
+    };
+
+    public McpStdioServer(WindfallPipeClient pipe)
+    {
+        _pipe = pipe;
+    }
+
+    public async Task RunAsync(CancellationToken ct = default)
+    {
+        Console.InputEncoding = Encoding.UTF8;
+        Console.OutputEncoding = new UTF8Encoding(false);
+
+        while (!ct.IsCancellationRequested)
+        {
+            var line = await Console.In.ReadLineAsync(ct);
+            if (line is null) break;
+            if (string.IsNullOrWhiteSpace(line)) continue;
+
+            JsonNode? msg;
+            try
+            {
+                msg = JsonNode.Parse(line);
+            }
+            catch
+            {
+                continue;
+            }
+
+            if (msg is null) continue;
+            var id = msg["id"];
+            var method = msg["method"]?.GetValue<string>() ?? string.Empty;
+            var @params = msg["params"];
+
+            // Notifications (no id) require no response.
+            if (id is null)
+                continue;
+
+            JsonObject response;
+            try
+            {
+                response = method switch
+                {
+                    "initialize" => BuildResult(id, HandleInitialize(@params)),
+                    "ping" => BuildResult(id, new JsonObject()),
+                    "tools/list" => BuildResult(id, new JsonObject { ["tools"] = BuildToolSchemas() }),
+                    "tools/call" => BuildResult(id, await HandleToolCallAsync(@params, ct)),
+                    _ => BuildError(id, -32601, $"Method not found: {method}")
+                };
+            }
+            catch (Exception ex)
+            {
+                response = BuildError(id, -32603, ex.Message);
+            }
+
+            await Console.Out.WriteLineAsync(response.ToJsonString(JsonOut));
+            await Console.Out.FlushAsync(ct);
+        }
+    }
+
+    private static JsonObject HandleInitialize(JsonNode? @params)
+    {
+        var requestedVersion = @params?["protocolVersion"]?.GetValue<string>() ?? "2024-11-05";
+        return new JsonObject
+        {
+            ["protocolVersion"] = requestedVersion,
+            ["capabilities"] = new JsonObject
+            {
+                ["tools"] = new JsonObject { ["listChanged"] = false }
+            },
+            ["serverInfo"] = new JsonObject
+            {
+                ["name"] = "windfall",
+                ["version"] = "0.3.0"
+            }
+        };
+    }
+
+    private async Task<JsonObject> HandleToolCallAsync(JsonNode? @params, CancellationToken ct)
+    {
+        var toolName = @params?["name"]?.GetValue<string>() ?? string.Empty;
+        var args = @params?["arguments"] as JsonObject ?? new JsonObject();
+
+        return toolName switch
+        {
+            "desktop_get_world" => await ForwardTextAsync(IpcMethods.GetWorld, args, ct),
+            "desktop_list_windows" => await ForwardTextAsync(IpcMethods.ListWindows, args, ct),
+            "desktop_inspect" => await HandleInspectAsync(args, ct),
+            "desktop_screenshot" => await HandleScreenshotAsync(args, ct),
+            "desktop_act_batch" => await ForwardTextAsync(IpcMethods.ActBatch, args, ct),
+            "desktop_overlay_guide" => await ForwardTextAsync(IpcMethods.OverlayGuide, args, ct),
+            "desktop_overlay_clear" => await ForwardTextAsync(IpcMethods.OverlayClear, args, ct),
+            "desktop_show_card" => await ForwardTextAsync(IpcMethods.ShowHudCard, args, ct),
+            "desktop_safety_status" => await ForwardTextAsync(IpcMethods.SafetyStatus, args, ct),
+            "desktop_speak" => await ForwardTextAsync(IpcMethods.Speak, args, ct),
+            "desktop_macro_list" => await ForwardTextAsync(IpcMethods.MacroList, args, ct),
+            "desktop_macro_run" => await ForwardTextAsync(IpcMethods.MacroRun, args, ct),
+            "desktop_macro_save_last" => await ForwardTextAsync(IpcMethods.MacroSaveLast, args, ct),
+            "desktop_memory_list" => await ForwardTextAsync(IpcMethods.MemoryList, args, ct),
+            "desktop_memory_remember" => await ForwardTextAsync(IpcMethods.MemoryRemember, args, ct),
+            "desktop_memory_forget" => await ForwardTextAsync(IpcMethods.MemoryForget, args, ct),
+            _ => ToolError($"Unknown Windfall tool '{toolName}'.")
+        };
+    }
+
+    private async Task<JsonObject> HandleInspectAsync(JsonObject args, CancellationToken ct)
+    {
+        var resp = await _pipe.CallAsync(IpcMethods.Inspect, args, ct);
+        if (!resp.Ok) return ToolError(resp.Error ?? "Inspect failed.");
+
+        var snap = IpcSerializer.FromNode<UiTreeSnapshot>(resp.Result);
+        if (snap is null) return ToolError("Empty UIA snapshot.");
+
+        var compact = UiTreeFormatter.ToCompactText(snap);
+        return ToolText(compact);
+    }
+
+    private async Task<JsonObject> HandleScreenshotAsync(JsonObject args, CancellationToken ct)
+    {
+        var resp = await _pipe.CallAsync(IpcMethods.Screenshot, args, ct);
+        if (!resp.Ok) return ToolError(resp.Error ?? "Screenshot failed.");
+
+        var result = IpcSerializer.FromNode<ScreenshotResult>(resp.Result);
+        if (result is null) return ToolError("Empty screenshot response.");
+
+        if (result.Unchanged || string.IsNullOrEmpty(result.ImageBase64))
+        {
+            return ToolText(JsonSerializer.Serialize(new
+            {
+                unchanged = true,
+                hash = result.HashHex,
+                redactedWindowCount = result.RedactedWindowCount,
+                note = "Screen unchanged since last capture (0 image tokens sent). Pass skipIfUnchanged=false to force a fresh frame."
+            }, JsonOut));
+        }
+
+        var meta = JsonSerializer.Serialize(new
+        {
+            unchanged = false,
+            imageWidth = result.ImageWidth,
+            imageHeight = result.ImageHeight,
+            sourceBounds = result.SourceBounds,
+            scaleX = result.ScaleX,
+            scaleY = result.ScaleY,
+            annotatedElementCount = result.AnnotatedElementCount,
+            redactedWindowCount = result.RedactedWindowCount,
+            window = result.TargetWindow?.Title
+        }, JsonOut);
+
+        return new JsonObject
+        {
+            ["content"] = new JsonArray(
+                new JsonObject { ["type"] = "text", ["text"] = meta },
+                new JsonObject
+                {
+                    ["type"] = "image",
+                    ["data"] = result.ImageBase64,
+                    ["mimeType"] = result.MimeType
+                }),
+            ["isError"] = false
+        };
+    }
+
+    private async Task<JsonObject> ForwardTextAsync(string ipcMethod, JsonObject args, CancellationToken ct)
+    {
+        var resp = await _pipe.CallAsync(ipcMethod, args, ct);
+        if (!resp.Ok)
+            return ToolError(resp.Error ?? $"Call {ipcMethod} failed.");
+
+        var text = resp.Result?.ToJsonString(JsonOut) ?? "{}";
+        return ToolText(text);
+    }
+
+    private static JsonObject ToolText(string text) => new()
+    {
+        ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }),
+        ["isError"] = false
+    };
+
+    private static JsonObject ToolError(string message) => new()
+    {
+        ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = message }),
+        ["isError"] = true
+    };
+
+    private static JsonObject BuildResult(JsonNode id, JsonObject result) => new()
+    {
+        ["jsonrpc"] = "2.0",
+        ["id"] = id.DeepClone(),
+        ["result"] = result
+    };
+
+    private static JsonObject BuildError(JsonNode id, int code, string message) => new()
+    {
+        ["jsonrpc"] = "2.0",
+        ["id"] = id.DeepClone(),
+        ["error"] = new JsonObject { ["code"] = code, ["message"] = message }
+    };
+
+    private static JsonArray BuildToolSchemas() => new(
+        Tool("desktop_get_world",
+            "0ms INSTANT PERCEPTION: Read Windfall's pre-warmed continuous World Model (active window, open windows, live UIA controls, and highlighted selectedText).",
+            """{"type":"object","properties":{"forceRefresh":{"type":"boolean","default":false}}}"""),
+
+        Tool("desktop_list_windows",
+            "List visible Windows desktop windows with title, process name, HWND handle, bounds, UAC elevation status, and Privacy Shield flag.",
+            """{"type":"object","properties":{"workspacePath":{"type":"string","description":"Optional workspace path to load .agents/windfall.json rules."}}}"""),
+
+        Tool("desktop_inspect",
+            "LOW-TOKEN PRIMARY PERCEPTION: Walk Windows UI Automation (UIA) for the active or target window and return a compact interactive element tree with numeric IDs [1]..[N], capabilities {inv,val,sel,tog,exp}, and bounding boxes. Always prefer this BEFORE desktop_screenshot.",
+            """{"type":"object","properties":{"windowHandle":{"type":"integer","description":"Optional HWND from desktop_list_windows; omit for foreground window."},"maxDepth":{"type":"integer","default":10},"maxElements":{"type":"integer","default":220},"includeText":{"type":"boolean","default":false,"description":"Include static non-interactive labels."},"workspacePath":{"type":"string"}}}"""),
+
+        Tool("desktop_screenshot",
+            "Capture a window-cropped (or full_desktop) change-gated JPEG with Privacy Shield redaction and optional Set-of-Mark [id] labels. Use only when UIA is sparse or visual verification is needed.",
+            """{"type":"object","properties":{"scope":{"type":"string","enum":["active_window","full_desktop"],"default":"active_window"},"windowHandle":{"type":"integer"},"maxEdge":{"type":"integer","default":1280},"jpegQuality":{"type":"integer","default":75},"annotateSetOfMark":{"type":"boolean","default":true},"skipIfUnchanged":{"type":"boolean","default":true},"workspacePath":{"type":"string"}}}"""),
+
+        Tool("desktop_act_batch",
+            "Execute an atomic batch of high-speed Windows UI actions (2ms Direct UIA InvokeOrClickId / ClickSemantic / SetValueOrType without hijacking physical mouse, OpenOrFocusApp, OpenUrl, SnapWindow, KeyCombo, Scroll, Drag) with 60fps AI Virtual Cursor feedback and Tiered Safety.",
+            """{"type":"object","required":["steps"],"properties":{"intentSummary":{"type":"string"},"dryRunOverride":{"type":"boolean","description":"Force preview without executing real input."},"workspacePath":{"type":"string"},"steps":{"type":"array","items":{"type":"object","required":["kind"],"properties":{"kind":{"type":"string","enum":["ClickId","InvokeOrClickId","ClickSemantic","DoubleClickId","RightClickId","HoverId","ClickXy","DoubleClickXy","RightClickXy","HoverXy","TypeText","SetValueOrType","KeyCombo","Scroll","Drag","FocusWindow","OpenOrFocusApp","OpenUrl","LaunchApp","SnapWindow","WaitMs","WaitUiChange"]},"elementId":{"type":"integer"},"targetName":{"type":"string","description":"Control label or synonym for ClickSemantic, or process hint for OpenOrFocusApp."},"controlType":{"type":"string"},"x":{"type":"integer"},"y":{"type":"integer"},"toX":{"type":"integer"},"toY":{"type":"integer"},"text":{"type":"string"},"value":{"type":"string"},"url":{"type":"string","description":"URL or domain for OpenUrl (e.g. https://youtube.com)."},"keys":{"type":"string","description":"e.g. Ctrl+S, Alt+Tab, Enter, Win+E"},"scrollDelta":{"type":"integer","description":"Negative scrolls down (e.g. -360)."},"windowHandle":{"type":"integer"},"appOrTitle":{"type":"string"},"snap":{"type":"string","enum":["Left","Right","TopLeft","TopRight","BottomLeft","BottomRight","Maximize","Minimize","Restore","Center"]},"timeoutMs":{"type":"integer"},"clearFirst":{"type":"boolean"},"openNewTabIfRunning":{"type":"boolean"}}}}}}"""),
+
+        Tool("desktop_overlay_guide",
+            "AUTO-ADVANCING GUIDE MODE (Read-Only): Draw glowing numbered step rings, boxes, and callouts on screen without moving the mouse. When autoAdvanceSteps=true, Windfall automatically advances from Step 1 to Step 2 as the user clicks!",
+            """{"type":"object","required":["annotations"],"properties":{"bannerText":{"type":"string"},"clearExisting":{"type":"boolean","default":true},"autoAdvanceSteps":{"type":"boolean","default":true},"annotations":{"type":"array","items":{"type":"object","required":["kind","bounds"],"properties":{"kind":{"type":"string","enum":["Ring","Box","Arrow","Callout"]},"bounds":{"type":"object","required":["x","y","width","height"],"properties":{"x":{"type":"integer"},"y":{"type":"integer"},"width":{"type":"integer"},"height":{"type":"integer"}}},"label":{"type":"string"},"colorHex":{"type":"string","default":"#38BDF8"},"durationMs":{"type":"integer","default":15000},"stepNumber":{"type":"integer"}}}}}}"""),
+
+        Tool("desktop_overlay_clear",
+            "Clear all active Guide Mode annotations and HUD cards from the transparent overlay.",
+            """{"type":"object","properties":{}}"""),
+
+        Tool("desktop_show_card",
+            "SILENT VISUAL DIALOGUE: Display a sleek dismissible floating dark-glass card at top-right of the user's screen (ideal for instant summaries, Q&A answers, translations, or error explanations without switching apps).",
+            """{"type":"object","required":["title","body"],"properties":{"title":{"type":"string"},"body":{"type":"string"},"durationMs":{"type":"integer","default":10000}}}"""),
+
+        Tool("desktop_safety_status",
+            "Inspect current Windfall safety mode (DryRun/TieredLive/FullLive), pause/Esc x2 kill-switch latch, voice session state, and foreground UAC elevation.",
+            """{"type":"object","properties":{}}"""),
+
+        Tool("desktop_speak",
+            "OPT-IN ONLY: Speak aloud via local Windows TTS ONLY when the user explicitly requests reading aloud (set userRequestedAloud=true). Ignored in default Silent Mode.",
+            """{"type":"object","required":["text"],"properties":{"text":{"type":"string"},"userRequestedAloud":{"type":"boolean","default":false}}}"""),
+
+        Tool("desktop_macro_list",
+            "List saved zero-token deterministic desktop macros (global and project .agents/windfall-macros/).",
+            """{"type":"object","properties":{"workspacePath":{"type":"string"}}}"""),
+
+        Tool("desktop_macro_run",
+            "Run a saved local desktop macro by name (respects active safety gates and Human Wins).",
+            """{"type":"object","required":["name"],"properties":{"name":{"type":"string"},"args":{"type":"object","additionalProperties":{"type":"string"}},"workspacePath":{"type":"string"}}}"""),
+
+        Tool("desktop_macro_save_last",
+            "Distill the most recently executed action steps into a reusable zero-token local macro with optional voice trigger phrases.",
+            """{"type":"object","required":["name","description"],"properties":{"name":{"type":"string"},"description":{"type":"string"},"voiceTriggers":{"type":"array","items":{"type":"string"}},"saveToProject":{"type":"boolean","default":false},"workspacePath":{"type":"string"}}}"""),
+
+        Tool("desktop_memory_list",
+            "List Windfall's persistent cross-session user memory facts and custom site shortcuts.",
+            """{"type":"object","properties":{}}"""),
+
+        Tool("desktop_memory_remember",
+            "Save a persistent cross-session fact, preference, or site shortcut into Windfall's long-term memory.json.",
+            """{"type":"object","required":["key","value"],"properties":{"key":{"type":"string"},"value":{"type":"string"}}}"""),
+
+        Tool("desktop_memory_forget",
+            "Remove a stored key from Windfall's persistent long-term memory.",
+            """{"type":"object","required":["key"],"properties":{"key":{"type":"string"}}}""")
+    );
+
+    private static JsonObject Tool(string name, string description, string inputSchemaJson) => new()
+    {
+        ["name"] = name,
+        ["description"] = description,
+        ["inputSchema"] = JsonNode.Parse(inputSchemaJson)!
+    };
+}

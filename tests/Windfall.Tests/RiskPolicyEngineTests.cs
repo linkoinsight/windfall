@@ -1,0 +1,131 @@
+using Windfall.Core.Formatting;
+using Windfall.Core.Macros;
+using Windfall.Core.Models;
+using Windfall.Core.Safety;
+using Xunit;
+
+namespace Windfall.Tests;
+
+public sealed class RiskPolicyEngineTests
+{
+    private readonly RiskPolicyEngine _engine = new();
+    private readonly WindfallConfig _config = new();
+
+    private static WindowInfo NormalWindow(string title = "Notepad", string proc = "notepad", bool elevated = false, bool excluded = false) =>
+        new(100, title, proc, 42, new ScreenRect(0, 0, 800, 600), true, false, elevated, excluded);
+
+    private static UiElementNode Element(string type, string name, bool isPassword = false, string? aid = null, string? val = null) =>
+        new(1, type, name, aid, val, new ScreenRect(10, 10, 120, 30), true, true, isPassword, false, 1, null);
+
+    [Theory]
+    [InlineData(SafetyMode.DryRun)]
+    [InlineData(SafetyMode.TieredLive)]
+    [InlineData(SafetyMode.FullLive)]
+    public void PasswordField_IsAlwaysHardBlocked(SafetyMode mode)
+    {
+        var el = Element("Edit", "Password", isPassword: true);
+        var decision = _engine.Evaluate(new ActionStep(ActionKind.TypeText, ElementId: 1, Text: "secret"), el, NormalWindow(), mode, _config);
+
+        Assert.True(decision.HardBlocked);
+        Assert.Equal(RiskTier.Forbidden, decision.Tier);
+        Assert.False(decision.AllowedWithoutConfirm);
+    }
+
+    [Fact]
+    public void ApiKeyEditControl_IsHardBlockedByHeuristic()
+    {
+        var el = Element("Edit", "OpenAI API Key", isPassword: false, aid: "txtApiKey");
+        var decision = _engine.Evaluate(new ActionStep(ActionKind.TypeText, ElementId: 1, Text: "sk-123"), el, NormalWindow(), SafetyMode.TieredLive, _config);
+
+        Assert.True(decision.HardBlocked);
+        Assert.Equal(RiskTier.Forbidden, decision.Tier);
+    }
+
+    [Fact]
+    public void PrivacyShieldWindow_IsAlwaysHardBlocked()
+    {
+        var win = NormalWindow(title: "1Password Vault", proc: "1Password", excluded: false);
+        var decision = _engine.Evaluate(new ActionStep(ActionKind.ClickXy, X: 100, Y: 100), null, win, SafetyMode.FullLive, _config);
+
+        Assert.True(decision.HardBlocked);
+        Assert.Equal(RiskTier.Forbidden, decision.Tier);
+    }
+
+    [Fact]
+    public void TieredLive_AllowsBenignClick_ConfirmsElevatedAndDestructive()
+    {
+        var benign = _engine.Evaluate(new ActionStep(ActionKind.ClickId, ElementId: 1), Element("Button", "Save Draft"), NormalWindow(), SafetyMode.TieredLive, _config);
+        Assert.True(benign.AllowedWithoutConfirm);
+        Assert.False(benign.RequiresConfirmation);
+        Assert.Equal(RiskTier.Benign, benign.Tier);
+
+        var elevated = _engine.Evaluate(new ActionStep(ActionKind.ClickId, ElementId: 1), Element("Button", "Send Email"), NormalWindow("Outlook", "outlook"), SafetyMode.TieredLive, _config);
+        Assert.False(elevated.AllowedWithoutConfirm);
+        Assert.True(elevated.RequiresConfirmation);
+        Assert.Equal(RiskTier.Elevated, elevated.Tier);
+
+        var destructive = _engine.Evaluate(new ActionStep(ActionKind.ClickId, ElementId: 1), Element("Button", "Delete Permanently"), NormalWindow(), SafetyMode.TieredLive, _config);
+        Assert.False(destructive.AllowedWithoutConfirm);
+        Assert.True(destructive.RequiresConfirmation);
+        Assert.Equal(RiskTier.Destructive, destructive.Tier);
+    }
+
+    [Fact]
+    public void DangerousShortcut_RequiresConfirmationInTieredAndFullLive()
+    {
+        var step = new ActionStep(ActionKind.KeyCombo, Keys: "Shift+Delete");
+        var d1 = _engine.Evaluate(step, null, NormalWindow(), SafetyMode.TieredLive, _config);
+        var d2 = _engine.Evaluate(step, null, NormalWindow(), SafetyMode.FullLive, _config);
+
+        Assert.True(d1.RequiresConfirmation);
+        Assert.True(d2.RequiresConfirmation);
+        Assert.Equal(RiskTier.Destructive, d1.Tier);
+    }
+
+    [Fact]
+    public void ProjectProtectedControl_ForcesConfirmation()
+    {
+        var cfg = _config with { ProtectedControlPatterns = ["Deploy Production"] };
+        var el = Element("Button", "Deploy Production");
+        var decision = _engine.Evaluate(new ActionStep(ActionKind.ClickId, ElementId: 1), el, NormalWindow(), SafetyMode.TieredLive, cfg);
+
+        Assert.True(decision.RequiresConfirmation);
+        Assert.Equal(RiskTier.Destructive, decision.Tier);
+    }
+
+    [Fact]
+    public void UiTreeFormatter_RedactsPasswordValue()
+    {
+        var snap = new UiTreeSnapshot(
+            1,
+            DateTimeOffset.UtcNow,
+            NormalWindow("Login"),
+            [Element("Edit", "Master Password", isPassword: true, val: "hunter2")],
+            1,
+            false);
+
+        var text = UiTreeFormatter.ToCompactText(snap);
+        Assert.DoesNotContain("hunter2", text);
+        Assert.Contains("[REDACTED_PASSWORD]", text);
+        Assert.Contains("[PASSWORD:BLOCKED]", text);
+    }
+
+    [Fact]
+    public void MacroStore_BindsParametersAndDefaults()
+    {
+        var macro = new MacroDefinition(
+            "open-doc",
+            "Opens document",
+            "global",
+            ["open report"],
+            [new MacroParameter("filename", "Name", "Q4.xlsx")],
+            [new ActionStep(ActionKind.TypeText, Text: "Opening {{filename}}")],
+            DateTimeOffset.UtcNow);
+
+        var defaultBound = MacroStore.BindParameters(macro, null);
+        Assert.Equal("Opening Q4.xlsx", defaultBound[0].Text);
+
+        var customBound = MacroStore.BindParameters(macro, new Dictionary<string, string> { ["filename"] = "Budget.xlsx" });
+        Assert.Equal("Opening Budget.xlsx", customBound[0].Text);
+    }
+}
