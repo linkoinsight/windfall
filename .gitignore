@@ -13,7 +13,7 @@
 *.sln.docstates
 
 # Local runtime artifacts & downloaded speech weights
-models/
+/models/
 *.onnx
 *.bin
 *.tar.bz2

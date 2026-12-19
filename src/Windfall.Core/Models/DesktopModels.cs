@@ -1,0 +1,315 @@
+using System.Text.Json.Serialization;
+
+namespace Windfall.Core.Models;
+
+public readonly record struct ScreenRect(int X, int Y, int Width, int Height)
+{
+    public int Right => X + Width;
+    public int Bottom => Y + Height;
+    public int CenterX => X + Width / 2;
+    public int CenterY => Y + Height / 2;
+    public bool IsEmpty => Width <= 0 || Height <= 0;
+
+    public bool Contains(int px, int py) =>
+        !IsEmpty && px >= X && px <= Right && py >= Y && py <= Bottom;
+
+    public bool Intersects(ScreenRect other) =>
+        !IsEmpty && !other.IsEmpty &&
+        X < other.Right && Right > other.X &&
+        Y < other.Bottom && Bottom > other.Y;
+
+    public ScreenRect Intersect(ScreenRect other)
+    {
+        var left = Math.Max(X, other.X);
+        var top = Math.Max(Y, other.Y);
+        var right = Math.Min(Right, other.Right);
+        var bottom = Math.Min(Bottom, other.Bottom);
+        return right > left && bottom > top
+            ? new ScreenRect(left, top, right - left, bottom - top)
+            : new ScreenRect(0, 0, 0, 0);
+    }
+}
+
+[Flags]
+public enum UiaCapabilities
+{
+    None = 0,
+    Invoke = 1 << 0,
+    Value = 1 << 1,
+    SelectionItem = 1 << 2,
+    Toggle = 1 << 3,
+    ExpandCollapse = 1 << 4
+}
+
+public sealed record WindowInfo(
+    long Handle,
+    string Title,
+    string ProcessName,
+    int ProcessId,
+    ScreenRect Bounds,
+    bool IsForeground,
+    bool IsMinimized,
+    bool IsElevated,
+    bool IsPrivacyExcluded);
+
+public sealed record UiElementNode(
+    int Id,
+    string ControlType,
+    string Name,
+    string? AutomationId,
+    string? Value,
+    ScreenRect Bounds,
+    bool IsEnabled,
+    bool IsKeyboardFocusable,
+    bool IsPassword,
+    bool IsOffscreen,
+    int Depth,
+    int? ParentId,
+    UiaCapabilities Capabilities = UiaCapabilities.None);
+
+public sealed record UiTreeSnapshot(
+    long SnapshotId,
+    DateTimeOffset CapturedAtUtc,
+    WindowInfo TargetWindow,
+    IReadOnlyList<UiElementNode> Elements,
+    int TotalVisited,
+    bool Truncated);
+
+public sealed record FocusedInputInfo(
+    string ControlType,
+    string Name,
+    string CurrentText,
+    ScreenRect Bounds);
+
+public sealed record WorldSnapshot(
+    DateTimeOffset CapturedAtUtc,
+    WindowInfo? ActiveWindow,
+    IReadOnlyList<WindowInfo> VisibleWindows,
+    UiTreeSnapshot? ActiveUiTree,
+    string? SelectedText,
+    IReadOnlyList<string> DynamicHotwords,
+    FocusedInputInfo? FocusedInput = null);
+
+public sealed record ScreenshotRequest(
+    string Scope = "active_window",
+    long? WindowHandle = null,
+    int MaxEdge = 1280,
+    int JpegQuality = 75,
+    bool AnnotateSetOfMark = true,
+    bool SkipIfUnchanged = true);
+
+public sealed record ScreenshotResult(
+    bool Unchanged,
+    string? ImageBase64,
+    string MimeType,
+    int ImageWidth,
+    int ImageHeight,
+    ScreenRect SourceBounds,
+    double ScaleX,
+    double ScaleY,
+    string HashHex,
+    int RedactedWindowCount,
+    int AnnotatedElementCount,
+    WindowInfo? TargetWindow);
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum BrainGear
+{
+    Auto,
+    Lite,
+    Pro
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum WindowSnapPosition
+{
+    Left,
+    Right,
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+    Maximize,
+    Minimize,
+    Restore,
+    Center
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum ActionKind
+{
+    ClickId,
+    InvokeOrClickId,
+    ClickSemantic,
+    DoubleClickId,
+    RightClickId,
+    HoverId,
+    ClickXy,
+    DoubleClickXy,
+    RightClickXy,
+    HoverXy,
+    TypeText,
+    SetValueOrType,
+    KeyCombo,
+    Scroll,
+    Drag,
+    FocusWindow,
+    OpenOrFocusApp,
+    OpenUrl,
+    LaunchApp,
+    SnapWindow,
+    WaitMs,
+    WaitUiChange
+}
+
+public sealed record ActionStep(
+    ActionKind Kind,
+    int? ElementId = null,
+    string? TargetName = null,
+    string? ControlType = null,
+    int? X = null,
+    int? Y = null,
+    int? ToX = null,
+    int? ToY = null,
+    string? Text = null,
+    string? Value = null,
+    string? Url = null,
+    string? Keys = null,
+    int? ScrollDelta = null,
+    long? WindowHandle = null,
+    string? AppOrTitle = null,
+    WindowSnapPosition? Snap = null,
+    int? TimeoutMs = null,
+    bool ClearFirst = false,
+    bool OpenNewTabIfRunning = false)
+{
+    [JsonIgnore]
+    public string EffectiveText => Text ?? Value ?? Url ?? string.Empty;
+}
+
+public sealed record ActionBatchRequest(
+    IReadOnlyList<ActionStep> Steps,
+    bool? DryRunOverride = null,
+    string? IntentSummary = null,
+    string? WorkspacePath = null);
+
+public sealed record ActionStepOutcome(
+    int Index,
+    ActionKind Kind,
+    bool Executed,
+    bool DryRun,
+    bool Blocked,
+    string Status,
+    string? Detail = null,
+    ScreenRect? TargetBounds = null);
+
+public sealed record ActionBatchResult(
+    bool Succeeded,
+    bool InterruptedByHuman,
+    bool EmergencyStopped,
+    bool ConfirmationDenied,
+    bool UacBlocked,
+    long ElapsedMs,
+    string Summary,
+    IReadOnlyList<ActionStepOutcome> Outcomes);
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum OverlayAnnotationKind
+{
+    Ring,
+    Box,
+    Arrow,
+    Callout
+}
+
+public sealed record OverlayAnnotation(
+    OverlayAnnotationKind Kind,
+    ScreenRect Bounds,
+    string? Label = null,
+    string ColorHex = "#38BDF8",
+    int DurationMs = 12000,
+    int? StepNumber = null);
+
+public sealed record OverlayGuideRequest(
+    IReadOnlyList<OverlayAnnotation> Annotations,
+    string? BannerText = null,
+    bool ClearExisting = true,
+    bool AutoAdvanceSteps = true);
+
+public sealed record HudCardRequest(
+    string Title,
+    string Body,
+    int DurationMs = 10000);
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum SafetyMode
+{
+    DryRun,
+    TieredLive,
+    FullLive
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum RiskTier
+{
+    ReadOnly,
+    Benign,
+    Elevated,
+    Destructive,
+    Forbidden
+}
+
+public sealed record RiskDecision(
+    RiskTier Tier,
+    bool AllowedWithoutConfirm,
+    bool HardBlocked,
+    bool RequiresConfirmation,
+    string Reason);
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum AgentVisualState
+{
+    Idle,
+    Listening,
+    Thinking,
+    Acting,
+    GuideMode,
+    AwaitingConfirmation,
+    Paused,
+    EmergencyStopped
+}
+
+public sealed record SafetyStatus(
+    SafetyMode Mode,
+    AgentVisualState VisualState,
+    bool IsPaused,
+    bool EmergencyStopLatched,
+    bool VoiceSessionActive,
+    bool WakeWordEnabled,
+    string? LastInterruptReason,
+    string ActiveWindowTitle,
+    bool ActiveWindowElevated);
+
+public sealed record MacroParameter(
+    string Name,
+    string Description,
+    string? DefaultValue = null);
+
+public sealed record MacroDefinition(
+    string Name,
+    string Description,
+    string Scope,
+    IReadOnlyList<string> VoiceTriggers,
+    IReadOnlyList<MacroParameter> Parameters,
+    IReadOnlyList<ActionStep> Steps,
+    DateTimeOffset CreatedAtUtc);
+
+public sealed record AuditEntry(
+    DateTimeOffset TimestampUtc,
+    string EventType,
+    string Mode,
+    string WindowTitle,
+    string ProcessName,
+    string Summary,
+    bool Succeeded,
+    string? Detail = null);
