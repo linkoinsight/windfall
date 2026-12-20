@@ -192,7 +192,7 @@ public sealed class VoiceSessionController : IDisposable
                 });
                 Preparing?.Invoke(null);
                 _recognizer = await _loadRecognizer(progress, _closing.Token);
-                var listener = new SpeechListener(_recognizer) { OnlyWakePhrase = !_sessionActive };
+                var listener = new SpeechListener(_recognizer) { OnlyWakePhrase = !_sessionActive, MayWake = text => _wakePhrase.MayStillCome(text) };
                 listener.Hearing += OnHearing;
                 listener.Heard += OnHeard;
                 _listener = listener;

@@ -29,7 +29,7 @@ public sealed class SpeechListener : IDisposable
     private readonly Thread _worker;
 
     private Piece? _live;
-    private long _utterance;
+    private long _utterance, _settled;
     private bool _speaking, _pauseSeen, _wake;
     private int _askedAt, _spokenUntil, _quiet, _looks;
     private float _loudest;
@@ -40,6 +40,9 @@ public sealed class SpeechListener : IDisposable
 
     /// <summary>The words so far, while somebody is still speaking.</summary>
     public event Action<string>? Hearing;
+
+    /// <summary>Tells, from how a sentence begins, whether the wake phrase may still come. When it cannot, the rest is not looked at.</summary>
+    public Func<string, bool>? MayWake { get; init; }
 
     /// <summary>A finished sentence.</summary>
     public event Action<string, TimeSpan>? Heard;
@@ -132,7 +135,7 @@ public sealed class SpeechListener : IDisposable
         var paused = _quiet == PauseChunks && !_pauseSeen;
         if (_wake && OnlyWakePhrase)
         {
-            if (_looks >= WakeLooks.Length || (_speech.Count < WakeLooks[_looks] && !paused)) return;
+            if (_settled == _utterance || _looks >= WakeLooks.Length || (_speech.Count < WakeLooks[_looks] && !paused)) return;
             while (_looks < WakeLooks.Length && _speech.Count >= WakeLooks[_looks]) _looks++;
         }
         else if (!paused && _speech.Count - _askedAt < Math.Max(LiveEvery, _speech.Count / 12))
@@ -191,6 +194,7 @@ public sealed class SpeechListener : IDisposable
             ? _known.Text
             : _recognizer.Recognize(piece.Samples);
         _known = (piece.Utterance, piece.Samples.Length, text);
+        if (!piece.Final && OnlyWakePhrase && text.Length > 0 && MayWake?.Invoke(text) == false) lock (_gate) _settled = piece.Utterance;
         if (_disposed || text.Length == 0) return;
 
         if (piece.Final) Heard?.Invoke(text, TimeSpan.FromSeconds((double)piece.Samples.Length / Rate));

@@ -8,10 +8,10 @@ public sealed class WakePhrase
 {
     public const string Default = "Hey Windfall";
 
-    private static readonly HashSet<string> Greetings = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> Greetings = new(new[]
     {
         "hey", "hay", "he", "hej", "hei", "hi", "hello", "hallo", "halla", "ok", "okay", "okej", "yo", "hola", "ola", "ciao", "salut", "ahoj", "czesc", "oi", "ei", "ej", "moi", "terve", "привет", "привіт", "здравей", "γεια"
-    };
+    }.Select(Letters.Fold), StringComparer.Ordinal);
     // Also everyday words: "he will fall" is not "hey Windfall". After these the name has to be heard nearly right, and after "he" exactly right.
     private static readonly HashSet<string> AlsoWords = new(StringComparer.Ordinal) { "he", "ei", "ej", "ok", "okay", "okej", "oi", "moi" };
     private static readonly HashSet<string> Fillers = new(StringComparer.Ordinal) { "um", "uh", "er", "ah", "oh", "yeah", "yes", "so", "well", "please", "eh", "ehm", "ja", "jo", "alltsa", "du" };
@@ -67,6 +67,40 @@ public sealed class WakePhrase
             return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Whether the phrase may still be on its way, when this is how a sentence begins that is not over yet. Most of what is said in a room is settled
+    /// after a word or two. In doubt the answer is yes: what is heard of half a word is often wrong.
+    /// </summary>
+    public bool MayStillCome(string? soFar)
+    {
+        var sounds = FoldedWords(soFar);
+        for (var at = 0; ; at++)
+        {
+            // The last word may be half of one.
+            if (sounds.Length - at <= 1 || MayBegin(sounds[at..^1])) return true;
+            if (at == 2 || !Fillers.Contains(sounds[at])) return false;
+        }
+    }
+
+    private bool MayBegin(string[] whole)
+    {
+        // "Nej" may be a "hej" that was not heard well.
+        var greeted = Greetings.Any(g => Letters.Distance(whole[0], g, 1) <= (g.Length < 3 ? 0 : 1)) ? 1 : whole[0] == "wake" ? Math.Min(2, whole.Length) : 0;
+        if (greeted == whole.Length) return true;
+        var (all, rest) = (Sound(string.Concat(whole)), Sound(string.Concat(whole.Skip(greeted))));
+        return _heardAs.Concat(_heardAsName).Concat([_name, Sound("hey") + _name]).Any(name => BeginsLike(name, all) || BeginsLike(name, rest));
+    }
+
+    private static bool BeginsLike(string name, string heard)
+    {
+        // All of the name may be there, and what comes after it is what is wanted done.
+        if (heard.Length >= name.Length) return Near(name, heard, name.Length <= 4 ? 1 : name.Length <= 6 ? 2 : 3);
+        return Near(heard, name, heard.Length <= 3 ? 1 : 2);
+
+        // Whether one is like the beginning of the other.
+        static bool Near(string one, string other, int slack) => Enumerable.Range(Math.Max(1, one.Length - 1), 3).Any(n => Letters.Distance(one, other[..Math.Min(n, other.Length)], slack) <= slack);
     }
 
     /// <summary>Finds the name at either end: "Windfall, stop" and "stop, Windfall".</summary>

@@ -134,6 +134,7 @@ public sealed class SpokenLanguageTests
     [InlineData("Computer", "Komputer, open Excel", true, "open Excel")]
     [InlineData("Hej Kompis", "Hej kompis, stäng fliken!", true, "stäng fliken!")]
     [InlineData("Hej Kompis", "Hej på dig", false, "")]
+    [InlineData("Здравей Кристина", "Здравей, Кристина, отвори браузъра", true, "отвори браузъра")]
     [InlineData("Hey Windfall", "Hej vindfall! Öppna Spotify!", true, "Öppna Spotify!")]
     [InlineData("Hey Windfall", "Hey Windows is updating", false, "")]
     [InlineData("Hey Windfall", "Landfall is expected tonight", false, "")]
@@ -148,6 +149,37 @@ public sealed class SpokenLanguageTests
         Assert.Equal(wakes, new WakePhrase(phrase).TryStrip(said, out var remainder));
         Assert.Equal(rest, remainder);
     }
+
+    [Theory]
+    // Half of it, or heard wrong so far: the next look decides.
+    [InlineData("Hey Windfall", "Hey", true)]
+    [InlineData("Hey Windfall", "Nej vi", true)]
+    [InlineData("Hey Windfall", "Hey wind", true)]
+    [InlineData("Hey Windfall", "Hej vind fa", true)]
+    [InlineData("Hey Windfall", "Ja hej", true)]
+    [InlineData("Hey Windfall", "Yeah so when", true)]
+    [InlineData("Hey Windfall", "Vi", true)]
+    [InlineData("Hey Windfall", "", true)]
+    [InlineData("Hey Jarvis", "Hey Jar", true)]
+    [InlineData("Wake up Windfall", "Wake up", true)]
+    [InlineData("Hej Kompis", "Hej kom pi", true)]
+    // The name, heard nearly right, and already what is wanted.
+    [InlineData("Hey Nova", "Hey Noa open Spot", true)]
+    [InlineData("Привет Иван", "Привет Ибан открой браузер", true)]
+    [InlineData("Hey Windfall", "Hey when fall can you open", true)]
+    [InlineData("Hey Windfall", "Heywind fall", true)]
+    // A phrase may begin with a word that otherwise only comes before it.
+    [InlineData("Du Windfall", "Du vind fa", true)]
+    [InlineData("Please Jarvis", "Please jar vi", true)]
+    // Somebody talking to somebody else.
+    [InlineData("Hey Windfall", "Hej jag tänkte", false)]
+    [InlineData("Hey Windfall", "He was a", false)]
+    [InlineData("Hey Windfall", "Den amerikanska ingen", false)]
+    [InlineData("Hey Windfall", "Alla deltar i", false)]
+    [InlineData("Hey Jarvis", "So I think that", false)]
+    [InlineData("Hey Nova", "Vi borde kanske åka", false)]
+    [InlineData("Du Windfall", "Du ska vi gå", false)]
+    public void ASentence_IsSettledAfterAWordOrTwo(string phrase, string soFar, bool mayCome) => Assert.Equal(mayCome, new WakePhrase(phrase).MayStillCome(soFar));
 
     [Fact]
     public void ANameTheEngineGetsWrong_WorksTheWayItWasHeardWhenItWasChosen()
