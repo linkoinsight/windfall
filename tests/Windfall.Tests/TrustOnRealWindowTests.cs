@@ -423,7 +423,8 @@ public sealed class TrustOnRealWindowTests : IDisposable
             }) { IsBackground = true };
             _thread.SetApartmentState(ApartmentState.STA);
             _thread.Start();
-            if (!ready.Wait(TimeSpan.FromSeconds(15))) throw new TimeoutException("The test window did not open.");
+            // The first one opens while all the other tests are starting too.
+            if (!ready.Wait(TimeSpan.FromSeconds(60))) throw new TimeoutException("The test window did not open.");
         }
 
         public void Run(Action<TestWindow> change)
