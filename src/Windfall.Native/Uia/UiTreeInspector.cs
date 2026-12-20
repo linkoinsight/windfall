@@ -104,7 +104,7 @@ public sealed class UiTreeInspector
 
             if (root is not null)
                 Walk(root, 0, null, maxDepth, maxElements, includeNonInteractiveText, reading);
-            ReadWhatWasLeftOut(hWnd, maxDepth, maxElements, includeNonInteractiveText, reading);
+            ReadWhatWasLeftOut(hWnd, config, maxDepth, maxElements, includeNonInteractiveText, reading);
         }
         catch
         {
@@ -113,14 +113,27 @@ public sealed class UiTreeInspector
         return reading;
     }
 
-    /// <summary>The taskbar and Quick Settings say that they are empty, and tell everything when the part that is drawn is asked by itself.</summary>
-    private static void ReadWhatWasLeftOut(nint hWnd, int maxDepth, int maxElements, bool includeNonInteractiveText, Reading reading)
+    /// <summary>
+    /// Reads parts that the main window tree leaves out: XAML InputSite islands (taskbar, Quick Settings, WinUI 3)
+    /// and open top-level popup menus or dropdowns belonging to this window.
+    /// </summary>
+    private static void ReadWhatWasLeftOut(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, Reading reading)
     {
-        foreach (var island in Islands.In(hWnd))
+        var extras = new List<nint>(Islands.In(hWnd));
+        foreach (var popup in Islands.PopupsOf(hWnd, reading.Window.ProcessId))
+        {
+            // Never read a popup that belongs to a private window.
+            if (WindowEnumerator.GetWindowInfo(popup, config) is { IsPrivacyExcluded: true })
+                continue;
+            extras.Add(popup);
+            extras.AddRange(Islands.In(popup));
+        }
+
+        foreach (var part in extras)
         {
             if (reading.IsFull) return;
-            if (reading.Parts.Contains(island) || reading.Parts.Contains(NativeMethods.GetAncestor(island, NativeMethods.GA_PARENT))) continue;
-            if (Islands.Read(island) is not { } root) continue;
+            if (reading.Parts.Contains(part) || reading.Parts.Contains(NativeMethods.GetAncestor(part, NativeMethods.GA_PARENT))) continue;
+            if (Islands.Read(part) is not { } root) continue;
 
             // Most windows do tell about these parts, without saying which part it was. The first few things in it are enough to know that.
             if (reading.Elements.Count > 0)

@@ -1,0 +1,374 @@
+using System.IO;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
+using Windfall.Core.Audit;
+using Windfall.Core.Macros;
+using Windfall.Core.Models;
+using Windfall.Core.Safety;
+using Windfall.Native.Hooks;
+using Windfall.Native.Input;
+using Windfall.Native.Uia;
+using Windfall.Native.Win32;
+using Xunit;
+
+namespace Windfall.Tests;
+
+/// <summary>
+/// Checks that clicking a menu, popup, inline panel or dialog returns the newly-appeared controls in desktop_act_batch
+/// with live [numbers] ready for the very next action, without an extra desktop_inspect round.
+/// </summary>
+public sealed class AppearedWindowTests : IDisposable
+{
+    private readonly MenuTestWindow _window = new();
+    private readonly ElementRegistry _registry = new();
+    private readonly UiTreeInspector _inspector;
+    private readonly InputExecutor _executor;
+    private readonly MacroStore _macros = new();
+    private readonly GlobalInputGuard _guard = new();
+    private readonly string _auditPath = Path.Combine(Path.GetTempPath(), $"windfall-appeared-{Guid.NewGuid():N}.jsonl");
+
+    public AppearedWindowTests()
+    {
+        _inspector = new UiTreeInspector(_registry);
+        _executor = new InputExecutor(_registry, _inspector, new RiskPolicyEngine(), _guard, new AuditLogger(_auditPath), _macros)
+        {
+            ConfirmationHandler = (_, decision, _, _) =>
+            {
+                if (Environment.IsPrivilegedProcess && decision.Reason.Contains("runs as administrator")) return Task.FromResult(true);
+                return Task.FromResult(false);
+            }
+        };
+    }
+
+    public void Dispose()
+    {
+        _window.Dispose();
+        if (File.Exists(_auditPath)) File.Delete(_auditPath);
+    }
+
+    private UiTreeSnapshot Look() => _inspector.InspectWindow(_window.Handle, new WindfallConfig());
+    private static UiElementNode Find(UiTreeSnapshot tree, string name) => tree.Elements.Single(e => e.Name == name);
+    private Task<ActionBatchResult> Do(params ActionStep[] steps) => _executor.ExecuteBatchAsync(new ActionBatchRequest(steps), SafetyMode.TieredLive, new WindfallConfig());
+
+    private static int ParseId(string appeared, string name, string controlType = "Button")
+    {
+        var match = Regex.Match(appeared, $@"\[(\d+)\]\s+{Regex.Escape(controlType)}\s+""{Regex.Escape(name)}""");
+        Assert.True(match.Success, $"Expected {controlType} \"{name}\" in appeared:\n{appeared}");
+        return int.Parse(match.Groups[1].Value);
+    }
+
+    [Fact]
+    public async Task AClickThatOpensAPopupMenu_ReturnsItsItemsReadyToPressWithoutInspectingAgain()
+    {
+        var menuBtn = Find(Look(), "Arkivmeny").Id;
+
+        var opened = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: menuBtn, TargetName: "Arkivmeny"));
+
+        Assert.True(opened.Succeeded, opened.Summary);
+        Assert.NotNull(opened.Appeared);
+        Assert.Contains("Nytt", opened.Appeared);
+        Assert.Contains("Exportera", opened.Appeared);
+        Assert.DoesNotContain("\"Stilla\"", opened.Appeared);
+
+        // Act directly on the [number] returned in appeared — zero intermediate desktop_inspect call.
+        var exportId = ParseId(opened.Appeared!, "Exportera");
+        var clicked = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: exportId, TargetName: "Exportera"));
+
+        Assert.True(clicked.Succeeded, clicked.Summary);
+        Assert.Contains("Exportera", _window.PressedSoFar());
+    }
+
+    [Fact]
+    public async Task AClickThatOpensATopLevelBorderlessPopup_IsReadAndReadyToPress()
+    {
+        var flyoutBtn = Find(Look(), "Snabbmeny").Id;
+
+        var opened = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: flyoutBtn, TargetName: "Snabbmeny"));
+
+        Assert.True(opened.Succeeded, opened.Summary);
+        Assert.NotNull(opened.Appeared);
+        Assert.Contains("Kopiera länk", opened.Appeared);
+        Assert.DoesNotContain("\"Stilla\"", opened.Appeared);
+
+        var copyId = ParseId(opened.Appeared!, "Kopiera länk");
+        var clicked = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: copyId, TargetName: "Kopiera länk"));
+
+        Assert.True(clicked.Succeeded, clicked.Summary);
+        Assert.Contains("Kopiera länk", _window.PressedSoFar());
+    }
+
+    [Fact]
+    public async Task AClickThatRevealsAnInlinePanel_ReturnsOnlyWhatAppeared()
+    {
+        var reveal = Find(Look(), "Visa mer").Id;
+
+        var opened = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: reveal, TargetName: "Visa mer"));
+
+        Assert.True(opened.Succeeded, opened.Summary);
+        Assert.NotNull(opened.Appeared);
+        Assert.Contains("Verkställ ändring", opened.Appeared);
+        Assert.DoesNotContain("\"Stilla\"", opened.Appeared);
+
+        var applyId = ParseId(opened.Appeared!, "Verkställ ändring");
+        var clicked = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: applyId, TargetName: "Verkställ ändring"));
+
+        Assert.True(clicked.Succeeded, clicked.Summary);
+        Assert.Contains("Verkställ ändring", _window.PressedSoFar());
+    }
+
+    [Fact]
+    public async Task AClickThatOpensADialog_ReturnsTheNewWindowAndItsControls()
+    {
+        var openDialog = Find(Look(), "Inställningar").Id;
+
+        var opened = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: openDialog, TargetName: "Inställningar"));
+
+        Assert.True(opened.Succeeded, opened.Summary);
+        Assert.NotNull(opened.Appeared);
+        Assert.StartsWith("New window: \"Inställningsdialog\"", opened.Appeared);
+        Assert.Contains("Spara val", opened.Appeared);
+
+        var saveChoiceId = ParseId(opened.Appeared!, "Spara val");
+        var clicked = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: saveChoiceId, TargetName: "Spara val"));
+
+        Assert.True(clicked.Succeeded, clicked.Summary);
+        Assert.Contains("Spara val", _window.PressedSoFar());
+    }
+
+    [Fact]
+    public async Task AClickThatOpensNothing_OmitsAppeared()
+    {
+        var quiet = Find(Look(), "Stilla").Id;
+
+        var result = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: quiet, TargetName: "Stilla"));
+
+        Assert.True(result.Succeeded, result.Summary);
+        Assert.Null(result.Appeared);
+        Assert.Contains("Stilla", _window.PressedSoFar());
+    }
+
+    [Fact]
+    public async Task AClickThatOpensAPrivateDialog_NeverLeaksAppeared()
+    {
+        var openPrivate = Find(Look(), "Öppna fönster").Id;
+
+        var result = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: openPrivate, TargetName: "Öppna fönster"));
+
+        Assert.True(result.Succeeded, result.Summary);
+        Assert.Null(result.Appeared);
+        Assert.DoesNotContain("Acme", System.Text.Json.JsonSerializer.Serialize(result));
+        Assert.DoesNotContain("Hemlig knapp", System.Text.Json.JsonSerializer.Serialize(result));
+    }
+
+    [Fact]
+    public async Task AKeyShortcutThatOpensADialog_ReturnsTheNewWindowAndItsControls()
+    {
+        WindowEnumerator.FocusWindow(new nint(_window.Handle));
+        await Task.Delay(250);
+        // On a hidden desktop (hide.exe), Windows keeps GetForegroundWindow() == 0 so keyboard steps without a target are rightly refused.
+        if (NativeMethods.GetForegroundWindow().ToInt64() != _window.Handle)
+            return;
+
+        Look();
+        var result = await Do(new ActionStep(ActionKind.KeyCombo, Keys: "F4"));
+
+        Assert.True(result.Succeeded, result.Summary);
+        Assert.NotNull(result.Appeared);
+        Assert.StartsWith("New window: \"Inställningsdialog\"", result.Appeared);
+        Assert.Contains("Spara val", result.Appeared);
+    }
+
+    [Theory]
+    [InlineData("ctrl+s", true)]
+    [InlineData("alt+f", true)]
+    [InlineData("f2", true)]
+    [InlineData("shift+f10", true)]
+    [InlineData("enter", true)]
+    [InlineData("ctrl+c", false)]
+    [InlineData("ctrl+v", false)]
+    [InlineData("esc", false)]
+    public void KeyShortcutsThatCanOpenUi_AreCheckedWhilePureEditKeysAreSkipped(string keys, bool expected)
+    {
+        Assert.Equal(expected, InputExecutor.MayOpenUi(new ActionStep(ActionKind.KeyCombo, Keys: keys)));
+    }
+
+    private sealed class MenuTestWindow : IDisposable
+    {
+        private readonly Thread _thread;
+        private Window _form = null!;
+        private readonly List<string> _pressed = [];
+        public long Handle { get; private set; }
+
+        public MenuTestWindow()
+        {
+            var ready = new ManualResetEventSlim();
+            _thread = new Thread(() =>
+            {
+                NativeMethods.EnablePerMonitorDpiV2();
+
+                // WPF Popup (StaysOpen=true so it stays open even when the test window is unactivated on a hidden desktop).
+                var popupPanel = new StackPanel();
+                var itemNew = new Button { Content = "Nytt", Margin = new Thickness(2) };
+                itemNew.Click += (_, _) => _pressed.Add("Nytt");
+                var itemExport = new Button { Content = "Exportera", Margin = new Thickness(2) };
+                itemExport.Click += (_, _) => _pressed.Add("Exportera");
+                popupPanel.Children.Add(itemNew);
+                popupPanel.Children.Add(itemExport);
+                var wpfPopup = new Popup
+                {
+                    Child = new Border { Background = System.Windows.Media.Brushes.White, BorderThickness = new Thickness(1), Child = popupPanel },
+                    Placement = PlacementMode.Bottom,
+                    StaysOpen = true
+                };
+
+                var menuBtn = new Button { Content = "Arkivmeny", Margin = new Thickness(4) };
+                wpfPopup.PlacementTarget = menuBtn;
+                menuBtn.Click += (_, _) =>
+                {
+                    _pressed.Add("Arkivmeny");
+                    wpfPopup.IsOpen = true;
+                };
+
+                // Separate top-level borderless popup window (like Win32 #32768, WinUI 3 PopupHost or Chromium context menus).
+                var flyoutBtn = new Button { Content = "Snabbmeny", Margin = new Thickness(4) };
+                flyoutBtn.Click += (_, _) =>
+                {
+                    _pressed.Add("Snabbmeny");
+                    var copyBtn = new Button { Content = "Kopiera länk", Margin = new Thickness(4) };
+                    copyBtn.Click += (_, _) => _pressed.Add("Kopiera länk");
+                    var borderless = new Window
+                    {
+                        Owner = _form,
+                        WindowStyle = WindowStyle.None,
+                        ResizeMode = ResizeMode.NoResize,
+                        Content = copyBtn,
+                        Width = 150,
+                        Height = 46,
+                        ShowActivated = false,
+                        ShowInTaskbar = false,
+                        WindowStartupLocation = WindowStartupLocation.Manual,
+                        Left = 320,
+                        Top = 60
+                    };
+                    borderless.Show();
+                };
+
+                var hiddenPanel = new StackPanel { Visibility = Visibility.Collapsed };
+                var applyBtn = new Button { Content = "Verkställ ändring", Margin = new Thickness(4) };
+                applyBtn.Click += (_, _) => _pressed.Add("Verkställ ändring");
+                hiddenPanel.Children.Add(applyBtn);
+
+                var revealBtn = new Button { Content = "Visa mer", Margin = new Thickness(4) };
+                revealBtn.Click += (_, _) =>
+                {
+                    _pressed.Add("Visa mer");
+                    hiddenPanel.Visibility = Visibility.Visible;
+                };
+
+                var quietBtn = new Button { Content = "Stilla", Margin = new Thickness(4) };
+                quietBtn.Click += (_, _) => _pressed.Add("Stilla");
+
+                void OpenSettingsDialog()
+                {
+                    var saveBtn = new Button { Content = "Spara val", Margin = new Thickness(8) };
+                    saveBtn.Click += (_, _) => _pressed.Add("Spara val");
+                    var dialog = new Window
+                    {
+                        Owner = _form,
+                        Title = "Inställningsdialog",
+                        Content = saveBtn,
+                        Width = 220,
+                        Height = 120,
+                        ShowActivated = false,
+                        ShowInTaskbar = false,
+                        WindowStartupLocation = WindowStartupLocation.Manual,
+                        Left = 320,
+                        Top = 120
+                    };
+                    dialog.Show();
+                }
+
+                var dialogBtn = new Button { Content = "Inställningar", Margin = new Thickness(4) };
+                dialogBtn.Click += (_, _) =>
+                {
+                    _pressed.Add("Inställningar");
+                    OpenSettingsDialog();
+                };
+
+                var privateBtn = new Button { Content = "Öppna fönster", Margin = new Thickness(4) };
+                privateBtn.Click += (_, _) =>
+                {
+                    var secretBtn = new Button { Content = "Hemlig knapp", Margin = new Thickness(8) };
+                    var dialog = new Window
+                    {
+                        Owner = _form,
+                        Title = "Acme Bank - InPrivate",
+                        Content = secretBtn,
+                        Width = 220,
+                        Height = 120,
+                        ShowActivated = false,
+                        ShowInTaskbar = false,
+                        WindowStartupLocation = WindowStartupLocation.Manual,
+                        Left = 320,
+                        Top = 260
+                    };
+                    dialog.Show();
+                };
+
+                var panel = new StackPanel();
+                panel.Children.Add(menuBtn);
+                panel.Children.Add(wpfPopup);
+                panel.Children.Add(flyoutBtn);
+                panel.Children.Add(revealBtn);
+                panel.Children.Add(hiddenPanel);
+                panel.Children.Add(dialogBtn);
+                panel.Children.Add(privateBtn);
+                panel.Children.Add(quietBtn);
+
+                _form = new Window
+                {
+                    Title = "Windfall menytest",
+                    Content = panel,
+                    Width = 260,
+                    Height = 360,
+                    ShowActivated = false,
+                    ShowInTaskbar = false,
+                    Topmost = true,
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                    Left = 40,
+                    Top = 40
+                };
+                _form.KeyDown += (_, e) =>
+                {
+                    if (e.Key == System.Windows.Input.Key.F4)
+                    {
+                        OpenSettingsDialog();
+                        e.Handled = true;
+                    }
+                };
+                _form.ContentRendered += (_, _) =>
+                {
+                    Handle = new WindowInteropHelper(_form).Handle.ToInt64();
+                    ready.Set();
+                };
+                _form.Closed += (_, _) => System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+                _form.Show();
+                System.Windows.Threading.Dispatcher.Run();
+            }) { IsBackground = true };
+            _thread.SetApartmentState(ApartmentState.STA);
+            _thread.Start();
+            if (!ready.Wait(TimeSpan.FromSeconds(120))) throw new TimeoutException("The menu test window did not open.");
+        }
+
+        public string[] PressedSoFar() => _form.Dispatcher.Invoke(() => _pressed.ToArray(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+
+        public void Dispose()
+        {
+            _form.Dispatcher.Invoke(_form.Close);
+            _thread.Join(TimeSpan.FromSeconds(5));
+        }
+    }
+}

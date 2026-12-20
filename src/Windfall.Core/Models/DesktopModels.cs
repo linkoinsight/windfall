@@ -224,6 +224,7 @@ public sealed record ActionStepOutcome(
     bool? Verified = null);
 
 /// <param name="Unconfirmed">Steps that were carried out but whose effect could not be seen.</param>
+/// <param name="Appeared">Controls that came up on the screen (a menu, popup or dialog), with their [numbers], ready to use without reading the window again.</param>
 public sealed record ActionBatchResult(
     bool Succeeded,
     bool InterruptedByHuman,
@@ -233,7 +234,8 @@ public sealed record ActionBatchResult(
     long ElapsedMs,
     string Summary,
     IReadOnlyList<ActionStepOutcome> Outcomes,
-    int Unconfirmed = 0);
+    int Unconfirmed = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Appeared = null);
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum OverlayAnnotationKind

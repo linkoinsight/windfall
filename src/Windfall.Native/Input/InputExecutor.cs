@@ -117,6 +117,11 @@ public sealed partial class InputExecutor
         _guard.BeginAgentActionWindow();
         var isRoutine = request.PatienceMs > 0;
         var i = 0;
+        BeforeUi? beforeUi = null;
+        ActionStep? lastOpeningStep = null;
+        ActionStepOutcome? lastOpeningOutcome = null;
+        var lastOpeningIndex = -1;
+        var hadWaitAfterOpen = false;
 
         try
         {
@@ -237,8 +242,29 @@ public sealed partial class InputExecutor
 
                 // The last moment at which a hand on the mouse still counts.
                 if (Halted() is { } last) return last;
+                if (!isRoutine && MayOpenUi(step) &&
+                    (beforeUi is null || (beforeUi.ElementIds is null && step.Kind is not (ActionKind.OpenOrFocusApp or ActionKind.LaunchApp or ActionKind.FocusWindow) && target.Window?.Handle == beforeUi.WindowHandle)))
+                {
+                    beforeUi = CaptureBeforeUi(step, target, config);
+                }
+
                 var stepOutcome = await ExecuteSingleStepAsync(i, step, target, i + 1 < request.Steps.Count, outcomes.LastOrDefault(), config, ct);
                 outcomes.Add(stepOutcome);
+
+                if (beforeUi is not null && stepOutcome.Executed)
+                {
+                    if (MayOpenUi(step))
+                    {
+                        lastOpeningStep = step;
+                        lastOpeningOutcome = stepOutcome;
+                        lastOpeningIndex = outcomes.Count - 1;
+                        hadWaitAfterOpen = false;
+                    }
+                    else if (step.Kind is ActionKind.WaitMs or ActionKind.WaitUiChange)
+                    {
+                        hadWaitAfterOpen = true;
+                    }
+                }
 
                 _audit.Log(new AuditEntry(
                     DateTimeOffset.UtcNow,
@@ -261,13 +287,29 @@ public sealed partial class InputExecutor
                     expectedWindow = nint.Zero;
             }
 
+            string? appeared = null;
+            if (!isRoutine && effectiveMode != SafetyMode.DryRun && beforeUi is not null && lastOpeningStep is not null && !CheckInterrupted())
+            {
+                appeared = await WhatAppearedAsync(beforeUi, lastOpeningStep, lastOpeningOutcome, hadWaitAfterOpen, config, ct);
+                // A context menu, flyout or modal dialog can open outside the window's own frame or hold Invoke() until closed.
+                if (appeared is not null && lastOpeningIndex >= 0 && outcomes[lastOpeningIndex].Status is "no_visible_change" or "uncertain")
+                {
+                    outcomes[lastOpeningIndex] = outcomes[lastOpeningIndex] with
+                    {
+                        Status = "ok",
+                        Verified = true,
+                        Detail = "Opened new controls on the screen."
+                    };
+                }
+            }
+
             var ms = batchClock.ElapsedMilliseconds;
             var unseen = outcomes.LastOrDefault(o => o.Verified == false);
             var doneLabel = unseen is not null ? $"{unseen.Detail} ({ms} ms)"
                 : request.IntentSummary is not null ? $"✓ {request.IntentSummary} ({ms} ms)"
                 : $"✓ Done ({ms} ms)";
 
-            return Finish(true, false, false, false, false, ms, doneLabel, outcomes);
+            return Finish(true, false, false, false, false, ms, doneLabel, outcomes, appeared);
         }
         catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or TimeoutException)
         {
@@ -652,7 +694,8 @@ public sealed partial class InputExecutor
         bool uacBlocked,
         long elapsedMs,
         string summary,
-        IReadOnlyList<ActionStepOutcome> outcomes)
+        IReadOnlyList<ActionStepOutcome> outcomes,
+        string? appeared = null)
     {
         if (emergencyStopped)
             StateChangedHandler?.Invoke(AgentVisualState.EmergencyStopped, summary);
@@ -663,7 +706,178 @@ public sealed partial class InputExecutor
 
         return new ActionBatchResult(
             succeeded, interruptedByHuman, emergencyStopped, confirmationDenied, uacBlocked, elapsedMs, summary, outcomes,
-            outcomes.Count(o => o.Verified == false));
+            outcomes.Count(o => o.Verified == false), appeared);
+    }
+
+    private sealed record BeforeUi(nint Foreground, long WindowHandle, HashSet<int>? ElementIds, HashSet<long> OwnedDialogs);
+
+    internal static bool MayOpenUi(ActionStep step) => step.Kind switch
+    {
+        ActionKind.ClickId or ActionKind.InvokeOrClickId or ActionKind.ClickSemantic or
+        ActionKind.DoubleClickId or ActionKind.RightClickId or
+        ActionKind.ClickXy or ActionKind.DoubleClickXy or ActionKind.RightClickXy or
+        ActionKind.OpenOrFocusApp or ActionKind.LaunchApp or ActionKind.FocusWindow => true,
+        ActionKind.TypeText or ActionKind.SetValueOrType => RiskPolicyEngine.EndsWithEnter(step.EffectiveText),
+        ActionKind.KeyCombo => !string.IsNullOrWhiteSpace(step.Keys) && !NeverOpensUiKey(RiskPolicyEngine.NormalizeKeyCombo(step.Keys)),
+        _ => false
+    };
+
+    private static bool NeverOpensUiKey(string normalized) => normalized is
+        "ctrl+c" or "ctrl+x" or "ctrl+v" or "ctrl+a" or "ctrl+z" or "ctrl+y" or
+        "backspace" or "left" or "right" or "home" or "end" or "pageup" or "pagedown" or "esc";
+
+    private BeforeUi CaptureBeforeUi(ActionStep step, Target target, WindfallConfig config)
+    {
+        var fg = NativeMethods.GetForegroundWindow();
+        var windowHandle = target.Window?.Handle ?? fg.ToInt64();
+        var ownedDialogs = windowHandle != 0 ? ListOwnedDialogs(new nint(windowHandle)) : [];
+
+        // Window-switching actions only care about the window that comes to the front; reading the old window is unnecessary.
+        if (step.Kind is ActionKind.OpenOrFocusApp or ActionKind.LaunchApp or ActionKind.FocusWindow || windowHandle == 0)
+            return new BeforeUi(fg, windowHandle, null, ownedDialogs);
+
+        var info = WindowEnumerator.GetWindowInfo(new nint(windowHandle), config);
+        if (info is null || info.IsPrivacyExcluded || IsOwnWindow?.Invoke(info) == true)
+            return new BeforeUi(fg, windowHandle, null, ownedDialogs);
+
+        var snap = _inspector.InspectWindow(windowHandle, config, maxDepth: 25, maxElements: 220);
+        var ids = snap.TargetWindow.IsPrivacyExcluded ? null : snap.Elements.Select(e => e.Id).ToHashSet();
+        return new BeforeUi(fg, windowHandle, ids, ownedDialogs);
+    }
+
+    private async Task<string?> WhatAppearedAsync(
+        BeforeUi before,
+        ActionStep lastStep,
+        ActionStepOutcome? lastOutcome,
+        bool hadWaitAfterOpen,
+        WindfallConfig config,
+        CancellationToken ct)
+    {
+        var maxWaitMs = PollBudgetMs(lastStep, lastOutcome, hadWaitAfterOpen);
+        var sw = Stopwatch.StartNew();
+
+        while (true)
+        {
+            if (CheckInterrupted() || ct.IsCancellationRequested)
+                return null;
+
+            var fg = NativeMethods.GetForegroundWindow();
+            if (fg != nint.Zero && fg != before.Foreground && fg.ToInt64() != before.WindowHandle)
+            {
+                // A new dialog has keyboard focus ~30 ms before Windows marks it visible; give it a beat instead of dropping it.
+                if (!NativeMethods.IsWindowVisible(fg))
+                {
+                    if (sw.ElapsedMilliseconds >= Math.Max(maxWaitMs, 150)) return null;
+                    await Task.Delay(35, ct);
+                    continue;
+                }
+
+                var fgInfo = WindowEnumerator.GetWindowInfo(fg, config);
+                if (fgInfo is null || fgInfo.IsPrivacyExcluded || IsOwnWindow?.Invoke(fgInfo) == true)
+                    return null;
+
+                var snap = _inspector.InspectWindow(fg.ToInt64(), config, maxDepth: 25, maxElements: 120);
+                if (snap.TargetWindow.IsPrivacyExcluded)
+                    return null;
+                if (snap.Elements.Count > 0 || sw.ElapsedMilliseconds >= Math.Min(Math.Max(maxWaitMs, 120), 180))
+                    return UiTreeFormatter.FormatAppearedWindow(snap);
+            }
+            else
+            {
+                // Check for a newly-opened owned dialog (also catches dialogs that do not steal foreground focus).
+                if (before.WindowHandle != 0 && FindNewOwnedDialog(new nint(before.WindowHandle), before.OwnedDialogs) is var dlg && dlg != nint.Zero)
+                {
+                    var dlgInfo = WindowEnumerator.GetWindowInfo(dlg, config);
+                    if (dlgInfo is null || dlgInfo.IsPrivacyExcluded || IsOwnWindow?.Invoke(dlgInfo) == true)
+                        return null;
+
+                    var snap = _inspector.InspectWindow(dlg.ToInt64(), config, maxDepth: 25, maxElements: 120);
+                    if (snap.TargetWindow.IsPrivacyExcluded)
+                        return null;
+                    if (snap.Elements.Count > 0 || sw.ElapsedMilliseconds >= Math.Min(Math.Max(maxWaitMs, 120), 180))
+                        return UiTreeFormatter.FormatAppearedWindow(snap);
+                }
+
+                // Same window: look for newly-appeared menu items, popup controls, flyouts or panels.
+                if (before.WindowHandle != 0 && before.ElementIds is not null)
+                {
+                    var winInfo = WindowEnumerator.GetWindowInfo(new nint(before.WindowHandle), config);
+                    if (winInfo is null || winInfo.IsPrivacyExcluded || IsOwnWindow?.Invoke(winInfo) == true)
+                        return null;
+
+                    var snap = _inspector.InspectWindow(before.WindowHandle, config, maxDepth: 25, maxElements: 220);
+                    if (snap.TargetWindow.IsPrivacyExcluded)
+                        return null;
+
+                    var added = snap.Elements.Where(e => !before.ElementIds.Contains(e.Id)).ToList();
+                    if (added.Count > 0)
+                        return UiTreeFormatter.FormatAppearedControls(snap.TargetWindow, added);
+                }
+            }
+
+            if (sw.ElapsedMilliseconds >= maxWaitMs)
+                return null;
+
+            await Task.Delay(45, ct);
+        }
+    }
+
+    private static int PollBudgetMs(ActionStep lastStep, ActionStepOutcome? lastOutcome, bool hadWaitAfterOpen)
+    {
+        if (hadWaitAfterOpen) return 0;
+        if (lastOutcome is { Status: "no_visible_change" }) return 0;
+        // ClickWatch waited 450 ms without seeing the window; inspect once immediately without delaying further.
+        if (lastOutcome is { Verified: null } && lastOutcome.Detail?.Contains("so the result was not seen", StringComparison.Ordinal) == true)
+            return 0;
+        if (lastStep.Kind is ActionKind.OpenOrFocusApp or ActionKind.LaunchApp or ActionKind.FocusWindow)
+            return 120;
+        // ExpandCollapse / Toggle and KeyCombo return immediately without waiting for menus or dialogs to render.
+        if (lastStep.Kind is ActionKind.KeyCombo or ActionKind.TypeText or ActionKind.SetValueOrType ||
+            lastOutcome is { Verified: true })
+            return 220;
+        return 150;
+    }
+
+    private static HashSet<long> ListOwnedDialogs(nint ownerWindow)
+    {
+        var found = new HashSet<long>();
+        NativeMethods.EnumWindows((hWnd, _) =>
+        {
+            if (IsOwnedDialog(hWnd, ownerWindow))
+                found.Add(hWnd.ToInt64());
+            return true;
+        }, nint.Zero);
+        return found;
+    }
+
+    private static nint FindNewOwnedDialog(nint ownerWindow, HashSet<long> known)
+    {
+        var found = nint.Zero;
+        NativeMethods.EnumWindows((hWnd, _) =>
+        {
+            if (!known.Contains(hWnd.ToInt64()) && IsOwnedDialog(hWnd, ownerWindow))
+            {
+                found = hWnd;
+                return false;
+            }
+            return true;
+        }, nint.Zero);
+        return found;
+    }
+
+    private static bool IsOwnedDialog(nint hWnd, nint ownerWindow)
+    {
+        if (hWnd == ownerWindow || !NativeMethods.IsWindowVisible(hWnd) || NativeMethods.IsIconic(hWnd) || !NativeMethods.IsWindowEnabled(hWnd))
+            return false;
+        if ((NativeMethods.GetWindowLong(hWnd, NativeMethods.GWL_STYLE) & NativeMethods.WS_CAPTION) != NativeMethods.WS_CAPTION)
+            return false;
+        if (NativeMethods.GetWindow(hWnd, NativeMethods.GW_OWNER) != ownerWindow &&
+            NativeMethods.GetAncestor(hWnd, NativeMethods.GA_ROOTOWNER) != ownerWindow)
+            return false;
+        if (NativeMethods.DwmGetWindowAttribute(hWnd, NativeMethods.DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0)
+            return false;
+        var bounds = WindowEnumerator.GetAccurateWindowBounds(hWnd);
+        return bounds.Width > 20 && bounds.Height > 20;
     }
 
     private async Task<ActionStepOutcome> ExecuteSingleStepAsync(
@@ -923,7 +1137,7 @@ public sealed partial class InputExecutor
         await PreviewPhysicalClickAsync(el.Bounds, $"{(twice ? "Double-click" : right ? "Right-click" : "Click")} '{el.Name}'", config, ct);
         if (CheckInterrupted()) return InterruptedOutcome(index, kind);
 
-        if (await ExposeAsync(el, window, ct) is { } covered)
+        if (await ExposeAsync(el, _registry.GetHandle(el.Id), window, ct) is { } covered)
             return new ActionStepOutcome(index, kind, false, false, false, "covered", covered, el.Bounds);
 
         if (!MoveMouseAbsolute(el.Bounds.CenterX, el.Bounds.CenterY))
@@ -935,16 +1149,22 @@ public sealed partial class InputExecutor
         return await DescribeClickAsync(index, kind, el, watch, "ok_sendinput", null, ct);
     }
 
-    /// <summary>Makes sure a mouse click at the control lands in its own window and not in one lying on top.</summary>
-    private static async Task<string?> ExposeAsync(UiElementNode el, WindowInfo? window, CancellationToken ct)
+    /// <summary>Makes sure a mouse click at the control lands in the window that actually holds it (including an open popup or menu) and not in one lying on top.</summary>
+    private static async Task<string?> ExposeAsync(UiElementNode el, AutomationElement? handle, WindowInfo? window, CancellationToken ct)
     {
-        if (window is null || window.Handle == 0)
+        var host = handle is not null ? LiveElementReader.TopWindowOf(handle) : nint.Zero;
+        var expected = host != nint.Zero ? host : window is { Handle: > 0 } ? new nint(window.Handle) : nint.Zero;
+        if (expected == nint.Zero)
             return null;
-        bool IsOnTop() => LiveElementReader.RootWindowAt(el.Bounds.CenterX, el.Bounds.CenterY).ToInt64() == window.Handle;
+        bool IsOnTop()
+        {
+            var front = LiveElementReader.RootWindowAt(el.Bounds.CenterX, el.Bounds.CenterY);
+            return front == expected || (front != nint.Zero && !LiveElementReader.IsBehind(expected, front, el.ControlType));
+        }
         if (IsOnTop())
             return null;
 
-        WindowEnumerator.FocusWindow(new nint(window.Handle));
+        WindowEnumerator.FocusWindow(expected);
         return await WaitForAsync(IsOnTop, 400, ct) ? null : $"Nothing clicked: '{Label(el)}' is covered by another window.";
     }
 
@@ -1200,7 +1420,7 @@ public sealed partial class InputExecutor
             return null;
         }
 
-        if (await ExposeAsync(el, window, ct) is { } covered)
+        if (await ExposeAsync(el, handle, window, ct) is { } covered)
             return covered;
         var (x, y) = step.X is int px && step.Y is int py && el.Bounds.Contains(px, py) ? (px, py) : (el.Bounds.CenterX, el.Bounds.CenterY);
         if (!MoveMouseAbsolute(x, y))
