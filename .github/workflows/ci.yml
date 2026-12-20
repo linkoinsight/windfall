@@ -13,6 +13,7 @@ jobs:
   build-and-test:
     name: Build & Test (Windows .NET 10)
     runs-on: windows-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -30,4 +31,14 @@ jobs:
         run: dotnet build Windfall.sln -c Release --no-restore
 
       - name: Run xUnit safety & functional tests
-        run: dotnet test Windfall.sln -c Release --no-build --verbosity normal
+        run: dotnet test Windfall.sln -c Release --no-build --verbosity normal --results-directory hang --blame-hang --blame-hang-timeout 45s --blame-hang-dump-type full
+
+      # Once in a while the test windows never open. What the program was doing then is kept, so that it can be found out why.
+      - name: Keep what a test that hangs was doing
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hang
+          path: hang
+          if-no-files-found: ignore
+          retention-days: 14

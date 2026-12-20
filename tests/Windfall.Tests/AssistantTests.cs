@@ -301,7 +301,7 @@ public sealed class AssistantTests : IDisposable
         {
             if (TextOf(p).EndsWith("first")) await Task.Delay(Timeout.Infinite);
             a.Says(c, "Here again.");
-        }, silence: TimeSpan.FromMilliseconds(200));
+        }, silence: TimeSpan.FromSeconds(1.5));
         Assert.Contains("stopped answering", (await Assert.ThrowsAsync<AssistantProblem>(() => client.AskAsync(Ask("first")))).Message);
         Assert.Equal("Here again.", (await client.AskAsync(Ask("second"))).Text);
         await Until(() => _started[0].IsGone);
@@ -310,8 +310,8 @@ public sealed class AssistantTests : IDisposable
     [Fact]
     public async Task AUserWhoThinksAboutAQuestion_IsNotAQuietAssistant()
     {
-        await using var client = Client(async (a, c, _) => { await a.MayI(c, Call("1", "run_command", "execute")); a.Says(c, "Done."); }, silence: TimeSpan.FromMilliseconds(200));
-        client.MayDo = async (_, _) => { await Task.Delay(700); return true; };
+        await using var client = Client(async (a, c, _) => { await a.MayI(c, Call("1", "run_command", "execute")); a.Says(c, "Done."); }, silence: TimeSpan.FromSeconds(2));
+        client.MayDo = async (_, _) => { await Task.Delay(3500); return true; };
         Assert.Equal("Done.", (await client.AskAsync(Ask("publish"))).Text);
     }
 

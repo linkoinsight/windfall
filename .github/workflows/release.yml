@@ -15,6 +15,7 @@ jobs:
   release:
     name: Make, try and publish the installer
     runs-on: windows-latest
+    timeout-minutes: 20
     env:
       GH_TOKEN: ${{ github.token }}
       VPK_TOKEN: ${{ github.token }}
@@ -34,7 +35,17 @@ jobs:
           if ("v$($props.Project.PropertyGroup.Version)" -ne $env:GITHUB_REF_NAME) { throw "The tag is $env:GITHUB_REF_NAME and the program is $($props.Project.PropertyGroup.Version)." }
 
       - name: Tests
-        run: dotnet test Windfall.sln -c Release
+        run: dotnet test Windfall.sln -c Release --results-directory hang --blame-hang --blame-hang-timeout 45s --blame-hang-dump-type full
+
+      # Once in a while the test windows never open. What the program was doing then is kept, so that it can be found out why.
+      - name: Keep what a test that hangs was doing
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hang
+          path: hang
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Make the installer
         shell: pwsh
