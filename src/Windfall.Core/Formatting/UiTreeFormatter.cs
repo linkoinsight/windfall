@@ -18,45 +18,80 @@ public static class UiTreeFormatter
         sb.AppendLine("---");
 
         foreach (var el in snapshot.Elements)
-        {
-            var indent = new string(' ', Math.Min(el.Depth, 6));
-            sb.Append(indent);
-            sb.Append($"[{el.Id}] {el.ControlType}");
-
-            if (!string.IsNullOrWhiteSpace(el.Name))
-                sb.Append($" \"{Truncate(el.Name, 80)}\"");
-
-            if (!string.IsNullOrWhiteSpace(el.Value))
-            {
-                var safeVal = el.IsPassword ? "[REDACTED_PASSWORD]" : Truncate(el.Value, 60);
-                sb.Append($" val=\"{safeVal}\"");
-            }
-
-            if (!string.IsNullOrWhiteSpace(el.AutomationId))
-                sb.Append($" aid={Truncate(el.AutomationId, 32)}");
-
-            sb.Append($" @({el.Bounds.CenterX},{el.Bounds.CenterY} {el.Bounds.Width}x{el.Bounds.Height})");
-
-            if (el.Capabilities != UiaCapabilities.None)
-            {
-                var caps = new List<string>(3);
-                if (el.Capabilities.HasFlag(UiaCapabilities.Invoke)) caps.Add("inv");
-                if (el.Capabilities.HasFlag(UiaCapabilities.Value)) caps.Add("val");
-                if (el.Capabilities.HasFlag(UiaCapabilities.SelectionItem)) caps.Add("sel");
-                if (el.Capabilities.HasFlag(UiaCapabilities.Toggle)) caps.Add("tog");
-                if (el.Capabilities.HasFlag(UiaCapabilities.ExpandCollapse)) caps.Add("exp");
-                sb.Append($" {{{string.Join(',', caps)}}}");
-            }
-
-            if (el.IsPassword)
-                sb.Append(" [PASSWORD:BLOCKED]");
-            if (!el.IsEnabled)
-                sb.Append(" [disabled]");
-
-            sb.AppendLine();
-        }
+            AppendElement(sb, el);
 
         return sb.ToString();
+    }
+
+    /// <summary>Compact description of a window or dialog that just came up after a click or key.</summary>
+    public static string FormatAppearedWindow(UiTreeSnapshot snapshot, int maxElements = 45)
+    {
+        var sb = new StringBuilder(1024);
+        var w = snapshot.TargetWindow;
+        sb.AppendLine($"New window: \"{w.Title}\" | proc={w.ProcessName} | hwnd={w.Handle} | bounds=({w.Bounds.X},{w.Bounds.Y},{w.Bounds.Width}x{w.Bounds.Height}) | elevated={w.IsElevated}");
+        AppendElements(sb, snapshot.Elements, maxElements, snapshot.Truncated);
+        return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>Compact list of controls (such as a menu, popup or inline panel) that just appeared in the same window.</summary>
+    public static string FormatAppearedControls(WindowInfo window, IReadOnlyList<UiElementNode> added, int maxElements = 45)
+    {
+        var sb = new StringBuilder(1024);
+        sb.AppendLine($"Appeared in \"{window.Title}\" (hwnd={window.Handle}):");
+        AppendElements(sb, added, maxElements, truncated: false);
+        return sb.ToString().TrimEnd();
+    }
+
+    private static void AppendElements(StringBuilder sb, IReadOnlyList<UiElementNode> elements, int maxElements, bool truncated)
+    {
+        var shown = Math.Min(elements.Count, maxElements);
+        for (var i = 0; i < shown; i++)
+            AppendElement(sb, elements[i]);
+
+        var omitted = elements.Count - shown;
+        if (omitted > 0)
+            sb.AppendLine($"... (+{omitted} more controls; call desktop_inspect to read all)");
+        else if (truncated)
+            sb.AppendLine("... (more controls exist; call desktop_inspect to read all)");
+    }
+
+    private static void AppendElement(StringBuilder sb, UiElementNode el)
+    {
+        var indent = new string(' ', Math.Min(el.Depth, 6));
+        sb.Append(indent);
+        sb.Append($"[{el.Id}] {el.ControlType}");
+
+        if (!string.IsNullOrWhiteSpace(el.Name))
+            sb.Append($" \"{Truncate(el.Name, 80)}\"");
+
+        if (!string.IsNullOrWhiteSpace(el.Value))
+        {
+            var safeVal = el.IsPassword ? "[REDACTED_PASSWORD]" : Truncate(el.Value, 60);
+            sb.Append($" val=\"{safeVal}\"");
+        }
+
+        if (!string.IsNullOrWhiteSpace(el.AutomationId))
+            sb.Append($" aid={Truncate(el.AutomationId, 32)}");
+
+        sb.Append($" @({el.Bounds.CenterX},{el.Bounds.CenterY} {el.Bounds.Width}x{el.Bounds.Height})");
+
+        if (el.Capabilities != UiaCapabilities.None)
+        {
+            var caps = new List<string>(3);
+            if (el.Capabilities.HasFlag(UiaCapabilities.Invoke)) caps.Add("inv");
+            if (el.Capabilities.HasFlag(UiaCapabilities.Value)) caps.Add("val");
+            if (el.Capabilities.HasFlag(UiaCapabilities.SelectionItem)) caps.Add("sel");
+            if (el.Capabilities.HasFlag(UiaCapabilities.Toggle)) caps.Add("tog");
+            if (el.Capabilities.HasFlag(UiaCapabilities.ExpandCollapse)) caps.Add("exp");
+            sb.Append($" {{{string.Join(',', caps)}}}");
+        }
+
+        if (el.IsPassword)
+            sb.Append(" [PASSWORD:BLOCKED]");
+        if (!el.IsEnabled)
+            sb.Append(" [disabled]");
+
+        sb.AppendLine();
     }
 
     private static string Truncate(string input, int maxLen)
