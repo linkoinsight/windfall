@@ -310,8 +310,11 @@ public sealed class TrustOnRealWindowTests : IDisposable
     [Fact]
     public async Task ARoutine_IsDoneInItsOwnProgramAndByName()
     {
-        var elsewhere = await Again(300, new ActionStep(ActionKind.InvokeOrClickId, TargetName: "Spara", WindowHandle: _window.Handle, Program: "SomethingElse"));
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        var elsewhere = await Again(5000, new ActionStep(ActionKind.InvokeOrClickId, TargetName: "Spara", WindowHandle: _window.Handle, Program: "SomethingElse"));
         Assert.Equal("wrong_window", elsewhere.Outcomes[0].Status);
+        Assert.Contains("is not open", elsewhere.Summary);
+        Assert.True(waited.ElapsedMilliseconds < 2500, $"{waited.ElapsedMilliseconds} ms");
         var place = await Again(300, new ActionStep(ActionKind.ClickXy, X: 5, Y: 5));
         Assert.Equal("only_a_place", place.Outcomes[0].Status);
         Assert.Empty(_window.PressedSoFar());

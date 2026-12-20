@@ -152,15 +152,15 @@ public sealed partial class InputExecutor
                 while (true)
                 {
                     // Looked at every time: something else can have come in front since the last.
-                    if (program is not null && await ComeToAsync(program, Math.Max(0, request.PatienceMs - (int)waited.ElapsedMilliseconds), config, ct) is { } elsewhere)
+                    if (program is not null && await ComeToAsync(program, i > 0, Math.Max(0, request.PatienceMs - (int)waited.ElapsedMilliseconds), config, ct) is { } elsewhere)
                     {
                         if (Halted() is { } there) return there;
                         outcomes.Add(Refusal(i, step, "wrong_window", elsewhere));
                         return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, elsewhere, outcomes);
                     }
                     target = ResolveTarget(step, config, isRoutine);
-                    if (program is not null && target.Window is { } found && !found.ProcessName.Equals(program, StringComparison.OrdinalIgnoreCase))
-                        target = Target.Refuse("element_not_found", $"Nothing done: another program came in front of {program}.", target.Element, found);
+                    if (program is not null && target.Refusal is null && !program.Equals(target.Window?.ProcessName, StringComparison.OrdinalIgnoreCase))
+                        target = Target.Refuse("element_not_found", $"Nothing done: {program} is no longer in front.", target.Element, target.Window);
                     if (target.Status is not ("element_not_found" or "element_gone") || waited.ElapsedMilliseconds >= request.PatienceMs) break;
                     await Task.Delay(150, ct);
                     if (Halted() is { } meanwhile) return meanwhile;
@@ -298,23 +298,25 @@ public sealed partial class InputExecutor
     }
 
     /// <summary>Waits until the program a step belongs to is in front, and brings it there if it is open somewhere else.</summary>
+    /// <param name="mayBeStarting">True when the step before may have started it.</param>
     /// <returns>Null when it is in front, otherwise why nothing may be done.</returns>
-    private async Task<string?> ComeToAsync(string program, int patienceMs, WindfallConfig config, CancellationToken ct)
+    private async Task<string?> ComeToAsync(string program, bool mayBeStarting, int patienceMs, WindfallConfig config, CancellationToken ct)
     {
         var waited = Stopwatch.StartNew();
         var fetched = false;
         while (true)
         {
+            if (ct.IsCancellationRequested || CheckInterrupted()) return "Stopped.";
             if (WindowEnumerator.GetForegroundWindowInfo(config) is { IsPrivacyExcluded: false } front && front.ProcessName.Equals(program, StringComparison.OrdinalIgnoreCase)) return null;
             // One that was just started comes by itself. After a moment it is looked for among the others.
-            if (!fetched && waited.ElapsedMilliseconds >= Math.Min(700, patienceMs))
+            if (!fetched && (!mayBeStarting || waited.ElapsedMilliseconds >= Math.Min(700, patienceMs)))
             {
                 fetched = true;
                 if (!IsRunning(program)) return $"Nothing done: {program} is not open, and that is where this step belongs.";
                 if (WindowEnumerator.ListVisibleWindows(config).FirstOrDefault(w => !w.IsPrivacyExcluded && w.ProcessName.Equals(program, StringComparison.OrdinalIgnoreCase)) is { } there &&
                     WindowEnumerator.FocusWindow(new nint(there.Handle)) && await WaitUntilForegroundAsync(new nint(there.Handle), 500, ct)) return null;
             }
-            if (waited.ElapsedMilliseconds >= patienceMs || ct.IsCancellationRequested || CheckInterrupted()) return $"Nothing done: {program} is not in front, and that is where this step belongs.";
+            if (waited.ElapsedMilliseconds >= patienceMs) return $"Nothing done: {program} is not in front, and that is where this step belongs.";
             await Task.Delay(120, ct);
         }
     }

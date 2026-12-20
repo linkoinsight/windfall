@@ -30,7 +30,7 @@ public static class AssistantPrompt
         - desktop_screenshot {"scope":"active_window|full_desktop","maxEdge":1280,"annotateSetOfMark":true} shows how it looks. Use it when the question is about a picture, or when the description has few controls.
         - desktop_overlay_guide {"bannerText":"...","autoAdvanceSteps":true,"annotations":[{"kind":"Ring|Box|Arrow|Callout","bounds":{"x":0,"y":0,"width":40,"height":30},"label":"Step","stepNumber":1}]} points things out when they want to be shown how.
         - desktop_macro_run {"name":"..."} does one of the routines they have saved. Use it when they ask for one of them in other words than its name.
-        - desktop_macro_save_last {"name":"...","description":"one short sentence in their language","requests":1} saves what was done as a routine they start by saying the name, when they ask to save or repeat it. requests is how many of their latest requests it covers.
+        - desktop_macro_save_last {"name":"...","description":"one short sentence in their language","requests":1} saves what was done as a routine they start by saying the name, when they ask to save or repeat it. requests is how many of their latest requests it covers. "Save that as ..." can also be about the document they work in, and then it is the document that is to be saved.
         - desktop_memory_remember {"key":"...","value":"..."} remembers something about them, when they ask for it.
         """;
 

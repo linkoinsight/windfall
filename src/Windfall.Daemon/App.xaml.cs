@@ -184,6 +184,8 @@ public partial class App : Application, ISettingsHost
         _executor.ConfirmationHandler = (_, _, question, ct) => AskOnScreenAsync(question, ct);
         _executor.StateChangedHandler = (state, text) =>
         {
+            // What has been taken back ends while the next thing is already being thought about.
+            if (state == AgentVisualState.Idle && _visualState is not (AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation)) return;
             _visualState = state;
             if (state == AgentVisualState.Acting) Say(Face.Working, text);
         };
@@ -200,6 +202,7 @@ public partial class App : Application, ISettingsHost
             if (!reason.StartsWith(VoiceStop, StringComparison.Ordinal)) _stoppedByVoice = false;
             _lastInterruptReason = reason;
             _visualState = AgentVisualState.EmergencyStopped;
+            Interlocked.Exchange(ref _routine, null)?.Cancel();
             _assistant.Cancel();
             _tts.Stop();
             Dispatcher.BeginInvoke(() =>
@@ -214,6 +217,7 @@ public partial class App : Application, ISettingsHost
         {
             _lastInterruptReason = reason;
             _visualState = AgentVisualState.Paused;
+            Interlocked.Exchange(ref _routine, null)?.Cancel();
             _assistant.Cancel();
             Say(Face.Paused, "Stopped because you took over");
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "human_interrupt", _safetyMode.ToString(), "", "", reason, true));
@@ -412,14 +416,13 @@ public partial class App : Application, ISettingsHost
         if (world.ActiveWindow is null || (DateTimeOffset.UtcNow - world.CapturedAtUtc).TotalSeconds > 4)
             world = _worldModel.ForceRefreshNow();
 
-        _macros.NewRequest();
-
-        // 1. A routine: saving what was just done as one, or doing one that has been saved.
-        if (SpokenCommands.RoutineName(evt.Transcript) is { } called && _macros.LastSteps() is { Count: > 0 } done)
+        // 1. A routine: saving what was just done as one, or doing one that has been saved. A name that does not work can be followed by another one.
+        if (SpokenCommands.RoutineName(evt.Transcript) is { } called)
         {
-            SaveRoutine(called, done, world);
+            SaveRoutine(called, _macros.LastSteps(isAskedFor: false), world);
             return;
         }
+        _macros.NewRequest();
         if (_macros.MatchVoiceTrigger(evt.Transcript) is { } routine)
         {
             await RunRoutineAsync(routine, evt.Transcript);
@@ -461,23 +464,35 @@ public partial class App : Application, ISettingsHost
         Volatile.Write(ref _work, work);
         Say(Face.Working, name);
         _assistant.Cancel();
-        for (var i = 0; i < 120 && _assistant.IsBusy && !stop.IsCancellationRequested; i++) await Task.Delay(25);
-
-        var came = await _executor.ExecuteBatchAsync(new ActionBatchRequest(steps, IntentSummary: name, PatienceMs: MacroStore.PatienceMs), _safetyMode, _config, stop.Token);
-        _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "routine_run", _safetyMode.ToString(), "", "", name, came.Succeeded, $"{clock.ElapsedMilliseconds}ms: {came.Summary}"));
-        Interlocked.CompareExchange(ref _work, null, work);
-        // Something else has been asked since, and the screen is for that.
-        if (Interlocked.CompareExchange(ref _routine, null, stop) != stop) return;
-
-        var isStuck = came is { Succeeded: false, InterruptedByHuman: false, EmergencyStopped: false, ConfirmationDenied: false, UacBlocked: false, Outcomes: [.., { Status: not "hard_blocked" }] };
-        if (isStuck && AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is not null && _worldModel.ForceRefreshNow() is { ActiveWindow: not { IsPrivacyExcluded: true } } now)
+        try
         {
-            // Programs change. The assistant sees what is there now, and finds another way for the rest.
-            var well = came.Outcomes.TakeWhile(o => o.Executed).Count();
-            int? unsure = came.Outcomes[^1] is { Status: "window_gone" } or { Executed: true, Verified: false } ? came.Outcomes.Count - 1 : null;
-            await AskAssistantAsync(said, now, AssistantPrompt.Rest(name, steps, well, came.Summary, unsure));
+            for (var i = 0; i < 120 && _assistant.IsBusy && !stop.IsCancellationRequested; i++) await Task.Delay(25);
+            if (stop.IsCancellationRequested) return;
+
+            var came = await _executor.ExecuteBatchAsync(new ActionBatchRequest(steps, IntentSummary: name, PatienceMs: MacroStore.PatienceMs), _safetyMode, _config, stop.Token);
+            _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "routine_run", _safetyMode.ToString(), "", "", name, came.Succeeded, $"{clock.ElapsedMilliseconds}ms: {came.Summary}"));
+            Interlocked.CompareExchange(ref _work, null, work);
+
+            var isStuck = came is { Succeeded: false, InterruptedByHuman: false, EmergencyStopped: false, ConfirmationDenied: false, UacBlocked: false, Outcomes: [.., { Status: not "hard_blocked" }] };
+            var now = isStuck && !stop.IsCancellationRequested && AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is not null ? _worldModel.ForceRefreshNow() : null;
+            // It has been stopped, or something else has been asked since, and the screen is for that.
+            if (Interlocked.CompareExchange(ref _routine, null, stop) != stop) return;
+
+            if (now is { ActiveWindow: not { IsPrivacyExcluded: true } })
+            {
+                // Programs change. The assistant sees what is there now, and finds another way for the rest.
+                var well = came.Outcomes.TakeWhile(o => o.Executed).Count();
+                int? unsure = came.Outcomes[^1] is { Status: "window_gone" } or { Executed: true, Verified: false } ? came.Outcomes.Count - 1 : null;
+                await AskAssistantAsync(said, now, AssistantPrompt.Rest(name, steps, well, came.Summary, unsure));
+            }
+            else Finish(came, name, byVoice: true);
         }
-        else Finish(came, name, byVoice: true);
+        catch (OperationCanceledException) { /* Taken back before its turn came. */ }
+        finally
+        {
+            Interlocked.CompareExchange(ref _routine, null, stop);
+            Interlocked.CompareExchange(ref _work, null, work);
+        }
     }
 
     /// <summary>Why a routine cannot be started by saying this, or null.</summary>
@@ -487,22 +502,32 @@ public partial class App : Application, ISettingsHost
 
     private void SaveRoutine(string phrase, IReadOnlyList<ActionStep> steps, WorldSnapshot world)
     {
+        if (steps.Count == 0)
+        {
+            Answer("There is nothing to save yet", "Ask Windfall to do something first. Then save it as a routine.");
+            return;
+        }
         if (RoutineProblem(phrase, world) is { } problem)
         {
             Answer($"“{phrase}” does not work as a name", problem);
             return;
         }
         var before = _macros.MatchVoiceTrigger(phrase);
-        var saved = _macros.SaveMacro(phrase, PlainWords.Steps(steps), [phrase], steps);
+        MacroDefinition saved;
+        try { saved = _macros.SaveMacro(phrase, PlainWords.Steps(steps), [phrase], steps); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Say(Face.Trouble, "The routine could not be saved. Try again."); return; }
         _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "routine_saved", _safetyMode.ToString(), "", "", phrase, true));
         _visualState = RestingState;
         _voice.KeepAwake();
-        Say(Face.Done, $"Saved{(before is null ? "" : " instead of the old one")}. Say “{phrase}” to have it done again.", ("Undo", () =>
+        Say(Face.Done, $"{(before is null ? "Saved as a routine" : "Saved instead of the old routine")}. Say “{phrase}” to have it done again.", ("Undo", () =>
         {
-            _macros.Delete(saved.Name);
-            if (before is not null) _macros.Restore(before);
+            try
+            {
+                if (!_macros.TakeBack(saved, before)) Say(Face.Notice, "The routine has been changed since, and is left as it is");
+                else Say(Face.Done, before is null ? "Not saved" : "The old routine is back");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Say(Face.Trouble, "That could not be undone. Try again in the settings, under Saved routines."); }
             RoutinesChanged();
-            Say(Face.Done, before is null ? "Not saved" : "The old one is back");
         }));
         RoutinesChanged();
     }

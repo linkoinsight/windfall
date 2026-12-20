@@ -50,6 +50,18 @@ public sealed class RoutineTests : IDisposable
         Assert.Equal(["Send"], Last(requests: 2));
     }
 
+    [Fact]
+    public void ANameThatDidNotWork_CanBeFollowedByAnother()
+    {
+        _store.NewRequest();
+        _store.RecordSuccessfulSteps([Press("Send")]);
+        // Windfall takes care of "save the routine as …" itself, and does not count it as a request.
+        Assert.Single(_store.LastSteps(isAskedFor: false));
+        Assert.Single(_store.LastSteps(isAskedFor: false));
+        _store.NewRequest();
+        Assert.Empty(_store.LastSteps(isAskedFor: false));
+    }
+
     [Theory]
     [InlineData("morgonrapport")]
     [InlineData("Morgon rapport.")]
@@ -86,10 +98,13 @@ public sealed class RoutineTests : IDisposable
     }
 
     [Theory]
-    [InlineData("save that as morning report", "morning report")]
-    [InlineData("Spara det som Morgonrapport.", "Morgonrapport")]
-    [InlineData("save that as a PDF", null)]
-    [InlineData("save that as", null)]
+    [InlineData("save the routine as morning report", "morning report")]
+    [InlineData("Spara rutinen som Morgonrapport.", "Morgonrapport")]
+    [InlineData("save that as a routine called morning report", "morning report")]
+    [InlineData("save that as draft", null)]
+    [InlineData("spara det som offert 2026", null)]
+    [InlineData("speichere das als Entwurf", null)]
+    [InlineData("save the routine as", null)]
     [InlineData("save the file", null)]
     public void ItsNameIsSaidWhenItIsSaved(string said, string? name) => Assert.Equal(name, SpokenCommands.RoutineName(said));
 
@@ -124,6 +139,46 @@ public sealed class RoutineTests : IDisposable
         Assert.Equal("second", Assert.Single(_store.ListAll()).Name);
         Save("Morgonrapport", "Skicka");
         Assert.Equal("Skicka", Assert.Single(_store.ListAll()).Steps[0].TargetName);
+    }
+
+    [Fact]
+    public void ANameThatGivesTheSameFile_LeavesTheOtherAlone()
+    {
+        _store.SaveMacro("morning-report", "", ["daily numbers"], [Press("Ny")]);
+        var other = Save("morning report", "Spara");
+        Assert.Equal("morning-report-2", other.Name);
+        Assert.Equal("Ny", _store.MatchVoiceTrigger("daily numbers")!.Steps[0].TargetName);
+        Assert.Equal("Spara", _store.MatchVoiceTrigger("morning report")!.Steps[0].TargetName);
+        // Saved again it stays where it is.
+        Assert.Equal("morning-report-2", Save("morning report", "Skicka").Name);
+        Assert.Equal(2, _store.ListAll().Count);
+    }
+
+    [Fact]
+    public void WhatWasSaved_CanBeTakenBack()
+    {
+        var first = Save("Morgonrapport", "Ny");
+        var second = _store.SaveMacro("other file", "", ["morgonrapport"], [Press("Spara")]);
+        Assert.True(_store.TakeBack(second, first));
+        Assert.Equal("Ny", Assert.Single(_store.ListAll()).Steps[0].TargetName);
+
+        var third = Save("Morgonrapport", "Skicka");
+        Save("Morgonrapport", "Stäng");
+        // It has been saved once more since, and that is not to be lost.
+        Assert.False(_store.TakeBack(third, first));
+        Assert.Equal("Stäng", Assert.Single(_store.ListAll()).Steps[0].TargetName);
+
+        var only = Save("Veckans lista", "Ny");
+        Assert.True(_store.TakeBack(only, null));
+        Assert.Single(_store.ListAll());
+    }
+
+    [Fact]
+    public void ManyAtOnce_LeaveOneAndNoLitter()
+    {
+        Parallel.For(0, 40, i => _store.SaveMacro($"file {i % 4}", "", ["morgonrapport"], [Press($"{i}")]));
+        Assert.Single(_store.ListAll());
+        Assert.Single(Directory.GetFiles(_folder));
     }
 
     [Theory]

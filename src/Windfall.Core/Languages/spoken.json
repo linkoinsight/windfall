@@ -4,7 +4,7 @@
     "and": ["and", "then", "and then"],
     "unfinished": ["a", "an", "the", "to", "without", "in", "on", "at", "for", "with", "from", "into", "of", "by", "my", "your", "this", "that", "which", "if", "whether", "about", "like", "as", "and", "or", "but", "because", "so"],
     "open": ["open", "launch", "start"], "switch": ["switch to", "go to", "focus"], "click": ["click on", "click", "press", "tap", "select"], "type": ["type", "write"], "search": ["search for", "search the web for", "look up", "google"],
-    "saveAs": ["save that as", "save what you did as", "save that routine as", "save the routine as", "save as a routine called"],
+    "saveAs": ["save what you did as", "save what you just did as", "save the routine as", "save this routine as", "save that routine as", "save it as a routine called", "save that as a routine called", "save as a routine called"],
     "notVerb": ["google chrome", "google drive", "google docs", "google sheets", "google maps", "google calendar", "google translate", "google meet", "google photos", "google home", "google account", "google is", "google was", "google has", "google and", "google does", "google doesn't", "google isn't", "google won't", "google can't", "google says", "google keeps", "type of", "tape it", "tape the", "tape this", "tape that", "tape my", "tape up", "select committee", "look up at"],
     "say": {
       "stop": ["stop", "cancel", "halt", "abort", "wait", "never mind", "nevermind", "stop it"],
@@ -23,7 +23,7 @@
     "and": ["och", "sen", "och sen", "sedan", "och sedan"],
     "unfinished": ["en", "ett", "att", "till", "utan", "i", "på", "vid", "för", "med", "från", "av", "min", "mitt", "din", "ditt", "den", "det", "som", "om", "och", "eller", "men", "eftersom"],
     "open": ["öppna", "starta"], "switch": ["byt till", "växla till", "gå till"], "click": ["klicka på", "tryck på", "välj"], "type": ["skriv in", "skriv"], "search": ["sök efter", "googla", "sök på"],
-    "saveAs": ["spara det som", "spara det där som", "spara det du gjorde som", "spara rutinen som", "spara som rutin"],
+    "saveAs": ["spara det du gjorde som", "spara det du nyss gjorde som", "spara rutinen som", "spara den här rutinen som", "spara det som rutinen", "spara som rutin", "spara det som en rutin som heter"],
     "say": {
       "stop": ["stopp", "stoppa", "avbryt", "sluta", "vänta", "strunta i det", "glöm det"],
       "sleep": ["sluta lyssna", "gå och sov", "gå och lägg dig", "det var allt", "tack det var allt", "det räcker", "tack det räcker", "hej då", "avsluta sessionen"],
@@ -41,7 +41,7 @@
   "no": {
     "polite": ["kan du", "vær så snill å", "vennligst", "jeg vil at du"], "and": ["og", "så"], "unfinished": ["en", "et", "å", "til", "uten", "i", "på", "for", "med", "fra", "av", "og", "eller", "men"],
     "open": ["åpne", "start"], "switch": ["bytt til", "gå til"], "click": ["klikk på", "trykk på", "velg"], "type": ["skriv"], "search": ["søk etter"],
-    "saveAs": ["lagre det som", "lagre det du gjorde som", "lagre rutinen som"],
+    "saveAs": ["lagre det du gjorde som", "lagre rutinen som", "lagre det som rutinen"],
     "say": {
       "stop": ["stopp", "avbryt", "vent"], "sleep": ["slutt å lytte", "gå og sov", "det var alt", "takk det var alt", "ha det"],
       "volume up": ["skru opp volumet", "skru opp lyden", "høyere"], "volume down": ["skru ned volumet", "skru ned lyden", "lavere"], "mute": ["slå av lyden", "demp lyden"], "play pause": ["pause", "spill musikk"], "next track": ["neste sang", "neste låt"], "previous track": ["forrige sang", "forrige låt"],
@@ -52,7 +52,7 @@
   "da": {
     "polite": ["kan du", "vær venlig at", "venligst", "jeg vil have dig til at"], "and": ["og", "så"], "unfinished": ["en", "et", "at", "til", "uden", "i", "på", "for", "med", "fra", "af", "og", "eller", "men"],
     "open": ["åbn", "start"], "switch": ["skift til", "gå til"], "click": ["klik på", "tryk på", "vælg"], "type": ["skriv"], "search": ["søg efter"],
-    "saveAs": ["gem det som", "gem det du gjorde som", "gem rutinen som"],
+    "saveAs": ["gem det du gjorde som", "gem rutinen som", "gem det som rutinen"],
     "say": {
       "stop": ["stop", "annuller", "afbryd", "vent"], "sleep": ["stop med at lytte", "hold op med at lytte", "gå i seng", "det var alt", "tak det var alt", "farvel"],
       "volume up": ["skru op for lyden", "skru op", "højere"], "volume down": ["skru ned for lyden", "skru ned", "lavere"], "mute": ["slå lyden fra"], "play pause": ["pause", "afspil musik"], "next track": ["næste sang"], "previous track": ["forrige sang"],
@@ -63,7 +63,7 @@
   "fi": {
     "polite": ["voitko", "voisitko", "ole hyvä ja", "ole kiltti ja"], "and": ["ja", "sitten"], "unfinished": ["ja", "tai", "mutta", "että", "jos", "kun", "ilman"],
     "open": ["avaa", "käynnistä"], "switch": ["vaihda", "siirry"], "click": ["napsauta", "klikkaa", "paina", "valitse"], "type": ["kirjoita"], "search": ["etsi", "hae"],
-    "saveAs": ["tallenna se nimellä", "tallenna tuo nimellä", "tallenna rutiini nimellä"],
+    "saveAs": ["tallenna rutiini nimellä", "tallenna rutiiniksi"],
     "say": {
       "stop": ["seis", "pysäytä", "peruuta", "odota", "lopeta"], "sleep": ["lopeta kuuntelu", "älä kuuntele", "mene nukkumaan", "siinä kaikki", "kiitos siinä kaikki", "näkemiin"],
       "volume up": ["lisää ääntä", "kovemmalle", "nosta äänenvoimakkuutta"], "volume down": ["vähennä ääntä", "hiljemmalle", "laske äänenvoimakkuutta"], "mute": ["mykistä", "ääni pois"], "play pause": ["tauko", "soita musiikkia"], "next track": ["seuraava kappale"], "previous track": ["edellinen kappale"],
@@ -74,7 +74,7 @@
   "de": {
     "polite": ["kannst du", "könntest du", "können sie", "könnten sie", "bitte", "ich möchte dass du"], "and": ["und", "dann", "und dann"], "unfinished": ["ein", "eine", "einen", "der", "die", "das", "zu", "ohne", "in", "auf", "an", "für", "mit", "von", "aus", "mein", "meine", "und", "oder", "aber", "weil", "dass", "wenn"],
     "open": ["öffne", "öffnen sie", "starte"], "openEnd": ["öffnen", "starten", "aufmachen"], "switch": ["wechsle zu", "wechsel zu", "gehe zu", "geh zu"], "click": ["klicke auf", "klick auf", "klicken sie auf", "drücke", "drück", "wähle"], "type": ["schreibe", "schreib", "tippe"], "search": ["suche nach", "such nach", "google"],
-    "saveAs": ["speichere das als", "speicher das als", "speichern sie das als", "speichere die routine als"],
+    "saveAs": ["speichere die routine als", "speicher die routine als", "speichern sie die routine als", "speichere das als routine", "speicher das als routine"],
     "say": {
       "stop": ["stopp", "stop", "halt", "abbrechen", "anhalten", "warte", "vergiss es"], "sleep": ["hör auf zuzuhören", "nicht mehr zuhören", "geh schlafen", "das war alles", "danke das war alles", "das ist alles", "tschüss", "auf wiedersehen"],
       "volume up": ["lauter", "mach lauter", "lautstärke erhöhen"], "volume down": ["leiser", "mach leiser", "lautstärke verringern"], "mute": ["stumm", "ton aus", "stummschalten"], "play pause": ["pause", "musik abspielen", "weiterspielen"], "next track": ["nächstes lied", "nächster titel", "nächster song"], "previous track": ["vorheriges lied", "letztes lied"],
@@ -85,7 +85,7 @@
   "nl": {
     "polite": ["kun je", "kan je", "kunt u", "alsjeblieft", "alstublieft", "ik wil dat je"], "and": ["en", "dan", "en dan"], "unfinished": ["een", "de", "het", "te", "zonder", "in", "op", "voor", "met", "van", "uit", "en", "of", "maar", "dat", "als"],
     "open": ["open", "start"], "openEnd": ["openen"], "switch": ["ga naar", "schakel naar", "wissel naar"], "click": ["klik op", "druk op", "selecteer"], "type": ["typ", "schrijf"], "search": ["zoek naar", "zoek"],
-    "saveAs": ["sla dat op als", "bewaar dat als", "sla de routine op als"],
+    "saveAs": ["sla de routine op als", "bewaar de routine als", "sla dat op als routine"],
     "say": {
       "stop": ["stop", "annuleer", "annuleren", "wacht", "laat maar"], "sleep": ["stop met luisteren", "ga slapen", "dat is alles", "dat was alles", "bedankt dat was alles", "tot ziens"],
       "volume up": ["harder", "volume omhoog", "zet het geluid harder"], "volume down": ["zachter", "volume omlaag", "zet het geluid zachter"], "mute": ["dempen", "geluid uit"], "play pause": ["pauze", "pauzeer", "speel muziek"], "next track": ["volgend nummer", "volgende nummer"], "previous track": ["vorig nummer", "vorige nummer"],
@@ -96,7 +96,7 @@
   "fr": {
     "polite": ["peux-tu", "peux tu", "tu peux", "pouvez-vous", "pouvez vous", "pourrais-tu", "pourriez-vous", "s'il te plaît", "s'il vous plaît", "je veux que tu"], "and": ["et", "puis", "et puis", "ensuite"], "unfinished": ["un", "une", "le", "la", "les", "des", "à", "sans", "dans", "sur", "pour", "avec", "de", "du", "mon", "ma", "mes", "que", "si", "et", "ou", "mais"],
     "open": ["ouvre", "ouvrez", "ouvrir", "lance", "lancez", "démarre"], "switch": ["va sur", "va à", "passe à", "passe sur", "aller à"], "click": ["clique sur", "cliquez sur", "cliquer sur", "appuie sur", "appuyez sur", "sélectionne"], "type": ["écris", "écrivez", "écrire", "tape", "tapez"], "search": ["cherche", "recherche", "cherchez", "recherchez"],
-    "saveAs": ["enregistre ça sous le nom", "enregistre ça comme", "enregistrez ça sous le nom", "sauvegarde ça comme", "enregistre la routine sous le nom"],
+    "saveAs": ["enregistre la routine sous le nom", "enregistrez la routine sous le nom", "enregistre la routine comme", "enregistre ça comme routine"],
     "say": {
       "stop": ["stop", "arrête", "arrêtez", "annule", "annuler", "attends", "laisse tomber"], "sleep": ["arrête d'écouter", "arrêtez d'écouter", "va dormir", "c'est tout", "merci c'est tout", "ce sera tout", "au revoir"],
       "volume up": ["monte le son", "augmente le volume", "plus fort"], "volume down": ["baisse le son", "baisse le volume", "moins fort"], "mute": ["coupe le son", "muet"], "play pause": ["pause", "mets en pause", "joue de la musique"], "next track": ["chanson suivante", "piste suivante", "morceau suivant"], "previous track": ["chanson précédente", "piste précédente"],
@@ -107,7 +107,7 @@
   "es": {
     "polite": ["puedes", "podrías", "puede", "por favor", "quiero que"], "and": ["y", "luego", "y luego", "después"], "unfinished": ["un", "una", "el", "la", "los", "las", "a", "sin", "en", "para", "con", "de", "del", "mi", "tu", "que", "si", "y", "o", "pero", "porque"],
     "open": ["abre", "abra", "abrir", "inicia"], "switch": ["cambia a", "ve a", "ir a"], "click": ["haz clic en", "haga clic en", "pulsa", "presiona", "selecciona"], "type": ["escribe", "escriba", "escribir"], "search": ["busca", "buscar"],
-    "saveAs": ["guarda eso como", "guarde eso como", "guarda la rutina como"], "notVerb": ["cerca de", "cerca del", "cerca hay", "cerca está", "cerca estoy"],
+    "saveAs": ["guarda la rutina como", "guarde la rutina como", "guarda eso como rutina"], "notVerb": ["cerca de", "cerca del", "cerca hay", "cerca está", "cerca estoy"],
     "say": {
       "stop": ["para", "para ya", "párate", "alto", "detente", "cancela", "cancelar", "espera", "olvídalo"], "sleep": ["deja de escuchar", "vete a dormir", "eso es todo", "gracias eso es todo", "adiós", "hasta luego"],
       "volume up": ["sube el volumen", "más alto", "más fuerte"], "volume down": ["baja el volumen", "más bajo"], "mute": ["silencio", "silencia", "quita el sonido"], "play pause": ["pausa", "pon música", "reproduce música"], "next track": ["siguiente canción", "canción siguiente"], "previous track": ["canción anterior"],
@@ -118,7 +118,7 @@
   "pt": {
     "polite": ["podes", "pode", "você pode", "poderia", "por favor", "quero que"], "and": ["e", "depois", "e depois"], "unfinished": ["um", "uma", "o", "a", "os", "as", "sem", "em", "no", "na", "para", "com", "de", "do", "da", "meu", "minha", "que", "se", "e", "ou", "mas"],
     "open": ["abre", "abra", "abrir", "inicia", "inicie"], "switch": ["muda para", "mude para", "vai para", "vá para"], "click": ["clica em", "clica no", "clica na", "clique em", "clique no", "clique na", "carrega em", "carrega no", "carrega na", "pressione", "seleciona", "selecione"], "type": ["escreve", "escreva", "escrever", "digite"], "search": ["procura por", "procura", "pesquisa", "pesquise", "busque"],
-    "saveAs": ["guarda isso como", "guarde isso como", "salva isso como", "salve isso como", "guarda a rotina como", "salva a rotina como"],
+    "saveAs": ["guarda a rotina como", "guarde a rotina como", "salva a rotina como", "salve a rotina como"],
     "say": {
       "stop": ["para", "para já", "para com isso", "pare", "cancela", "cancelar", "espera", "esquece"], "sleep": ["para de ouvir", "pare de ouvir", "vai dormir", "é tudo", "isso é tudo", "obrigado é tudo", "obrigada é tudo", "adeus", "tchau"],
       "volume up": ["aumenta o volume", "aumente o volume", "mais alto"], "volume down": ["baixa o volume", "abaixe o volume", "mais baixo"], "mute": ["tira o som", "sem som", "silenciar"], "play pause": ["pausa", "toca música"], "next track": ["próxima música"], "previous track": ["música anterior"],
@@ -129,7 +129,7 @@
   "it": {
     "polite": ["puoi", "potresti", "può", "per favore", "per piacere", "voglio che tu"], "and": ["e", "poi", "e poi"], "unfinished": ["un", "una", "il", "lo", "la", "i", "gli", "le", "a", "senza", "in", "su", "per", "con", "di", "del", "della", "mio", "mia", "che", "se", "e", "o", "ma"],
     "open": ["apri", "apra", "aprire", "avvia"], "switch": ["passa a", "passa al", "passa alla", "vai a", "vai al", "vai alla", "vai su", "vai sul", "vai sulla"], "click": ["clicca su", "clicca sul", "clicca sulla", "fai clic su", "fai clic sul", "fai clic sulla", "premi", "seleziona"], "type": ["scrivi", "scrivere", "digita"], "search": ["cerca", "cercare"],
-    "saveAs": ["salvalo come", "salva quello come", "salva la routine come"],
+    "saveAs": ["salva la routine come", "salvalo come routine"],
     "say": {
       "stop": ["ferma", "fermati", "stop", "annulla", "aspetta", "lascia stare"], "sleep": ["smetti di ascoltare", "vai a dormire", "è tutto", "grazie è tutto", "basta così", "arrivederci"],
       "volume up": ["alza il volume", "più forte"], "volume down": ["abbassa il volume", "più piano"], "mute": ["muto", "togli l'audio", "disattiva l'audio"], "play pause": ["pausa", "metti in pausa", "riproduci musica"], "next track": ["canzone successiva", "prossima canzone"], "previous track": ["canzone precedente"],
@@ -140,7 +140,7 @@
   "ro": {
     "polite": ["poți să", "ai putea să", "te rog", "vă rog", "vreau să"], "and": ["și", "apoi", "și apoi"], "unfinished": ["un", "o", "la", "fără", "în", "pe", "pentru", "cu", "de", "din", "că", "dacă", "și", "sau", "dar"],
     "open": ["deschide", "deschideți", "pornește"], "switch": ["treci la", "du-te la", "mergi la"], "click": ["apasă pe", "apasă", "dă clic pe", "fă clic pe", "selectează"], "type": ["scrie", "tastează"], "search": ["caută"],
-    "saveAs": ["salvează asta ca", "salvează rutina ca"],
+    "saveAs": ["salvează rutina ca"],
     "say": {
       "stop": ["stop", "oprește", "oprește-te", "anulează", "așteaptă"], "sleep": ["nu mai asculta", "du-te la culcare", "asta e tot", "asta a fost tot", "mulțumesc asta e tot", "la revedere"],
       "volume up": ["mărește volumul", "dă mai tare", "mai tare"], "volume down": ["micșorează volumul", "dă mai încet", "mai încet"], "mute": ["oprește sunetul", "fără sunet"], "play pause": ["pauză", "pune muzică"], "next track": ["melodia următoare", "următoarea melodie"], "previous track": ["melodia anterioară"],
@@ -151,7 +151,7 @@
   "pl": {
     "polite": ["czy możesz", "możesz", "czy mógłbyś", "czy mogłabyś", "proszę", "chcę żebyś"], "and": ["i", "potem", "a potem", "następnie"], "unfinished": ["do", "bez", "w", "na", "dla", "z", "ze", "od", "mój", "moja", "że", "jeśli", "i", "lub", "albo", "ale"],
     "open": ["otwórz", "uruchom", "włącz"], "switch": ["przejdź do", "przełącz na", "idź do"], "click": ["kliknij w", "kliknij na", "kliknij", "naciśnij", "wybierz"], "type": ["napisz", "wpisz"], "search": ["wyszukaj", "szukaj", "znajdź"],
-    "saveAs": ["zapisz to jako", "zapisz rutynę jako"],
+    "saveAs": ["zapisz rutynę jako", "zapisz to jako rutynę"],
     "say": {
       "stop": ["stop", "zatrzymaj", "zatrzymaj się", "anuluj", "czekaj", "poczekaj", "nieważne"], "sleep": ["przestań słuchać", "idź spać", "to wszystko", "dziękuję to wszystko", "do widzenia"],
       "volume up": ["głośniej", "zwiększ głośność"], "volume down": ["ciszej", "zmniejsz głośność"], "mute": ["wycisz", "wyłącz dźwięk"], "play pause": ["pauza", "wstrzymaj", "odtwórz muzykę"], "next track": ["następna piosenka", "następny utwór"], "previous track": ["poprzednia piosenka", "poprzedni utwór"],
@@ -162,7 +162,7 @@
   "cs": {
     "polite": ["můžeš", "mohl bys", "mohla bys", "můžete", "prosím", "chci abys"], "and": ["a", "pak", "a pak", "potom"], "unfinished": ["do", "bez", "v", "na", "pro", "s", "z", "od", "můj", "moje", "že", "jestli", "a", "nebo", "ale"],
     "open": ["otevři", "otevřete", "spusť"], "switch": ["přepni na", "jdi na", "přejdi na"], "click": ["klikni na", "klikněte na", "stiskni", "vyber"], "type": ["napiš", "napište"], "search": ["vyhledej", "hledej", "najdi"],
-    "saveAs": ["ulož to jako", "ulož rutinu jako"],
+    "saveAs": ["ulož rutinu jako", "ulož to jako rutinu"],
     "say": {
       "stop": ["stop", "zastav", "přestaň", "zruš", "zrušit", "počkej"], "sleep": ["přestaň poslouchat", "jdi spát", "to je vše", "to je všechno", "děkuji to je vše", "na shledanou"],
       "volume up": ["hlasitěji", "zesil", "zvyš hlasitost"], "volume down": ["tišeji", "ztlum", "sniž hlasitost"], "mute": ["vypni zvuk"], "play pause": ["pauza", "pozastav", "přehraj hudbu"], "next track": ["další písnička", "další skladba"], "previous track": ["předchozí písnička", "předchozí skladba"],
@@ -173,7 +173,7 @@
   "sk": {
     "polite": ["môžeš", "mohol by si", "môžete", "prosím", "chcem aby si"], "and": ["a", "potom", "a potom"], "unfinished": ["do", "bez", "v", "na", "pre", "s", "z", "od", "môj", "moja", "že", "ak", "a", "alebo", "ale"],
     "open": ["otvor", "otvorte", "spusti"], "switch": ["prepni na", "choď na", "prejdi na"], "click": ["klikni na", "stlač", "vyber"], "type": ["napíš", "napíšte"], "search": ["vyhľadaj", "hľadaj", "nájdi"],
-    "saveAs": ["ulož to ako", "ulož rutinu ako"],
+    "saveAs": ["ulož rutinu ako", "ulož to ako rutinu"],
     "say": {
       "stop": ["stop", "zastav", "prestaň", "zruš", "počkaj"], "sleep": ["prestaň počúvať", "choď spať", "to je všetko", "ďakujem to je všetko", "dovidenia"],
       "volume up": ["hlasnejšie", "zvýš hlasitosť"], "volume down": ["tichšie", "zníž hlasitosť"], "mute": ["vypni zvuk", "stlm"], "play pause": ["pauza", "pozastav", "prehraj hudbu"], "next track": ["ďalšia pesnička", "ďalšia skladba"], "previous track": ["predchádzajúca pesnička"],
@@ -184,7 +184,7 @@
   "hu": {
     "polite": ["tudnád", "meg tudnád", "kérlek", "légy szíves", "szeretném ha"], "and": ["és", "majd", "aztán"], "unfinished": ["egy", "a", "az", "és", "vagy", "de", "hogy", "ha", "nélkül"],
     "open": ["nyisd meg a", "nyisd meg az", "nyisd meg", "indítsd el a", "indítsd el az", "indítsd el"], "switch": ["válts a", "válts az", "válts", "menj a", "menj az"], "click": ["kattints a", "kattints az", "kattints", "válaszd a", "válaszd az"], "type": ["írd be hogy", "írd be", "írd"], "search": ["keresd meg", "keress rá"],
-    "saveAs": ["mentsd el ezt mint", "mentsd el ezt ezen a néven", "mentsd el a rutint mint"],
+    "saveAs": ["mentsd el a rutint mint", "mentsd el a rutint ezen a néven"],
     "say": {
       "stop": ["állj", "stop", "mégse", "várj", "hagyd abba"], "sleep": ["ne figyelj tovább", "menj aludni", "ennyi volt", "köszönöm ennyi", "ez minden", "viszlát"],
       "volume up": ["hangosabban", "hangosítsd fel"], "volume down": ["halkabban", "halkítsd le"], "mute": ["némítás", "némítsd el"], "play pause": ["szünet", "játssz zenét"], "next track": ["következő szám", "következő dal"], "previous track": ["előző szám", "előző dal"],
@@ -195,7 +195,7 @@
   "hr": {
     "polite": ["možeš li", "možete li", "molim te", "molim vas", "želim da"], "and": ["i", "zatim", "onda", "pa"], "unfinished": ["do", "bez", "u", "na", "za", "s", "sa", "iz", "od", "moj", "moja", "da", "ako", "i", "ili", "ali"],
     "open": ["otvori", "otvorite", "pokreni"], "switch": ["prebaci na", "idi na", "pređi na"], "click": ["klikni na", "pritisni", "odaberi", "izaberi"], "type": ["napiši", "upiši"], "search": ["pretraži", "traži", "potraži"],
-    "saveAs": ["spremi to kao", "spremi rutinu kao"],
+    "saveAs": ["spremi rutinu kao", "spremi to kao rutinu"],
     "say": {
       "stop": ["stop", "stani", "zaustavi", "otkaži", "odustani", "čekaj", "pričekaj"], "sleep": ["prestani slušati", "prestani da slušaš", "idi spavati", "to je sve", "hvala to je sve", "doviđenja"],
       "volume up": ["glasnije", "pojačaj", "pojačaj zvuk"], "volume down": ["tiše", "smanji zvuk"], "mute": ["isključi zvuk"], "play pause": ["pauza", "pauziraj", "pusti glazbu", "pusti muziku"], "next track": ["sljedeća pjesma", "sledeća pesma"], "previous track": ["prethodna pjesma", "prethodna pesma"],
@@ -206,7 +206,7 @@
   "sl": {
     "polite": ["ali lahko", "lahko", "prosim", "želim da"], "and": ["in", "potem", "nato"], "unfinished": ["do", "brez", "v", "na", "za", "s", "z", "iz", "od", "moj", "moja", "da", "če", "in", "ali", "ampak"],
     "open": ["odpri", "odprite", "zaženi"], "switch": ["preklopi na", "pojdi na"], "click": ["klikni na", "klikni", "pritisni", "izberi"], "type": ["napiši", "vpiši"], "search": ["poišči", "išči"],
-    "saveAs": ["shrani to kot", "shrani rutino kot"],
+    "saveAs": ["shrani rutino kot", "shrani to kot rutino"],
     "say": {
       "stop": ["stop", "ustavi", "ustavi se", "prekliči", "počakaj"], "sleep": ["nehaj poslušati", "pojdi spat", "to je vse", "hvala to je vse", "nasvidenje"],
       "volume up": ["glasneje", "povečaj glasnost"], "volume down": ["tišje", "zmanjšaj glasnost"], "mute": ["izklopi zvok"], "play pause": ["premor", "začasno ustavi", "predvajaj glasbo"], "next track": ["naslednja pesem", "naslednja skladba"], "previous track": ["prejšnja pesem", "prejšnja skladba"],
@@ -217,7 +217,7 @@
   "bg": {
     "polite": ["можеш ли да", "бихте ли", "моля", "искам да"], "and": ["и", "после", "след това"], "unfinished": ["до", "без", "в", "на", "за", "с", "от", "че", "ако", "и", "или", "но"],
     "open": ["отвори", "отворете", "стартирай", "пусни"], "switch": ["премини към", "отиди на", "отиди в"], "click": ["кликни на", "кликни върху", "натисни", "избери"], "type": ["напиши", "въведи"], "search": ["търси", "потърси"],
-    "saveAs": ["запази това като", "запази рутината като"],
+    "saveAs": ["запази рутината като"],
     "say": {
       "stop": ["стоп", "спри", "отмени", "отказ", "чакай", "изчакай"], "sleep": ["спри да слушаш", "отивай да спиш", "това е всичко", "благодаря това е всичко", "довиждане"],
       "volume up": ["по-силно", "увеличи звука"], "volume down": ["по-тихо", "намали звука"], "mute": ["изключи звука", "без звук"], "play pause": ["пауза", "пусни музика"], "next track": ["следваща песен", "следващата песен"], "previous track": ["предишна песен", "предишната песен"],
@@ -228,7 +228,7 @@
   "el": {
     "polite": ["μπορείς να", "θα μπορούσες να", "μπορείτε να", "παρακαλώ", "σε παρακαλώ", "θέλω να"], "and": ["και", "μετά", "και μετά"], "unfinished": ["ένα", "μια", "το", "τη", "την", "τον", "στο", "στη", "στην", "στον", "χωρίς", "για", "με", "από", "ότι", "αν", "και", "ή", "αλλά"],
     "open": ["άνοιξε το", "άνοιξε τη", "άνοιξε την", "άνοιξε τον", "άνοιξε", "ανοίξτε", "ξεκίνα"], "switch": ["πήγαινε στο", "πήγαινε στον", "πήγαινε στην", "πήγαινε στη", "άλλαξε στο"], "click": ["κάνε κλικ στο", "κάνε κλικ στον", "κάνε κλικ στη", "κάνε κλικ στην", "πάτησε το", "πάτησε τον", "πάτησε τη", "πάτησε την", "πάτησε", "επίλεξε"], "type": ["γράψε", "πληκτρολόγησε"], "search": ["ψάξε για", "ψάξε", "αναζήτησε"],
-    "saveAs": ["αποθήκευσε αυτό ως", "αποθήκευσέ το ως", "αποθήκευσε τη ρουτίνα ως"],
+    "saveAs": ["αποθήκευσε τη ρουτίνα ως"],
     "say": {
       "stop": ["στοπ", "σταμάτα", "σταμάτησε", "ακύρωσε", "άκυρο", "περίμενε"], "sleep": ["σταμάτα να ακούς", "πήγαινε για ύπνο", "αυτό ήταν", "αυτό είναι όλο", "ευχαριστώ αυτό ήταν", "αντίο"],
       "volume up": ["πιο δυνατά", "δυνάμωσε", "αύξησε την ένταση"], "volume down": ["πιο σιγά", "χαμήλωσε", "μείωσε την ένταση"], "mute": ["σίγαση", "κλείσε τον ήχο"], "play pause": ["παύση", "παίξε μουσική"], "next track": ["επόμενο τραγούδι"], "previous track": ["προηγούμενο τραγούδι"],
@@ -239,7 +239,7 @@
   "et": {
     "polite": ["kas sa saaksid", "kas sa võiksid", "palun"], "and": ["ja", "siis", "seejärel"], "unfinished": ["ja", "või", "aga", "et", "kui", "ilma"],
     "open": ["ava", "avage", "käivita"], "switch": ["mine", "lülitu"], "click": ["klõpsa", "vajuta", "vali"], "type": ["kirjuta", "sisesta"], "search": ["otsi"],
-    "saveAs": ["salvesta see nimega", "salvesta rutiin nimega"],
+    "saveAs": ["salvesta rutiin nimega"],
     "say": {
       "stop": ["stopp", "peatu", "tühista", "katkesta", "oota"], "sleep": ["lõpeta kuulamine", "ära kuula", "mine magama", "see on kõik", "aitäh see on kõik", "head aega"],
       "volume up": ["valjemaks", "tee valjemaks"], "volume down": ["vaiksemaks", "tee vaiksemaks"], "mute": ["vaigista", "heli välja"], "play pause": ["paus", "mängi muusikat"], "next track": ["järgmine laul", "järgmine lugu"], "previous track": ["eelmine laul", "eelmine lugu"],
@@ -250,7 +250,7 @@
   "lv": {
     "polite": ["vai tu vari", "vai vari", "lūdzu"], "and": ["un", "tad", "pēc tam"], "unfinished": ["un", "vai", "bet", "ka", "ja", "bez", "uz", "ar", "no"],
     "open": ["atver", "atveriet", "palaid"], "switch": ["pārslēdzies uz", "ej uz"], "click": ["noklikšķini uz", "klikšķini uz", "nospied", "izvēlies"], "type": ["raksti", "uzraksti", "ieraksti"], "search": ["meklē", "sameklē"],
-    "saveAs": ["saglabā to kā", "saglabā rutīnu kā"],
+    "saveAs": ["saglabā rutīnu kā"],
     "say": {
       "stop": ["stop", "apstājies", "atcel", "pagaidi"], "sleep": ["beidz klausīties", "ej gulēt", "tas ir viss", "paldies tas ir viss", "uz redzēšanos"],
       "volume up": ["skaļāk"], "volume down": ["klusāk"], "mute": ["izslēdz skaņu"], "play pause": ["pauze", "atskaņo mūziku"], "next track": ["nākamā dziesma"], "previous track": ["iepriekšējā dziesma"],
@@ -261,7 +261,7 @@
   "lt": {
     "polite": ["ar gali", "ar galėtum", "prašau"], "and": ["ir", "tada", "paskui"], "unfinished": ["ir", "arba", "bet", "kad", "jei", "be", "į", "su", "iš"],
     "open": ["atidaryk", "atidarykite", "paleisk"], "switch": ["pereik į", "perjunk į", "eik į"], "click": ["spustelėk", "paspausk", "pasirink"], "type": ["parašyk", "rašyk", "įrašyk"], "search": ["ieškok", "surask"],
-    "saveAs": ["išsaugok tai kaip", "išsaugok rutiną kaip"],
+    "saveAs": ["išsaugok rutiną kaip"],
     "say": {
       "stop": ["stop", "sustok", "sustabdyk", "atšauk", "palauk"], "sleep": ["nustok klausytis", "eik miegoti", "tai viskas", "ačiū tai viskas", "viso gero"],
       "volume up": ["garsiau", "pagarsink"], "volume down": ["tyliau", "patylink"], "mute": ["išjunk garsą"], "play pause": ["pauzė", "pristabdyk", "grok muziką"], "next track": ["kita daina"], "previous track": ["ankstesnė daina"],
@@ -272,7 +272,7 @@
   "ru": {
     "polite": ["можешь", "ты можешь", "не мог бы ты", "пожалуйста", "я хочу чтобы ты"], "and": ["и", "потом", "а потом", "затем"], "unfinished": ["до", "без", "в", "на", "для", "с", "из", "от", "что", "если", "и", "или", "но"],
     "open": ["открой", "откройте", "запусти"], "switch": ["переключись на", "перейди на", "перейди в"], "click": ["нажми на", "нажми", "кликни на", "выбери"], "type": ["напиши", "введи", "напечатай"], "search": ["найди", "поищи", "ищи"],
-    "saveAs": ["сохрани это как", "сохраните это как", "сохрани рутину как"],
+    "saveAs": ["сохрани рутину как", "сохраните рутину как", "сохрани это как рутину"],
     "say": {
       "stop": ["стоп", "остановись", "останови", "отмена", "отмени", "подожди", "хватит"], "sleep": ["перестань слушать", "не слушай", "иди спать", "это всё", "это все", "спасибо это всё", "до свидания"],
       "volume up": ["громче", "сделай громче"], "volume down": ["тише", "сделай тише"], "mute": ["выключи звук", "без звука"], "play pause": ["пауза", "включи музыку"], "next track": ["следующая песня", "следующий трек"], "previous track": ["предыдущая песня", "предыдущий трек"],
@@ -283,7 +283,7 @@
   "uk": {
     "polite": ["можеш", "ти можеш", "чи не міг би ти", "будь ласка", "я хочу щоб ти"], "and": ["і", "та", "потім", "а потім"], "unfinished": ["до", "без", "в", "у", "на", "для", "з", "від", "що", "якщо", "і", "та", "або", "але"],
     "open": ["відкрий", "відкрийте", "запусти"], "switch": ["перейди на", "перейди до", "перемкнись на"], "click": ["натисни на", "натисни", "клікни на", "вибери"], "type": ["напиши", "введи", "надрукуй"], "search": ["знайди", "пошукай", "шукай"],
-    "saveAs": ["збережи це як", "збережіть це як", "збережи рутину як"],
+    "saveAs": ["збережи рутину як", "збережіть рутину як"],
     "say": {
       "stop": ["стоп", "зупинись", "зупини", "скасуй", "скасувати", "зачекай", "досить"], "sleep": ["перестань слухати", "не слухай", "іди спати", "це все", "дякую це все", "до побачення"],
       "volume up": ["гучніше", "зроби гучніше"], "volume down": ["тихіше", "зроби тихіше"], "mute": ["вимкни звук", "без звуку"], "play pause": ["пауза", "увімкни музику"], "next track": ["наступна пісня"], "previous track": ["попередня пісня"],
@@ -294,7 +294,7 @@
   "mt": {
     "polite": ["tista'", "tista", "jekk jogħġbok"], "and": ["u", "imbagħad"], "unfinished": ["u", "jew", "imma", "li", "jekk", "mingħajr"],
     "open": ["iftaħ"], "switch": ["mur fuq"], "click": ["agħfas", "ikklikkja fuq"], "type": ["ikteb"], "search": ["fittex"],
-    "saveAs": ["issejvja dak bħala", "issejvja r-rutina bħala"],
+    "saveAs": ["issejvja r-rutina bħala"],
     "say": { "stop": ["ieqaf", "waqqaf", "ikkanċella", "stenna"], "sleep": ["tibqax tisma'", "mur orqod", "dak kollox", "grazzi dak kollox", "saħħa"], "copy": ["ikkopja"], "paste": ["waħħal"], "save": ["issejvja", "salva"], "select all": ["agħżel kollox"], "refresh": ["aġġorna"], "go back": ["lura"], "go forward": ["'il quddiem"], "press enter": ["agħfas enter"],
              "volume up": ["għolli l-volum"], "volume down": ["baxxi l-volum"], "mute": ["itfi l-ħoss"], "play pause": ["pawża"], "new tab": ["tab ġdid"], "close tab": ["agħlaq it-tab"] }
   }

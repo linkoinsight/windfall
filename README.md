@@ -30,7 +30,7 @@ Windfall starts with Windows and keeps itself up to date: once a day it looks he
 | Start | *"Hey Windfall"*, or `Ctrl+Space` |
 | Say it all at once | *"Hey Windfall, open Spotify"* |
 | End | *"that's all"*, *"tack, det var allt"*, *"das war alles"*, *"c'est tout"* …, `Ctrl+Space` again, or say nothing for 30 seconds |
-| Have it done again another day | *"save that as morning report"*, and from then on *"morning report"* |
+| Have it done again another day | *"save the routine as morning report"*, and from then on *"morning report"* |
 | Stop what it is doing | *"stop"*, the Stop button, or just use your mouse or keyboard |
 | Stop everything at once | `Esc` twice. Nothing runs until you press *Resume* |
 | Change the wake phrase | *"change the wake word to Hey Nova"*, *"byt väckningsord till Hej Kompis"*, or in the settings |

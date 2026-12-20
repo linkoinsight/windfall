@@ -26,6 +26,7 @@ public sealed class MacroStore
     private readonly string _folder;
     private readonly List<Work> _done = [];
     private readonly object _gate = new();
+    private readonly Lock _files = new();
 
     public MacroStore() : this(WindfallPaths.GlobalMacrosDir) { }
 
@@ -54,12 +55,13 @@ public sealed class MacroStore
     }
 
     /// <summary>What was done for the last thing the user asked for, or for the last few. Nothing when the last thing was only a question.</summary>
-    public IReadOnlyList<ActionStep> LastSteps(int requests = 1)
+    /// <param name="isAskedFor">True when the request to save has been counted as a request itself.</param>
+    public IReadOnlyList<ActionStep> LastSteps(int requests = 1, bool isAskedFor = true)
     {
         lock (_gate)
         {
             // "Save that" is a request too, and nothing has been done for it.
-            var before = _done.Count > 0 && _done[^1].Steps.Count == 0 ? _done.SkipLast(1) : _done;
+            var before = isAskedFor && _done.Count > 0 && _done[^1].Steps.Count == 0 ? _done.SkipLast(1) : _done;
             return [.. before.TakeLast(Math.Clamp(requests, 1, MostRequests)).Where(w => Environment.TickCount64 - w.At < ForgottenAfterMs).SelectMany(w => w.Steps)];
         }
     }
@@ -67,7 +69,7 @@ public sealed class MacroStore
     public IReadOnlyList<MacroDefinition> ListAll()
     {
         if (!Directory.Exists(_folder)) return [];
-        return [.. Directory.EnumerateFiles(_folder, "*.json").Select(Read).OfType<MacroDefinition>().OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase)];
+        lock (_files) return [.. Directory.EnumerateFiles(_folder, "*.json").Select(Read).OfType<MacroDefinition>().OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase)];
     }
 
     // Anybody can have written or damaged the file. It is called what the file is called, so that its name never leads anywhere else.
@@ -117,11 +119,24 @@ public sealed class MacroStore
     public void Delete(string name)
     {
         // Only one of those it lists, so that a name never leads anywhere else.
-        if (ListAll().FirstOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } there) File.Delete(PathOf(there.Name));
+        lock (_files) if (ListAll().FirstOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } there) File.Delete(PathOf(there.Name));
     }
 
     /// <summary>Puts back one that was taken away.</summary>
-    public void Restore(MacroDefinition routine) => Write(routine with { Name = FileName(routine.Name) });
+    public void Restore(MacroDefinition routine) { lock (_files) Write(routine with { Name = FileName(routine.Name) }); }
+
+    /// <summary>Takes back what has just been saved, and puts back the one it took the place of.</summary>
+    /// <returns>False when it has been saved again or removed since, and is left as it is.</returns>
+    public bool TakeBack(MacroDefinition saved, MacroDefinition? before)
+    {
+        lock (_files)
+        {
+            if (ListAll().FirstOrDefault(m => m.Name == saved.Name) is not { } now || now.CreatedAtUtc != saved.CreatedAtUtc) return false;
+            if (before is not null) Write(before);
+            if (before?.Name != saved.Name) File.Delete(PathOf(saved.Name));
+            return true;
+        }
+    }
 
     /// <summary>Saves it, in place of one that is started by saying the same.</summary>
     public MacroDefinition SaveMacro(string name, string description, IReadOnlyList<string> voiceTriggers, IReadOnlyList<ActionStep> steps)
@@ -136,9 +151,15 @@ public sealed class MacroStore
             CreatedAtUtc: DateTimeOffset.UtcNow);
 
         var said = Phrases(routine).Select(Bare).ToHashSet();
-        var replaced = ListAll().Where(m => !m.Name.Equals(routine.Name, StringComparison.OrdinalIgnoreCase) && Phrases(m).Any(p => said.Contains(Bare(p)))).ToArray();
-        Write(routine);
-        foreach (var old in replaced) File.Delete(PathOf(old.Name));
+        lock (_files)
+        {
+            var replaced = ListAll().Where(m => Phrases(m).Any(p => said.Contains(Bare(p)))).Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            // Two that are started by different words can still come to the same file name.
+            var plain = routine.Name;
+            for (var i = 2; File.Exists(PathOf(routine.Name)) && !replaced.Contains(routine.Name); i++) routine = routine with { Name = $"{plain}-{i}" };
+            Write(routine);
+            foreach (var old in replaced.Where(o => !o.Equals(routine.Name, StringComparison.OrdinalIgnoreCase))) File.Delete(PathOf(old));
+        }
         return routine;
     }
 
@@ -149,8 +170,12 @@ public sealed class MacroStore
         Directory.CreateDirectory(_folder);
         // Put in its place in one go, so that nobody ever reads half of it.
         var next = Path.Combine(_folder, $"{Guid.NewGuid():N}.tmp");
-        File.WriteAllText(next, JsonSerializer.Serialize(routine, ConfigLoader.JsonOptions));
-        File.Move(next, PathOf(routine.Name), overwrite: true);
+        try
+        {
+            File.WriteAllText(next, JsonSerializer.Serialize(routine, ConfigLoader.JsonOptions));
+            File.Move(next, PathOf(routine.Name), overwrite: true);
+        }
+        catch { File.Delete(next); throw; }
     }
 
     /// <summary>

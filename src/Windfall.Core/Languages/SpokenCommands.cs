@@ -37,7 +37,6 @@ public static class SpokenCommands
     private static readonly string[][] PressEnter = Phrases(l => l.Say.GetValueOrDefault("press enter", []));
     private static readonly string[][] Renames = Phrases(l => l.Say.GetValueOrDefault(Rename, []));
     private static readonly string[][] SaveAs = Phrases(l => l.SaveAs ?? []);
-    private static readonly HashSet<string> FileKinds = ["pdf", "doc", "docx", "word", "xls", "xlsx", "csv", "excel", "ppt", "pptx", "powerpoint", "txt", "html", "zip", "png", "jpg", "jpeg"];
     private static readonly HashSet<string> Unfinished = All.Values.SelectMany(l => l.Unfinished).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The languages with everyday commands of their own, as two-letter codes.</summary>
@@ -132,10 +131,8 @@ public static class SpokenCommands
     /// <summary>The new name in "byt väckningsord till Jarvis", or null when the sentence asks for something else.</summary>
     public static string? NewWakePhrase(string? transcript) => After(Renames, transcript);
 
-    /// <summary>The name in "save that as morning report", or null. With "this" it would be a document that is meant, and that is another matter.</summary>
-    public static string? RoutineName(string? transcript) =>
-        // "Save that as a PDF" is about the file in front.
-        After(SaveAs, transcript) is { } name && !Letters.Words(name).Any(w => FileKinds.Contains(w.Text)) ? name : null;
+    /// <summary>The name in "save the routine as morning report", or null. "Save that as draft" can just as well be about the document in front, and is for the assistant to judge.</summary>
+    public static string? RoutineName(string? transcript) => After(SaveAs, transcript);
 
     private static string? After(string[][] beginnings, string? transcript)
     {
