@@ -92,6 +92,7 @@ public partial class SettingsWindow : Window
 
         Aloud.IsChecked = config.EnableLocalTts;
         Stays.IsChecked = config.KeepLeafOnScreen;
+        Updates.IsChecked = config.KeepUpToDate;
         Starts.IsChecked = host.StartsWithWindows;
         _ready = true;
         if (any) Loaded += (_, _) => FetchModels();
@@ -279,6 +280,9 @@ public partial class SettingsWindow : Window
 
     private void OnStays(object sender, RoutedEventArgs e) =>
         _host.Change(c => c with { KeepLeafOnScreen = Stays.IsChecked == true }, nameof(WindfallConfig.KeepLeafOnScreen));
+
+    private void OnUpdates(object sender, RoutedEventArgs e) =>
+        _host.Change(c => c with { KeepUpToDate = Updates.IsChecked == true }, nameof(WindfallConfig.KeepUpToDate));
 
     private void OnStarts(object sender, RoutedEventArgs e)
     {

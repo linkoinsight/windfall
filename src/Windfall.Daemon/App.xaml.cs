@@ -98,7 +98,7 @@ public partial class App : Application, ISettingsHost
         NativeMethods.EnablePerMonitorDpiV2();
         WindfallPaths.EnsureDirectories();
 
-        _singleInstanceMutex = new Mutex(true, @"Local\WindfallDesktopDaemon", out var isNew);
+        _singleInstanceMutex = new Mutex(true, Program.OneName, out var isNew);
         _shown = Program.Shown();
         if (!isNew)
         {
@@ -660,7 +660,7 @@ public partial class App : Application, ISettingsHost
         Dispatcher.BeginInvoke(() =>
         {
             Look.IsDark = Look.ReadIsDark();
-            foreach (var window in new Window?[] { _capsule, _pointer, _overlay, _settings, _activity }) if (window is not null) Look.Dress(window);
+            foreach (var window in new Window?[] { _capsule, _pointer, _overlay, _settings, _activity, _appsWindow }) if (window is not null) Look.Dress(window);
         });
     }
 

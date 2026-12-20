@@ -13,13 +13,20 @@ internal static class Program
 {
     private const string ShowName = @"Local\WindfallShow";
 
+    /// <summary>There is one Windfall at a time, and this is how the others know.</summary>
+    public const string OneName = @"Local\WindfallDesktopDaemon";
+
     /// <summary>Said by those who start Windfall without anybody having asked to see it.</summary>
     public const string Quietly = "--quietly";
 
     [STAThread]
     public static void Main()
     {
+        // A new version takes over when Windfall starts, and that closes the one that is running. Somebody who only opens the settings does not mean that.
+        var isRunning = Mutex.TryOpenExisting(OneName, out var other);
+        other?.Dispose();
         VelopackApp.Build()
+            .SetAutoApplyOnStartup(!isRunning)
             .OnAfterInstallFastCallback(_ => StartWithWindows.Set(true, Environment.ProcessPath!))
             .OnBeforeUninstallFastCallback(_ => LeaveNothingBig())
             .Run();
@@ -39,8 +46,9 @@ internal static class Program
     private static void LeaveNothingBig()
     {
         StartWithWindows.Set(false, "");
-        // The installer waits for half a minute and no longer.
-        Task.Run(Apps.LeaveAsync).Wait(TimeSpan.FromSeconds(20));
+        // The installer waits for half a minute and no longer. Programs that are started for this are not left behind.
+        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        Task.Run(() => Apps.LeaveAsync(patience.Token)).Wait(TimeSpan.FromSeconds(20));
         foreach (var folder in new[] { WindfallPaths.ModelsDir, WindfallPaths.WorkDir })
             try { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Something holds on to it. */ }

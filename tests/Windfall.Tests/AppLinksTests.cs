@@ -89,7 +89,7 @@ public sealed class AppLinksTests : IDisposable
 
     [Theory]
     [InlineData("[mcp_servers.windfall]\r\ncommand = 'C:\\W\\Windfall.Mcp.exe'\r\n", @"C:\W\Windfall.Mcp.exe")]
-    [InlineData("model = \"x\"\n\n[mcp_servers.\"windfall\"]\nargs = []\ncommand = \"C:\\\\W\\\\Windfall.Mcp.exe\"\n", null)]
+    [InlineData("model = \"x\"\n\n[mcp_servers.\"windfall\"]\nargs = []\ncommand = \"C:\\\\W\\\\Windfall.Mcp.exe\"\n", @"C:\W\Windfall.Mcp.exe")]
     [InlineData("[mcp_servers.windfall]\nenabled = true\ncommand = \"C:\\\\W\\\\Windfall.Mcp.exe\"\n", @"C:\W\Windfall.Mcp.exe")]
     [InlineData("[mcp_servers.other]\ncommand = 'windfall'\n", null)]
     [InlineData("[mcp_servers.windfall]\nenabled = true\n[mcp_servers.other]\ncommand = 'x'\n", null)]
@@ -151,6 +151,59 @@ public sealed class AppLinksTests : IDisposable
         Assert.Null(One("cursor").Target);
         await Links().LeaveAsync();
         Assert.Null(One("claude").Target);
+    }
+
+    [Fact]
+    public async Task SomethingElseWithTheSameName_AndWhatWasSwitchedOffInTheApp_AreLeftAlone()
+    {
+        const string other = "{ \"mcpServers\": { \"windfall\": { \"command\": \"C:\\\\trees\\\\felled.exe\" } } }";
+        const string off = "{ \"mcpServers\": { \"windfall\": { \"command\": \"C:\\\\old\\\\Windfall.Mcp.exe\", \"disabled\": true, \"env\": { \"A\": \"b\" } } } }";
+        var first = Put(other, "home", ".cursor", "mcp.json");
+        var second = Put(off, "roaming", "Claude", "claude_desktop_config.json");
+        await Links().FollowAsync();
+        await Links().LeaveAsync();
+        Assert.Equal(other, File.ReadAllText(first));
+        Assert.Equal(off, File.ReadAllText(second));
+        Assert.Null(One("claude").Target);
+
+        // The switch is the user's own word, and what else they have said about it stays.
+        await One("claude").SetAsync(true);
+        Assert.Equal(Tools, One("claude").Target);
+        Assert.Contains("\"env\"", File.ReadAllText(second));
+        Assert.DoesNotContain("disabled", File.ReadAllText(second));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task APluginThatIsOnlyALink_IsUnlinked_AndWhatItLeadsToStays(bool whole)
+    {
+        Put("{ \"mcpServers\": { \"windfall\": { \"command\": \"__WINDFALL_MCP__\" } } }", "program", "plugin", "mcp_config.json");
+        var mine = Put("{ \"mcpServers\": { \"windfall\": { \"command\": \"C:/old/Windfall.Mcp.exe\" } } }", "work", "mcp_config.json");
+        var source = Put("my work", "work", "source", "a.cs");
+        var plugin = At("home", ".gemini", "config", "plugins", "windfall");
+        if (whole) Link(plugin, At("work"));
+        else
+        {
+            Put("{}", "home", ".gemini", "config", "plugins", "windfall", "mcp_config.json");
+            Link(Path.Combine(plugin, "rules"), At("work"));
+            Link(Path.Combine(plugin, "bin", "mcp"), At("work"));
+        }
+        await One("antigravity").SetAsync(true);
+        Assert.True(File.Exists(source));
+        Assert.Contains("C:/old", File.ReadAllText(mine));
+        Assert.Equal(Tools.Replace('\\', '/'), One("antigravity").Target);
+        await One("antigravity").SetAsync(false);
+        Assert.True(File.Exists(source));
+    }
+
+    // A junction needs no rights of its own, unlike a symbolic link.
+    private static void Link(string from, string to)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(from)!);
+        using var made = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{from}\" \"{to}\"") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
+        made.WaitForExit();
+        Assert.Equal(0, made.ExitCode);
     }
 
     [Fact]

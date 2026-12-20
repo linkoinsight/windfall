@@ -17,6 +17,9 @@ public abstract class AppLink(string id, string name, string then)
 {
     internal const string Entry = "windfall";
 
+    // Windfall looks them over when it starts, and the user can be at a switch by then.
+    private static readonly SemaphoreSlim OneAtATime = new(1, 1);
+
     public string Id => id;
     public string Name => name;
     public string Then => then;
@@ -28,7 +31,15 @@ public abstract class AppLink(string id, string name, string then)
 
     /// <summary>Tells it, or takes it back. What else is in its settings stays as it is.</summary>
     /// <exception cref="AppLinkProblem">Nothing was changed, and this is why.</exception>
-    public abstract Task SetAsync(bool on);
+    public async Task SetAsync(bool on, CancellationToken ct = default)
+    {
+        // Each has a file of its own, so waiting is only for the same one, and that is over in a moment.
+        await OneAtATime.WaitAsync(ct);
+        try { await ChangeAsync(on, ct); }
+        finally { OneAtATime.Release(); }
+    }
+
+    protected abstract Task ChangeAsync(bool on, CancellationToken ct);
 }
 
 /// <summary>The apps Windfall can be added to with a switch. Where each keeps its tools is in its own documentation, read on 20 December 2026.</summary>
@@ -56,7 +67,8 @@ public sealed class AppLinks
             new CommandLink("codex", "Codex", again, () => find("codex"), ["mcp", "add", AppLink.Entry, "--", toolsFile], ["mcp", "remove", AppLink.Entry],
                 () => CommandLink.TargetInToml(Path.Combine(home, ".codex", "config.toml"))),
             new FileLink("cursor", "Cursor", again, Path.Combine(home, ".cursor"), "mcp.json", toolsFile, keep),
-            new FileLink("gemini", "Gemini CLI", again, find("gemini") is null ? null : Path.Combine(home, ".gemini"), "settings.json", toolsFile, keep),
+            new CommandLink("gemini", "Gemini CLI", again, () => find("gemini"), ["mcp", "add", "--scope", "user", AppLink.Entry, toolsFile], ["mcp", "remove", "--scope", "user", AppLink.Entry],
+                () => FileLink.TargetIn(Path.Combine(home, ".gemini", "settings.json"))),
             // One file for both: VS Code reads what Copilot's own program has been given.
             new FileLink("copilot", "GitHub Copilot and VS Code", again,
                 Directory.Exists(Path.Combine(home, ".copilot")) || Directory.Exists(Path.Combine(roaming, "Code")) ? Path.Combine(home, ".copilot") : null, "mcp-config.json", toolsFile, keep)
@@ -74,17 +86,19 @@ public sealed class AppLinks
     /// <summary>Shows those that have Windfall to where it is now, such as after it was installed in another way than before.</summary>
     public async Task FollowAsync()
     {
+        // Something else can have the same name, and is none of Windfall's business.
         foreach (var app in Here)
-            try { if (app.Target is { } target && !Same(target, ToolsFile)) await app.SetAsync(true); }
+            try { if (app.Target is { } target && !Same(target, ToolsFile) && Path.GetFileName(target).Equals("Windfall.Mcp.exe", StringComparison.OrdinalIgnoreCase)) await app.SetAsync(true); }
             catch (AppLinkProblem) { /* Its switch in the settings tells the same, when somebody asks for it. */ }
     }
 
     /// <summary>Takes Windfall out of all the apps it has been added to.</summary>
-    public async Task LeaveAsync()
+    public async Task LeaveAsync(CancellationToken ct = default)
     {
-        foreach (var app in Here)
-            try { if (app.Target is { } target && Same(target, ToolsFile)) await app.SetAsync(false); }
-            catch (AppLinkProblem) { /* It will say itself that Windfall is gone. */ }
+        // Those that take a moment last: a file is changed at once, and a program has to be started.
+        foreach (var app in Here.OrderBy(a => a is CommandLink))
+            try { if (app.Target is { } target && Same(target, ToolsFile)) await app.SetAsync(false, ct); }
+            catch (Exception ex) when (ex is AppLinkProblem or OperationCanceledException) { /* It will say itself that Windfall is gone. */ }
     }
 
     private static bool Same(string one, string other) => one.Replace('/', '\\').Equals(other.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase);
@@ -112,11 +126,16 @@ internal sealed class FileLink(string id, string name, string then, string? fold
 
     internal static string? TargetIn(string file)
     {
-        try { return System.IO.File.Exists(file) && JsonNode.Parse(System.IO.File.ReadAllText(file)) is JsonObject all && all["mcpServers"] is JsonObject servers && servers[Entry] is JsonObject entry ? entry["command"]?.ToString() ?? "" : null; }
+        try
+        {
+            return System.IO.File.Exists(file) && JsonNode.Parse(System.IO.File.ReadAllText(file)) is JsonObject all && all["mcpServers"] is JsonObject servers && servers[Entry] is JsonObject entry &&
+                // Somebody has switched it off in the app itself.
+                !(entry["disabled"] is JsonValue off && off.TryGetValue<bool>(out var isOff) && isOff) ? entry["command"]?.ToString() ?? "" : null;
+        }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or ArgumentException) { return null; }
     }
 
-    public override Task SetAsync(bool on) => Task.Run(() =>
+    protected override Task ChangeAsync(bool on, CancellationToken ct) => Task.Run(() =>
     {
         try
         {
@@ -131,11 +150,14 @@ internal sealed class FileLink(string id, string name, string then, string? fold
             if (on)
             {
                 if (servers is null) all["mcpServers"] = servers = [];
-                var entry = new JsonObject { ["command"] = toolsFile, ["args"] = new JsonArray() };
+                // What else the user has said about it stays.
+                if (servers[Entry] is not JsonObject entry) servers[Entry] = entry = [];
+                entry.Remove("disabled");
+                entry["command"] = toolsFile;
+                entry["args"] = new JsonArray();
                 // These two want to know what kind it is, and Copilot which of the tools it may use.
                 if (Id is "copilot" or "cursor") entry["type"] = "stdio";
-                if (Id is "copilot") entry["tools"] = new JsonArray("*");
-                servers[Entry] = entry;
+                if (Id is "copilot") entry["tools"] ??= new JsonArray("*");
             }
             else if (servers?.Remove(Entry) != true) return;
 
@@ -146,13 +168,13 @@ internal sealed class FileLink(string id, string name, string then, string? fold
             }
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             // Written beside it and put in its place in one go, so that nobody ever reads half of it.
-            var next = $"{path}.windfall";
+            var next = $"{path}.{Guid.NewGuid():N}.tmp";
             System.IO.File.WriteAllText(next, all.ToJsonString(As(before)) + "\n");
             System.IO.File.Move(next, path, overwrite: true);
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException) { throw new AppLinkProblem($"{Name}'s settings could not be read, so nothing was changed.", ex); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new AppLinkProblem($"{Name}'s settings could not be changed. Close it and try again.", ex); }
-    });
+    }, ct);
 
     // With the same indentation as it had.
     private static JsonSerializerOptions As(string before)
@@ -175,15 +197,15 @@ internal sealed partial class CommandLink(string id, string name, string then, F
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
     }
 
-    public override async Task SetAsync(bool on)
+    protected override async Task ChangeAsync(bool on, CancellationToken ct)
     {
         // It does not replace one that is there already.
-        if (on && Target is not null) await RunAsync(remove);
-        await RunAsync(on ? add : remove);
+        if (on && Target is not null) await RunAsync(remove, ct);
+        await RunAsync(on ? add : remove, ct);
         if (Target is not null != on) throw new AppLinkProblem($"{Name} did not accept the change.");
     }
 
-    private async Task RunAsync(string[] arguments)
+    private async Task RunAsync(string[] arguments, CancellationToken ct)
     {
         try
         {
@@ -199,18 +221,21 @@ internal sealed partial class CommandLink(string id, string name, string then, F
             process.ErrorDataReceived += (_, _) => { };
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
-            using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            using var patience = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            patience.CancelAfter(TimeSpan.FromSeconds(20));
             try { await process.WaitForExitAsync(patience.Token); }
             catch (OperationCanceledException)
             {
                 process.Kill(entireProcessTree: true);
+                ct.ThrowIfCancellationRequested();
                 throw new AppLinkProblem($"{Name} did not answer. Try again.");
             }
         }
         catch (Exception ex) when (ex is IOException or Win32Exception or InvalidOperationException) { throw new AppLinkProblem($"{Name} could not be started.", ex); }
     }
 
-    [GeneratedRegex("""^\[mcp_servers\.(?:"windfall"|windfall)\][^\[]*?^command\s*=\s*(?:'([^']*)'|"((?:[^"\\]|\\.)*)")""", RegexOptions.Multiline)]
+    // Up to the next line that begins with a bracket, which is where the next part begins.
+    [GeneratedRegex("""^\[mcp_servers\.(?:"windfall"|windfall)\](?:(?!^\[)[\s\S])*?^command\s*=\s*(?:'([^']*)'|"((?:[^"\\]|\\.)*)")""", RegexOptions.Multiline)]
     private static partial Regex Section();
 }
 
@@ -223,7 +248,7 @@ internal sealed class PluginLink(string id, string name, string then, string set
 
     public override string? Target => FileLink.TargetIn(Path.Combine(Folder, "mcp_config.json"));
 
-    public override Task SetAsync(bool on) => Task.Run(() =>
+    protected override Task ChangeAsync(bool on, CancellationToken ct) => Task.Run(() =>
     {
         try
         {
@@ -239,17 +264,17 @@ internal sealed class PluginLink(string id, string name, string then, string set
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new AppLinkProblem($"{Name}'s plugin folder could not be changed. Close {Name} and try again.", ex); }
-    });
+    }, ct);
 
-    // An earlier Windfall had its whole program in there, and some of it can be in use. That is left, for without the files that name it nobody starts it again.
-    private static void Clear(string folder)
+    // An earlier Windfall had its whole program in "bin", and some of it can be in use. That is left, for without the files that name it nobody starts it again.
+    private static void Clear(string folder, bool canBeInUse = false)
     {
-        foreach (var file in Directory.EnumerateFiles(folder)) File.Delete(file);
-        foreach (var inner in Directory.EnumerateDirectories(folder, "*", SearchOption.TopDirectoryOnly))
-            if (Path.GetFileName(inner) is not "bin") Directory.Delete(inner, recursive: true);
-            else foreach (var part in Directory.EnumerateFiles(inner, "*", SearchOption.AllDirectories))
-                try { File.Delete(part); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* In use. */ }
-        if (!Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Any()) Directory.Delete(folder, recursive: true);
+        // Somebody who works on the plugin can have it somewhere else, with only a link to it here. The link goes, and what it leads to stays.
+        if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) { Directory.Delete(folder); return; }
+        foreach (var file in Directory.GetFiles(folder))
+            try { File.Delete(file); }
+            catch (Exception ex) when (canBeInUse && ex is (IOException or UnauthorizedAccessException)) { }
+        foreach (var inner in Directory.GetDirectories(folder)) Clear(inner, canBeInUse || Path.GetFileName(inner) is "bin");
+        if (Directory.GetFileSystemEntries(folder).Length == 0) Directory.Delete(folder);
     }
 }

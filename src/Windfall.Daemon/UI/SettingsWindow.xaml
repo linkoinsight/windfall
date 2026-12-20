@@ -144,6 +144,14 @@
                     </DockPanel>
                     <Rectangle Style="{StaticResource Between}"/>
                     <DockPanel Style="{StaticResource Row}">
+                        <CheckBox x:Name="Updates" Style="{StaticResource OnOff}" AutomationProperties.Name="Keep Windfall up to date" Click="OnUpdates"/>
+                        <StackPanel Style="{StaticResource Text}">
+                            <TextBlock Text="Keep Windfall up to date"/>
+                            <TextBlock Style="{StaticResource Why}" Text="Looks on GitHub once a day. A new version takes over the next time Windfall starts."/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Rectangle Style="{StaticResource Between}"/>
+                    <DockPanel Style="{StaticResource Row}">
                         <Button Style="{StaticResource Side}" Content="Choose" AutomationProperties.Name="Choose which other apps can use Windfall" Click="OnApps"/>
                         <StackPanel Style="{StaticResource Text}">
                             <TextBlock Text="Use Windfall from other apps"/>

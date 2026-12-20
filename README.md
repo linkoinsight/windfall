@@ -19,7 +19,7 @@ Windows 11, open source, MIT.
 2. The file is not signed yet, so Windows may say that it protected your PC. Choose **More info**, then **Run anyway**.
 3. Say *"Hey Windfall"*. The first time, it fetches the speech model, about 670 MB.
 
-Windfall starts with Windows and keeps itself up to date: once a day it looks here on GitHub for a newer version, which takes over the next time it starts. Both can be changed, in the settings and with `"keepUpToDate": false` in `%LOCALAPPDATA%\Windfall\config.json`. Remove it like any other program, under *Installed apps* in Windows.
+Windfall starts with Windows and keeps itself up to date: once a day it looks here on GitHub for a newer version, which takes over the next time it starts. Both can be switched off in the settings. Remove it like any other program, under *Installed apps* in Windows.
 
 **From source:** install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), clone this repository and run `.\scripts\pack.ps1 -Install`.
 
