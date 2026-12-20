@@ -9,7 +9,7 @@ Use this skill whenever the user asks you to inspect, guide them through, or aut
 
 ## Optimal Low-Token Workflow
 
-1. **Check macros first for repeated tasks:** Call `desktop_macro_list` if the user mentions a saved routine; running a local macro executes deterministically with zero extra LLM turns.
+1. **A routine the user has saved comes first:** If they ask for something by a name of its own, look in `desktop_macro_list` and run it with `desktop_macro_run`. It needs no thinking, and asks before risky steps like everything else.
 2. **Locate target window:** Call `desktop_list_windows` only if the target app is not already foreground.
 3. **Inspect UIA tree first:** Call `desktop_inspect` on the target window. Use the returned `[id]` values directly in `desktop_act_batch` (`ClickId`, `DoubleClickId`, `RightClickId`).
 4. **Fall back to Set-of-Mark vision only when needed:** Call `desktop_screenshot` with `annotateSetOfMark: true` and `skipIfUnchanged: true` when UIA elements are missing or ambiguous. Map visual coordinates back to physical pixels using `sourceBounds.x + (imgX / scaleX)`.
@@ -17,4 +17,4 @@ Use this skill whenever the user asks you to inspect, guide them through, or aut
 6. **Guide vs. Drive:**
    - User asks *"where is X?"* / *"show me how to Y"* -> call `desktop_inspect`, then `desktop_overlay_guide` with `Ring` or `Arrow` annotations using the element's `bounds`.
    - User asks *"do X"* -> execute via `desktop_act_batch`.
-7. **Distill repeated workflows:** After a successful multi-step workflow the user says they'll repeat, offer to call `desktop_macro_save_last` with a short `voiceTriggers` phrase so next time it runs locally for 0 tokens.
+7. **Save what will be repeated:** When the user says they will do the same again, offer to save it with `desktop_macro_save_last`, under a name in their own words. From then on they only have to say the name.

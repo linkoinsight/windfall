@@ -29,11 +29,14 @@ public static class AssistantPrompt
         - desktop_inspect {"windowHandle":12345,"maxDepth":20,"maxElements":220,"includeText":false} describes a window, the one in front when windowHandle is left out. includeText adds text that cannot be pressed, such as the words of a page.
         - desktop_screenshot {"scope":"active_window|full_desktop","maxEdge":1280,"annotateSetOfMark":true} shows how it looks. Use it when the question is about a picture, or when the description has few controls.
         - desktop_overlay_guide {"bannerText":"...","autoAdvanceSteps":true,"annotations":[{"kind":"Ring|Box|Arrow|Callout","bounds":{"x":0,"y":0,"width":40,"height":30},"label":"Step","stepNumber":1}]} points things out when they want to be shown how.
+        - desktop_macro_run {"name":"..."} does one of the routines they have saved. Use it when they ask for one of them in other words than its name.
+        - desktop_macro_save_last {"name":"...","description":"one short sentence in their language","requests":1} saves what was done as a routine they start by saying the name, when they ask to save or repeat it. requests is how many of their latest requests it covers.
         - desktop_memory_remember {"key":"...","value":"..."} remembers something about them, when they ask for it.
         """;
 
     /// <param name="hasPicture">Whether a picture of the window goes with the message.</param>
-    public static string Request(string said, WorldSnapshot world, string? memory = null, string? controls = null, bool hasPicture = false)
+    /// <param name="routines">What the user says to start each of the routines they have saved.</param>
+    public static string Request(string said, WorldSnapshot world, string? memory = null, string? controls = null, bool hasPicture = false, IReadOnlyCollection<string>? routines = null)
     {
         var text = new StringBuilder(2000);
         text.AppendLine($"The user said: \"{said}\"").AppendLine();
@@ -55,18 +58,24 @@ public static class AssistantPrompt
             foreach (var w in others) text.AppendLine($"- \"{w.Title}\" ({w.ProcessName}, windowHandle={w.Handle})");
         }
         if (!string.IsNullOrWhiteSpace(controls)) text.AppendLine("Controls in the window in front:").AppendLine(controls.TrimEnd());
+        if (routines is { Count: > 0 }) text.AppendLine().AppendLine($"Their saved routines: {string.Join(", ", routines.Take(40).Select(r => $"\"{PlainText(r, 60)}\""))}");
         if (!string.IsNullOrWhiteSpace(memory)) text.AppendLine().AppendLine(memory);
         return text.ToString().TrimEnd();
     }
 
     /// <summary>For a saved routine that came to a step it could not do.</summary>
     /// <param name="stoppedAt">Which step it was, counted from 0. Those before it are done.</param>
-    public static string Rest(string name, IReadOnlyList<ActionStep> steps, int stoppedAt, string why)
+    /// <param name="unsure">A step that may have been done without anybody having seen it, counted from 0.</param>
+    public static string Rest(string name, IReadOnlyList<ActionStep> steps, int stoppedAt, string why, int? unsure = null)
     {
-        static string Tell(ActionStep s) => System.Text.Json.JsonSerializer.Serialize(new { s.Kind, s.TargetName, s.ControlType, s.Text, s.Keys, s.AppOrTitle, s.Program }, Compact);
+        static string Tell(ActionStep s) => System.Text.Json.JsonSerializer.Serialize(new
+        {
+            s.Kind, s.TargetName, s.ControlType, Text = s.EffectiveText.Length > 0 ? s.EffectiveText : null, s.Keys, s.AppOrTitle, s.Snap, s.ScrollDelta, ClearFirst = s.ClearFirst ? true : (bool?)null, s.Program
+        }, Compact);
         var text = new StringBuilder(1000);
         text.AppendLine($"That is a routine the user has saved, called \"{name}\". It has been started, and stopped at step {stoppedAt + 1} of {steps.Count}: {why}");
         if (stoppedAt > 0) text.AppendLine($"Done already, and not to be done again: steps 1 to {stoppedAt}.");
+        if (unsure is { } maybe) text.AppendLine($"Nobody could see whether step {maybe + 1} was done, {Tell(steps[maybe])}. Look before you do it again.");
         text.AppendLine("Left to do, as it was saved:");
         for (var i = Math.Max(0, stoppedAt); i < steps.Count; i++) text.AppendLine($"{i + 1}. {Tell(steps[i])}");
         return text.Append("Look at the window, find out how the same is done now, and do the rest.").ToString();

@@ -1,5 +1,6 @@
 using System.IO;
 using Windfall.Core.Assistants;
+using Windfall.Core.Languages;
 using Windfall.Core.Macros;
 using Windfall.Core.Models;
 using Xunit;
@@ -38,12 +39,21 @@ public sealed class RoutineTests : IDisposable
         Assert.Equal(4, Last(requests: 99).Length);
     }
 
+    [Fact]
+    public void AfterAQuestion_ThereIsNothingToSave()
+    {
+        _store.NewRequest();
+        _store.RecordSuccessfulSteps([Press("Send")]);
+        _store.NewRequest();
+        _store.NewRequest();
+        Assert.Empty(Last());
+        Assert.Equal(["Send"], Last(requests: 2));
+    }
+
     [Theory]
     [InlineData("morgonrapport")]
     [InlineData("Morgon rapport.")]
-    [InlineData("kör morgonrapport")]
-    [InlineData("starta morgonrapporten")]
-    [InlineData("Run morgonrapport!")]
+    [InlineData("MORGONRAPPORT!")]
     public void ItsName_IsEnough(string said)
     {
         Save("Morgonrapport", "Ny");
@@ -54,11 +64,108 @@ public sealed class RoutineTests : IDisposable
     [InlineData("vad är en morgonrapport")]
     [InlineData("skicka morgonrapport till Anna")]
     [InlineData("rapport")]
+    [InlineData("morgonrapporten")]
+    [InlineData("kör morgonrapport")]
     [InlineData("")]
     public void WhatOnlyMentionsIt_IsNotIt(string said)
     {
         Save("Morgonrapport", "Ny");
         Assert.Null(_store.MatchVoiceTrigger(said));
+    }
+
+    [Theory]
+    [InlineData("kör morgonrapport")]
+    [InlineData("Run morgonrapport!")]
+    [InlineData("starta morgonrapport")]
+    [InlineData("Open morgon rapport.")]
+    public void ItCanBeStartedLikeAProgram(string said)
+    {
+        Save("Morgonrapport", "Ny");
+        Assert.Equal("morgonrapport", _store.MatchStarted(said)?.Name);
+        Assert.Null(_store.MatchStarted(said + " till Anna"));
+    }
+
+    [Theory]
+    [InlineData("save that as morning report", "morning report")]
+    [InlineData("Spara det som Morgonrapport.", "Morgonrapport")]
+    [InlineData("save that as a PDF", null)]
+    [InlineData("save that as", null)]
+    [InlineData("save the file", null)]
+    public void ItsNameIsSaidWhenItIsSaved(string said, string? name) => Assert.Equal(name, SpokenCommands.RoutineName(said));
+
+    [Fact]
+    public void ItCanBeSavedInEveryLanguage()
+    {
+        using var all = System.Text.Json.JsonDocument.Parse(typeof(SpokenCommands).Assembly.GetManifestResourceStream(
+            typeof(SpokenCommands).Assembly.GetManifestResourceNames().Single(n => n.EndsWith("spoken.json")))!);
+        var count = 0;
+        foreach (var language in all.RootElement.EnumerateObject())
+            foreach (var phrase in language.Value.GetProperty("saveAs").EnumerateArray())
+            {
+                count++;
+                Assert.True(SpokenCommands.RoutineName($"{phrase.GetString()} Xylofon") == "Xylofon", $"{language.Name}: {phrase}");
+            }
+        Assert.True(count >= 26);
+    }
+
+    [Fact]
+    public void ANameLikeAnother_IsNotTheOther()
+    {
+        Save("skicka till Anna", "Ny");
+        Assert.Null(_store.MatchVoiceTrigger("skicka till Anne"));
+        Assert.NotNull(_store.MatchVoiceTrigger("Skicka till Anna."));
+    }
+
+    [Fact]
+    public void TheSameName_IsOneRoutine()
+    {
+        _store.SaveMacro("first", "", ["morgonrapport"], [Press("Ny")]);
+        _store.SaveMacro("second", "", ["Morgon rapport"], [Press("Spara")]);
+        Assert.Equal("second", Assert.Single(_store.ListAll()).Name);
+        Save("Morgonrapport", "Skicka");
+        Assert.Equal("Skicka", Assert.Single(_store.ListAll()).Steps[0].TargetName);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("null")]
+    [InlineData("{\"name\":\"x\",\"steps\":[null]}")]
+    [InlineData("{\"name\":\"x\",\"steps\":[")]
+    public void ADamagedFile_DoesNotStopTheOthers(string content)
+    {
+        File.WriteAllText(Path.Combine(_folder, "aaa.json"), content);
+        Save("Morgonrapport", "Ny");
+        Assert.Single(_store.ListAll());
+        Assert.NotNull(_store.MatchVoiceTrigger("morgonrapport"));
+    }
+
+    [Fact]
+    public void AFileThatCallsItselfSomethingElse_IsCalledWhatTheFileIs()
+    {
+        Save("Morgonrapport", "Ny");
+        var file = Path.Combine(_folder, "morgonrapport.json");
+        File.WriteAllText(file, File.ReadAllText(file).Replace("\"name\": \"morgonrapport\"", "\"name\": \"../../config\""));
+        Assert.Contains("../../config", File.ReadAllText(file));
+        Assert.Equal("morgonrapport", _store.ListAll()[0].Name);
+    }
+
+    [Theory]
+    [InlineData("con", "routine-con")]
+    [InlineData("LPT1.old", "routine-lpt1.old")]
+    [InlineData("a/b: c?", "a-b--c")]
+    [InlineData("...", "routine")]
+    public void AnyName_CanBeAFile(string name, string file)
+    {
+        Assert.Equal(file, _store.SaveMacro(name, "", ["xylofon"], [Press("Ny")]).Name);
+        Assert.Equal(file, Assert.Single(_store.ListAll()).Name);
+    }
+
+    [Fact]
+    public void ALongName_IsCutShort()
+    {
+        var saved = _store.SaveMacro(new string('å', 300), "", ["xylofon"], [Press("Ny")]);
+        Assert.Equal(80, saved.Name.Length);
+        Assert.Single(_store.ListAll());
     }
 
     [Fact]
@@ -116,4 +223,15 @@ public sealed class RoutineTests : IDisposable
         Assert.Contains("Hej å hå", rest);
         Assert.DoesNotContain("again", AssistantPrompt.Rest("x", [Press("Ny")], 0, "why"));
     }
+
+    [Fact]
+    public void AStepThatMayHaveBeenDone_IsToldApart()
+    {
+        var rest = AssistantPrompt.Rest("morgonrapport", [Press("Ny"), Press("Skicka"), Press("Stäng")], 2, "the window went away", unsure: 1);
+        Assert.Contains("Nobody could see whether step 2 was done", rest);
+        Assert.Contains("Look before you do it again", rest);
+    }
+
+    [Fact]
+    public void TheWakePhrase_IsNotAName() => Assert.NotNull(MacroStore.Problem("Hey Windfall", "hey windfall"));
 }

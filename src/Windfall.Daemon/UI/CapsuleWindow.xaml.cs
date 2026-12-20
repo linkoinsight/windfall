@@ -102,16 +102,18 @@ public partial class CapsuleWindow : Window
 
     public void Hear(float level) { if (Face is Face.Listening or Face.Hearing) Mark.Level = level; }
 
+    private bool CanBeHelped(Face face) => face is Face.Trouble or Face.Done && _help is not null;
+
     /// <param name="lead">Comes before the text and matters less, such as how far one has come.</param>
-    /// <param name="help">A button that takes care of the trouble.</param>
+    /// <param name="help">A button that takes care of the trouble, or takes back what was done.</param>
     public void Say(Face face, string text = "", TimeSpan? stay = null, string lead = "", (string Label, Action Do)? help = null)
     {
         if (_question is not null) { _behind = (face, text); return; }
         if (face != Face.Stopped && IsStopped?.Invoke() == true) return;
         // An answer stays until it has been read, or until there is something new to say.
-        if (Face is Face.Answer or Face.Guide && _later.IsEnabled && face is Face.Rest or Face.Listening or Face.Done) return;
+        if (Face is Face.Answer or Face.Guide && _later.IsEnabled && help is null && face is Face.Rest or Face.Listening or Face.Done) return;
         _help = help;
-        // Trouble that can be helped is a card: what is wrong, and below it what to do.
+        // Trouble that can be helped, and what can be taken back, is a card: what it is, and below it what can be done.
         var end = help is null ? -1 : text.IndexOf(". ", StringComparison.Ordinal);
         if (end < 0) Draw(face, text, "", lead);
         else Draw(face, text[..end], text[(end + 2)..], lead);
@@ -238,7 +240,7 @@ public partial class CapsuleWindow : Window
         // The leaf that is always there must not cost anything worth mentioning.
         _looking.Interval = TimeSpan.FromMilliseconds(face == Face.Rest ? 3000 : 500);
 
-        var isCard = face is Face.Answer or Face.Question || (face == Face.Trouble && _help is not null);
+        var isCard = face is Face.Answer or Face.Question || CanBeHelped(face);
         var wraps = isCard || face is Face.Notice or Face.Trouble or Face.Guide;
         Inside.Width = isCard ? Inside.MaxWidth : double.NaN;
 
@@ -278,7 +280,7 @@ public partial class CapsuleWindow : Window
         });
 
         var trail = face == Face.Working ? "M1.2,0 H7.8 A1.2,1.2 0 0 1 9,1.2 V7.8 A1.2,1.2 0 0 1 7.8,9 H1.2 A1.2,1.2 0 0 1 0,7.8 V1.2 A1.2,1.2 0 0 1 1.2,0 Z"
-            : face is Face.Answer or Face.Guide || (isCard && face == Face.Trouble) ? "M0,0 L8,8 M8,0 L0,8" : null;
+            : face is Face.Answer or Face.Guide || CanBeHelped(face) ? "M0,0 L8,8 M8,0 L0,8" : null;
         Trail.Visibility = trail is null ? Visibility.Collapsed : Visibility.Visible;
         if (trail is not null) TrailShape.Data = Geometry.Parse(trail);
         TrailShape.StrokeThickness = face == Face.Working ? 0 : 1.4;
@@ -289,7 +291,7 @@ public partial class CapsuleWindow : Window
         Trail.ToolTip = face == Face.Working ? "Stop" : "Close";
         AutomationProperties.SetName(Trail, face == Face.Working ? "Stop" : "Close");
 
-        (First.Content, Second.Content) = face switch { Face.Question => ("Cancel", (object?)_yes), Face.Answer => ("Copy", null), Face.Stopped => (null, "Resume"), Face.Trouble => (null, _help?.Label), _ => (null, null) };
+        (First.Content, Second.Content) = face switch { Face.Question => ("Cancel", (object?)_yes), Face.Answer => ("Copy", null), Face.Stopped => (null, "Resume"), Face.Trouble or Face.Done => (null, _help?.Label), _ => (null, null) };
         First.Visibility = First.Content is null ? Visibility.Collapsed : Visibility.Visible;
         Second.Visibility = Second.Content is null ? Visibility.Collapsed : Visibility.Visible;
         Answers.Visibility = First.Content is null && Second.Content is null ? Visibility.Collapsed : Visibility.Visible;
@@ -318,10 +320,10 @@ public partial class CapsuleWindow : Window
         First.Height = Second.Height = beside ? 24 : 32;
         First.MinWidth = Second.MinWidth = beside ? 0 : 92;
         First.Tag = Second.Tag = new CornerRadius(beside ? 12 : 8);
-        // The safe answer is the one that stands out. The other says what it does, and has to be chosen on purpose. What takes care of the trouble stands out too.
+        // The safe answer is the one that stands out. The other says what it does, and has to be chosen on purpose. What takes care of the trouble stands out too, but not what takes back something that went well.
         Paint(First, asks ? "Calm" : "Wash", asks ? "OnCalm" : "Ink", asks ? null : "Trim");
         if (asks) Paint(Second, _serious ? "WrongWash" : "AskWash", _serious ? "Wrong" : "Ask", _serious ? "WrongLine" : "AskLine");
-        else if (isCard) Paint(Second, "Calm", "OnCalm");
+        else if (isCard && face == Face.Trouble) Paint(Second, "Calm", "OnCalm");
         else Paint(Second, "Wash", "Ink", "Trim");
     }
 
@@ -572,7 +574,7 @@ public partial class CapsuleWindow : Window
     private void OnSecond(object sender, RoutedEventArgs e)
     {
         if (Face == Face.Question) Reply(true);
-        else if (Face == Face.Trouble && _help is { } help) { Dismiss(); help.Do(); }
+        else if (CanBeHelped(Face) && _help is { } help) { Dismiss(); help.Do(); }
         else ResumeClicked?.Invoke();
     }
 }

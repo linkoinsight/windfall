@@ -42,7 +42,7 @@ Drag the capsule to where you want it. It never takes the keyboard from you, and
 
 **Wake phrase:** any words in any of the languages work. One with an uncommon name in it is safest: a word you use every day, such as "computer", will sometimes wake it by itself.
 
-**Saved routines:** what Windfall has done for you once can be saved under a name and done again by saying it, without waiting for an assistant to think. Every step looks for its own program and control first and waits for them to appear, and asks before anything risky just as it did the first time. When something no longer looks as it did, your assistant takes over from there. The settings show what you have saved, and take it away again.
+**Saved routines:** what Windfall has done for you once can be saved under a name and done again by saying it, without waiting for an assistant to think. Every press and every text goes to the same program and the same control as the first time, waits for them to appear, and asks before anything risky just as before. When something no longer looks as it did, your assistant takes over from there. What is saved is what was done on the screen, not commands an assistant has run by other means. The settings show your routines, and take them away again.
 
 ## Assistants
 
@@ -67,7 +67,7 @@ Antigravity and Claude Code have been tried with real requests. The others follo
 { "assistantCommand": "my-assistant --acp" }
 ```
 
-What goes to the assistant: what you said, the name of the window in front and its controls, the names of the other windows, the text you have selected, the text in the field you are writing in and what you have asked Windfall to remember. When the question is about how something looks, or the window has few controls to read, a picture of it too. Passwords are left out, and so is everything in password managers, BankID, online banks and private browsing, the name of the window included.
+What goes to the assistant: what you said, the name of the window in front and its controls, the names of the other windows, the text you have selected, the text in the field you are writing in what you have asked Windfall to remember and the names of your saved routines, and the steps that are left when one of those gets stuck. When the question is about how something looks, or the window has few controls to read, a picture of it too. Passwords are left out, and so is everything in password managers, BankID, online banks and private browsing, the name of the window included.
 
 ### Use Windfall from other apps
 

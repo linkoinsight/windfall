@@ -91,6 +91,7 @@ public partial class App : Application, ISettingsHost
     // What the assistant is working on just now. Each request has one of its own, so that one that ends late does not take away the next one's.
     private sealed record Work(string Text);
     private Work? _work;
+    private CancellationTokenSource? _routine;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -390,6 +391,8 @@ public partial class App : Application, ISettingsHost
             _inputGuard.ResetSafetyLatches();
         }
         if (_inputGuard.IsEmergencyStopped) return;
+        // A routine that is waiting for something gives way to what the user asks for now.
+        Interlocked.Exchange(ref _routine, null)?.Cancel();
 
         if (ThoughtSwitch.TryMatch(evt.Transcript, out var gear))
         {
@@ -411,17 +414,15 @@ public partial class App : Application, ISettingsHost
 
         _macros.NewRequest();
 
-        // 1. A routine the user has saved.
+        // 1. A routine: saving what was just done as one, or doing one that has been saved.
+        if (SpokenCommands.RoutineName(evt.Transcript) is { } called && _macros.LastSteps() is { Count: > 0 } done)
+        {
+            SaveRoutine(called, done, world);
+            return;
+        }
         if (_macros.MatchVoiceTrigger(evt.Transcript) is { } routine)
         {
-            var (steps, name) = (MacroStore.BindParameters(routine, null), MacroStore.Phrases(routine)[0]);
-            var came = await _executor.ExecuteBatchAsync(new ActionBatchRequest(steps, IntentSummary: name, PatienceMs: MacroStore.PatienceMs), _safetyMode, _config);
-            _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "routine_run", _safetyMode.ToString(), "", "", name, came.Succeeded, $"{clock.ElapsedMilliseconds}ms: {came.Summary}"));
-            var stuck = !came.Succeeded && !came.InterruptedByHuman && !came.EmergencyStopped && !came.ConfirmationDenied && came.Outcomes.LastOrDefault()?.Status != "hard_blocked";
-            // Programs change. The assistant sees what is there now, and finds another way for the rest.
-            if (stuck && came.Outcomes.Count > 0 && !_assistant.IsBusy && AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is not null)
-                await AskAssistantAsync(evt.Transcript, _worldModel.ForceRefreshNow(), AssistantPrompt.Rest(name, steps, came.Outcomes.Count - 1, came.Summary));
-            else Finish(came, name, byVoice: true);
+            await RunRoutineAsync(routine, evt.Transcript);
             return;
         }
 
@@ -437,9 +438,76 @@ public partial class App : Application, ISettingsHost
             return;
         }
 
-        // 3. The assistant.
+        // 3. "Start the morning report". A program that is called that comes first.
+        if (_macros.MatchStarted(evt.Transcript) is { } started)
+        {
+            await RunRoutineAsync(started, evt.Transcript);
+            return;
+        }
+
+        // 4. The assistant.
         await AskAssistantAsync(evt.Transcript, world);
     }
+
+    private async Task RunRoutineAsync(MacroDefinition routine, string said)
+    {
+        var clock = Stopwatch.StartNew();
+        var (steps, name) = (MacroStore.BindParameters(routine, null), MacroStore.Phrases(routine)[0]);
+        var stop = new CancellationTokenSource();
+        Interlocked.Exchange(ref _routine, stop)?.Cancel();
+
+        // Two at once would fight over the windows, and this is what the user wants now.
+        var work = new Work(name);
+        Volatile.Write(ref _work, work);
+        Say(Face.Working, name);
+        _assistant.Cancel();
+        for (var i = 0; i < 120 && _assistant.IsBusy && !stop.IsCancellationRequested; i++) await Task.Delay(25);
+
+        var came = await _executor.ExecuteBatchAsync(new ActionBatchRequest(steps, IntentSummary: name, PatienceMs: MacroStore.PatienceMs), _safetyMode, _config, stop.Token);
+        _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "routine_run", _safetyMode.ToString(), "", "", name, came.Succeeded, $"{clock.ElapsedMilliseconds}ms: {came.Summary}"));
+        Interlocked.CompareExchange(ref _work, null, work);
+        // Something else has been asked since, and the screen is for that.
+        if (Interlocked.CompareExchange(ref _routine, null, stop) != stop) return;
+
+        var isStuck = came is { Succeeded: false, InterruptedByHuman: false, EmergencyStopped: false, ConfirmationDenied: false, UacBlocked: false, Outcomes: [.., { Status: not "hard_blocked" }] };
+        if (isStuck && AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is not null && _worldModel.ForceRefreshNow() is { ActiveWindow: not { IsPrivacyExcluded: true } } now)
+        {
+            // Programs change. The assistant sees what is there now, and finds another way for the rest.
+            var well = came.Outcomes.TakeWhile(o => o.Executed).Count();
+            int? unsure = came.Outcomes[^1] is { Status: "window_gone" } or { Executed: true, Verified: false } ? came.Outcomes.Count - 1 : null;
+            await AskAssistantAsync(said, now, AssistantPrompt.Rest(name, steps, well, came.Summary, unsure));
+        }
+        else Finish(came, name, byVoice: true);
+    }
+
+    /// <summary>Why a routine cannot be started by saying this, or null.</summary>
+    private string? RoutineProblem(string phrase, WorldSnapshot world) =>
+        MacroStore.Problem(phrase, _config.WakePhrase) ??
+        (LocalIntentRouter.TryMatch(phrase, world.VisibleWindows, null, _memory, _apps.Current) is not null ? $"“{phrase.Trim()}” already means something else. Take another name." : null);
+
+    private void SaveRoutine(string phrase, IReadOnlyList<ActionStep> steps, WorldSnapshot world)
+    {
+        if (RoutineProblem(phrase, world) is { } problem)
+        {
+            Answer($"“{phrase}” does not work as a name", problem);
+            return;
+        }
+        var before = _macros.MatchVoiceTrigger(phrase);
+        var saved = _macros.SaveMacro(phrase, PlainWords.Steps(steps), [phrase], steps);
+        _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "routine_saved", _safetyMode.ToString(), "", "", phrase, true));
+        _visualState = RestingState;
+        _voice.KeepAwake();
+        Say(Face.Done, $"Saved{(before is null ? "" : " instead of the old one")}. Say “{phrase}” to have it done again.", ("Undo", () =>
+        {
+            _macros.Delete(saved.Name);
+            if (before is not null) _macros.Restore(before);
+            RoutinesChanged();
+            Say(Face.Done, before is null ? "Not saved" : "The old one is back");
+        }));
+        RoutinesChanged();
+    }
+
+    private void RoutinesChanged() => Dispatcher.BeginInvoke(() => _routinesWindow?.Refresh());
 
     /// <param name="more">What the assistant has to know besides, such as how far a routine came.</param>
     private async Task AskAssistantAsync(string said, WorldSnapshot world, string? more = null)
@@ -464,7 +532,7 @@ public partial class App : Application, ISettingsHost
             // Few controls to read means that what matters is drawn and not described. Of a private window there is nothing to see.
             var controls = world.ActiveUiTree is { Elements.Count: > 0 } tree ? UiTreeFormatter.ToCompactText(tree) : null;
             var picture = world.ActiveWindow is { IsPrivacyExcluded: false } && (Questions.IsAboutLooks(said) || world.ActiveUiTree is not { Elements.Count: >= 6 }) ? Photograph() : null;
-            return new AssistantRequest(AssistantPrompt.Request(said, world, _memory.FormatCompactPromptHeader(), controls, picture is not null) + (more is null ? "" : $"\n\n{more}"), AssistantPrompt.Rules, thought, picture);
+            return new AssistantRequest(AssistantPrompt.Request(said, world, _memory.FormatCompactPromptHeader(), controls, picture is not null, [.. _macros.ListAll().Select(m => MacroStore.Phrases(m)[0])]) + (more is null ? "" : $"\n\n{more}"), AssistantPrompt.Rules, thought, picture);
         }
 
         void Log(string what, bool well, string came) => _audit.Log(new AuditEntry(
@@ -607,6 +675,24 @@ public partial class App : Application, ISettingsHost
         }
         _activity.Activate();
     }
+
+    /// <summary>Shows what came of something an assistant did, unless it was taken back meanwhile.</summary>
+    private void Came(ActionBatchResult result, string what, CancellationToken stopping, CancellationToken gone)
+    {
+        if (stopping.IsCancellationRequested) return;
+        if (!gone.IsCancellationRequested) { Finish(result, what); return; }
+        // The one who asked has gone, and nobody else will say that it is over.
+        if (!_assistant.IsBusy) Say(Face.Rest);
+    }
+
+    /// <summary>A routine as an assistant may know it: what it does, and not what is typed.</summary>
+    private static JsonNode ToTell(MacroDefinition routine) => new JsonObject
+    {
+        ["name"] = routine.Name,
+        ["say"] = new JsonArray([.. MacroStore.Phrases(routine).Select(p => (JsonNode)p)]),
+        ["description"] = routine.Description,
+        ["steps"] = new JsonArray([.. routine.Steps.Select(s => (JsonNode)PlainWords.Step(s, null, null))])
+    };
 
     void ISettingsHost.ShowRoutines()
     {
@@ -785,7 +871,7 @@ public partial class App : Application, ISettingsHost
                     using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, stopping);
                     var res = await _executor.ExecuteBatchAsync(breq, _safetyMode, cfg, either.Token);
                     _ = Task.Run(() => _worldModel.ForceRefreshNow());
-                    if (!stopping.IsCancellationRequested) Finish(res, breq.IntentSummary ?? "Done");
+                    Came(res, breq.IntentSummary ?? "Done", stopping, ct);
                     return new IpcResponse(req.Id, true, IpcSerializer.ToNode(res));
                 }
 
@@ -883,9 +969,7 @@ public partial class App : Application, ISettingsHost
 
                 case IpcMethods.MacroList:
                 {
-                    var ws = req.Params?["workspacePath"]?.GetValue<string>();
-                    var list = _macros.ListAll(ws);
-                    return new IpcResponse(req.Id, true, IpcSerializer.ToNode(list));
+                    return new IpcResponse(req.Id, true, new JsonArray([.. _macros.ListAll().Select(ToTell)]));
                 }
 
                 case IpcMethods.MacroRun:
@@ -895,7 +979,7 @@ public partial class App : Application, ISettingsHost
                     if (string.IsNullOrWhiteSpace(name))
                         return new IpcResponse(req.Id, false, null, "Macro name is required.");
 
-                    var macro = _macros.FindByName(name, ws);
+                    var macro = _macros.FindByName(name);
                     if (macro is null)
                         return new IpcResponse(req.Id, false, null, $"Macro '{name}' not found.");
 
@@ -909,7 +993,7 @@ public partial class App : Application, ISettingsHost
                         _safetyMode,
                         cfg,
                         either.Token);
-                    if (!stopping.IsCancellationRequested) Finish(res, MacroStore.Phrases(macro)[0]);
+                    Came(res, MacroStore.Phrases(macro)[0], stopping, ct);
                     return new IpcResponse(req.Id, true, IpcSerializer.ToNode(res));
                 }
 
@@ -918,17 +1002,16 @@ public partial class App : Application, ISettingsHost
                     var name = req.Params?["name"]?.GetValue<string>() ?? "recorded-macro";
                     var desc = req.Params?["description"]?.GetValue<string>() ?? "Distilled Windfall macro";
                     var triggers = IpcSerializer.FromNode<List<string>>(req.Params?["voiceTriggers"]) ?? [];
-                    var ws = req.Params?["workspacePath"]?.GetValue<string>();
-                    var saveToProject = req.Params?["saveToProject"]?.GetValue<bool>() ?? false;
                     var steps = _macros.LastSteps(req.Params?["requests"]?.GetValue<int>() ?? 1);
                     if (steps.Count == 0)
-                        return new IpcResponse(req.Id, false, null, "Nothing has been done yet that could be saved.");
+                        return new IpcResponse(req.Id, false, null, "Nothing was done on the screen for their last request, so there is nothing to save. If they mean an earlier one, give a larger number in requests.");
                     if (triggers.Count == 0) triggers = [name];
-                    if (triggers.Select(MacroStore.Problem).FirstOrDefault(p => p is not null) is { } problem)
+                    if (triggers.Select(t => RoutineProblem(t, _worldModel.Current)).FirstOrDefault(p => p is not null) is { } problem)
                         return new IpcResponse(req.Id, false, null, problem);
 
-                    var saved = _macros.SaveMacro(name, desc, triggers, steps, ws, saveToProject);
-                    return new IpcResponse(req.Id, true, IpcSerializer.ToNode(saved));
+                    var saved = _macros.SaveMacro(name, desc, triggers, steps);
+                    RoutinesChanged();
+                    return new IpcResponse(req.Id, true, ToTell(saved));
                 }
 
                 case IpcMethods.MemoryList:

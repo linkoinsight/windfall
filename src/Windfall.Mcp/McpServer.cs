@@ -255,8 +255,8 @@ public sealed class McpStdioServer
             """{"type":"object","required":["text"],"properties":{"text":{"type":"string"},"userRequestedAloud":{"type":"boolean","default":false}}}"""),
 
         Tool("desktop_macro_list",
-            "List the routines the user has saved, with their steps.",
-            """{"type":"object","properties":{"workspacePath":{"type":"string"}}}"""),
+            "List the routines the user has saved: what they say to start each, and what it does.",
+            """{"type":"object","properties":{}}"""),
 
         Tool("desktop_macro_run",
             "Run a saved routine by name. It asks before risky steps, like everything else.",
@@ -264,7 +264,7 @@ public sealed class McpStdioServer
 
         Tool("desktop_macro_save_last",
             "Save what was just done as a routine the user starts by saying its name. Use it when they ask to save, remember or repeat it. It runs on the computer without a model, checks every step, and hands over to the assistant when a step no longer fits. Give the name in the user's own words and language, also in voiceTriggers. 'requests' is how many of their latest requests it covers: 1 unless they say more.",
-            """{"type":"object","required":["name","description"],"properties":{"name":{"type":"string"},"description":{"type":"string"},"voiceTriggers":{"type":"array","items":{"type":"string"}},"requests":{"type":"integer","minimum":1,"maximum":10,"default":1},"saveToProject":{"type":"boolean","default":false},"workspacePath":{"type":"string"}}}"""),
+            """{"type":"object","required":["name","description"],"properties":{"name":{"type":"string"},"description":{"type":"string"},"voiceTriggers":{"type":"array","items":{"type":"string"}},"requests":{"type":"integer","minimum":1,"maximum":10,"default":1}}}"""),
 
         Tool("desktop_memory_list",
             "List Windfall's persistent cross-session user memory facts and custom site shortcuts.",

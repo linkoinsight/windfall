@@ -27,6 +27,7 @@ public sealed class TrustOnRealWindowTests : IDisposable
     private readonly UiTreeInspector _inspector;
     private readonly InputExecutor _executor;
     private readonly MacroStore _macros = new();
+    private readonly GlobalInputGuard _guard = new();
     private readonly string _auditPath = Path.Combine(Path.GetTempPath(), $"windfall-test-{Guid.NewGuid():N}.jsonl");
     private readonly List<string> _questions = [];
     private bool _answer;
@@ -34,7 +35,7 @@ public sealed class TrustOnRealWindowTests : IDisposable
     public TrustOnRealWindowTests()
     {
         _inspector = new UiTreeInspector(_registry);
-        _executor = new InputExecutor(_registry, _inspector, new ScreenCapturer(_registry), new RiskPolicyEngine(), new GlobalInputGuard(), new AuditLogger(_auditPath), _macros)
+        _executor = new InputExecutor(_registry, _inspector, new ScreenCapturer(_registry), new RiskPolicyEngine(), _guard, new AuditLogger(_auditPath), _macros)
         {
             ConfirmationHandler = (_, decision, _, _) =>
             {
@@ -249,8 +250,9 @@ public sealed class TrustOnRealWindowTests : IDisposable
         Assert.Null(step.ElementId);
     }
 
-    private Task<ActionBatchResult> Again(int patience, params ActionStep[] steps) =>
-        _executor.ExecuteBatchAsync(new ActionBatchRequest(steps, PatienceMs: patience), SafetyMode.TieredLive, new WindfallConfig());
+    private Task<ActionBatchResult> Again(int patience, params ActionStep[] steps) => Again(patience, CancellationToken.None, steps);
+    private Task<ActionBatchResult> Again(int patience, CancellationToken stop, params ActionStep[] steps) =>
+        _executor.ExecuteBatchAsync(new ActionBatchRequest(steps, PatienceMs: patience), SafetyMode.TieredLive, new WindfallConfig(), stop);
 
     [Fact]
     public async Task ARoutine_WaitsForAButtonThatIsNotThereYet()
@@ -265,6 +267,44 @@ public sealed class TrustOnRealWindowTests : IDisposable
         _window.Run(w => w.Save.Visibility = Visibility.Visible);
         Assert.True((await running).Succeeded);
         Assert.Equal(["Spara"], _window.PressedSoFar());
+    }
+
+    [Fact]
+    public async Task ARoutine_PressesOnlyWhatIsCalledJustThat()
+    {
+        _window.Run(w => w.Save.Content = "Spara som");
+        var close = new ActionStep(ActionKind.InvokeOrClickId, TargetName: "Spara", WindowHandle: _window.Handle);
+        Assert.Equal("element_not_found", (await Again(300, close)).Outcomes[0].Status);
+        Assert.Equal("element_not_found", (await Again(300, close with { TargetName = "Spara som", ControlType = "CheckBox" })).Outcomes[0].Status);
+        Assert.Empty(_window.PressedSoFar());
+        Assert.True((await Again(300, close with { TargetName = "Spara som" })).Succeeded);
+        Assert.Equal(["Spara som"], _window.PressedSoFar());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ARoutineThatIsTakenBackWhileItWaits_PressesNothing(bool byEsc)
+    {
+        _window.Run(w => w.Save.Visibility = Visibility.Collapsed);
+        using var stop = new CancellationTokenSource();
+        var running = Again(8000, stop.Token, new ActionStep(ActionKind.InvokeOrClickId, TargetName: "Spara", WindowHandle: _window.Handle));
+        await Task.Delay(500);
+        if (byEsc) _guard.TriggerEmergencyStop("test"); else stop.Cancel();
+        _window.Run(w => w.Save.Visibility = Visibility.Visible);
+        var came = await running;
+        Assert.False(came.Succeeded);
+        Assert.Equal(byEsc, came.EmergencyStopped);
+        Assert.Empty(came.Outcomes);
+        Assert.Empty(_window.PressedSoFar());
+    }
+
+    [Fact]
+    public async Task WhatWasDoneBeforeItStopped_CanStillBeSaved()
+    {
+        _macros.NewRequest();
+        Assert.False((await Do(new ActionStep(ActionKind.InvokeOrClickId, TargetName: "Spara", WindowHandle: _window.Handle), new ActionStep(ActionKind.InvokeOrClickId, TargetName: "Finns inte", WindowHandle: _window.Handle))).Succeeded);
+        Assert.Equal("Spara", Assert.Single(_macros.LastSteps()).TargetName);
     }
 
     [Fact]

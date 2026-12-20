@@ -115,7 +115,7 @@ public sealed partial class RiskPolicyEngine
         ActionContext context)
     {
         // 1. Read-only / wait steps are always safe.
-        if (step.Kind is ActionKind.WaitMs or ActionKind.WaitUiChange or ActionKind.HoverId or ActionKind.HoverXy)
+        if (step.Kind is ActionKind.WaitMs or ActionKind.WaitUiChange)
         {
             return new RiskDecision(RiskTier.ReadOnly, true, false, false, "Non-mutating observation/wait step.");
         }
@@ -146,6 +146,10 @@ public sealed partial class RiskPolicyEngine
                 RequiresConfirmation: false,
                 Reason: $"Hard-blocked: window '{targetWindow.Title}' ({targetWindow.ProcessName}) is protected by Privacy Shield.");
         }
+
+        // Pointing at something changes nothing.
+        if (step.Kind is ActionKind.HoverId or ActionKind.HoverXy)
+            return new RiskDecision(RiskTier.ReadOnly, true, false, false, "Non-mutating observation/wait step.");
 
         // 4. Classify mutation risk tier.
         var (tier, reason) = ClassifyMutation(step, targetElement, targetWindow, config, context);

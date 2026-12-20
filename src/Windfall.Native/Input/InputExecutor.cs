@@ -117,18 +117,19 @@ public sealed partial class InputExecutor
 
         StateChangedHandler?.Invoke(AgentVisualState.Acting, request.IntentSummary ?? "Working");
         _guard.BeginAgentActionWindow();
+        var isRoutine = request.PatienceMs > 0;
+        var i = 0;
 
         try
         {
-            for (var i = 0; i < request.Steps.Count; i++)
+            for (; i < request.Steps.Count; i++)
             {
-                if (ct.IsCancellationRequested || _guard.IsEmergencyStopped)
-                    return Finish(false, false, true, false, false, batchClock.ElapsedMilliseconds, "Halted by emergency stop (Esc x2).", outcomes);
-
-                if (_guard.IsHumanInterrupted)
-                    return Finish(false, true, false, false, false, batchClock.ElapsedMilliseconds, "Paused — Human Wins.", outcomes);
+                if (Halted() is { } before) return before;
 
                 var step = AsTypedText(request.Steps[i]);
+                // Which browser it was shows in the steps after it, and they belong in the same one.
+                if (isRoutine && step.Kind == ActionKind.OpenUrl && string.IsNullOrWhiteSpace(step.AppOrTitle))
+                    step = step with { AppOrTitle = RiskPolicyEngine.BrowserProgram(request.Steps.Skip(i + 1).Select(s => s.Program).FirstOrDefault(p => p is not null) ?? "") };
 
                 // Keys and text without a target go to the window the user was in when they asked, not to whatever came up since.
                 if (effectiveMode != SafetyMode.DryRun && await BringBackAsync(step, expectedWindow, config, ct) is { } lost)
@@ -137,26 +138,34 @@ public sealed partial class InputExecutor
                     return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, lost, outcomes);
                 }
 
-                if (effectiveMode != SafetyMode.DryRun && step.Program is { Length: > 0 } program && await ComeToAsync(program, request.PatienceMs, config, ct) is { } elsewhere)
-                {
-                    outcomes.Add(Refusal(i, step, "wrong_window", elsewhere));
-                    return Finish(false, _guard.IsHumanInterrupted, _guard.IsEmergencyStopped, false, false, batchClock.ElapsedMilliseconds, elsewhere, outcomes);
-                }
-
                 // In a routine, a place on the screen says nothing about what is there today.
-                if (request.PatienceMs > 0 && step.X is not null && IsClickOrDrag(step.Kind))
+                if (isRoutine && step.X is not null && step.Kind is not (ActionKind.Scroll or ActionKind.HoverXy))
                 {
                     const string place = "Nothing done: this step was a place on the screen without a name, and what is there today is not known.";
                     outcomes.Add(Refusal(i, step, "only_a_place", place));
                     return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, place, outcomes);
                 }
 
-                var target = ResolveTarget(step, config);
-                for (var waited = Stopwatch.StartNew(); target.Status is "element_not_found" or "element_gone" && waited.ElapsedMilliseconds < request.PatienceMs && !ct.IsCancellationRequested && !CheckInterrupted();)
+                var program = effectiveMode != SafetyMode.DryRun && step.Program is { Length: > 0 } its ? its : null;
+                var waited = Stopwatch.StartNew();
+                Target target;
+                while (true)
                 {
+                    // Looked at every time: something else can have come in front since the last.
+                    if (program is not null && await ComeToAsync(program, Math.Max(0, request.PatienceMs - (int)waited.ElapsedMilliseconds), config, ct) is { } elsewhere)
+                    {
+                        if (Halted() is { } there) return there;
+                        outcomes.Add(Refusal(i, step, "wrong_window", elsewhere));
+                        return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, elsewhere, outcomes);
+                    }
+                    target = ResolveTarget(step, config, isRoutine);
+                    if (program is not null && target.Window is { } found && !found.ProcessName.Equals(program, StringComparison.OrdinalIgnoreCase))
+                        target = Target.Refuse("element_not_found", $"Nothing done: another program came in front of {program}.", target.Element, found);
+                    if (target.Status is not ("element_not_found" or "element_gone") || waited.ElapsedMilliseconds >= request.PatienceMs) break;
                     await Task.Delay(150, ct);
-                    target = ResolveTarget(step, config);
+                    if (Halted() is { } meanwhile) return meanwhile;
                 }
+                if (Halted() is { } byNow) return byNow;
                 if (target.Refusal is not null)
                 {
                     outcomes.Add(Refusal(i, step, target.Status, target.Refusal, target.Element?.Bounds));
@@ -216,7 +225,7 @@ public sealed partial class InputExecutor
                     _guard.BeginAgentActionWindow();
 
                     // The yes was for what was on the screen when the question came up. Anything else needs a new question.
-                    var again = await SameTargetAfterWaitAsync(step, target, config, ct);
+                    var again = await SameTargetAfterWaitAsync(step, target, config, isRoutine, ct);
                     if (again.Refusal is null && _riskEngine.Evaluate(step, again.Element, again.Window, effectiveMode, config, again.Context) is var afterwards &&
                         (afterwards.HardBlocked || afterwards.Tier != decision.Tier || afterwards.Reason != decision.Reason))
                         again = Target.Refuse("changed_while_waiting", "Nothing done: what the question was about changed while it was open. Look at the window again.", targetEl, window);
@@ -228,6 +237,8 @@ public sealed partial class InputExecutor
                     target = again;
                 }
 
+                // The last moment at which a hand on the mouse still counts.
+                if (Halted() is { } last) return last;
                 var stepOutcome = await ExecuteSingleStepAsync(i, step, target, i + 1 < request.Steps.Count, config, ct);
                 outcomes.Add(stepOutcome);
 
@@ -252,9 +263,6 @@ public sealed partial class InputExecutor
                     expectedWindow = nint.Zero;
             }
 
-            if (executedStepsForRecorder.Count > 0)
-                _macros.RecordSuccessfulSteps(executedStepsForRecorder);
-
             var ms = batchClock.ElapsedMilliseconds;
             var unseen = outcomes.LastOrDefault(o => o.Verified == false);
             var doneLabel = unseen is not null ? $"{unseen.Detail} ({ms} ms)"
@@ -266,13 +274,27 @@ public sealed partial class InputExecutor
         catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or TimeoutException)
         {
             // The program closed or redrew itself halfway. What had been done by then is in the outcomes.
-            return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, $"Stopped: the window went away or stopped answering ({ex.Message.Trim()}).", outcomes);
+            var gone = $"Stopped: the window went away or stopped answering ({ex.Message.Trim()}).";
+            if (outcomes.Count == i && i < request.Steps.Count) outcomes.Add(Refusal(i, request.Steps[i], "window_gone", gone));
+            return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, gone, outcomes);
+        }
+        catch (OperationCanceledException)
+        {
+            return Halted() ?? Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, "Stopped.", outcomes);
         }
         finally
         {
+            // Also when it did not come all the way: what was done was done, and the rest comes in the next round.
+            if (executedStepsForRecorder.Count > 0) _macros.RecordSuccessfulSteps(executedStepsForRecorder);
             _guard.EndAgentActionWindow();
             GlobalInputGuard.ReleaseAllModifierKeys();
         }
+
+        ActionBatchResult? Halted() =>
+            _guard.IsEmergencyStopped ? Finish(false, false, true, false, false, batchClock.ElapsedMilliseconds, "Halted by emergency stop (Esc x2).", outcomes)
+            : _guard.IsHumanInterrupted ? Finish(false, true, false, false, false, batchClock.ElapsedMilliseconds, "Paused — Human Wins.", outcomes)
+            : ct.IsCancellationRequested ? Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, "Stopped: the user has taken back what they asked for.", outcomes)
+            : null;
     }
 
     /// <summary>Waits until the program a step belongs to is in front, and brings it there if it is open somewhere else.</summary>
@@ -288,6 +310,7 @@ public sealed partial class InputExecutor
             if (!fetched && waited.ElapsedMilliseconds >= Math.Min(700, patienceMs))
             {
                 fetched = true;
+                if (!IsRunning(program)) return $"Nothing done: {program} is not open, and that is where this step belongs.";
                 if (WindowEnumerator.ListVisibleWindows(config).FirstOrDefault(w => !w.IsPrivacyExcluded && w.ProcessName.Equals(program, StringComparison.OrdinalIgnoreCase)) is { } there &&
                     WindowEnumerator.FocusWindow(new nint(there.Handle)) && await WaitUntilForegroundAsync(new nint(there.Handle), 500, ct)) return null;
             }
@@ -296,11 +319,16 @@ public sealed partial class InputExecutor
         }
     }
 
+    private static bool IsRunning(string program)
+    {
+        var processes = Process.GetProcessesByName(program);
+        foreach (var process in processes) process.Dispose();
+        return processes.Length > 0;
+    }
+
     private static bool IsClick(ActionKind kind) => kind is
         ActionKind.ClickId or ActionKind.InvokeOrClickId or ActionKind.ClickSemantic or ActionKind.DoubleClickId or ActionKind.RightClickId or
         ActionKind.ClickXy or ActionKind.DoubleClickXy or ActionKind.RightClickXy;
-
-    private static bool IsClickOrDrag(ActionKind kind) => IsClick(kind) || kind == ActionKind.Drag;
 
     /// <summary>True for a step that names no control of its own: keys and text go to the cursor, and coordinates to whatever is there.</summary>
     private static bool GoesWhereverThingsAre(ActionStep step) =>
@@ -332,13 +360,14 @@ public sealed partial class InputExecutor
             new(element, window, new ActionContext(), status, why);
     }
 
-    private Target ResolveTarget(ActionStep step, WindfallConfig config)
+    /// <param name="exactly">For a step nobody has looked at since it was saved: the control has to be called just that, and "Send feedback" is not "Send".</param>
+    private Target ResolveTarget(ActionStep step, WindfallConfig config, bool exactly = false)
     {
         if (TakesElement(step.Kind) && step.ElementId is int id)
             return ResolveNumber(step, id, config);
 
         if (TakesElement(step.Kind) && !string.IsNullOrWhiteSpace(step.TargetName))
-            return ResolveName(step.TargetName, step.ControlType, step.WindowHandle, config);
+            return ResolveName(step.TargetName, step.ControlType, step.WindowHandle, config, exactly);
 
         if (step.Kind is ActionKind.ClickId or ActionKind.InvokeOrClickId or ActionKind.ClickSemantic or ActionKind.DoubleClickId or ActionKind.RightClickId or ActionKind.HoverId)
             return Target.Refuse("invalid_args", "Nothing done: the step does not say which control to use. Give its number or its name.");
@@ -413,7 +442,7 @@ public sealed partial class InputExecutor
             shown, found.Window);
     }
 
-    private Target ResolveName(string name, string? controlType, long? windowHandle, WindfallConfig config)
+    private Target ResolveName(string name, string? controlType, long? windowHandle, WindfallConfig config, bool exactly = false)
     {
         var snapshot = _registry.LatestSnapshot;
         var wanted = windowHandle is > 0 ? windowHandle.Value : NativeMethods.GetForegroundWindow().ToInt64();
@@ -426,6 +455,7 @@ public sealed partial class InputExecutor
                 snapshot = _inspector.InspectWindow(wanted, config, maxDepth: 20, maxElements: 220);
 
             var matches = LocalIntentRouter.FindBestMatches(name, snapshot, controlType)
+                .Where(m => !exactly || ((m.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || m.AutomationId == name) && (controlType is null || m.ControlType.Equals(controlType, StringComparison.OrdinalIgnoreCase))))
                 .Select(m => _registry.Check(m.Id))
                 .Where(c => c.State == ElementState.Present)
                 .ToArray();
@@ -460,7 +490,7 @@ public sealed partial class InputExecutor
     }
 
     /// <summary>Checks, after the user has said yes, that the yes still applies to what is on the screen.</summary>
-    private async Task<Target> SameTargetAfterWaitAsync(ActionStep step, Target before, WindfallConfig config, CancellationToken ct)
+    private async Task<Target> SameTargetAfterWaitAsync(ActionStep step, Target before, WindfallConfig config, bool exactly, CancellationToken ct)
     {
         if (RiskPolicyEngine.UsesKeyboard(step) && before.Element is null && before.Window is not null)
         {
@@ -473,7 +503,7 @@ public sealed partial class InputExecutor
             }
         }
 
-        var now = ResolveTarget(step, config);
+        var now = ResolveTarget(step, config, exactly);
         if (now.Refusal is not null)
             return now;
 

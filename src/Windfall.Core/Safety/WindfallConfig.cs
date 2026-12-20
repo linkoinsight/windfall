@@ -103,7 +103,6 @@ public sealed record WindfallConfig
 
     public IReadOnlyList<string> ProtectedControlPatterns { get; init; } = [];
     public IReadOnlyList<string> DefaultTargetApps { get; init; } = [];
-    public string? ProjectMacrosDir { get; init; }
 }
 
 public sealed record ProjectWindfallConfig
@@ -113,7 +112,6 @@ public sealed record ProjectWindfallConfig
     public IReadOnlyList<string>? PrivacyExcludeTitlePatterns { get; init; }
     public IReadOnlyList<string>? ProtectedControlPatterns { get; init; }
     public SafetyMode? DefaultSafetyMode { get; init; }
-    public string? MacrosDir { get; init; }
 }
 
 public static class WindfallPaths
@@ -184,7 +182,7 @@ public static class ConfigLoader
                     var proj = JsonSerializer.Deserialize<ProjectWindfallConfig>(
                         File.ReadAllText(projectConfigPath), JsonOptions);
                     if (proj is not null)
-                        config = Merge(config, proj, Path.GetDirectoryName(Path.GetDirectoryName(projectConfigPath))!);
+                        config = Merge(config, proj);
                 }
                 catch
                 {
@@ -247,7 +245,7 @@ public static class ConfigLoader
         return null;
     }
 
-    private static WindfallConfig Merge(WindfallConfig baseCfg, ProjectWindfallConfig proj, string projectRoot)
+    private static WindfallConfig Merge(WindfallConfig baseCfg, ProjectWindfallConfig proj)
     {
         var excludeProcs = baseCfg.PrivacyExcludeProcesses
             .Concat(proj.PrivacyExcludeProcesses ?? [])
@@ -264,18 +262,13 @@ public static class ConfigLoader
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        var macrosDir = proj.MacrosDir is not null
-            ? Path.GetFullPath(Path.Combine(projectRoot, proj.MacrosDir))
-            : Path.Combine(projectRoot, ".agents", "windfall-macros");
-
         return baseCfg with
         {
             DefaultSafetyMode = proj.DefaultSafetyMode ?? baseCfg.DefaultSafetyMode,
             DefaultTargetApps = proj.DefaultTargetApps ?? baseCfg.DefaultTargetApps,
             PrivacyExcludeProcesses = excludeProcs,
             PrivacyExcludeTitlePatterns = excludeTitles,
-            ProtectedControlPatterns = protectedControls,
-            ProjectMacrosDir = macrosDir
+            ProtectedControlPatterns = protectedControls
         };
     }
 

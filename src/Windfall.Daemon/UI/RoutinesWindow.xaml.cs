@@ -20,7 +20,14 @@ public partial class RoutinesWindow : Window
         InitializeComponent();
         Look.Dress(this);
         MaxHeight = SystemParameters.WorkArea.Height;
-        foreach (var routine in store.ListAll().Where(r => r.Scope == "global")) Add(routine);
+        Refresh();
+    }
+
+    /// <summary>Shows what is saved now.</summary>
+    public void Refresh()
+    {
+        Lines.Children.Clear();
+        foreach (var routine in _store.ListAll()) Add(routine);
         if (Lines.Children.Count == 0) Lines.Children.Add(new DockPanel { Style = (Style)FindResource("Row"), Children = { new TextBlock { Style = (Style)FindResource("Why"), FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Text = "No saved routines yet" } } });
     }
 
@@ -37,6 +44,8 @@ public partial class RoutinesWindow : Window
         var remove = new Button { Style = (Style)FindResource("Side"), Content = "Remove" };
         AutomationProperties.SetName(remove, $"Remove {name}");
         var text = Text($"“{name}”", string.IsNullOrWhiteSpace(routine.Description) ? PlainWords.Steps(routine.Steps) : routine.Description);
+        // All of it, for those who want to know before they keep it or take it away.
+        text.ToolTip = string.Join("\n", routine.Steps.Select((s, i) => $"{i + 1}. {PlainWords.Step(s, null, null)}"));
         Lines.Children.Add(new DockPanel { Style = (Style)FindResource("Row"), Children = { remove, text } });
 
         var gone = false;

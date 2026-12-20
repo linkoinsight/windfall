@@ -37,6 +37,8 @@ public sealed partial record Activity(DateTimeOffset At, ActivityKind Kind, stri
                 return entry.Succeeded ? new Activity(at, ActivityKind.Done, PlainWords.Done(command), said) : new Activity(at, ActivityKind.Failed, command, said, detail);
             case "routine_run":
                 return new Activity(at, entry.Succeeded ? ActivityKind.Done : ActivityKind.Failed, entry.Summary, More: entry.Succeeded ? "Your routine" : detail);
+            case "routine_saved":
+                return new Activity(at, ActivityKind.Done, entry.Summary, More: "Saved as a routine");
             case "assistant_answered":
                 return new Activity(at, ActivityKind.Done, entry.Summary, More: detail is null ? null : $"{detail.Split(',')[0]} took care of it");
             case "assistant_stopped":

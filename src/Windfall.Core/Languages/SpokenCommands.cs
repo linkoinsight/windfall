@@ -12,7 +12,7 @@ public static class SpokenCommands
 
     private sealed record Language(
         string[] Polite, string[] And, string[] Unfinished, string[] Open, string[]? OpenEnd, string[] Switch, string[] Click, string[] Type, string[] Search,
-        Dictionary<string, string[]> Say, string[]? NotVerb = null);
+        Dictionary<string, string[]> Say, string[]? NotVerb = null, string[]? SaveAs = null);
 
     private static readonly IReadOnlyDictionary<string, Language> All = Load();
 
@@ -36,6 +36,8 @@ public static class SpokenCommands
     private static readonly string[][] TypeVerbs = Phrases(l => l.Type);
     private static readonly string[][] PressEnter = Phrases(l => l.Say.GetValueOrDefault("press enter", []));
     private static readonly string[][] Renames = Phrases(l => l.Say.GetValueOrDefault(Rename, []));
+    private static readonly string[][] SaveAs = Phrases(l => l.SaveAs ?? []);
+    private static readonly HashSet<string> FileKinds = ["pdf", "doc", "docx", "word", "xls", "xlsx", "csv", "excel", "ppt", "pptx", "powerpoint", "txt", "html", "zip", "png", "jpg", "jpeg"];
     private static readonly HashSet<string> Unfinished = All.Values.SelectMany(l => l.Unfinished).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The languages with everyday commands of their own, as two-letter codes.</summary>
@@ -128,12 +130,19 @@ public static class SpokenCommands
     }
 
     /// <summary>The new name in "byt väckningsord till Jarvis", or null when the sentence asks for something else.</summary>
-    public static string? NewWakePhrase(string? transcript)
+    public static string? NewWakePhrase(string? transcript) => After(Renames, transcript);
+
+    /// <summary>The name in "save that as morning report", or null. With "this" it would be a document that is meant, and that is another matter.</summary>
+    public static string? RoutineName(string? transcript) =>
+        // "Save that as a PDF" is about the file in front.
+        After(SaveAs, transcript) is { } name && !Letters.Words(name).Any(w => FileKinds.Contains(w.Text)) ? name : null;
+
+    private static string? After(string[][] beginnings, string? transcript)
     {
         var words = WithoutCourtesy(Letters.Words(transcript));
-        foreach (var rename in Renames)
-            if (words.Count > rename.Length && StartsWith(words, 0, rename))
-                return transcript![words[rename.Length].Start..words[^1].End];
+        foreach (var beginning in beginnings)
+            if (words.Count > beginning.Length && StartsWith(words, 0, beginning))
+                return transcript![words[beginning.Length].Start..words[^1].End];
         return null;
     }
 
