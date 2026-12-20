@@ -15,5 +15,6 @@
     <ProjectReference Include="..\..\src\Windfall.Native\Windfall.Native.csproj" />
     <ProjectReference Include="..\..\src\Windfall.Audio\Windfall.Audio.csproj" />
     <ProjectReference Include="..\..\src\Windfall.Daemon\Windfall.Daemon.csproj" />
+    <ProjectReference Include="..\..\src\Windfall.Mcp\Windfall.Mcp.csproj" />
   </ItemGroup>
 </Project>

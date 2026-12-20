@@ -9,9 +9,11 @@ namespace Windfall.Mcp;
 public sealed class WindfallPipeClient
 {
     private readonly string? _daemonExePath;
+    private readonly string _name;
 
-    public WindfallPipeClient(string? daemonExePath = null)
+    public WindfallPipeClient(string? daemonExePath = null, string name = IpcConstants.PipeName)
     {
+        _name = name;
         _daemonExePath = daemonExePath ?? FindSiblingDaemonExe();
     }
 
@@ -51,9 +53,9 @@ public sealed class WindfallPipeClient
         }
     }
 
-    private static async Task<IpcResponse> SendOnceAsync(IpcRequest req, int timeoutMs, CancellationToken ct)
+    private async Task<IpcResponse> SendOnceAsync(IpcRequest req, int timeoutMs, CancellationToken ct)
     {
-        await using var pipe = new NamedPipeClientStream(".", IpcConstants.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        await using var pipe = new NamedPipeClientStream(".", _name, PipeDirection.InOut, PipeOptions.Asynchronous);
         await pipe.ConnectAsync(timeoutMs, ct);
 
         using var writer = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };

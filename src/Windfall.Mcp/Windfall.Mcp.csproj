@@ -6,6 +6,7 @@
     <AssemblyName>Windfall.Mcp</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Windfall.Tests" />
     <ProjectReference Include="..\Windfall.Core\Windfall.Core.csproj" />
   </ItemGroup>
 </Project>

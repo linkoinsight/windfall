@@ -17,11 +17,13 @@ public sealed class WindfallPipeServer : IDisposable
 {
     private readonly Func<IpcRequest, CancellationToken, Task<IpcResponse>> _handler;
     private readonly CancellationTokenSource _cts = new();
+    private readonly string _name;
     private Task? _acceptLoop;
 
-    public WindfallPipeServer(Func<IpcRequest, CancellationToken, Task<IpcResponse>> handler)
+    public WindfallPipeServer(Func<IpcRequest, CancellationToken, Task<IpcResponse>> handler, string name = IpcConstants.PipeName)
     {
         _handler = handler;
+        _name = name;
     }
 
     public void Start()
@@ -61,22 +63,26 @@ public sealed class WindfallPipeServer : IDisposable
         using (var reader = new StreamReader(pipe, Encoding.UTF8, leaveOpen: true))
         await using (var writer = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true })
         {
+            async Task<string?> NextAsync()
+            {
+                try { return await reader.ReadLineAsync(ct); }
+                catch { return null; }
+            }
+
+            var next = NextAsync();
             while (!ct.IsCancellationRequested && pipe.IsConnected)
             {
-                string? line;
-                try
-                {
-                    line = await reader.ReadLineAsync(ct);
-                }
-                catch
-                {
-                    break;
-                }
-
+                var line = await next;
                 if (line is null)
                     break;
+                next = NextAsync();
                 if (string.IsNullOrWhiteSpace(line))
                     continue;
+
+                // When the one who asked goes away, so does what was asked for, along with a question that is still on the screen.
+                using var asked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                var isAnswered = false;
+                _ = next.ContinueWith(said => { if (said.Result is null && !Volatile.Read(ref isAnswered)) asked.Cancel(); }, TaskScheduler.Default);
 
                 IpcResponse resp;
                 try
@@ -88,13 +94,14 @@ public sealed class WindfallPipeServer : IDisposable
                     }
                     else
                     {
-                        resp = await _handler(req, ct);
+                        resp = await _handler(req, asked.Token);
                     }
                 }
                 catch (Exception ex)
                 {
                     resp = new IpcResponse("0", false, null, ex.Message);
                 }
+                Volatile.Write(ref isAnswered, true);
 
                 try
                 {
@@ -108,7 +115,7 @@ public sealed class WindfallPipeServer : IDisposable
         }
     }
 
-    private static NamedPipeServerStream CreateSecurePipe()
+    private NamedPipeServerStream CreateSecurePipe()
     {
         var security = new PipeSecurity();
         var currentUser = WindowsIdentity.GetCurrent().User;
@@ -121,7 +128,7 @@ public sealed class WindfallPipeServer : IDisposable
         }
 
         return NamedPipeServerStreamAcl.Create(
-            IpcConstants.PipeName,
+            _name,
             PipeDirection.InOut,
             NamedPipeServerStream.MaxAllowedServerInstances,
             PipeTransmissionMode.Byte,

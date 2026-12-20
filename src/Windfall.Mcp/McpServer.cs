@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading.Channels;
 using Windfall.Core.Formatting;
 using Windfall.Core.Ipc;
 using Windfall.Core.Models;
@@ -26,12 +28,35 @@ public sealed class McpStdioServer
     {
         Console.InputEncoding = Encoding.UTF8;
         Console.OutputEncoding = new UTF8Encoding(false);
+        await RunAsync(Console.In, Console.Out, ct);
+    }
 
-        while (!ct.IsCancellationRequested)
+    internal async Task RunAsync(TextReader from, TextWriter to, CancellationToken ct)
+    {
+        // Calls are carried out one after the other, as they came. What is said meanwhile is read all the same: that a call is taken back is said while it is being done.
+        var calls = Channel.CreateUnbounded<(JsonNode Id, JsonNode? Params, CancellationTokenSource Taken)>();
+        var waiting = new ConcurrentDictionary<string, CancellationTokenSource>();
+        var writing = new SemaphoreSlim(1, 1);
+        // An assistant that goes away closes its end. What it asked for goes with it, and so does a question that is still on the screen.
+        using var here = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var working = Task.Run(WorkAsync, CancellationToken.None);
+
+        try { await ReadAsync(); }
+        finally
         {
-            var line = await Console.In.ReadLineAsync(ct);
-            if (line is null) break;
-            if (string.IsNullOrWhiteSpace(line)) continue;
+            await here.CancelAsync();
+            calls.Writer.Complete();
+            await working;
+        }
+
+        async Task ReadAsync()
+        {
+            while (!ct.IsCancellationRequested && await from.ReadLineAsync(ct) is { } line) await HearAsync(line);
+        }
+
+        async Task HearAsync(string line)
+        {
+            if (string.IsNullOrWhiteSpace(line)) return;
 
             JsonNode? msg;
             try
@@ -40,17 +65,31 @@ public sealed class McpStdioServer
             }
             catch
             {
-                continue;
+                return;
             }
 
-            if (msg is not JsonObject) continue;
+            if (msg is not JsonObject) return;
             var id = msg["id"];
             var method = msg["method"] is JsonValue named && named.TryGetValue<string>(out var asked) ? asked : string.Empty;
             var @params = msg["params"];
 
             // Notifications (no id) require no response.
             if (id is null)
-                continue;
+            {
+                if (method == "notifications/cancelled" && @params is JsonObject about && about["requestId"] is { } taken && waiting.TryGetValue(taken.ToJsonString(), out var call))
+                {
+                    try { await call.CancelAsync(); }
+                    catch (ObjectDisposedException) { /* It was answered at that very moment. */ }
+                }
+                return;
+            }
+            if (method == "tools/call")
+            {
+                var mine = CancellationTokenSource.CreateLinkedTokenSource(here.Token);
+                waiting[id.ToJsonString()] = mine;
+                calls.Writer.TryWrite((id, @params, mine));
+                return;
+            }
 
             JsonObject response;
             try
@@ -60,7 +99,6 @@ public sealed class McpStdioServer
                     "initialize" => BuildResult(id, HandleInitialize(@params)),
                     "ping" => BuildResult(id, new JsonObject()),
                     "tools/list" => BuildResult(id, new JsonObject { ["tools"] = BuildToolSchemas() }),
-                    "tools/call" => BuildResult(id, await HandleToolCallAsync(@params, ct)),
                     _ => BuildError(id, -32601, $"Method not found: {method}")
                 };
             }
@@ -68,9 +106,32 @@ public sealed class McpStdioServer
             {
                 response = BuildError(id, -32603, ex.Message);
             }
+            await SayAsync(response);
+        }
 
-            await Console.Out.WriteLineAsync(response.ToJsonString(JsonOut));
-            await Console.Out.FlushAsync(ct);
+        async Task WorkAsync()
+        {
+            await foreach (var (id, @params, taken) in calls.Reader.ReadAllAsync(CancellationToken.None))
+            {
+                JsonObject response;
+                try { response = taken.IsCancellationRequested ? [] : BuildResult(id, await HandleToolCallAsync(@params, taken.Token)); }
+                catch (Exception ex) { response = BuildError(id, -32603, ex.Message); }
+                waiting.TryRemove(id.ToJsonString(), out _);
+                // Nobody waits for the answer to a call that was taken back.
+                if (!taken.IsCancellationRequested) await SayAsync(response);
+                taken.Dispose();
+            }
+        }
+
+        async Task SayAsync(JsonObject response)
+        {
+            await writing.WaitAsync(CancellationToken.None);
+            try
+            {
+                await to.WriteLineAsync(response.ToJsonString(JsonOut));
+                await to.FlushAsync(CancellationToken.None);
+            }
+            finally { writing.Release(); }
         }
     }
 

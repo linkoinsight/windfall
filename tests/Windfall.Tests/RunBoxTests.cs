@@ -196,6 +196,30 @@ public class RunBoxTests
     [InlineData("brev.txt", "notepad", false)]
     public void ANewNameWithAnEnding_MayGiveTheFileTwo(string name, string program, bool says) => Assert.Equal(says, InputExecutor.TwiceEnded(name, program) is not null);
 
+    [Theory]
+    [InlineData("note.txt", "letter", "letter.txt", "note")]
+    [InlineData("note.TXT", "letter", "letter.txt", "note")]
+    [InlineData("2026.12.txt", "letter", "letter.txt", "2026.12")]
+    // It has two endings since before, and is to have one.
+    [InlineData("letter.txt", "letter.txt", "letter.txt.txt", "letter")]
+    // The whole name is shown.
+    [InlineData("note.txt", "letter.txt", "letter.txt", null)]
+    [InlineData("2027", "Budget.2026", "Budget.2026", null)]
+    // Another ending than the file has. Windows keeps the one it has, and that is told.
+    [InlineData("photo.jpg", "photo", "photo.png", "photo.jpg")]
+    [InlineData("note", "letter", "letter.txt", "note")]
+    [InlineData(".txt", "letter", "letter.txt", ".txt")]
+    public void ANewName_IsWrittenWithoutTheEndingThatIsHidden(string meant, string shown, string file, string? written) =>
+        Assert.Equal(written, Windfall.Native.Uia.NameBox.HiddenEnding(shown, @"C:\Documents\" + file) is { } ending ? Windfall.Native.Uia.NameBox.Without(meant, ending) : null);
+
+    [Theory]
+    [InlineData("letter", "letter.txt", true)]
+    [InlineData("letter.txt", "letter.txt", true)]
+    [InlineData("letter.txt", "letter.txt.txt", true)]
+    [InlineData("lett", "letter.txt", false)]
+    public void AFileOnTheDesktop_IsKnownWithItsEndingOrWithout(string shown, string file, bool known) =>
+        Assert.Equal(known, Windfall.Native.Uia.NameBox.IsShownAs(shown, @"C:\Desktop\" + file));
+
     [Fact]
     public void ClosingAWindow_IsAsTheCrossInItsCorner()
     {

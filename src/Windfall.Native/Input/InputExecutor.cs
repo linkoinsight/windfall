@@ -79,7 +79,8 @@ public sealed partial class InputExecutor
     {
         // One batch at a time: two at once would type into each other's windows, and while a question
         // is on the screen nothing else may act, least of all on the answer.
-        if (!await _turn.WaitAsync(_awaitingApproval ? 0 : BusyWaitMs, ct))
+        // A question that was just taken back needs a moment to go away.
+        if (!await _turn.WaitAsync(_awaitingApproval ? 500 : BusyWaitMs, ct))
         {
             return new ActionBatchResult(
                 false, false, false, false, false, 0,
@@ -782,9 +783,19 @@ public sealed partial class InputExecutor
                 if (RiskPolicyEngine.NormalizeKeyCombo(step.Keys) == "win+r")
                     return await OpenRunBoxAsync(index, step, ct);
 
-                return SendKeyCombo(step.Keys)
-                    ? new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Sent {step.Keys} to '{target.Window?.Title}'.")
-                    : InputBlocked(index, step.Kind);
+                if (RiskPolicyEngine.NormalizeKeyCombo(step.Keys) == "enter" && target.Context.Focused is { ControlType: "Edit", IsPassword: false })
+                {
+                    var (unsent, nothing) = await PressEnterAsync(index, step, target, config, judgedInField: true, ct);
+                    return unsent ?? (nothing is null ? new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Sent {step.Keys} to '{target.Window?.Title}'.")
+                        : new ActionStepOutcome(index, step.Kind, true, false, false, "no_visible_change", nothing, null, false));
+                }
+
+                if (!SendKeyCombo(step.Keys)) return InputBlocked(index, step.Kind);
+
+                // Explorer takes a moment to open the box for a new name. A key that comes before it goes to the list of files instead.
+                if (RiskPolicyEngine.NormalizeKeyCombo(step.Keys) == "f2" && "explorer".Equals(target.Window?.ProcessName, StringComparison.OrdinalIgnoreCase))
+                    await WaitForAsync(() => LiveElementReader.Focused(250)?.Node.ControlType == "Edit", 800, ct);
+                return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Sent {step.Keys} to '{target.Window?.Title}'.");
             }
 
             case ActionKind.Scroll:
@@ -972,10 +983,37 @@ public sealed partial class InputExecutor
     private async Task<ActionStepOutcome> TypeAsync(int index, ActionStep step, Target target, WindfallConfig config, CancellationToken ct)
     {
         if (target is { Context.RunBox: { } box, Window: { } window }) return WriteInRunBox(index, step, box, new nint(window.Handle));
-        var done = await TypeAndEnterAsync(index, step, target, config, ct);
-        return done.Executed && TwiceEnded(step.EffectiveText, target.Window?.ProcessName) is { } about && HidesEndings()
-            ? done with { Detail = $"{done.Detail} {about}" }
-            : done;
+        if (TwiceEnded(step.EffectiveText, target.Window?.ProcessName) is not { } about) return await TypeAndEnterAsync(index, step, target, config, ct);
+
+        var meant = step.EffectiveText.Trim();
+        var field = target.Element is { Id: > 0 } el ? _registry.GetHandle(el.Id) : LiveElementReader.Focused()?.Handle;
+        var shown = field is null ? null : LiveElementReader.ReadText(field, 260, out _);
+        var file = shown is null ? null : NameBox.FileOf(new nint(target.Window!.Handle), shown);
+        if (file is null || NameBox.HiddenEnding(shown!, file) is not { } ending)
+        {
+            // When the file is known, its box shows the whole name. What the setting says is only a guess about what the window shows.
+            var typed = await TypeAndEnterAsync(index, step, target, config, ct);
+            return typed.Executed && file is null && HidesEndings() ? typed with { Detail = $"{typed.Detail} {about}" } : typed;
+        }
+
+        var written = NameBox.Without(meant, ending);
+        var hasEnter = RiskPolicyEngine.EndsWithEnter(step.EffectiveText);
+        var done = await TypeAndEnterAsync(index, step with { Text = hasEnter ? written + "\n" : written, Value = null }, target, config, ct);
+        if (!done.Executed) return done;
+        if (!hasEnter) return done with { Detail = $"{done.Detail} Windows hides file endings here and keeps {ending} by itself, so '{written}' was written. With Enter the file is called '{meant}'." };
+
+        var renamed = Path.Combine(Path.GetDirectoryName(file)!, written + ending);
+        // A file with the new name may have been there all along. Then Windows asks, and nothing has got a new name yet.
+        var isSame = file.Equals(renamed, StringComparison.OrdinalIgnoreCase);
+        var isThere = await WaitForAsync(() => File.Exists(renamed) && (isSame || !File.Exists(file)), 1500, ct);
+        return done with
+        {
+            Verified = isThere,
+            Detail = isThere
+                ? $"The file is now called '{written}{ending}'. Windows hides file endings here, so the screen shows '{written}'." +
+                  (written == meant ? $" It keeps {ending}: what kind of file it is does not change with its name." : "")
+                : $"Wrote '{written}' as the name ({ending} is hidden, and Windows keeps it), but the file is still called '{Path.GetFileName(file)}'. Windows may be asking something: look at the window."
+        };
     }
 
     /// <summary>Writes a command in the box that Win+R opens, and starts it when the text has a line break at the end. Only what was judged is started, word for word.</summary>
@@ -1016,10 +1054,33 @@ public sealed partial class InputExecutor
 
         var typed = await TypeTextAsync(index, step with { Text = step.EffectiveText.TrimEnd(), Value = null }, target, config, ct, thenEnter: true);
         if (!typed.Executed || typed.Verified == false) return typed;
-        if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
-        if (InFrontOfTarget(target, config) is { } moved)
-            return typed with { Executed = false, Status = "wrong_window", Detail = $"{typed.Detail} Enter was not pressed: another window came in front. {moved}", Verified = false };
-        return SendKeyCombo("enter") ? typed with { Detail = $"{typed.Detail} Then pressed Enter." } : InputBlocked(index, step.Kind);
+        var (unsent, nothing) = await PressEnterAsync(index, step, target, config, judgedInField: false, ct);
+        return unsent is { Status: "wrong_window" or "focus_moved" } ? unsent with { Detail = $"{typed.Detail} {unsent.Detail}", TargetBounds = typed.TargetBounds }
+            : unsent is not null ? unsent
+            : nothing is null ? typed with { Detail = $"{typed.Detail} Then pressed Enter." }
+            : typed with { Status = "no_visible_change", Detail = $"{typed.Detail} {nothing}", Verified = false };
+    }
+
+    /// <summary>Presses Enter. In a field with a single line that is to set something going, so it is told when nothing came of it.</summary>
+    /// <param name="judgedInField">What was judged is an Enter in a field, and not on a button.</param>
+    /// <returns>Why it was not pressed, or what to say when nothing came of it.</returns>
+    private async Task<(ActionStepOutcome? Unsent, string? Nothing)> PressEnterAsync(int index, ActionStep step, Target target, WindfallConfig config, bool judgedInField, CancellationToken ct)
+    {
+        (ActionStepOutcome?, string?) Not(string status, string why) => (new(index, step.Kind, false, false, false, status, $"Enter was not pressed: {why}", null, false), null);
+        var has = LiveElementReader.Focused(250);
+        var field = has is { Node: { ControlType: "Edit", IsPassword: false } } ? has : null;
+        var look = field is null ? null : ScreenWait.Look.Now();
+        var text = field is null ? null : LiveElementReader.ReadText(field.Handle, 1024, out _);
+
+        // The looks above take a moment, and another window or a button can have got the keyboard since. Nothing comes between this and the key.
+        if (field is not null) has = LiveElementReader.Focused(250);
+        if ((judgedInField || field is not null) && has is not null && has.Node.ControlType != "Edit") return Not("focus_moved", "the cursor is no longer in the field.");
+        if (InFrontOfTarget(target, config) is { } moved) return Not("wrong_window", $"another window came in front. {moved}");
+        if (CheckInterrupted()) return (InterruptedOutcome(index, step.Kind), null);
+        if (!SendKeyCombo("enter")) return (InputBlocked(index, step.Kind), null);
+        // Where no picture could be taken, or the field does not say what is in it, nothing is known.
+        if (look?.Frame is null || text is null || await ScreenWait.DiffersWithinAsync(look, 700, ct) || LiveElementReader.ReadText(field!.Handle, 1024, out _) != text) return (null, null);
+        return (null, "Pressed Enter, but nothing changed in the window. If the field is a setting, it may be saved only when the field is left: press Tab, then look whether it was.");
     }
 
     /// <param name="thenEnter">Enter comes next, so the field must have the keyboard and not only the text.</param>

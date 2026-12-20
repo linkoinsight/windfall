@@ -87,12 +87,14 @@ internal static class ScreenWait
 
     /// <summary>Waits for the first change.</summary>
     /// <returns>True when something changed before the time was up.</returns>
-    public static async Task<bool> UntilChangedAsync(int timeoutMs, Func<bool> isInterrupted, CancellationToken ct)
+    public static Task<bool> UntilChangedAsync(int timeoutMs, Func<bool> isInterrupted, CancellationToken ct) => DiffersWithinAsync(Look.Now(), timeoutMs, ct, isInterrupted);
+
+    /// <returns>True as soon as what is in front is not as it was, false when it still is when the time is up.</returns>
+    public static async Task<bool> DiffersWithinAsync(Look first, int timeoutMs, CancellationToken ct, Func<bool>? isInterrupted = null)
     {
         var clock = Stopwatch.StartNew();
-        var first = Look.Now();
         Look? now = null;
-        while (clock.ElapsedMilliseconds < timeoutMs && !isInterrupted())
+        while (clock.ElapsedMilliseconds < timeoutMs && isInterrupted?.Invoke() != true)
         {
             await Task.Delay(LookEveryMs, ct);
             now = Look.Now(now);
