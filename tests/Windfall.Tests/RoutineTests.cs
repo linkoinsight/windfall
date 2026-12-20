@@ -101,6 +101,8 @@ public sealed class RoutineTests : IDisposable
     [InlineData("save the routine as morning report", "morning report")]
     [InlineData("Spara rutinen som Morgonrapport.", "Morgonrapport")]
     [InlineData("save that as a routine called morning report", "morning report")]
+    [InlineData("spara som rutin som heter morgonrapport", "morgonrapport")]
+    [InlineData("speichere das als Routine namens Morgenbericht", "Morgenbericht")]
     [InlineData("save that as draft", null)]
     [InlineData("spara det som offert 2026", null)]
     [InlineData("speichere das als Entwurf", null)]
@@ -171,6 +173,18 @@ public sealed class RoutineTests : IDisposable
         var only = Save("Veckans lista", "Ny");
         Assert.True(_store.TakeBack(only, null));
         Assert.Single(_store.ListAll());
+    }
+
+    [Fact]
+    public void OneWhoseFileHasCapitals_ComesBackToo()
+    {
+        Save("Morgonrapport", "Ny");
+        var file = Path.Combine(_folder, "morgonrapport.json");
+        File.Move(file, Path.Combine(_folder, "Morgonrapport.json"));
+        var before = _store.MatchVoiceTrigger("morgonrapport");
+        Assert.Equal("Morgonrapport", before!.Name);
+        Assert.True(_store.TakeBack(Save("Morgonrapport", "Spara"), before));
+        Assert.Equal("Ny", Assert.Single(_store.ListAll()).Steps[0].TargetName);
     }
 
     [Fact]

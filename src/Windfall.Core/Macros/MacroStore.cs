@@ -131,9 +131,10 @@ public sealed class MacroStore
     {
         lock (_files)
         {
-            if (ListAll().FirstOrDefault(m => m.Name == saved.Name) is not { } now || now.CreatedAtUtc != saved.CreatedAtUtc) return false;
+            // To Windows, two names that differ only in capitals are one file.
+            if (ListAll().FirstOrDefault(m => m.Name.Equals(saved.Name, StringComparison.OrdinalIgnoreCase)) is not { } now || now.CreatedAtUtc != saved.CreatedAtUtc) return false;
             if (before is not null) Write(before);
-            if (before?.Name != saved.Name) File.Delete(PathOf(saved.Name));
+            if (!saved.Name.Equals(before?.Name, StringComparison.OrdinalIgnoreCase)) File.Delete(PathOf(saved.Name));
             return true;
         }
     }
