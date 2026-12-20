@@ -62,6 +62,7 @@ public partial class App : Application, ISettingsHost
     private volatile WebView? _seen;
     private int _isSeenNew, _besideNow;
     private volatile string _besideWhat = "";
+    private volatile bool _isSignInAwaited;
     // Goes off when everything is stopped, for work that another program has asked for.
     private CancellationTokenSource _halt = new();
 
@@ -147,9 +148,18 @@ public partial class App : Application, ISettingsHost
                 // Only the latest one is worth drawing.
                 _seen = view;
                 if (Interlocked.Exchange(ref _isSeenNew, 1) == 0)
-                    Dispatcher.BeginInvoke(() => { Interlocked.Exchange(ref _isSeenNew, 0); if (_besideNow > 0 || _visualState != AgentVisualState.Acting) _capsule.ShowPage(_seen); }, System.Windows.Threading.DispatcherPriority.Background);
+                    Dispatcher.BeginInvoke(() => { Interlocked.Exchange(ref _isSeenNew, 0); if (_seen is null || _besideNow > 0 || _visualState != AgentVisualState.Acting) _capsule.ShowPage(_seen); }, System.Windows.Threading.DispatcherPriority.Background);
             },
-            Waits = isWaiting => { if (!_inputGuard.IsEmergencyStopped) Say(Face.Working, isWaiting ? "Waiting for you to sign in" : _besideWhat); }
+            Waits = isWaiting =>
+            {
+                var was = _isSignInAwaited;
+                _isSignInAwaited = isWaiting;
+                if (_inputGuard.IsEmergencyStopped || !(was || isWaiting)) return;
+                if (isWaiting) Say(Face.Working, "Waiting for you to sign in");
+                else if (_besideNow > 0) Say(Face.Working, _besideWhat);
+                // Whoever asked for it has gone on without it.
+                else if (!_assistant.IsBusy) Say(Face.Rest);
+            }
         };
 
         _tts = new LocalTtsEngine { Enabled = _config.EnableLocalTts };
@@ -778,7 +788,7 @@ public partial class App : Application, ISettingsHost
                 // An app that uses Windfall looks at one page after the other, and thinks in between. That is one piece of work to whoever sees it.
                 // After a no, or when it could not be done, there is nothing more to see. While the user signs in, it goes on saying so.
                 var goesOn = result is { Succeeded: true } && !gone.IsCancellationRequested;
-                if (!_beside.IsShown) _ = Dispatcher.BeginInvoke(() => { if (goesOn) _capsule.Say(Face.Working, what, TimeSpan.FromSeconds(8)); else _capsule.Say(Face.Rest); });
+                if (!_isSignInAwaited) _ = Dispatcher.BeginInvoke(() => { if (goesOn) _capsule.Say(Face.Working, what, TimeSpan.FromSeconds(8)); else _capsule.Say(Face.Rest); });
             }
         }
     }

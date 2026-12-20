@@ -207,7 +207,8 @@
     if (!e) return { isGone: true };
     W.over = null;
     let seen = e;
-    if (!isShown(e) || e.getBoundingClientRect().width <= 1) seen = [...(e.labels ?? [])].find(l => isShown(l)) ?? e;
+    // A label can have a link in it, so the real one is better when it can be reached.
+    if ((!isShown(e) || e.getBoundingClientRect().width <= 1) && !(isDrawn(e) && !isCovered(e))) seen = [...(e.labels ?? [])].find(l => isShown(l)) ?? e;
     const box = seen.getBoundingClientRect();
     // In a part of its own it can be in view there, and out of view on the page around it.
     if (self !== top || box.top < 0 || box.left < 0 || box.bottom > innerHeight || box.right > innerWidth) seen.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });

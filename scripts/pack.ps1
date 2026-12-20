@@ -46,6 +46,8 @@ $env:DOTNET_ROOT = Split-Path -Parent $dotnet
 if ($Since) {
     & $vpk download github --repoUrl $Since --outputDir (Join-Path $Out "release")
     if ($LASTEXITCODE -ne 0) { Write-Host "There is no earlier version to start from, so the update will be a whole one." }
+    # One that is published already can still be tried out, only not as a step up from itself.
+    if (Test-Path (Join-Path $Out "release\Windfall.Desktop-$version-full.nupkg")) { Remove-Item -Recurse -Force (Join-Path $Out "release") }
 }
 # The name is not "Windfall": that is the folder where the settings are, and the installer empties its own folder.
 & $vpk pack --packId Windfall.Desktop --packVersion $version --packDir $program --mainExe Windfall.exe --packTitle Windfall --packAuthors Windfall --icon (Join-Path $root "src\Windfall.Daemon\Assets\windfall.ico") --shortcuts StartMenuRoot --noPortable --outputDir (Join-Path $Out "release")

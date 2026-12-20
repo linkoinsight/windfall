@@ -159,7 +159,9 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
     {
         if (!IsShown)
         {
-            var address = step.Url is { Length: > 0 } given ? given : _hands is { IsThere: true } hands ? await hands.WhereAsync(ct) : _address;
+            var there = _hands is { IsThere: true } hands ? await hands.WhereAsync(ct) : _address;
+            // What a site puts up to sign in is good for once, so it is the page before it that is opened, and come back to.
+            var address = step.Url is { Length: > 0 } given && Place(given) != Place(there) ? given : _hands?.Wanted ?? there;
             if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) throw new Refused("Open the page that asks for the sign-in first.");
             var question = new Question($"Sign in to {uri.Host}?", "Windfall's own browser needs it once. Close the window when you are done, and Windfall goes on.", "Open", IsSerious: false);
             if (Asks is null || !await Asks(question, ct)) throw new Refused("The user did not want to sign in now.");
@@ -168,6 +170,9 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
         }
         return await WaitForSignInAsync(mode, config, ct);
     }
+
+    // What comes after it is often long, and not always repeated in full.
+    private static string? Place(string? address) => address?.Split('?', '#')[0].TrimEnd('/');
 
     private async Task<string> WaitForSignInAsync(SafetyMode mode, WindfallConfig config, CancellationToken ct)
     {
@@ -200,11 +205,39 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
     private async Task ShowNowAsync(string? address, string? isFor = null)
     {
         var program = Program;
+        await KeepSignInsAsync(program);
         await CloseAsync();
         _shown?.Dispose();
         _shown = OwnBrowser.Show(program, MadeFolder(), address);
+        if (_shown is { } shown) _ = SeeItCloseAsync(shown);
         try { File.AppendAllLines(SitesFile, [isFor ?? ""]); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* It is only for the settings. */ }
+    }
+
+    /// <summary>Once, before the user signs in for the first time: what they do in the window is to be there when it has been closed.</summary>
+    private async Task KeepSignInsAsync(string program)
+    {
+        var done = Path.Combine(MadeFolder(), "windfall-keeps");
+        if (File.Exists(done)) return;
+        try
+        {
+            if (_hands is not { IsThere: true })
+            {
+                await CloseAsync();
+                _browser = OwnBrowser.Start(program, MadeFolder());
+            }
+            if (await _browser!.GoOnFromLastTimeAsync()) File.WriteAllText(done, "");
+        }
+        // The sites that let them stay signed in still do.
+        catch (Exception ex) when (ex is DevToolsProblem or IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Nobody may be waiting any more when the user closes it.</summary>
+    private async Task SeeItCloseAsync(Process shown)
+    {
+        try { await shown.WaitForExitAsync(); }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { /* It has been put away. */ }
+        if (!IsShown) Waits?.Invoke(false);
     }
 
     /// <summary>Forgets every sign-in and everything else the browser has saved.</summary>

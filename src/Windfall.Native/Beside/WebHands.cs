@@ -52,7 +52,7 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
     private readonly Lock _placing = new();
     private string? _watched;
     private Shot? _latest;
-    private int _fetches, _mayFetch, _isShowing, _boxes;
+    private int _fetches, _mayFetch, _isShowing, _boxes, _questions;
     private long _judgements;
     // While a step is being done, and when the user has said yes to it.
     private volatile bool _isWorking, _saidYes;
@@ -90,6 +90,9 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
 
     /// <summary>Where it was when the page was read last.</summary>
     public string? Address { get; private set; }
+
+    /// <summary>The page that was wanted, when another one came in its place, as a site does that sends one away to sign in. Null when it is the one that is there.</summary>
+    public string? Wanted { get; private set; }
 
     /// <summary>Whether the page that was read last is private, or has something in it that is.</summary>
     public bool IsPrivate { get; private set; }
@@ -224,10 +227,12 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
         (_step, _isWorking, _saidYes) = (ends.Token, true, false);
         // One press can be for a few files. A page that goes on leaving them does not get to.
         if (step.Do is "open" or "press" or "choose" or "key" || step.Enter) _mayFetch = 3;
-        _boxes = 0;
+        (_boxes, _questions) = (0, 0);
+        var before = _pages.Address;
         try
         {
             var what = await DoNowAsync(step, ct);
+            Wanted = step.Do == "open" ? Wanted : Came(before, _pages.Address);
             await FetchedAsync(ct);
             // What cannot be told is not told on.
             try { if (await JudgeAsync(ct) is null) _cameByPrivate = true; } catch (DevToolsProblem) { _cameByPrivate = true; }
@@ -240,6 +245,9 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
             ends.Cancel();
         }
     }
+
+    // The address a site makes up for a sign-in is good for once. The page it was asked for on is there the next time too.
+    private string? Came(string before, string now) => now == before ? Wanted : before.StartsWith("http", StringComparison.Ordinal) && SiteOf(now) != SiteOf(before) ? before : null;
 
     private Task<string> DoNowAsync(WebStep step, CancellationToken ct) => step.Do switch
     {
@@ -286,6 +294,7 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
         await SettleAsync(15_000, ct);
         // A file that is fetched is no page, and the one before stays.
         if ((string?)came["errorText"] is { Length: > 0 } wrong && !(wrong.Contains("ABORTED", StringComparison.Ordinal) && _fetches != fetches)) throw new Refused($"The page could not be opened ({wrong}).");
+        Wanted = address;
     }
 
     private async Task<string> PressAsync(WebStep step, CancellationToken ct)
@@ -540,8 +549,10 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
             if ((bool)read["isFull"]!) text.AppendLine(whole ? "(the page goes on, but is too long to describe in full)" : "(there is more here: scroll, or ask for the whole page)");
             left -= body.Length;
         }
+        if (isPartlyPrivate) Judge(new Judged(turn, at, visit, true));
+        // That nothing in it is private takes a look at all of it, on one and the same page. The reading stops when it has read enough.
+        else try { isPartlyPrivate = await JudgeAsync(ct) is not { IsPrivate: false }; } catch (DevToolsProblem) { isPartlyPrivate = true; }
         IsPrivate = isPartlyPrivate;
-        Judge(new Judged(turn, at, visit, isPartlyPrivate));
         return text.ToString().TrimEnd();
     }
 
@@ -741,7 +752,7 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
             if (!yes)
             {
                 Log("confirmation_denied", false, decision.Reason);
-                throw new Refused("The user said no. Do not try another way.");
+                throw new Refused("The user did not say yes to it: they said no, or did not answer. Do not try another way, and tell them what is left.");
             }
             ct.ThrowIfCancellationRequested();
             if (isSame is not null && !await isSame()) throw new Refused("What the question was about changed while it was open. Look at the page again.");
@@ -757,7 +768,7 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
     private void AnswerPage(string session, string kind, string words)
     {
         var (visit, ends, count) = (_pages.Visit, _step, Interlocked.Increment(ref _boxes));
-        var answering = Task.Run(() => AnswerPageAsync(session, kind, words, count, ends));
+        var answering = Task.Run(() => AnswerPageAsync(session, kind, words, ends));
         // From the moment the box is there, so that nobody goes on without the answer.
         if (kind == "confirm") _asking = answering;
         if (count <= 20) Tell(visit, answering);
@@ -771,7 +782,7 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
     private const int MostQuestions = 3;
 
     /// <returns>What it said, and what the answer was.</returns>
-    private async Task<string?> AnswerPageAsync(string session, string kind, string words, int count, CancellationToken ends)
+    private async Task<string?> AnswerPageAsync(string session, string kind, string words, CancellationToken ends)
     {
         var yes = kind is "alert" or "beforeunload";
         string? told = null;
@@ -800,7 +811,7 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
                     // Nobody is waiting for it, or it is not to be read.
                     if (!_isWorking || IsStopped() || Now.Mode == SafetyMode.DryRun) break;
                     told = $"The page asked: \"{Short(words, 300)}\" The answer was Cancel.";
-                    if (!isFit || count > MostQuestions) break;
+                    if (!isFit || Interlocked.Increment(ref _questions) > MostQuestions) break;
                     var decision = risk.Evaluate(new ActionStep(ActionKind.ClickId, TargetName: Ok.Name), Ok, window, Now.Mode, Now.Config, new ActionContext(NearbyText: words));
                     // "Are you sure?" says nothing about what. It is enough that the user has just said yes to the button, or that they have chosen to be asked about less than what it does say.
                     var isClear = hadYes || RiskLexicon.MatchDialogText(words) is not null;

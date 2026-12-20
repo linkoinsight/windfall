@@ -417,7 +417,7 @@ public sealed partial class RiskPolicyEngine
             return (RiskTier.Elevated, "Enter sends the message.");
 
         // In a web form Enter presses the form's own button, wherever on the page that is.
-        if (inTextField && IsKnownBrowser(process) && (Checkout.IsMatch(fieldName) || Checkout.IsMatch(RiskLexicon.Normalize(window?.Title))))
+        if (inTextField && IsKnownBrowser(process) && (Checkout.IsMatch(fieldName) || TillPages.Is(window?.Title)))
             return (RiskTier.Elevated, "Enter sends the form, and this looks like a payment page.");
 
         return null;

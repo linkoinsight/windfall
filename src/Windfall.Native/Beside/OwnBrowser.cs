@@ -4,8 +4,8 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json.Nodes;
 using Microsoft.Win32;
-
 
 namespace Windfall.Native.Beside;
 
@@ -40,7 +40,15 @@ internal sealed class OwnBrowser : IDisposable
         return Process.Start(start);
     }
 
-    private static string[] Words(string profile) => [$"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-background-mode", "--disable-features=msImplicitSignin"];
+    /// <summary>What it is started with. It goes on from the last time, for many sites forget a sign-in when the browser is closed, and this one is closed as soon as there is nothing to do.</summary>
+    private static string[] Words(string profile)
+    {
+        // The pages it had open then are not to come back, only who the user is.
+        foreach (var open in new[] { "Sessions", "Sessions_Encrypted", "EdgeSessions" })
+            try { Directory.Delete(Path.Combine(profile, "Default", open), recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* There are none, or they come back this time. */ }
+        return [$"--user-data-dir={profile}", "--restore-last-session", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-background-mode", "--disable-features=msImplicitSignin"];
+    }
 
     public static OwnBrowser Start(string program, string profile)
     {
@@ -122,6 +130,29 @@ internal sealed class OwnBrowser : IDisposable
             if (list != 0) { Beyond.DeleteProcThreadAttributeList(list); Marshal.FreeHGlobal(list); }
             if (handles != 0) Marshal.FreeHGlobal(handles);
         }
+    }
+
+    /// <summary>
+    /// Chooses "Continue where you left off" in the browser's own settings. Without it, it throws away the sign-ins that a site wants to last only as long as the browser is open when the user closes the window
+    /// they have just signed in in. They would sign in, close it, and be asked to sign in.
+    /// </summary>
+    /// <returns>Whether it is chosen now.</returns>
+    public async Task<bool> GoOnFromLastTimeAsync()
+    {
+        var isChosen = false;
+        var page = (string)(await Tools.CallAsync("Target.createTarget", new() { ["url"] = "chrome://settings/onStartup" }, patienceMs: 3000))["targetId"]!;
+        var session = (string)(await Tools.CallAsync("Target.attachToTarget", new() { ["targetId"] = page, ["flatten"] = true }, patienceMs: 3000))["sessionId"]!;
+        const string choose = "new Promise(done => { const set = left => chrome.settingsPrivate ? chrome.settingsPrivate.setPref('session.restore_on_startup', 1, '', done) : left ? setTimeout(set, 50, left - 1) : done(false); set(60); })";
+        for (var i = 0; i < 3 && !isChosen; i++)
+            try
+            {
+                var came = await Tools.CallAsync("Runtime.evaluate", new() { ["expression"] = choose, ["awaitPromise"] = true, ["returnByValue"] = true }, session, patienceMs: 4000);
+                isChosen = came["result"]?["value"] is JsonValue value && value.TryGetValue(out bool well) && well;
+            }
+            // The settings were still on their way there.
+            catch (DevToolsProblem) when (i < 2) { await Task.Delay(100); }
+        await Tools.CallAsync("Target.closeTarget", new() { ["targetId"] = page }, patienceMs: 3000);
+        return isChosen;
     }
 
     /// <summary>Closes it the ordinary way, so that its sign-ins are saved.</summary>

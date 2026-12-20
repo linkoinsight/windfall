@@ -89,7 +89,21 @@ public sealed class BesidePages : IAsyncLifetime
             <title>Copies</title><input id="i" value="from the page"><button onclick="i.select(); document.execCommand('copy'); navigator.clipboard.writeText('x').then(() => p.textContent += ' written', () => p.textContent += ' refused')">Copy</button><p id="p">Copied:</p>
             <script>document.addEventListener('copy', e => { e.preventDefault(); p.textContent += ' reached'; })</script>
             """,
-        ["/signed"] = """<title>Account</title><p id="p"></p><script>p.textContent = document.cookie.includes('me=') ? 'Signed in' : 'Not signed in'; document.cookie = 'me=1; max-age=99999'</script>""",
+        ["/signed"] = """<title>Account</title><p id="p"></p><p id="q"></p><script>p.textContent = document.cookie.includes('me=') ? 'Signed in' : 'Not signed in'; q.textContent = document.cookie.includes('now=') ? 'Known from before' : 'Not seen before'; document.cookie = 'me=1; max-age=99999'; document.cookie = 'now=1'</script>""",
+        ["/mine"] = """<title>My things</title><script>location.href = location.origin.replace('localhost', '127.0.0.1') + '/login?state=once'</script>""",
+        ["/front"] = """<title>Front</title><button onclick="location.href = location.origin.replace('localhost', '127.0.0.1') + '/login?state=once'">Log in</button><a href="/login?from=front">Log in here</a>""",
+        ["/login"] = """<title>Sign in</title><label>Password <input type="password"></label>""",
+        ["/cookies-long"] = """
+            <title>Marknad</title><p>Allt som är till salu.</p><dialog id="d"><h1>Cookieinställningar</h1><p>När du är inloggad sparas dina cookieval på ditt konto och gäller för alla enheter där du är inloggad på Marknad. Om ditt konto inte har några sparade val, sparar vi de aktiva valen när du loggar in.</p>
+            <p>Vi använder cookies för att säkerställa kvaliteten på tjänsterna vi levererar till dig. Genom att acceptera cookies godkänner du att vi och våra <button>57 partners</button> kan använda cookies, enhets-id:n och andra data som är lagrade och/eller nås på din enhet för att samla in personuppgifter, till exempel information om de sidor du har besökt, för följande ändamål: produktutveckling, personanpassning, marknadsföring och reklam.</p>
+            <p>Välj ”Hantera eller avvisa” för att hantera dina samtycken eller för att avvisa behandlingen av data baserat på berättigat intresse. Du kan när som helst ändra dina inställningar genom att använda länken ”Cookieinställningar” på tjänstens sida.</p>
+            <a href="/new">Personuppgifts- och cookiepolicy</a><button onclick="d.close()">Godkänn alla</button><button>Hantera eller avvisa</button></dialog><script>d.showModal()</script>
+            """,
+        ["/filter"] = """<title>"volvo v60" | Bilar | Köp på Marknad | Marknad</title><label>Min <input onkeydown="if (event.key === 'Enter') p.textContent = 'From ' + this.value"></label><p id="p"></p>""",
+        ["/linked"] = """
+            <title>Linked</title><style>.own{position:relative;height:60px;width:400px}.own input{position:absolute;left:0;top:0;width:40px;height:40px;opacity:0}label{display:block;margin-left:60px}</style>
+            <div class="own"><input type="checkbox" id="t" onclick="p.textContent = this.checked ? 'It is ticked' : ''"><label for="t">I have read <a href="/new">the terms that go with it, all of them</a></label></div><p id="p"></p>
+            """,
         ["/restless"] = """<title>Restless</title><p id="p">Waiting</p><p>Words that stay.</p><script>setInterval(() => p.style.color = p.style.color ? '' : 'red', 20); setInterval(() => p.textContent = Date.now(), 50)</script>"""
     };
 
@@ -217,6 +231,53 @@ public class BesideTests(BesidePages pages) : IClassFixture<BesidePages>
     }
 
     [Fact]
+    public async Task ALongCookieNotice_IsNotAskedAbout()
+    {
+        if (!WebBeside.IsPossible) return;
+        var page = await OpenAsync("/cookies-long");
+        Assert.Contains("Allt som är till salu.", (await DoAsync(new WebStep("press", NumberOf(page, "Godkänn alla")))).Text);
+        Assert.Empty(pages.Asked);
+    }
+
+    [Fact]
+    public async Task AShopIsNotATill()
+    {
+        if (!WebBeside.IsPossible) return;
+        var page = await OpenAsync("/filter");
+        Assert.Contains("From 2023", (await DoAsync(new WebStep("type", Regex.Match(page.Text, @"\[(\d+)\] field") is var m ? int.Parse(m.Groups[1].Value) : 0, Text: "2023", Enter: true))).Text);
+        Assert.Empty(pages.Asked);
+    }
+
+    [Fact]
+    public async Task ATickBoxIsPressedItself_AndNotTheLinkBesideIt()
+    {
+        if (!WebBeside.IsPossible) return;
+        var page = await OpenAsync("/linked");
+        var ticked = await DoAsync(new WebStep("press", int.Parse(Regex.Match(page.Text, @"\[(\d+)\] checkbox").Groups[1].Value)));
+        Assert.Contains("It is ticked", ticked.Text);
+    }
+
+    [Theory]
+    // The address of the sign-in is good for once. Where it was asked for is there the next time too.
+    [InlineData("/mine", null, "localhost")]
+    [InlineData("/front", "Log in", "localhost")]
+    [InlineData("/front", "Log in here", "localhost")]
+    [InlineData("/login", null, "localhost")]
+    public async Task SigningIn_IsForTheSiteThatWasWanted(string start, string? press, string site)
+    {
+        if (!WebBeside.IsPossible) return;
+        var page = await OpenAsync(start);
+        if (press is not null) page = await DoAsync(new WebStep("press", NumberOf(page, press)));
+        Assert.Contains("\"Sign in\"", page.Text);
+        // The user says no, so nothing is opened.
+        Assert.False((await DoAsync(new WebStep("sign_in"))).Succeeded);
+        Assert.Equal($"Sign in to {site}?", Assert.Single(pages.Asked).Text);
+        // The assistant may say what it saw.
+        Assert.False((await DoAsync(new WebStep("sign_in", Url: Regex.Match(page.Text, @"at (http\S+)").Groups[1].Value))).Succeeded);
+        Assert.Equal($"Sign in to {site}?", Assert.Single(pages.Asked).Text);
+    }
+
+    [Fact]
     public async Task WhatTheBrowserOpensItself_DoesNotComeOnTop()
     {
         if (!WebBeside.IsPossible) return;
@@ -232,6 +293,14 @@ public class BesideTests(BesidePages pages) : IClassFixture<BesidePages>
         Assert.False(work.IsInNewTab);
         Assert.False(await work.CloseLatestAsync(CancellationToken.None));
         await browser.CloseAsync();
+
+        // The next time it goes on with who the user is, and not with the pages that were open.
+        using var next = OwnBrowser.Start(OwnBrowser.Find()!, Path.Combine(folder, "browser"));
+        var fresh = new WebPages(next.Tools);
+        await fresh.BeginAsync(folder, CancellationToken.None);
+        await Task.Delay(1500);
+        Assert.Equal(1, fresh.Count);
+        await next.CloseAsync();
     }
 
     [Fact]
@@ -242,7 +311,7 @@ public class BesideTests(BesidePages pages) : IClassFixture<BesidePages>
         pages.SaysYes = false;
         var no = await DoAsync(new WebStep("press", NumberOf(till, "Pay 129 kr")));
         Assert.False(no.Succeeded);
-        Assert.Contains("The user said no", no.Text);
+        Assert.Contains("The user did not say yes", no.Text);
         Assert.Contains("\"Till\"", no.Text);
         var question = Assert.Single(pages.Asked);
         Assert.Equal("Press “Pay 129 kr” on localhost?", question.Text);
@@ -704,9 +773,22 @@ public class BesideSavedTests(BesidePages pages) : IClassFixture<BesidePages>
 
         Assert.Contains("Not signed in", await LookAsync(pages.Web));
         await pages.Web.DisposeAsync();
+        // The user closes the window they have signed in in, page by page. The browser takes that for the end of it, unless it has been told to go on.
+        using (var window = OwnBrowser.Start(OwnBrowser.Find()!, pages.Profile))
+        {
+            Assert.True(await window.GoOnFromLastTimeAsync());
+            var open = (await window.Tools.CallAsync("Target.getTargets"))["targetInfos"]!.AsArray().Where(t => (string?)t!["type"] == "page").Select(t => (string)t!["targetId"]!).ToArray();
+            foreach (var page in open) await window.Tools.CallAsync("Target.closeTarget", new() { ["targetId"] = page });
+            for (var i = 0; i < 100 && !window.Tools.IsOver; i++) await Task.Delay(50);
+            Assert.True(window.Tools.IsOver);
+        }
 
         await using var again = pages.Make();
-        Assert.Contains("Signed in", await LookAsync(again));
+        var kept = await LookAsync(again);
+        Assert.Contains("\nSigned in", kept);
+        // Many sites want it to be over when the browser is closed. Here it is closed when there is nothing to do, and the user is not to sign in each time.
+        Assert.Contains("Known from before", kept);
+        Assert.DoesNotContain("new tab", kept);
         Assert.Null(again.SignIns);
         File.WriteAllLines(Path.Combine(pages.Profile, "windfall-sites.txt"), ["shop.se", "", "shop.se"]);
         Assert.Equal(["shop.se"], again.SignIns);
