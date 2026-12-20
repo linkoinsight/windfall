@@ -34,6 +34,8 @@ public sealed class UiTreeInspector
         public readonly WindowInfo Window = window;
         public readonly List<UiElementNode> Elements = new(256);
         public readonly Dictionary<int, AutomationElement> Live = new(256);
+        /// <summary>The windows within the window that have been come across.</summary>
+        public readonly HashSet<nint> Parts = [];
         public int Visited, NextId = 1;
         /// <summary>There was room for no more.</summary>
         public bool IsFull;
@@ -102,12 +104,38 @@ public sealed class UiTreeInspector
 
             if (root is not null)
                 Walk(root, 0, null, maxDepth, maxElements, includeNonInteractiveText, reading);
+            ReadWhatWasLeftOut(hWnd, maxDepth, maxElements, includeNonInteractiveText, reading);
         }
         catch
         {
             // Partial snapshot on racing window teardown.
         }
         return reading;
+    }
+
+    /// <summary>The taskbar and Quick Settings say that they are empty, and tell everything when the part that is drawn is asked by itself.</summary>
+    private static void ReadWhatWasLeftOut(nint hWnd, int maxDepth, int maxElements, bool includeNonInteractiveText, Reading reading)
+    {
+        foreach (var island in Islands.In(hWnd))
+        {
+            if (reading.IsFull) return;
+            if (reading.Parts.Contains(island) || reading.Parts.Contains(NativeMethods.GetAncestor(island, NativeMethods.GA_PARENT))) continue;
+            if (AutomationElement.FromHandle(island) is not { } root) continue;
+
+            var more = new Reading(reading.Window) { NextId = reading.NextId };
+            Walk(root, 0, null, maxDepth, maxElements - reading.Elements.Count, includeNonInteractiveText, more);
+            reading.Visited += more.Visited;
+            // Most windows do tell about these parts, without saying which part it was.
+            if (more.Live.Values.Take(5).Select(LiveElementReader.RuntimeKey).OfType<string>().ToArray() is { Length: > 0 } first && reading.Live.Count > 0 &&
+                reading.Live.Values.Select(LiveElementReader.RuntimeKey).Any(key => first.Contains(key))) continue;
+
+            reading.NextId = more.NextId;
+            reading.Elements.AddRange(more.Elements);
+            foreach (var (id, element) in more.Live) reading.Live[id] = element;
+            reading.IsFull |= more.IsFull;
+            reading.GoesDeeper |= more.GoesDeeper;
+            reading.HasPage |= more.HasPage;
+        }
     }
 
     /// <summary>
@@ -351,8 +379,11 @@ public sealed class UiTreeInspector
             if (depth > 0)
             {
                 var nativeHwndObj = element.GetCurrentPropertyValue(AutomationElement.NativeWindowHandleProperty);
-                if (nativeHwndObj is int nativeHwnd && nativeHwnd != 0 && !NativeMethods.IsWindowVisible(new nint(nativeHwnd)))
-                    return;
+                if (nativeHwndObj is int nativeHwnd && nativeHwnd != 0)
+                {
+                    if (!NativeMethods.IsWindowVisible(new nint(nativeHwnd))) return;
+                    reading.Parts.Add(new nint(nativeHwnd));
+                }
             }
 
             var isOffscreen = (bool)(element.GetCurrentPropertyValue(AutomationElement.IsOffscreenProperty) ?? false);

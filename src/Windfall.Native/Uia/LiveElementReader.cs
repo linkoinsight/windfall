@@ -25,10 +25,14 @@ public static class LiveElementReader
     /// <summary>The control a click at this point would press: the button itself rather than the text or picture on it.</summary>
     public static LiveElement? FromPoint(int x, int y) => Bounded(() =>
     {
+        var top = RootWindowAt(x, y);
         var el = AutomationElement.FromPoint(new System.Windows.Point(x, y));
+        // Parts of Windows itself do not always answer. Then there is only a frame without a name, or the answer is about the window behind. What would be pressed is still
+        // what lies in front.
+        if (el is not null && top != nint.Zero && IsBehind(TopWindowOf(el), top)) el = null;
+        if (top != nint.Zero && (el is null || el.Current.ControlType == ControlType.Pane)) el = Islands.At(top, x, y, askWindow: el is null) ?? el;
         if (el is null) return null;
 
-        var top = RootWindowAt(x, y);
         var innermost = ReadNode(el);
         var current = el;
         var node = innermost;
@@ -49,6 +53,15 @@ public static class LiveElementReader
     {
         var hWnd = NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = x, Y = y });
         return hWnd == nint.Zero ? nint.Zero : NativeMethods.GetAncestor(hWnd, NativeMethods.GA_ROOT);
+    }
+
+    /// <summary>True when the two belong to different programs. A list or a menu has a window of its own and can still be told about by the one it came from.</summary>
+    internal static bool IsBehind(nint told, nint front)
+    {
+        if (told == nint.Zero || told == front) return false;
+        NativeMethods.GetWindowThreadProcessId(told, out var one);
+        NativeMethods.GetWindowThreadProcessId(front, out var other);
+        return one != other && NativeMethods.GetAncestor(front, NativeMethods.GA_ROOTOWNER) != told;
     }
 
     public static UiElementNode ReadNode(AutomationElement element, int id = 0)

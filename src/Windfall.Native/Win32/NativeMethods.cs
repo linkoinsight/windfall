@@ -308,6 +308,7 @@ public static class NativeMethods
     [DllImport("gdi32.dll")]
     public static extern int GetDIBits(nint hDc, nint bitmap, uint first, uint lines, byte[] points, ref BITMAPINFOHEADER info, uint usage);
 
+    public const uint GA_PARENT = 1;
     public const uint GA_ROOT = 2;
     public const uint GA_ROOTOWNER = 3;
 

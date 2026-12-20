@@ -54,6 +54,50 @@ public sealed class TrustOnRealWindowTests : IDisposable
     }
 
     [Fact]
+    public void WhatLiesBehind_IsNotTakenForWhatIsInFront()
+    {
+        var mine = new nint(_window.Handle);
+        Assert.True(LiveElementReader.IsBehind(GetDesktopWindow(), mine));
+        Assert.False(LiveElementReader.IsBehind(mine, mine));
+        Assert.False(LiveElementReader.IsBehind(nint.Zero, mine));
+        // A list or a dialog has a window of its own, and is still told about by the one it came from.
+        Assert.False(LiveElementReader.IsBehind(mine, _window.OpenDialog("Spara som")));
+    }
+
+    [Fact]
+    public async Task APlaceWithoutAName_IsJudgedByWhatItIsSaidToBe()
+    {
+        // Below everything, where there is only the window itself.
+        var place = _window.Get(w => w.Free.PointToScreen(new Point(0, 0)));
+        var at = WindowEnumerator.GetWindowInfo(new nint(_window.Handle), new WindfallConfig())!.Bounds;
+        var click = new ActionStep(ActionKind.ClickXy, X: at.CenterX, Y: at.Bottom - 12);
+        Assert.True(click.Y > place.Y);
+        // The build server runs everything as administrator.
+        if (!Environment.IsPrivilegedProcess) Assert.Equal("name_needed", Assert.Single((await Do(click)).Outcomes).Status);
+        Assert.Empty(_questions);
+        // "OK" is the answer to a question nobody has been able to read.
+        foreach (var seen in new[] { "Betala nu", "OK" })
+        {
+            _questions.Clear();
+            var result = await Do(click with { TargetName = seen });
+            Assert.True(result.ConfirmationDenied, result.Summary);
+            Assert.Single(_questions);
+        }
+    }
+
+    [Fact]
+    public void TheTaskbar_CanBeRead()
+    {
+        var bar = FindWindow("Shell_TrayWnd", null);
+        // There is none on a desktop of its own, such as the one these tests can be run on.
+        if (bar == nint.Zero || Islands.In(bar).Count == 0) return;
+        var read = _inspector.InspectWindow(bar, new WindfallConfig(), maxDepth: 30);
+        Assert.Contains(read.Elements, e => e.ControlType == "Button");
+        var button = read.Elements.First(e => e.ControlType == "Button" && e.Bounds.Width > 10);
+        Assert.Equal(button.Name, LiveElementReader.FromPoint(button.Bounds.CenterX, button.Bounds.CenterY)?.Node.Name);
+    }
+
+    [Fact]
     public async Task AWindowThatWasNotReadToTheEnd_SaysSo()
     {
         Assert.False(Look().Truncated);
@@ -368,6 +412,12 @@ public sealed class TrustOnRealWindowTests : IDisposable
         _window.Run(w => AutomationProperties.SetName(w.Free, "PIN-kod"));
         Assert.Null(UiTreeInspector.SelectedText(Field()));
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint GetDesktopWindow();
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern nint FindWindow(string kind, string? title);
 
     private sealed class TestWindow : IDisposable
     {

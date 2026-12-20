@@ -51,6 +51,15 @@ public sealed class RiskPolicyEngineTests
         Assert.Equal(RiskTier.Forbidden, decision.Tier);
     }
 
+    [Theory]
+    [InlineData("TV", false)]
+    [InlineData("JennieNet", false)]
+    [InlineData("Betala nu", true)]
+    [InlineData("Skicka", true)]
+    [InlineData("Ta bort", true)]
+    public void WhereTheProgramDoesNotSayWhatIsThere_WhatThePictureShowsIsJudged(string seen, bool asks) =>
+        Assert.Equal(asks, _engine.Evaluate(new ActionStep(ActionKind.ClickXy, TargetName: seen, X: 100, Y: 100), null, NormalWindow("Snabbinställningar", "ShellHost"), SafetyMode.TieredLive, _config).RequiresConfirmation);
+
     [Fact]
     public void TieredLive_AllowsBenignClick_ConfirmsElevatedAndDestructive()
     {

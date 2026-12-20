@@ -382,6 +382,12 @@ public sealed partial class InputExecutor
 
             var top = under?.TopWindow ?? LiveElementReader.RootWindowAt(x, y);
             var from = WindowEnumerator.GetWindowInfo(top, config) ?? WindowEnumerator.GetForegroundWindowInfo(config);
+            // What the window as a whole is called says nothing about the place that is pressed in it. Then whoever sees it in the picture has to say what it is, and that is judged.
+            if (IsClick(step.Kind) && under is null or { Node.ControlType: "Window" or "Pane" })
+                // A window that is not to be touched at all is turned down for that further on.
+                return string.IsNullOrWhiteSpace(step.TargetName) && from is not ({ IsPrivacyExcluded: true } or { IsElevated: true })
+                    ? Target.Refuse("name_needed", $"Nothing clicked: the program does not say what is at ({x},{y}). Send the step again with targetName set to what the picture shows there, such as the words on the button.", window: from)
+                    : new Target(null, from, new ActionContext(NearbyUnknown: true));
             if (step.Kind != ActionKind.Drag || step.ToX is not int dx || step.ToY is not int dy)
                 return new Target(under?.Node, from, WithQuestion(new ActionContext(), under?.Node, under?.Handle));
 
