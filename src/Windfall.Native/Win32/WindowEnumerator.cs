@@ -65,6 +65,18 @@ public static class WindowEnumerator
         return list;
     }
 
+    /// <summary>The window that is meant when a program is named. A bubble in it ("Translate this page?") is a window of its own to Windows, in front of the one it belongs to.</summary>
+    public static WindowInfo? OfProgram(IReadOnlyList<WindowInfo> windows, Func<WindowInfo, bool> isIt) =>
+        OfProgram(windows, isIt, window => NativeMethods.GetWindow(new nint(window), NativeMethods.GW_OWNER).ToInt64(), window => NativeMethods.IsWindowEnabled(new nint(window)));
+
+    internal static WindowInfo? OfProgram(IReadOnlyList<WindowInfo> windows, Func<WindowInfo, bool> isIt, Func<long, long> ownerOf, Func<long, bool> isEnabled)
+    {
+        var found = windows.FirstOrDefault(isIt);
+        // With a question open the window behind it is switched off, and then the question is what can be used.
+        for (var step = 0; step < 8 && found is not null && windows.FirstOrDefault(w => w.Handle == ownerOf(found.Handle)) is { } owner && isIt(owner) && isEnabled(owner.Handle); step++) found = owner;
+        return found;
+    }
+
     public static WindowInfo? GetWindowInfo(nint hWnd, WindfallConfig config)
     {
         if (hWnd == nint.Zero || !NativeMethods.IsWindowVisible(hWnd))
@@ -130,10 +142,18 @@ public static class WindowEnumerator
         return fg == nint.Zero ? null : GetWindowInfo(fg, config);
     }
 
+    /// <summary>
+    /// Windows lets the program that sent the last input bring a window to the front, and the programs it starts as well. Before Windfall has pressed anything it has no such
+    /// right, and a page it opens ends up behind what is in front. This is an input that moves nothing and presses nothing.
+    /// </summary>
+    public static void EarnTheFront() =>
+        NativeMethods.SendInput(1, [new NativeMethods.INPUT { Type = NativeMethods.INPUT_MOUSE }], System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.INPUT>());
+
     public static bool FocusWindow(nint hWnd)
     {
         if (hWnd == nint.Zero)
             return false;
+        EarnTheFront();
 
         if (NativeMethods.IsIconic(hWnd))
             NativeMethods.ShowWindow(hWnd, NativeMethods.SW_RESTORE);

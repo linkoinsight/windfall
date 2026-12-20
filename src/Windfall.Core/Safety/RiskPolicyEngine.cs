@@ -14,21 +14,25 @@ public sealed record ActionContext(
     string? NearbyText = null,
     bool FocusUnknown = false,
     bool NearbyUnknown = false,
-    bool IsEnterKnown = false);
+    bool IsEnterKnown = false,
+    RunBoxText? RunBox = null);
+
+/// <summary>What is written in the box that Win+R opens.</summary>
+/// <param name="Text">Null when it cannot be read.</param>
+public sealed record RunBoxText(string? Text);
 
 public sealed partial class RiskPolicyEngine
 {
     private static readonly Regex DestructiveControlRegex = CreateDestructiveControlRegex();
     private static readonly Regex ElevatedControlRegex = CreateElevatedControlRegex();
 
-    private static readonly HashSet<string> DangerousKeyCombos = new(StringComparer.OrdinalIgnoreCase)
+    // Win+R is not here: it only opens a box, and what is written in the box is judged when it is about to start.
+    private static readonly Dictionary<string, string> DangerousKeyCombos = new(StringComparer.OrdinalIgnoreCase)
     {
-        "shift+delete",
-        "ctrl+alt+delete",
-        "alt+f4",
-        "win+r",
-        "win+l",
-        "win+x"
+        ["shift+delete"] = "This deletes what is selected for good, without the Recycle Bin.",
+        ["ctrl+alt+delete"] = "This leaves what you are doing and opens the screen where you can lock the computer or sign out.",
+        ["win+l"] = "This locks the computer, and you have to sign in again.",
+        ["win+x"] = "This opens a menu where a single key can turn the computer off."
     };
 
     private static readonly string[] ModifierOrder = ["ctrl", "alt", "shift", "win"];
@@ -41,7 +45,14 @@ public sealed partial class RiskPolicyEngine
     private static readonly HashSet<string> SystemTools = new(StringComparer.OrdinalIgnoreCase)
     {
         "regedit", "regedt32", "reg", "diskpart", "mmc", "msconfig", "bcdedit", "taskschd", "schtasks", "gpedit", "secpol", "services", "diskmgmt", "compmgmt",
-        "wscript", "cscript", "mshta", "rundll32", "regsvr32", "msiexec", "format", "shutdown", "vssadmin", "wmic", "cipher"
+        "wscript", "cscript", "mshta", "rundll32", "regsvr32", "msiexec", "format", "shutdown", "vssadmin", "wmic", "cipher", "logoff", "tsdiscon",
+        "systemreset", "rstrui", "runas", "pcalua", "forfiles", "certutil", "bitsadmin", "takeown", "icacls"
+    };
+
+    /// <summary>Programs that come with Windows and do nothing by being opened. By their plain name they are started without a question; the rest are looked up among the installed ones.</summary>
+    private static readonly HashSet<string> EverydayPrograms = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "explorer", "notepad", "calc", "mspaint", "write", "winver", "snippingtool", "charmap", "osk", "magnify", "narrator", "control", "taskmgr", "dxdiag", "msinfo32", "sndvol", "mstsc"
     };
 
     private static readonly HashSet<string> ChatProcesses = new(StringComparer.OrdinalIgnoreCase)
@@ -154,10 +165,11 @@ public sealed partial class RiskPolicyEngine
             return new RiskDecision(RiskTier.ReadOnly, true, false, false, "Non-mutating observation/wait step.");
 
         // 4. Classify mutation risk tier.
-        var (tier, reason) = ClassifyMutation(step, targetElement, targetWindow, config, context);
+        var command = StartsFromRunBox(step, targetElement, context);
+        var (tier, reason) = command is not null ? ClassifyCommand(command) : ClassifyMutation(step, targetElement, targetWindow, config, context);
 
         // 5. Apply active SafetyMode policy.
-        return mode switch
+        var decision = mode switch
         {
             SafetyMode.DryRun => new RiskDecision(
                 tier,
@@ -188,7 +200,109 @@ public sealed partial class RiskPolicyEngine
 
             _ => new RiskDecision(RiskTier.Forbidden, false, true, false, "Unknown safety mode.")
         };
+        return decision with { Command = command };
     }
+
+    /// <summary>
+    /// What a step starts from the box that Win+R opens, or null when it starts nothing. Empty when there is something there that cannot be read.
+    /// Text written there always takes the place of what is in the box.
+    /// </summary>
+    internal static string? StartsFromRunBox(ActionStep step, UiElementNode? target, ActionContext context)
+    {
+        if (context.RunBox is not { } box) return null;
+        // Cancel and Browse, as Windows numbers them in every language.
+        static bool IsWayOut(UiElementNode? it) => it is { AutomationId: "2" or "12288" or "Close" };
+
+        if (step.Kind is ActionKind.TypeText or ActionKind.SetValueOrType)
+        {
+            // In this box every line break is Enter or the OK button, wherever in the text it stands.
+            if (step.EffectiveText.IndexOfAny(['\n', '\r']) < 0) return null;
+            return step.EffectiveText.Trim() is { Length: > 0 } typed ? typed : box.Text?.Trim() ?? string.Empty;
+        }
+
+        var starts = step.Kind switch
+        {
+            ActionKind.KeyCombo => NormalizeKeyCombo(step.Keys ?? string.Empty) is var keys &&
+                !IsWayOut(context.Focused) && (PressesEnter(keys) || (PressesSpace(keys) && context.Focused is null or { ControlType: "Button" })),
+            ActionKind.ClickId or ActionKind.InvokeOrClickId or ActionKind.ClickSemantic or ActionKind.ClickXy or ActionKind.DoubleClickId or ActionKind.DoubleClickXy =>
+                target is not { ControlType: "Edit" or "ComboBox" or "Text" or "Window" or "TitleBar" } && !IsWayOut(target),
+            _ => false
+        };
+        return starts ? box.Text ?? string.Empty : null;
+    }
+
+    // Holding Shift or Ctrl does not keep Enter or Space from pressing the button that has the keyboard. Alt+Space opens the window's menu, and Win+Space changes the language.
+    private static bool PressesEnter(string combo) => combo == "enter" || combo.EndsWith("+enter", StringComparison.Ordinal);
+
+    private static bool PressesSpace(string combo) => combo is "space" or "shift+space" or "ctrl+space" or "ctrl+shift+space";
+
+    /// <summary>A folder, a page in Settings or a program by its plain name is only opened. Everything else is asked about, with the words of the command.</summary>
+    private static (RiskTier Tier, string Reason) ClassifyCommand(string command)
+    {
+        const string unsure = "Cancel if you are not sure what it does.";
+        var line = command.Trim();
+        if (line.Length == 0) return (RiskTier.Elevated, "The command could not be read. " + unsure);
+        if (CommandText.FindRisk(line) is { } risk) return (RiskTier.Destructive, risk);
+        if (InnerPages.IsWindowsSettings(line) || (WindowsFolder().IsMatch(line) && !HasNamesakeAtHome("explorer"))) return (RiskTier.Benign, "Shows a page in Settings or a folder.");
+
+        var full = Environment.ExpandEnvironmentVariables(line).Trim();
+        var opener = Opener().Match(full) is { Success: true } named ? named : null;
+        var place = (opener is null ? full : full[opener.Length..]).Trim().Trim('"');
+        var opensText = opener is { Value: ['n' or 'N', ..] };
+        if (IsOnThisComputer(place) && (opensText || Directory.Exists(place)) && (opener is null || !HasNamesakeAtHome(opensText ? "notepad" : "explorer")))
+            return (RiskTier.Benign, "Shows a folder or a text.");
+        return PlainWebAddress().IsMatch(full) || IsInstalledProgram(full) ? (RiskTier.Benign, $"Opens {full}.") : (RiskTier.Elevated, unsure);
+    }
+
+    // Explorer shows a folder it is given, and Notepad the text of any file. Neither runs anything.
+    [GeneratedRegex(@"^(?:explorer|notepad)(?:\.exe)?\s+(?=""?[a-z]:[\\/])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Opener();
+
+    [GeneratedRegex(@"^https?://[^\s""]+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PlainWebAddress();
+
+    /// <summary>A path with a drive letter. Another computer ("\\server", also written "//server") is told who the user is as soon as it is asked for anything.</summary>
+    private static bool IsOnThisComputer(string path) => path is [(>= 'a' and <= 'z') or (>= 'A' and <= 'Z'), ':', '\\' or '/', ..] && path.IndexOf('"') < 0;
+
+    private static bool IsOnAnotherComputer(string path) => path is ['\\' or '/', '\\' or '/', ..];
+
+    /// <summary>Windows looks for a program in the user's own folder too, and there anyone can have put a file with the same name.</summary>
+    private static bool HasNamesakeAtHome(string name) =>
+        ProgramExtensions.Any(ending => File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), name + ending)));
+
+    /// <summary>A program by its plain name: one of Windows' own that is harmless to open, or one that was installed and put its name on Windows' list of programs.</summary>
+    private static bool IsInstalledProgram(string command)
+    {
+        var name = command.Trim('"');
+        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
+        if (name.Length == 0 || !name.All(c => char.IsLetterOrDigit(c) || c is '-' or '_') || TerminalProcesses.Contains(name) || SystemTools.Contains(name)) return false;
+        if (HasNamesakeAtHome(name)) return false;
+        return EverydayPrograms.Contains(name) || (!Installer().IsMatch(name) && IsOnWindowsList(name));
+    }
+
+    [GeneratedRegex("setup|install|update|patch", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Installer();
+
+    private static bool IsOnWindowsList(string name)
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        var key = $@"Software\Microsoft\Windows\CurrentVersion\App Paths\{name}.exe";
+        try
+        {
+            using var mine = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key);
+            using var everyones = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(key);
+            // What is on the list is judged as well: anyone can have put something there, and it can be a terminal under another name.
+            return (mine ?? everyones)?.GetValue(null) is string { Length: > 0 } listed && Environment.ExpandEnvironmentVariables(listed).Trim().Trim('"') is var file &&
+                IsOnThisComputer(file) && !OpensUnknownProgram(file) && !TerminalProcesses.Contains(ProgramName(file)) && !SystemTools.Contains(ProgramName(file));
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    [GeneratedRegex(@"^(?:explorer(?:\.exe)? )?shell:[\p{L}\p{N} ]+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WindowsFolder();
+
+    /// <summary>A text that ends with a line break: whoever wrote it means the Enter key there. Breaks inside the text are part of it.</summary>
+    public static bool EndsWithEnter(string text) => text.Trim().Length > 0 && text.TrimEnd(' ', '\t') is [.., '\n' or '\r'];
 
     public static bool IsPasswordTarget(UiElementNode element)
     {
@@ -231,7 +345,7 @@ public sealed partial class RiskPolicyEngine
         if (keys is "tab" or "shift+tab" or "esc")
             return true;
         return (keys.StartsWith("ctrl+", StringComparison.Ordinal) || keys.StartsWith("alt+", StringComparison.Ordinal) || keys.StartsWith("win+", StringComparison.Ordinal)) &&
-               keys is not ("ctrl+v" or "ctrl+shift+v" or "win+v" or "ctrl+c" or "ctrl+x" or "ctrl+a" or "ctrl+insert" or "ctrl+enter" or "ctrl+z" or "ctrl+backspace" or "ctrl+delete");
+               !PressesEnter(keys) && keys is not ("ctrl+v" or "ctrl+shift+v" or "win+v" or "ctrl+c" or "ctrl+x" or "ctrl+a" or "ctrl+insert" or "ctrl+enter" or "ctrl+z" or "ctrl+backspace" or "ctrl+delete");
     }
 
     private static (RiskTier Tier, string Reason) ClassifyMutation(
@@ -277,7 +391,8 @@ public sealed partial class RiskPolicyEngine
 
         if (typing && !string.IsNullOrEmpty(step.EffectiveText))
         {
-            var commandRisk = CommandText.FindRisk(step.EffectiveText);
+            // In the box that Win+R opens, the whole command is asked about when it is about to start.
+            var commandRisk = context.RunBox is null ? CommandText.FindRisk(step.EffectiveText) : null;
             if (commandRisk is not null)
                 return (RiskTier.Destructive, commandRisk);
 
@@ -289,8 +404,8 @@ public sealed partial class RiskPolicyEngine
             if (hasLineBreak && IsTerminal(targetWindow, field))
                 return (RiskTier.Elevated, "The text contains Enter, so this window runs it as a command at once.");
 
-            // Text that is nothing but a line break is the Enter key under another name.
-            if (hasLineBreak && step.EffectiveText.Trim().Length == 0)
+            // Text that is nothing but a line break is the Enter key under another name, and so is the break a text ends with.
+            if (hasLineBreak && (step.EffectiveText.Trim().Length == 0 || EndsWithEnter(step.EffectiveText)))
             {
                 var asEnter = ClassifyKeys("enter", targetWindow, context with { Focused = field });
                 if (asEnter is not null)
@@ -306,7 +421,7 @@ public sealed partial class RiskPolicyEngine
             if (risk is not null)
                 return risk.Value;
             // What the picture shows at a place counts as well. "Drawing area" is no name for the button that is drawn there.
-            if (step.X is not null && targetElement is not null && !string.IsNullOrWhiteSpace(step.TargetName) &&
+            if (step.X is not null && targetElement is not null && !string.IsNullOrWhiteSpace(step.TargetName) && RiskLexicon.Normalize(step.TargetName) != RiskLexicon.Normalize(label) &&
                 ClassifyLabel(string.Empty, step.TargetName, string.Empty, UiaCapabilities.None, context) is { } seen)
                 return seen;
         }
@@ -359,6 +474,10 @@ public sealed partial class RiskPolicyEngine
                 return (RiskTier.Elevated, "This lets somebody in to an account of yours, or tells them who you are.");
         }
 
+        // A switch called "Send usage data" is put on or off, and can be put back. Nothing is sent by it.
+        if (found is { } sent && can.HasFlag(UiaCapabilities.Toggle) && RiskLexicon.IsSending(sent.Word))
+            return null;
+
         if (found is not null || ElevatedControlRegex.IsMatch(combined))
             return (RiskTier.Elevated, "You may not be able to undo this.");
 
@@ -368,10 +487,14 @@ public sealed partial class RiskPolicyEngine
     private static (RiskTier Tier, string Reason)? ClassifyKeys(string keys, WindowInfo? window, ActionContext context)
     {
         var norm = NormalizeKeyCombo(keys);
-        if (DangerousKeyCombos.Contains(norm))
-            return (RiskTier.Destructive, $"{keys} can close or delete something for good.");
+        if (DangerousKeyCombos.TryGetValue(norm, out var consequence))
+            return (norm.StartsWith("win+", StringComparison.Ordinal) ? RiskTier.Elevated : RiskTier.Destructive, consequence);
 
         var process = window?.ProcessName ?? string.Empty;
+        // The same as the cross in the corner, and a program asks by itself about what is not saved. A terminal does not, and on the desktop it is the computer that is turned off.
+        if (norm == "alt+f4" && (window is null || IsTerminal(window, context.Focused) || (process.Equals("explorer", StringComparison.OrdinalIgnoreCase) && window.Title is "" or "Program Manager")))
+            return (RiskTier.Destructive, process.Equals("explorer", StringComparison.OrdinalIgnoreCase) ? "On the desktop, Alt+F4 turns the computer off." : "This closes the window and stops what is running in it.");
+
         var focused = context.Focused;
         var inTextField = IsTextField(focused);
         var toAssistant = AssistantProcesses.Contains(process);
@@ -384,16 +507,13 @@ public sealed partial class RiskPolicyEngine
                     ? "Delete removes whatever is selected."
                     : $"Delete removes what is selected: “{focused.Name}”.");
 
-            case "ctrl+enter" or "ctrl+shift+enter" when !toAssistant:
-                return (RiskTier.Elevated, "Ctrl+Enter sends the message in most mail and chat programs.");
-
             case "alt+s" when MailProcesses.Contains(process):
                 return (RiskTier.Elevated, "Alt+S sends the message in this mail program.");
 
-            case "enter" or "space" when context.FocusUnknown && !toAssistant:
+            case var _ when (PressesEnter(norm) || PressesSpace(norm)) && context.FocusUnknown && !toAssistant:
                 return (RiskTier.Elevated, "This program does not say what has the keyboard, so the key could press anything.");
 
-            case "enter" or "space" when focused is not null && !inTextField && !IsWebPage(focused):
+            case var _ when (PressesEnter(norm) || PressesSpace(norm)) && focused is not null && !inTextField && !IsWebPage(focused):
             {
                 // Enter and Space press the button that has the keyboard.
                 var pressed = ClassifyLabel(focused.ControlType, focused.Name, focused.AutomationId ?? string.Empty, focused.Capabilities, context);
@@ -403,11 +523,17 @@ public sealed partial class RiskPolicyEngine
             }
         }
 
+        if (norm is "ctrl+v" or "ctrl+shift+v" or "shift+insert" && IsTerminal(window, focused))
+            return (RiskTier.Elevated, "What is pasted in this window runs at once if it ends with a line break.");
+
+        if (PressesEnter(norm) && IsTerminal(window, focused))
+            return (RiskTier.Elevated, "Enter runs the command in this window.");
+
+        if (norm is "ctrl+enter" or "ctrl+shift+enter" && !toAssistant)
+            return (RiskTier.Elevated, "Ctrl+Enter sends the message in most mail and chat programs.");
+
         if (norm != "enter")
             return null;
-
-        if (IsTerminal(window, focused))
-            return (RiskTier.Elevated, "Enter runs the command in this window.");
 
         if (toAssistant || (focused is null && !ChatProcesses.Contains(process)))
             return null;
@@ -432,6 +558,8 @@ public sealed partial class RiskPolicyEngine
     {
         if (OwnFolders.Contains(app))
             return (RiskTier.Benign, "Shows one of the user's own folders.");
+        if (InnerPages.IsWindowsSettings(app))
+            return (RiskTier.Benign, "Shows a page in Settings.");
 
         // Something from the Start menu, named by what Windows knows it as. Nothing else can be reached this way.
         const string startMenu = @"shell:AppsFolder\";
@@ -453,7 +581,7 @@ public sealed partial class RiskPolicyEngine
         // "spotify:" only opens the program. With something after the colon the program is told what to do.
         var colon = app.IndexOf(':');
         if (colon > 1 && colon < app.Length - 1 && !char.IsWhiteSpace(app[colon + 1]) && app.IndexOfAny(['\\', '/', ' ', '.']) is var other && (other < 0 || other > colon) &&
-            app[..colon].ToLowerInvariant() is not ("http" or "https" or "mailto" or "ms-settings" or "file"))
+            app[..colon].ToLowerInvariant() is not ("http" or "https" or "mailto" or "file"))
             return (RiskTier.Elevated, "This hands instructions to another program.");
 
         return OpensUnknownProgram(app)
@@ -466,6 +594,11 @@ public sealed partial class RiskPolicyEngine
         var url = step.EffectiveText.Trim();
         if (!string.IsNullOrWhiteSpace(step.AppOrTitle) && !IsKnownBrowser(step.AppOrTitle))
             return (RiskTier.Elevated, $"It opens in {step.AppOrTitle}, which is not a browser Windfall knows.");
+
+        if (InnerPages.IsWindowsSettings(url))
+            return (RiskTier.Benign, "Shows a page in Settings.");
+        if (InnerPages.BrowserOf(url) is not null)
+            return InnerPages.IsBrowserPage(url) ? (RiskTier.Benign, "Shows one of the browser's own pages.") : (RiskTier.Elevated, "This is a page for those who make the browser. It can do more than show something.");
 
         var isMail = url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase);
         var hasScheme = url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
@@ -498,7 +631,7 @@ public sealed partial class RiskPolicyEngine
         var path = app.Trim(' ', '"').TrimEnd('.', ' ', '"');
         if (path.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || path.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             return false;
-        if (path.StartsWith("file:", StringComparison.OrdinalIgnoreCase) || path.StartsWith(@"\\", StringComparison.Ordinal))
+        if (path.StartsWith("file:", StringComparison.OrdinalIgnoreCase) || IsOnAnotherComputer(path))
             return true;
 
         var isPath = path.Contains('\\') || path.Contains('/');
@@ -554,6 +687,17 @@ public sealed partial class RiskPolicyEngine
         return endsWithPlus ? [.. parts, "plus"] : parts;
     }
 
+    /// <summary>
+    /// A shortcut that Windows itself takes, whichever window is in front: "Win+E", "Alt+Tab". Only those that are known to be. One that Windows has no use for goes on to the
+    /// window in front, where "Win+Enter" is Enter, and "Win+V" and "Win+H" put text where the cursor is.
+    /// </summary>
+    public static bool IsForWindows(string? keys) => NormalizeKeyCombo(keys ?? string.Empty) is
+        "win" or "win+r" or "win+e" or "win+d" or "win+m" or "shift+win+m" or "win+tab" or "win+i" or "win+s" or "win+q" or "win+a" or "win+n" or "win+w" or "win+l" or "win+x" or
+        "shift+win+s" or "alt+tab" or "ctrl+alt+tab" or "ctrl+esc";
+
+    /// <summary>A shortcut has one key besides Ctrl, Alt, Shift and Win. "Enter+A" is two presses, and only one of them would be judged.</summary>
+    public static bool IsOneKey(string keys) => NormalizeKeyCombo(keys).Split('+').Count(part => !ModifierOrder.Contains(part)) <= 1;
+
     /// <summary>One spelling for a shortcut whatever order or names it was written with: "Del + Shift" becomes "shift+delete".</summary>
     public static string NormalizeKeyCombo(string keys)
     {
@@ -568,6 +712,7 @@ public sealed partial class RiskPolicyEngine
                 "del" => "delete",
                 "ins" => "insert",
                 "back" => "backspace",
+                "spacebar" => "space",
                 var other => other
             })
             .Distinct()

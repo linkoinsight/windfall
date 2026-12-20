@@ -191,6 +191,10 @@ public sealed class ElementRegistry
         if (live is null || !TryGetElement(id, out var node) || node!.IsPassword)
             return new InvokeReport(InvokeOutcome.NotSupported);
 
+        // A click on a file selects it. Asked to be pressed, it opens instead, and then a click would start a program.
+        if (node.ControlType is "ListItem" or "DataItem" && IsFileList(live) && TryPattern(live, SelectionItemPattern.Pattern) is SelectionItemPattern file)
+            return Carefully(Selected, () => { file.Select(); TryFocusDirect(id); }, () => WaitFor(() => file.Current.IsSelected));
+
         if (TryPattern(live, InvokePattern.Pattern) is InvokePattern inv)
             return Carefully("InvokePattern", inv.Invoke, () => null);
 
@@ -217,6 +221,15 @@ public sealed class ElementRegistry
         }
 
         return new InvokeReport(InvokeOutcome.NotSupported);
+    }
+
+    public const string Selected = "Selected";
+
+    // The lists of Windows itself, in Explorer, on the desktop and where a file is chosen. Those of other programs are pressed to be used.
+    private static bool IsFileList(AutomationElement item)
+    {
+        try { return item.Current.FrameworkId is "DirectUI" or "Win32" && item.TryGetCurrentPattern(InvokePattern.Pattern, out _); }
+        catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or InvalidOperationException) { return false; }
     }
 
     public bool TrySetValueDirect(int id, string text)

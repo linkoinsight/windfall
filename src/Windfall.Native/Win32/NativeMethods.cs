@@ -23,7 +23,9 @@ public static class NativeMethods
     public const uint WDA_EXCLUDEFROMCAPTURE = 0x00000011;
 
     // Extended window styles for click-through overlays
+    public const int GWL_STYLE = -16;
     public const int GWL_EXSTYLE = -20;
+    public const int WS_CAPTION = 0x00C00000;
     public const int WS_EX_TRANSPARENT = 0x00000020;
     public const int WS_EX_TOOLWINDOW = 0x00000080;
     public const int WS_EX_LAYERED = 0x00080000;
@@ -324,6 +326,10 @@ public static class NativeMethods
     public const uint GW_OWNER = 4;
 
     [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsWindowEnabled(nint hWnd);
+
+    [DllImport("user32.dll")]
     public static extern nint GetWindow(nint hWnd, uint uCmd);
 
     [DllImport("user32.dll")]
@@ -384,6 +390,24 @@ public static class NativeMethods
     [DllImport("user32.dll")]
     public static extern bool SetCursorPos(int X, int Y);
 
+    public const int IDC_WAIT = 32514;
+    public const int IDC_APPSTARTING = 32650;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct CURSORINFO
+    {
+        public int cbSize;
+        public int flags;
+        public nint hCursor;
+        public POINT ptScreenPos;
+    }
+
+    [DllImport("user32.dll")]
+    public static extern bool GetCursorInfo(ref CURSORINFO pci);
+
+    [DllImport("user32.dll", EntryPoint = "LoadCursorW")]
+    public static extern nint LoadCursor(nint hInstance, nint lpCursorName);
+
     [DllImport("user32.dll", SetLastError = true)]
     public static extern uint SendInput(uint nInputs, [MarshalAs(UnmanagedType.LPArray), In] INPUT[] pInputs, int cbSize);
 
@@ -416,6 +440,9 @@ public static class NativeMethods
 
     [DllImport("user32.dll")]
     public static extern int GetWindowLong(nint hWnd, int nIndex);
+
+    [DllImport("user32.dll")]
+    public static extern nint GetDlgItem(nint hDlg, int nIDDlgItem);
 
     [DllImport("user32.dll")]
     public static extern int SetWindowLong(nint hWnd, int nIndex, int dwNewLong);

@@ -34,29 +34,20 @@ public sealed class NativeAndAudioTests
     }
 
     [Fact]
-    public void ScreenCapturer_DHashDetectsVisualChangesAndIdenticalFrames()
+    public void TheSamePictureIsTheSame_AndOneDotIsADifference()
     {
-        using var bmpA = new Bitmap(160, 90, PixelFormat.Format24bppRgb);
-        using var bmpB = new Bitmap(160, 90, PixelFormat.Format24bppRgb);
-        using (var g = Graphics.FromImage(bmpA))
+        using var picture = new Bitmap(160, 90, PixelFormat.Format24bppRgb);
+        using (var g = Graphics.FromImage(picture))
         {
-            g.Clear(Color.Black);
-            g.FillRectangle(Brushes.White, 0, 0, 80, 45);
+            g.Clear(Color.White);
             g.FillRectangle(Brushes.LightGray, 80, 45, 80, 45);
         }
-        using (var g = Graphics.FromImage(bmpB))
-        {
-            g.Clear(Color.Black);
-            g.FillRectangle(Brushes.White, 80, 0, 80, 45);
-            g.FillRectangle(Brushes.LightGray, 0, 45, 80, 45);
-        }
+        using var same = (Bitmap)picture.Clone();
+        using var ticked = (Bitmap)picture.Clone();
+        ticked.SetPixel(21, 34, Color.Black);
 
-        var hA1 = ScreenCapturer.ComputeDHash64(bmpA);
-        var hA2 = ScreenCapturer.ComputeDHash64(bmpA);
-        var hB = ScreenCapturer.ComputeDHash64(bmpB);
-
-        Assert.Equal(0, ScreenCapturer.HammingDistance(hA1, hA2));
-        Assert.True(ScreenCapturer.HammingDistance(hA1, hB) > 2);
+        Assert.Equal(ScreenCapturer.Fingerprint(picture), ScreenCapturer.Fingerprint(same));
+        Assert.NotEqual(ScreenCapturer.Fingerprint(picture), ScreenCapturer.Fingerprint(ticked));
     }
 
     [Fact]

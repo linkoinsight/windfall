@@ -3,7 +3,6 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
-using System.Numerics;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
 using Windfall.Native.Uia;
@@ -59,13 +58,12 @@ public sealed class ScreenCapturer
         // 1. Privacy Shield: blackout any overlapping privacy-excluded windows in RAM before hashing/encoding.
         var redactedCount = ApplyPrivacyShield(rawBitmap, sourceBounds, config);
 
-        // 2. Perceptual dHash change-gating (0 image tokens when unchanged).
-        var hash = ComputeDHash64(rawBitmap);
+        // 2. The same picture is not sent twice.
+        var hash = Fingerprint(rawBitmap);
         var hashHex = hash.ToString("x16");
 
         if (request.SkipIfUnchanged &&
-            _lastHashes.TryGetValue(cacheKey, out var prevHash) &&
-            HammingDistance(prevHash, hash) <= 2)
+            _lastHashes.TryGetValue(cacheKey, out var prevHash) && prevHash == hash)
         {
             return new ScreenshotResult(
                 Unchanged: true,
@@ -120,22 +118,15 @@ public sealed class ScreenCapturer
             TargetWindow: targetWindow);
     }
 
-    public ulong CaptureCurrentHash(ScreenRect bounds)
-    {
-        if (bounds.IsEmpty)
-            bounds = WindowEnumerator.GetVirtualScreenBounds();
-        using var bmp = CaptureRegionBitmap(bounds);
-        return ComputeDHash64(bmp);
-    }
-
     /// <summary>The pixels of a part of the screen, kept in memory only, to tell whether a click changed anything.</summary>
-    public static ScreenFrame CaptureFrame(ScreenRect bounds)
+    /// <param name="reuse">A list of pixels nobody needs any more, written over when it has the right size.</param>
+    public static ScreenFrame CaptureFrame(ScreenRect bounds, int[]? reuse = null)
     {
         using var bmp = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppRgb);
         using (var g = Graphics.FromImage(bmp))
             g.CopyFromScreen(bounds.X, bounds.Y, 0, 0, new Size(bounds.Width, bounds.Height), CopyPixelOperation.SourceCopy);
 
-        var pixels = new int[bounds.Width * bounds.Height];
+        var pixels = reuse?.Length == bounds.Width * bounds.Height ? reuse : new int[bounds.Width * bounds.Height];
         var data = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
         try { System.Runtime.InteropServices.Marshal.Copy(data.Scan0, pixels, 0, pixels.Length); }
         finally { bmp.UnlockBits(data); }
@@ -229,47 +220,27 @@ public sealed class ScreenCapturer
         return count;
     }
 
-    public static ulong ComputeDHash64(Bitmap source)
+    /// <summary>
+    /// A number that is the same only when every point of the picture is. One that only told pictures apart roughly said "unchanged" when another document had come up in
+    /// the same program, and whoever had asked for the picture had to ask again.
+    /// </summary>
+    public static ulong Fingerprint(Bitmap picture)
     {
-        // Hybrid 32-bit horizontal + 32-bit vertical difference hash (catches both scrolling & layout shifts).
-        using var tiny = new Bitmap(9, 9, PixelFormat.Format24bppRgb);
-        using (var g = Graphics.FromImage(tiny))
+        var data = picture.LockBits(new Rectangle(0, 0, picture.Width, picture.Height), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+        try
         {
-            g.InterpolationMode = InterpolationMode.Bilinear;
-            g.DrawImage(source, 0, 0, 9, 9);
-        }
-
-        ulong hash = 0;
-        var bit = 0;
-
-        // 32 horizontal gradient bits (8 cols x 4 rows sampled across height)
-        for (var row = 0; row < 4; row++)
-        {
-            var y = row * 2;
-            for (var x = 0; x < 8; x++)
+            var row = new byte[picture.Width * 3];
+            var hash = 14695981039346656037UL;
+            for (var y = 0; y < picture.Height; y++)
             {
-                if (Luma(tiny.GetPixel(x, y)) > Luma(tiny.GetPixel(x + 1, y)))
-                    hash |= 1UL << bit;
-                bit++;
+                System.Runtime.InteropServices.Marshal.Copy(data.Scan0 + (y * data.Stride), row, 0, row.Length);
+                foreach (var eight in System.Runtime.InteropServices.MemoryMarshal.Cast<byte, ulong>(row)) hash = (hash ^ eight) * 1099511628211UL;
+                for (var rest = row.Length - (row.Length % 8); rest < row.Length; rest++) hash = (hash ^ row[rest]) * 1099511628211UL;
             }
+            return hash;
         }
-
-        // 32 vertical gradient bits (4 cols sampled across width x 8 rows)
-        for (var col = 0; col < 4; col++)
-        {
-            var x = col * 2;
-            for (var y = 0; y < 8; y++)
-            {
-                if (Luma(tiny.GetPixel(x, y)) > Luma(tiny.GetPixel(x, y + 1)))
-                    hash |= 1UL << bit;
-                bit++;
-            }
-        }
-
-        return hash;
+        finally { picture.UnlockBits(data); }
     }
-
-    public static int HammingDistance(ulong a, ulong b) => BitOperations.PopCount(a ^ b);
 
     public static (int Width, int Height) ComputeScaledDimensions(int width, int height, int maxEdge)
     {
@@ -300,7 +271,6 @@ public sealed class ScreenCapturer
         return ms.ToArray();
     }
 
-    private static int Luma(Color c) => (c.R * 299 + c.G * 587 + c.B * 114) / 1000;
 }
 
 public sealed record ScreenFrame(ScreenRect Bounds, int[] Pixels)

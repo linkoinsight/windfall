@@ -29,7 +29,7 @@ public static class LiveElementReader
         var el = AutomationElement.FromPoint(new System.Windows.Point(x, y));
         // Parts of Windows itself do not always answer. Then there is only a frame without a name, or the answer is about the window behind. What would be pressed is still
         // what lies in front.
-        if (el is not null && top != nint.Zero && IsBehind(TopWindowOf(el), top, UiTreeInspector.NormalizeControlType(el.Current.ControlType))) el = null;
+        if (el is not null && top != nint.Zero && IsBehind(TopWindowOf(el), top, KindAround(el))) el = null;
         if (top != nint.Zero && (el is null || el.Current.ControlType == ControlType.Pane || el.Current.ControlType == ControlType.Window)) el = Islands.At(top, x, y, askWindow: el is null) ?? el;
         if (el is null) return null;
 
@@ -55,7 +55,28 @@ public static class LiveElementReader
         return hWnd == nint.Zero ? nint.Zero : NativeMethods.GetAncestor(hWnd, NativeMethods.GA_ROOT);
     }
 
+    /// <summary>The address bar of Edge, Chrome and the browsers built like them, and not a field on the page or in a question.</summary>
+    internal static bool IsAddressBar(LiveElement? element, nint browser) => element is { Node: { ControlType: "Edit", IsPassword: false } } && element.TopWindow == browser && Bounded(() =>
+    {
+        // A page names its own parts as it likes, so the name alone is not enough.
+        if (!element.Handle.Current.ClassName.StartsWith("Omnibox", StringComparison.Ordinal)) return null;
+        for (var around = element.Handle; around is not null; around = TreeWalker.ControlViewWalker.GetParent(around))
+            if (around.Current.ControlType == ControlType.Document) return null;
+        return "address bar";
+    }) is not null;
+
     internal static bool IsPressable(string controlType) => Pressable.Contains(controlType);
+
+    /// <summary>The kind of control, where the words and the picture on an item in a menu or a list count as the item.</summary>
+    private static string KindAround(AutomationElement told)
+    {
+        var kind = UiTreeInspector.NormalizeControlType(told.Current.ControlType);
+        if (kind is not ("Text" or "Image")) return kind;
+        var around = told;
+        for (var i = 0; i < 3 && (around = TreeWalker.ControlViewWalker.GetParent(around)) is not null; i++)
+            if (UiTreeInspector.NormalizeControlType(around.Current.ControlType) is "MenuItem" or "ListItem" or "TreeItem" or "DataItem") return "ListItem";
+        return kind;
+    }
 
     /// <summary>
     /// True when what was told about is not in the window in front. A list or a menu that has come down has a window of its own, and what is in it can still be told about by the
@@ -65,6 +86,8 @@ public static class LiveElementReader
     {
         if (told == nint.Zero || told == front) return false;
         if (controlType is not ("ListItem" or "MenuItem" or "TreeItem" or "DataItem" or "List" or "Menu" or "Tree" or "ComboBox")) return true;
+        // Nothing that comes down from a window has a title row. A dialog has.
+        if ((NativeMethods.GetWindowLong(front, NativeMethods.GWL_STYLE) & NativeMethods.WS_CAPTION) == NativeMethods.WS_CAPTION) return true;
         if (NativeMethods.GetAncestor(front, NativeMethods.GA_ROOTOWNER) == told) return false;
         // Not every such list says whose it is, but it always belongs to the same thread.
         return NativeMethods.GetWindowThreadProcessId(told, out _) != NativeMethods.GetWindowThreadProcessId(front, out _);
@@ -85,8 +108,15 @@ public static class LiveElementReader
             IsPassword: c.IsPassword,
             IsOffscreen: c.IsOffscreen,
             Depth: 0,
-            ParentId: null);
+            ParentId: null,
+            // An item that only opens the menu next to it does nothing more, whatever it is called ("Send to").
+            Capabilities: c.ControlType == ControlType.MenuItem && OpensMenu(element) ? UiaCapabilities.ExpandCollapse
+                : (c.ControlType == ControlType.Button || c.ControlType == ControlType.CheckBox) && element.TryGetCurrentPattern(TogglePattern.Pattern, out _) ? UiaCapabilities.Toggle
+                : UiaCapabilities.None);
     }
+
+    private static bool OpensMenu(AutomationElement item) =>
+        item.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out var pattern) && ((ExpandCollapsePattern)pattern).Current.ExpandCollapseState != ExpandCollapseState.LeafNode;
 
     public static string? RuntimeKey(AutomationElement element)
     {
@@ -256,7 +286,7 @@ public static class LiveElementReader
     }
 
     // A program that has hung answers no questions. Waiting for it must not freeze Windfall as well.
-    private static T? Bounded<T>(Func<T?> read, int timeoutMs = 1500) where T : class => Bounded(read, timeoutMs, out _);
+    internal static T? Bounded<T>(Func<T?> read, int timeoutMs = 1500) where T : class => Bounded(read, timeoutMs, out _);
 
     private static T? Bounded<T>(Func<T?> read, int timeoutMs, out bool inTime) where T : class
     {

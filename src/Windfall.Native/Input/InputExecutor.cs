@@ -20,7 +20,6 @@ public sealed partial class InputExecutor
 {
     private readonly ElementRegistry _registry;
     private readonly UiTreeInspector _inspector;
-    private readonly ScreenCapturer _capturer;
     private readonly RiskPolicyEngine _riskEngine;
     private readonly GlobalInputGuard _guard;
     private readonly AuditLogger _audit;
@@ -46,7 +45,6 @@ public sealed partial class InputExecutor
     public InputExecutor(
         ElementRegistry registry,
         UiTreeInspector inspector,
-        ScreenCapturer capturer,
         RiskPolicyEngine riskEngine,
         GlobalInputGuard guard,
         AuditLogger audit,
@@ -54,7 +52,6 @@ public sealed partial class InputExecutor
     {
         _registry = registry;
         _inspector = inspector;
-        _capturer = capturer;
         _riskEngine = riskEngine;
         _guard = guard;
         _audit = audit;
@@ -227,7 +224,7 @@ public sealed partial class InputExecutor
                     // The yes was for what was on the screen when the question came up. Anything else needs a new question.
                     var again = await SameTargetAfterWaitAsync(step, target, config, isRoutine, ct);
                     if (again.Refusal is null && _riskEngine.Evaluate(step, again.Element, again.Window, effectiveMode, config, again.Context) is var afterwards &&
-                        (afterwards.HardBlocked || afterwards.Tier != decision.Tier || afterwards.Reason != decision.Reason))
+                        (afterwards.HardBlocked || afterwards.Tier != decision.Tier || afterwards.Reason != decision.Reason || afterwards.Command != decision.Command))
                         again = Target.Refuse("changed_while_waiting", "Nothing done: what the question was about changed while it was open. Look at the window again.", targetEl, window);
                     if (again.Refusal is not null)
                     {
@@ -239,7 +236,7 @@ public sealed partial class InputExecutor
 
                 // The last moment at which a hand on the mouse still counts.
                 if (Halted() is { } last) return last;
-                var stepOutcome = await ExecuteSingleStepAsync(i, step, target, i + 1 < request.Steps.Count, config, ct);
+                var stepOutcome = await ExecuteSingleStepAsync(i, step, target, i + 1 < request.Steps.Count, outcomes.LastOrDefault(), config, ct);
                 outcomes.Add(stepOutcome);
 
                 _audit.Log(new AuditEntry(
@@ -313,7 +310,7 @@ public sealed partial class InputExecutor
             {
                 fetched = true;
                 if (!IsRunning(program)) return $"Nothing done: {program} is not open, and that is where this step belongs.";
-                if (WindowEnumerator.ListVisibleWindows(config).FirstOrDefault(w => !w.IsPrivacyExcluded && w.ProcessName.Equals(program, StringComparison.OrdinalIgnoreCase)) is { } there &&
+                if (WindowEnumerator.OfProgram(WindowEnumerator.ListVisibleWindows(config), w => !w.IsPrivacyExcluded && w.ProcessName.Equals(program, StringComparison.OrdinalIgnoreCase)) is { } there &&
                     WindowEnumerator.FocusWindow(new nint(there.Handle)) && await WaitUntilForegroundAsync(new nint(there.Handle), 500, ct)) return null;
             }
             if (waited.ElapsedMilliseconds >= patienceMs) return $"Nothing done: {program} is not in front, and that is where this step belongs.";
@@ -365,6 +362,14 @@ public sealed partial class InputExecutor
     /// <param name="exactly">For a step nobody has looked at since it was saved: the control has to be called just that, and "Send feedback" is not "Send".</param>
     private Target ResolveTarget(ActionStep step, WindfallConfig config, bool exactly = false)
     {
+        var target = FindTarget(step, config, exactly);
+        return target is { Refusal: null, Window: { } window } && (IsClick(step.Kind) || RiskPolicyEngine.UsesKeyboard(step)) && RunBox.Read(new nint(window.Handle)) is { } box
+            ? target with { Context = target.Context with { RunBox = box } }
+            : target;
+    }
+
+    private Target FindTarget(ActionStep step, WindfallConfig config, bool exactly)
+    {
         if (TakesElement(step.Kind) && step.ElementId is int id)
             return ResolveNumber(step, id, config);
 
@@ -382,6 +387,7 @@ public sealed partial class InputExecutor
 
             var top = under?.TopWindow ?? LiveElementReader.RootWindowAt(x, y);
             var from = WindowEnumerator.GetWindowInfo(top, config) ?? WindowEnumerator.GetForegroundWindowInfo(config);
+            if (from is null && RiskPolicyEngine.UsesKeyboard(step)) return Target.Refuse("window_unknown", NoWindow);
             // What the window as a whole is called says nothing about the place that is pressed in it. Then whoever sees it in the picture has to say what it is, and that is judged.
             if (IsClick(step.Kind) && !SaysWhatIsThere(under?.Node, from))
                 // A window that is not to be touched at all is turned down for that further on.
@@ -407,7 +413,13 @@ public sealed partial class InputExecutor
         if (!RiskPolicyEngine.UsesKeyboard(step))
             return new Target(null, fg, new ActionContext());
 
-        // A window that has just come up can take a moment before it says where the cursor is.
+        // A new window has the keyboard some hundredths of a second before Windows shows it, and nothing can be told about it in that time. Whether it is a terminal, a chat or
+        // a private window decides what may be typed, so nothing is typed until that is known.
+        fg ??= WaitForFront(() => WindowEnumerator.GetForegroundWindowInfo(config), 1500);
+        if (fg is null && !(step.Kind == ActionKind.KeyCombo && RiskPolicyEngine.IsForWindows(step.Keys)))
+            return Target.Refuse("window_unknown", NoWindow);
+
+        // It can also take a moment before it says where the cursor is.
         var looking = Stopwatch.StartNew();
         var focused = LiveElementReader.Focused();
         while (focused is null && looking.ElapsedMilliseconds < 300)
@@ -416,6 +428,19 @@ public sealed partial class InputExecutor
             focused = LiveElementReader.Focused();
         }
         return new Target(null, fg, WithQuestion(new ActionContext(focused?.Node, FocusUnknown: focused is null), focused?.Node, focused?.Handle));
+    }
+
+    private const string NoWindow = "Nothing typed: no window is in front, so nobody can tell where it would end up. Open or focus a window first.";
+
+    internal static WindowInfo? WaitForFront(Func<WindowInfo?> read, int timeoutMs)
+    {
+        var waiting = Stopwatch.StartNew();
+        while (true)
+        {
+            if (read() is { } window) return window;
+            if (waiting.ElapsedMilliseconds >= timeoutMs) return null;
+            Thread.Sleep(15);
+        }
     }
 
     /// <summary>False for the window itself, and for a frame, a page or a drawing that has no name or fills the window: whatever that is called, it is not what is pressed.</summary>
@@ -645,6 +670,7 @@ public sealed partial class InputExecutor
         ActionStep step,
         Target target,
         bool hasFollowUp,
+        ActionStepOutcome? previous,
         WindfallConfig config,
         CancellationToken ct)
     {
@@ -665,6 +691,8 @@ public sealed partial class InputExecutor
                 if (report.Outcome is InvokeOutcome.Done or InvokeOutcome.Uncertain)
                 {
                     VirtualCursorHandler?.Invoke(targetEl.Bounds, $"Click '{targetEl.Name}'", true);
+                    if (report is { Pattern: ElementRegistry.Selected, Confirmed: true })
+                        return new ActionStepOutcome(index, step.Kind, true, false, false, "ok_direct_uia", $"Selected '{Label(targetEl)}'. To open it, use DoubleClickId, or press Enter.", targetEl.Bounds, report.Confirmed);
                     if (report.Confirmed is bool confirmed)
                     {
                         return new ActionStepOutcome(index, step.Kind, true, false, false, confirmed ? "ok_direct_uia" : "not_confirmed",
@@ -744,8 +772,15 @@ public sealed partial class InputExecutor
                 if (UnknownKey(step.Keys) is { } unknown)
                     return new ActionStepOutcome(index, step.Kind, false, false, false, "unknown_key", $"Nothing pressed: there is no key called '{unknown}'.");
 
-                if (InFrontOfTarget(target, config) is { } moved)
+                if (!RiskPolicyEngine.IsOneKey(step.Keys))
+                    return new ActionStepOutcome(index, step.Kind, false, false, false, "invalid_args", $"Nothing pressed: '{step.Keys}' is more than one key. Press them one step at a time.");
+
+                // Windows takes its own shortcuts whichever window is in front.
+                if (!RiskPolicyEngine.IsForWindows(step.Keys) && InFrontOfTarget(target, config) is { } moved)
                     return new ActionStepOutcome(index, step.Kind, false, false, false, "wrong_window", moved);
+
+                if (RiskPolicyEngine.NormalizeKeyCombo(step.Keys) == "win+r")
+                    return await OpenRunBoxAsync(index, step, ct);
 
                 return SendKeyCombo(step.Keys)
                     ? new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Sent {step.Keys} to '{target.Window?.Title}'.")
@@ -754,8 +789,10 @@ public sealed partial class InputExecutor
 
             case ActionKind.Scroll:
             {
-                if (step.X is int sx && step.Y is int sy)
-                    MoveMouseAbsolute(sx, sy);
+                // The wheel turns whatever lies under the pointer. After a yes on a question that is a toolbar, and nothing would move.
+                var (sx, sy) = step.X is int atX && step.Y is int atY ? (atX, atY) : ScrollPlace(target.Window);
+                if (sx is int px && sy is int py)
+                    MoveMouseAbsolute(px, py);
                 var delta = step.ScrollDelta ?? -360;
                 return SendMouseWheel(delta)
                     ? new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Scrolled {delta}.")
@@ -832,27 +869,22 @@ public sealed partial class InputExecutor
 
             case ActionKind.WaitMs:
             {
-                await Task.Delay(Math.Clamp(step.TimeoutMs ?? 120, 10, 10000), ct);
-                return new ActionStepOutcome(index, step.Kind, true, false, false, "ok");
+                var asked = Math.Clamp(step.TimeoutMs ?? 120, 10, 10000);
+                var sw = Stopwatch.StartNew();
+                // What the click brought up counts as a change only when the assistant looks next. A step that follows blindly gets its time, unless something is seen to happen in it.
+                var hasChanged = !hasFollowUp && previous is { Verified: true } && IsClick(previous.Kind);
+                return await ScreenWait.UntilSettledAsync(asked, hasChanged, () => CheckInterrupted(), ct)
+                    ? new ActionStepOutcome(index, step.Kind, true, false, false, "settled", $"The window stood still after {sw.ElapsedMilliseconds} ms.")
+                    : new ActionStepOutcome(index, step.Kind, true, false, false, "ok");
             }
 
             case ActionKind.WaitUiChange:
             {
-                var fg = WindowEnumerator.GetForegroundWindowInfo(config);
-                var bounds = fg?.Bounds ?? WindowEnumerator.GetVirtualScreenBounds();
-                var baseline = _capturer.CaptureCurrentHash(bounds);
                 var timeout = Math.Clamp(step.TimeoutMs ?? 1200, 80, 8000);
                 var sw = Stopwatch.StartNew();
-
-                while (sw.ElapsedMilliseconds < timeout && !ct.IsCancellationRequested && !CheckInterrupted())
-                {
-                    await Task.Delay(55, ct);
-                    var current = _capturer.CaptureCurrentHash(bounds);
-                    if (ScreenCapturer.HammingDistance(baseline, current) > 2)
-                        return new ActionStepOutcome(index, step.Kind, true, false, false, "changed", $"UI updated in {sw.ElapsedMilliseconds}ms.", null, true);
-                }
-
-                return new ActionStepOutcome(index, step.Kind, true, false, false, "timeout_no_change", $"No visual delta within {timeout}ms.", null, false);
+                return await ScreenWait.UntilChangedAsync(timeout, () => CheckInterrupted(), ct)
+                    ? new ActionStepOutcome(index, step.Kind, true, false, false, "changed", $"The window changed after {sw.ElapsedMilliseconds} ms.", null, true)
+                    : new ActionStepOutcome(index, step.Kind, true, false, false, "timeout_no_change", $"Nothing changed within {timeout} ms.", null, false);
             }
 
             default:
@@ -910,7 +942,87 @@ public sealed partial class InputExecutor
             ? $"Nothing clicked: '{Label(other.Node)}' lies on top of '{Label(el)}'."
             : null;
 
+    /// <summary>Where to scroll when the step does not say: where the pointer is, if that is in the window and below its toolbars, otherwise the middle of the window.</summary>
+    private static (int? X, int? Y) ScrollPlace(WindowInfo? window)
+    {
+        if (window is null || window.Bounds.IsEmpty) return (null, null);
+        var inside = window.Bounds;
+        if (NativeMethods.GetCursorPos(out var at) && inside.Contains(at.X, at.Y) && at.Y > inside.Y + (inside.Height / 4) && LiveElementReader.RootWindowAt(at.X, at.Y).ToInt64() == window.Handle)
+            return (null, null);
+        return (inside.CenterX, inside.CenterY);
+    }
+
+    /// <summary>Win+R, and which window it was that came. What is written there is judged when it is about to start.</summary>
+    private static async Task<ActionStepOutcome> OpenRunBoxAsync(int index, ActionStep step, CancellationToken ct)
+    {
+        // One that was just closed with Esc can still be in front.
+        if (RunBox.Is(NativeMethods.GetForegroundWindow())) await Task.Delay(150, ct);
+        var before = NativeMethods.GetForegroundWindow();
+        if (NativeMethods.IsWindowVisible(before) && RunBox.Is(before)) return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", "The Run box is open already.", null, true);
+        if (!SendKeyCombo("win+r")) return InputBlocked(index, step.Kind);
+        var came = nint.Zero;
+        var opened = await WaitForAsync(() => (came = NativeMethods.GetForegroundWindow()) != nint.Zero && came != before && NativeMethods.IsWindowVisible(came) && WindowEnumerator.GetWindowTitle(came).Length > 0, 2000, ct);
+        if (!opened) return new ActionStepOutcome(index, step.Kind, false, false, false, "window_not_seen", "Pressed Win+R, but the Run box did not come.", null, false);
+        RunBox.Came(came);
+        return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"'{WindowEnumerator.GetWindowTitle(came)}' is open. Text that ends with a line break runs at once.", null, true);
+    }
+
+    /// <summary>Types the text. A line break at the end of it is the Enter key, pressed once the text is in place.</summary>
     private async Task<ActionStepOutcome> TypeAsync(int index, ActionStep step, Target target, WindfallConfig config, CancellationToken ct)
+    {
+        if (target is { Context.RunBox: { } box, Window: { } window }) return WriteInRunBox(index, step, box, new nint(window.Handle));
+        var done = await TypeAndEnterAsync(index, step, target, config, ct);
+        return done.Executed && TwiceEnded(step.EffectiveText, target.Window?.ProcessName) is { } about && HidesEndings()
+            ? done with { Detail = $"{done.Detail} {about}" }
+            : done;
+    }
+
+    /// <summary>Writes a command in the box that Win+R opens, and starts it when the text has a line break at the end. Only what was judged is started, word for word.</summary>
+    private ActionStepOutcome WriteInRunBox(int index, ActionStep step, RunBoxText before, nint box)
+    {
+        ActionStepOutcome Not(string status, string why) => new(index, step.Kind, false, false, false, status, why, null, false);
+        var command = step.EffectiveText.Trim();
+        if (command.IndexOfAny(['\n', '\r']) >= 0) return Not("invalid_args", "Nothing typed: the Run box takes one line.");
+        if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
+        if (NativeMethods.GetForegroundWindow() != box) return Not("wrong_window", "Nothing typed: another window came in front of the Run box.");
+        if (command.Length > 0 && !RunBox.Write(box, command)) return Not("text_not_seen", "The text does not show in the Run box. Look at it before trying again.");
+        if (step.EffectiveText.IndexOfAny(['\n', '\r']) < 0) return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"The Run box now holds \"{command}\". Press Enter to start it.", null, true);
+
+        if (command.Length == 0 && RunBox.Read(box)?.Text != before.Text) return Not("not_the_same", "Enter was not pressed: the Run box holds something else now.");
+        if (NativeMethods.GetForegroundWindow() != box) return Not("wrong_window", "Enter was not pressed: another window came in front of the Run box.");
+        if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
+        return SendKeyCombo("enter") ? new ActionStepOutcome(index, step.Kind, true, false, false, "ok", "Wrote the command in the Run box and pressed Enter.") : InputBlocked(index, step.Kind);
+    }
+
+    /// <summary>A file called "a" on the screen is often "a.txt", since Windows leaves the ending out. Given the name "b.txt", it becomes "b.txt.txt", and the screen says "b.txt".</summary>
+    internal static string? TwiceEnded(string name, string? program) =>
+        "explorer".Equals(program, StringComparison.OrdinalIgnoreCase) && name.Trim().IndexOfAny(['\\', '/', ':', '*']) < 0 && Path.GetExtension(name.Trim()) is { Length: > 1 and < 6 } ending
+            ? $"Windows hides file endings on this computer. If this gave a file its name, it may now end with {ending}{ending}: look at its properties, or name it without the ending." : null;
+
+    private static bool HidesEndings()
+    {
+        try
+        {
+            using var settings = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced");
+            return settings?.GetValue("HideFileExt") is not 0;
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private async Task<ActionStepOutcome> TypeAndEnterAsync(int index, ActionStep step, Target target, WindfallConfig config, CancellationToken ct)
+    {
+        if (!RiskPolicyEngine.EndsWithEnter(step.EffectiveText)) return await TypeTextAsync(index, step, target, config, ct);
+
+        var typed = await TypeTextAsync(index, step with { Text = step.EffectiveText.TrimEnd(), Value = null }, target, config, ct, thenEnter: true);
+        if (!typed.Executed || typed.Verified == false) return typed;
+        if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
+        if (InFrontOfTarget(target, config) is { } moved)
+            return typed with { Executed = false, Status = "wrong_window", Detail = $"{typed.Detail} Enter was not pressed: another window came in front. {moved}", Verified = false };
+        return SendKeyCombo("enter") ? typed with { Detail = $"{typed.Detail} Then pressed Enter." } : InputBlocked(index, step.Kind);
+    }
+
+    /// <param name="thenEnter">Enter comes next, so the field must have the keyboard and not only the text.</param>
+    private async Task<ActionStepOutcome> TypeTextAsync(int index, ActionStep step, Target target, WindfallConfig config, CancellationToken ct, bool thenEnter = false)
     {
         var text = step.EffectiveText;
         var targetEl = target.Element;
@@ -918,7 +1030,7 @@ public sealed partial class InputExecutor
 
         // Setting the value directly replaces all of it, so it is used only for an empty field. A web page's own editor is written
         // to with real keys, since the page is not told when its value is set from outside.
-        if (step.Kind == ActionKind.SetValueOrType && targetEl is not null && handle is not null && !step.ClearFirst &&
+        if (step.Kind == ActionKind.SetValueOrType && !thenEnter && targetEl is not null && handle is not null && !step.ClearFirst &&
             !LiveElementReader.IsWebRichEditor(handle) &&
             string.IsNullOrEmpty(LiveElementReader.ReadText(handle, 64, out _)) &&
             _registry.TrySetValueDirect(targetEl.Id, text) &&
@@ -941,6 +1053,11 @@ public sealed partial class InputExecutor
         else if (InFrontOfTarget(target, config) is { } moved)
         {
             return new ActionStepOutcome(index, step.Kind, false, false, false, "wrong_window", moved);
+        }
+        else if (targetEl is not null && !(handle is not null && _registry.TryFocusDirect(targetEl.Id) && await WaitForAsync(() => LiveElementReader.Focused() is { } has && LiveElementReader.IsSameOrInside(has.Handle, handle), 200, ct)))
+        {
+            // It has no place on the screen, so nobody can see whether the text ends up in it.
+            return new ActionStepOutcome(index, step.Kind, false, false, false, "focus_failed", $"Nothing typed: '{Label(targetEl)}' is not on the screen right now. Scroll to it, or read the window again.");
         }
 
         // The last look before anything is typed: whatever has the keyboard now is what gets the text.
@@ -1065,22 +1182,88 @@ public sealed partial class InputExecutor
             : new ActionStepOutcome(index, kind, false, false, false, "focus_failed", $"'{title}' is open but Windows did not let it come to the front.", null, false);
     }
 
-    private static async Task<ActionStepOutcome> OpenUrlAsync(int index, ActionStep step, bool hasFollowUp, WindfallConfig config, CancellationToken ct)
+    /// <summary>
+    /// A browser's own page, such as edge://settings. Windows does not know such an address and the browser does not take it from another program, so it is typed in the
+    /// address bar of a new tab, as a person would.
+    /// </summary>
+    private async Task<ActionStepOutcome> OpenInnerPageAsync(int index, ActionStep step, string browser, string address, WindfallConfig config, CancellationToken ct)
+    {
+        ActionStepOutcome Not(string status, string why) => new(index, step.Kind, false, false, false, status, $"Nothing opened: {why}", null, false);
+        nint Find() => new nint(WindowEnumerator.OfProgram(WindowEnumerator.ListVisibleWindows(config), w => w.ProcessName.Equals(browser, StringComparison.OrdinalIgnoreCase) && w is { IsPrivacyExcluded: false, IsElevated: false })?.Handle ?? 0);
+
+        var hWnd = Find();
+        if (hWnd == nint.Zero)
+        {
+            try
+            {
+                WindowEnumerator.EarnTheFront();
+                Process.Start(new ProcessStartInfo { FileName = browser + ".exe", UseShellExecute = true });
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException)
+            {
+                return Not("open_failed", $"{browser} could not be started. {ex.Message}");
+            }
+            if (!await WaitForAsync(() => (hWnd = Find()) != nint.Zero, 8000, ct)) return Not("window_not_seen", $"{browser} was started, but its window has not come.");
+            await Task.Delay(400, ct);
+        }
+
+        WindowEnumerator.FocusWindow(hWnd);
+        if (!await WaitUntilForegroundAsync(hWnd, 800, ct)) return Not("focus_failed", "Windows did not let the browser come to the front.");
+
+        // A new tab, so that the page the user has open stays. Its address bar has the keyboard from the start.
+        var before = WindowEnumerator.GetWindowTitle(hWnd);
+        if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
+        if (!SendKeyCombo("ctrl+t")) return InputBlocked(index, step.Kind);
+        await WaitForAsync(() => WindowEnumerator.GetWindowTitle(hWnd) != before, 1200, ct);
+        await Task.Delay(150, ct);
+
+        if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
+        if (NativeMethods.GetForegroundWindow() != hWnd || !SendKeyCombo("ctrl+l")) return Not("wrong_window", "another window came in front of the browser.");
+        // With a question open in the browser neither key does anything, and the address would be typed as an answer to it.
+        if (!await WaitForAsync(() => LiveElementReader.IsAddressBar(LiveElementReader.Focused(300), hWnd), 900, ct))
+            return Not("focus_failed", "the address bar did not get the keyboard. The browser may be showing a question, or have none.");
+
+        before = WindowEnumerator.GetWindowTitle(hWnd);
+        foreach (var part in new Func<Task<bool>>[]
+        {
+            () => SendUnicodeTextAsync(address, null, ct),
+            // Takes away what the browser itself adds after what has been typed, which is another address.
+            () => Task.FromResult(SendKeyCombo("delete")),
+            () => Task.FromResult(SendKeyCombo("enter"))
+        })
+        {
+            if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
+            if (NativeMethods.GetForegroundWindow() != hWnd) return Not("wrong_window", $"'{WindowEnumerator.GetTitleToTell(NativeMethods.GetForegroundWindow(), config)}' came in front of the browser.");
+            if (!await part()) return InputBlocked(index, step.Kind);
+            await Task.Delay(40, ct);
+        }
+
+        var shown = await WaitForAsync(() => WindowEnumerator.GetWindowTitle(hWnd) != before, 3000, ct);
+        return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Opened {address} in a new tab.", null, shown ? true : null);
+    }
+
+    private async Task<ActionStepOutcome> OpenUrlAsync(int index, ActionStep step, bool hasFollowUp, WindfallConfig config, CancellationToken ct)
     {
         var rawUrl = step.EffectiveText;
         if (string.IsNullOrWhiteSpace(rawUrl))
             return new ActionStepOutcome(index, step.Kind, false, false, false, "invalid_args", "Url or Text is required for OpenUrl.");
 
+        if (InnerPages.BrowserOf(rawUrl) is { } browser)
+            return await OpenInnerPageAsync(index, step, browser, rawUrl.Trim(), config, ct);
+
         if (!Windfall.Core.Memory.WindfallMemoryStore.TryNormalizeUrlOrDomain(rawUrl, out var finalUrl))
             finalUrl = rawUrl;
 
-        var browserExe = ResolveBrowserExecutable(step.AppOrTitle, config);
+        // A page in Settings and a new mail are opened by Windows, also when a browser is in front. No browser knows a page in Settings, whatever the step says.
+        bool Is(string scheme) => rawUrl.TrimStart().StartsWith(scheme, StringComparison.OrdinalIgnoreCase);
+        var browserExe = Is("ms-settings:") || (Is("mailto:") && string.IsNullOrWhiteSpace(step.AppOrTitle)) ? null : ResolveBrowserExecutable(step.AppOrTitle, config);
         var before = NativeMethods.GetForegroundWindow();
         var title = WindowEnumerator.GetWindowTitle(before);
         try
         {
             var psi = new ProcessStartInfo { FileName = browserExe ?? finalUrl, UseShellExecute = true };
             if (browserExe is not null) psi.ArgumentList.Add(finalUrl);
+            WindowEnumerator.EarnTheFront();
             Process.Start(psi);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException)
@@ -1107,6 +1290,7 @@ public sealed partial class InputExecutor
         var sw = Stopwatch.StartNew();
         try
         {
+            WindowEnumerator.EarnTheFront();
             Process.Start(new ProcessStartInfo { FileName = step.AppOrTitle, UseShellExecute = true });
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException)
@@ -1165,7 +1349,7 @@ public sealed partial class InputExecutor
             return nint.Zero;
 
         var windows = WindowEnumerator.ListVisibleWindows(config);
-        var match = windows.FirstOrDefault(w =>
+        var match = WindowEnumerator.OfProgram(windows, w =>
                         w.ProcessName.Equals(appOrTitle, StringComparison.OrdinalIgnoreCase)) ??
                     // "Report - Word" is Word; a page about crosswords is not.
                     windows.FirstOrDefault(w => w.Title.EndsWith(appOrTitle, StringComparison.OrdinalIgnoreCase) && WholeWords(w.Title, appOrTitle)) ??

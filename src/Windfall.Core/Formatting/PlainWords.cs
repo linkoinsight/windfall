@@ -15,6 +15,7 @@ public sealed record Question(string Text, string Why, string Yes, bool IsSeriou
 public static partial class PlainWords
 {
     public static Question Ask(ActionStep step, UiElementNode? element, WindowInfo? window, RiskDecision decision) =>
+        decision.Command is { Length: > 0 } command ? new("Run this command?", decision.Reason, "Run it", IsSerious: true, AsWritten(command)) :
         new(Question(step, element, window), decision.Reason, Yes(step, element), decision.Tier == RiskTier.Destructive);
 
     private static string Yes(ActionStep step, UiElementNode? element)

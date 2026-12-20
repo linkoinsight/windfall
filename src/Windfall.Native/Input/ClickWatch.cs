@@ -113,10 +113,10 @@ internal sealed class ClickWatch
     private static bool IsInView(UiElementNode pressed, WindowInfo window) =>
         LiveElementReader.RootWindowAt(pressed.Bounds.CenterX, pressed.Bounds.CenterY).ToInt64() == window.Handle;
 
-    private static ScreenFrame? TryCapture(ScreenRect area)
+    internal static ScreenFrame? TryCapture(ScreenRect area, int[]? reuse = null)
     {
         if (area.IsEmpty) return null;
-        try { return ScreenCapturer.CaptureFrame(area); }
+        try { return ScreenCapturer.CaptureFrame(area, reuse); }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or ExternalException or ArgumentException) { return null; }
     }
 

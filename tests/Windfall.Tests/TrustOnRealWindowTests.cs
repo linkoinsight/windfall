@@ -35,7 +35,7 @@ public sealed class TrustOnRealWindowTests : IDisposable
     public TrustOnRealWindowTests()
     {
         _inspector = new UiTreeInspector(_registry);
-        _executor = new InputExecutor(_registry, _inspector, new ScreenCapturer(_registry), new RiskPolicyEngine(), _guard, new AuditLogger(_auditPath), _macros)
+        _executor = new InputExecutor(_registry, _inspector, new RiskPolicyEngine(), _guard, new AuditLogger(_auditPath), _macros)
         {
             ConfirmationHandler = (_, decision, _, _) =>
             {
@@ -60,11 +60,12 @@ public sealed class TrustOnRealWindowTests : IDisposable
         Assert.True(LiveElementReader.IsBehind(GetDesktopWindow(), mine, "ListItem"));
         Assert.False(LiveElementReader.IsBehind(mine, mine, "Button"));
         Assert.False(LiveElementReader.IsBehind(nint.Zero, mine, "Button"));
-        // A list or a dialog has a window of its own, and is still told about by the one it came from.
         // What is in a list that has come down is told about by the window it came from. A button there lies behind the dialog.
-        var dialog = _window.OpenDialog("Spara som");
-        Assert.False(LiveElementReader.IsBehind(mine, dialog, "ListItem"));
-        Assert.True(LiveElementReader.IsBehind(mine, dialog, "Button"));
+        var list = _window.OpenDialog("", WindowStyle.None);
+        Assert.False(LiveElementReader.IsBehind(mine, list, "ListItem"));
+        Assert.True(LiveElementReader.IsBehind(mine, list, "Button"));
+        // A dialog has a title row, and then nothing of the window it came from lies in front of it.
+        Assert.True(LiveElementReader.IsBehind(mine, _window.OpenDialog("Spara som"), "ListItem"));
         // Two windows of the same program are still two windows, as the taskbar and a folder are.
         using var other = new TestWindow();
         Assert.True(LiveElementReader.IsBehind(mine, new nint(other.Handle), "ListItem"));
@@ -274,7 +275,7 @@ public sealed class TrustOnRealWindowTests : IDisposable
     public async Task ATickBox_IsReadBack()
     {
         var result = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: Find(Look(), "Kom ihåg mig").Id));
-        Assert.True(result.Outcomes[0].Verified);
+        Assert.True(result.Outcomes[0].Verified, $"{result.Summary} {result.Outcomes[0].Status}: {result.Outcomes[0].Detail}");
         Assert.True(_window.Get(w => w.Remember.IsChecked == true));
     }
 
@@ -534,9 +535,9 @@ public sealed class TrustOnRealWindowTests : IDisposable
         public void Rename(string title) => _form.Title = title;
 
         /// <summary>A window that belongs to this one, the way a "Save as" does. It closes with it.</summary>
-        public nint OpenDialog(string title) => _form.Dispatcher.Invoke(() =>
+        public nint OpenDialog(string title, WindowStyle style = WindowStyle.SingleBorderWindow) => _form.Dispatcher.Invoke(() =>
         {
-            var dialog = new Window { Owner = _form, Title = title, Width = 200, Height = 120, ShowActivated = false, ShowInTaskbar = false };
+            var dialog = new Window { Owner = _form, Title = title, WindowStyle = style, Width = 200, Height = 120, ShowActivated = false, ShowInTaskbar = false };
             dialog.Show();
             return new WindowInteropHelper(dialog).Handle;
         });

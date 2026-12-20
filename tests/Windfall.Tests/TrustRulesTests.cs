@@ -358,7 +358,7 @@ public sealed class TrustRulesTests
     [InlineData("Ctrl+Enter")]
     [InlineData("Return+Control")]
     [InlineData("Del+Shift")]
-    [InlineData("F4+Alt")]
+    [InlineData("L+Win")]
     [InlineData("Delete")]
     public void RiskyShortcuts_AskWhateverOrderTheyAreWrittenIn(string keys) =>
         Assert.True(Keys(keys, Window("olk"), El("ListItem", "Mail från Anna")).RequiresConfirmation);
@@ -384,6 +384,41 @@ public sealed class TrustRulesTests
     {
         Assert.True(Type("dir\n", Window("WindowsTerminal"), El("Edit", "PowerShell")).RequiresConfirmation);
         Assert.True(Type("rad ett\nrad två", Window(), El("Edit", "Editor")).AllowedWithoutConfirm);
+        // What is pasted may end with a line break, and nobody has seen what it is.
+        Assert.True(Keys("Ctrl+V", Window("WindowsTerminal"), El("Edit", "PowerShell")).RequiresConfirmation);
+        Assert.True(Keys("Ctrl+V", Window(), El("Edit", "Editor")).AllowedWithoutConfirm);
+    }
+
+    [Theory]
+    [InlineData("Enter")]
+    [InlineData("Return")]
+    [InlineData("Shift+Enter")]
+    [InlineData("Space")]
+    [InlineData("Spacebar")]
+    [InlineData("Shift+Space")]
+    [InlineData("Ctrl+Enter")]
+    [InlineData("Ctrl+Shift+Enter")]
+    public void AKeyThatPressesTheButton_IsJudgedAsThePress_UnderEveryName(string keys)
+    {
+        Assert.Equal(RiskTier.Destructive, Keys(keys, Window("msedge"), El("Button", "Delete")).Tier);
+        // Ctrl+Enter sends what has been written in many programs, wherever the keyboard is.
+        Assert.Equal(keys.Contains("Ctrl"), Keys(keys, Window("msedge"), El("Button", "Show more")).RequiresConfirmation);
+    }
+
+    [Theory]
+    [InlineData("enter", "return")]
+    [InlineData("space", "spacebar")]
+    [InlineData("delete", "del")]
+    [InlineData("insert", "ins")]
+    [InlineData("backspace", "back")]
+    [InlineData("esc", "escape")]
+    [InlineData("ctrl", "control")]
+    [InlineData("alt", "menu")]
+    [InlineData("win", "super")]
+    public void TwoNamesForAKey_AreOneToTheRulesToo(string name, string other)
+    {
+        Assert.Equal(Windfall.Native.Input.InputExecutor.ParseVirtualKey(name), Windfall.Native.Input.InputExecutor.ParseVirtualKey(other));
+        Assert.Equal(RiskPolicyEngine.NormalizeKeyCombo(name), RiskPolicyEngine.NormalizeKeyCombo(other));
         Assert.True(Type("\n", Window("slack"), El("Edit", "Message to Anna")).RequiresConfirmation);
     }
 
@@ -428,11 +463,35 @@ public sealed class TrustRulesTests
     [InlineData("mailto:anna@example.com", null, false)]
     [InlineData("sv.wikipedia.org/wiki/Åre?x=1#del", null, false)]
     [InlineData("https://example.com", "powershell.exe", true)]
+    [InlineData("ms-settings:", null, false)]
+    [InlineData("ms-settings:dateandtime", null, false)]
+    [InlineData("ms-settings:privacy-microphone", null, false)]
+    [InlineData("ms-settings:windowsupdate-action", null, true)]
+    [InlineData("ms-settings:wifi?x=1", null, true)]
+    [InlineData("ms-settings-connectabledevices:devicediscovery", null, true)]
+    [InlineData("ms-settings:../../x", null, true)]
+    [InlineData("edge://settings/searchEngines", null, false)]
+    [InlineData("chrome://settings/?search=language", "chrome.exe", false)]
+    [InlineData("chrome://downloads", null, false)]
+    [InlineData("chrome://quit", null, true)]
+    [InlineData("chrome://restart", null, true)]
+    [InlineData("edge://settings-internals", null, true)]
+    [InlineData("edge://settings x", null, true)]
+    [InlineData("edge://settings", "powershell.exe", true)]
     public void OpeningAddresses_AsksForAnythingThatIsNotTheWeb(string url, string? browser, bool asks)
     {
         var d = _engine.Evaluate(new ActionStep(ActionKind.OpenUrl, Url: url, AppOrTitle: browser), null, Window(), SafetyMode.TieredLive, _config);
         Assert.Equal(asks, d.RequiresConfirmation);
     }
+
+    [Theory]
+    [InlineData("edge://settings", "msedge")]
+    [InlineData("CHROME://version", "chrome")]
+    [InlineData("chrome://quit", "chrome")]
+    [InlineData("https://edge.example.com", null)]
+    [InlineData("edge:", null)]
+    [InlineData("microsoft-edge:https://example.com", null)]
+    public void ABrowsersOwnPage_BelongsToThatBrowser(string address, string? browser) => Assert.Equal(browser, InnerPages.BrowserOf(address));
 
     [Theory]
     [InlineData("Shipping address", null, false)]

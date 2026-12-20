@@ -139,6 +139,11 @@ public static class RiskLexicon
     /// <summary>The label without phrases that only sound risky, such as "remove filter" or "sign in".</summary>
     public static string WithoutHarmless(string label) => Harmless.Replace(label, " ").Trim();
 
+    private static readonly Regex Sending = Words("send", "skicka", "sende?", "senden", "lähetä", "envoyer", "enviar", "invia", "verzenden", "versturen", "verstuur", "wyślij");
+
+    /// <summary>True for the plain words for sending, which say nothing about money or about being able to undo it.</summary>
+    public static bool IsSending(string word) => Sending.Match(word) is { Success: true } match && match.Length == word.Trim().Length;
+
     public static bool IsLong(string text) => text.Count(char.IsWhiteSpace) >= 6;
 
     /// <summary>The risk described by the text around a plain "OK" or "Yes" button.</summary>

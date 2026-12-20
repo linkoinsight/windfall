@@ -286,7 +286,11 @@ public sealed record RiskDecision(
     bool AllowedWithoutConfirm,
     bool HardBlocked,
     bool RequiresConfirmation,
-    string Reason);
+    string Reason)
+{
+    /// <summary>The command that is about to start, to be shown exactly as it is.</summary>
+    public string? Command { get; init; }
+}
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum AgentVisualState

@@ -138,7 +138,7 @@ public partial class App : Application, ISettingsHost
         _macros = new MacroStore();
         _memory = new WindfallMemoryStore();
         _inputGuard = new GlobalInputGuard(_config.DoubleEscWindowMs, _config.HumanInterruptMouseDeltaPx) { Talk = TalkKeys };
-        _executor = new InputExecutor(_registry, _inspector, _capturer, _riskEngine, _inputGuard, _audit, _macros);
+        _executor = new InputExecutor(_registry, _inspector, _riskEngine, _inputGuard, _audit, _macros);
 
         _beside = new WebBeside(_riskEngine, _audit, WindfallPaths.BrowserDir)
         {
@@ -286,7 +286,8 @@ public partial class App : Application, ISettingsHost
         {
             // It takes a moment to start, and that moment is while the user is still talking.
             if (active) _assistant.GetReady();
-            else _hasAsked = false;
+            // What was asked in the conversation before this one is not what the next "no" is about.
+            _hasAsked = false;
             if (active && _visualState == AgentVisualState.Idle) _visualState = AgentVisualState.Listening;
             if (!active && _visualState == AgentVisualState.Listening) _visualState = AgentVisualState.Idle;
             Dispatcher.BeginInvoke(() =>
@@ -1037,7 +1038,7 @@ public partial class App : Application, ISettingsHost
                     if (card is null || string.IsNullOrWhiteSpace(card.Body))
                         return new IpcResponse(req.Id, false, null, "HudCardRequest requires body text.");
 
-                    _hasAsked = Questions.IsAsked(card.Body);
+                    _hasAsked = Questions.IsAsked(card.Body) || Questions.IsAsked(card.Title ?? "");
                     var reading = PlainWords.Reading(card.Body);
                     Answer(card.Title, reading, card.DurationMs);
                     if (_tts.Enabled) _tts.SpeakAsync(reading);
