@@ -59,6 +59,25 @@ public static class AssistantPrompt
         return text.ToString().TrimEnd();
     }
 
+    /// <summary>For a saved routine that came to a step it could not do.</summary>
+    /// <param name="stoppedAt">Which step it was, counted from 0. Those before it are done.</param>
+    public static string Rest(string name, IReadOnlyList<ActionStep> steps, int stoppedAt, string why)
+    {
+        static string Tell(ActionStep s) => System.Text.Json.JsonSerializer.Serialize(new { s.Kind, s.TargetName, s.ControlType, s.Text, s.Keys, s.AppOrTitle, s.Program }, Compact);
+        var text = new StringBuilder(1000);
+        text.AppendLine($"That is a routine the user has saved, called \"{name}\". It has been started, and stopped at step {stoppedAt + 1} of {steps.Count}: {why}");
+        if (stoppedAt > 0) text.AppendLine($"Done already, and not to be done again: steps 1 to {stoppedAt}.");
+        text.AppendLine("Left to do, as it was saved:");
+        for (var i = Math.Max(0, stoppedAt); i < steps.Count; i++) text.AppendLine($"{i + 1}. {Tell(steps[i])}");
+        return text.Append("Look at the window, find out how the same is done now, and do the rest.").ToString();
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions Compact = new()
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+    };
+
     private static string PlainText(string text, int max)
     {
         var plain = text.Replace("\r\n", "\n").Trim();

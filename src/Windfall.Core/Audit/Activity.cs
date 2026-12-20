@@ -35,6 +35,8 @@ public sealed partial record Activity(DateTimeOffset At, ActivityKind Kind, stri
             case "voice_tier1_fastpath" when entry.Summary.LastIndexOf(" -> ", StringComparison.Ordinal) is > 0 and var arrow:
                 var (said, command) = (entry.Summary[..arrow], entry.Summary[(arrow + 4)..]);
                 return entry.Succeeded ? new Activity(at, ActivityKind.Done, PlainWords.Done(command), said) : new Activity(at, ActivityKind.Failed, command, said, detail);
+            case "routine_run":
+                return new Activity(at, entry.Succeeded ? ActivityKind.Done : ActivityKind.Failed, entry.Summary, More: entry.Succeeded ? "Your routine" : detail);
             case "assistant_answered":
                 return new Activity(at, ActivityKind.Done, entry.Summary, More: detail is null ? null : $"{detail.Split(',')[0]} took care of it");
             case "assistant_stopped":

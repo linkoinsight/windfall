@@ -1,0 +1,25 @@
+<Window x:Class="Windfall.Daemon.UI.RoutinesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Saved routines" Width="480" SizeToContent="Height" ThemeMode="System" Icon="pack://application:,,,/Windfall;component/Assets/windfall.ico" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" UseLayoutRounding="True">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Parts.xaml"/></ResourceDictionary.MergedDictionaries>
+            <Style x:Key="Side" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="Width" Value="84"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="DockPanel.Dock" Value="Right"/>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel Margin="20,16,20,16">
+            <TextBlock Text="Saved routines" FontSize="20" FontWeight="SemiBold" Margin="2,0,0,4"/>
+            <TextBlock Style="{StaticResource Why}" Margin="2,0,2,14" Text="When Windfall has done something for you, say “save that as morning report”. Next time, “morning report” is enough. In any language."/>
+            <Border x:Name="Saved" Style="{StaticResource Group}" Margin="0">
+                <StackPanel x:Name="Lines"/>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

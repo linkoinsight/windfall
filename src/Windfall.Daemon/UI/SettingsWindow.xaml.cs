@@ -37,6 +37,8 @@ public interface ISettingsHost
     void ShowActivity();
 
     void ShowApps();
+
+    void ShowRoutines();
 }
 
 public partial class SettingsWindow : Window
@@ -301,6 +303,8 @@ public partial class SettingsWindow : Window
     }
 
     private void OnActivity(object sender, RoutedEventArgs e) => _host.ShowActivity();
+
+    private void OnRoutines(object sender, RoutedEventArgs e) => _host.ShowRoutines();
 
     private void OnApps(object sender, RoutedEventArgs e) => _host.ShowApps();
 }

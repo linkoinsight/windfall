@@ -243,9 +243,38 @@ public sealed class TrustOnRealWindowTests : IDisposable
     public async Task WhatWasDone_IsRememberedByName()
     {
         await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: Find(Look(), "Spara").Id));
-        var step = Assert.Single(_macros.GetRecentRecordedSteps());
+        var step = Assert.Single(_macros.LastSteps());
         Assert.Equal("Spara", step.TargetName);
+        Assert.Equal(System.Diagnostics.Process.GetCurrentProcess().ProcessName, step.Program);
         Assert.Null(step.ElementId);
+    }
+
+    private Task<ActionBatchResult> Again(int patience, params ActionStep[] steps) =>
+        _executor.ExecuteBatchAsync(new ActionBatchRequest(steps, PatienceMs: patience), SafetyMode.TieredLive, new WindfallConfig());
+
+    [Fact]
+    public async Task ARoutine_WaitsForAButtonThatIsNotThereYet()
+    {
+        _window.Run(w => w.Save.Visibility = Visibility.Collapsed);
+        var step = new ActionStep(ActionKind.InvokeOrClickId, TargetName: "Spara", WindowHandle: _window.Handle);
+        Assert.Equal("element_not_found", (await Again(0, step)).Outcomes[0].Status);
+
+        var running = Again(8000, step);
+        await Task.Delay(700);
+        Assert.Empty(_window.PressedSoFar());
+        _window.Run(w => w.Save.Visibility = Visibility.Visible);
+        Assert.True((await running).Succeeded);
+        Assert.Equal(["Spara"], _window.PressedSoFar());
+    }
+
+    [Fact]
+    public async Task ARoutine_IsDoneInItsOwnProgramAndByName()
+    {
+        var elsewhere = await Again(300, new ActionStep(ActionKind.InvokeOrClickId, TargetName: "Spara", WindowHandle: _window.Handle, Program: "SomethingElse"));
+        Assert.Equal("wrong_window", elsewhere.Outcomes[0].Status);
+        var place = await Again(300, new ActionStep(ActionKind.ClickXy, X: 5, Y: 5));
+        Assert.Equal("only_a_place", place.Outcomes[0].Status);
+        Assert.Empty(_window.PressedSoFar());
     }
 
     [Fact]

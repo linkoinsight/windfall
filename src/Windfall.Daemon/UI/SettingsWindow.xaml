@@ -152,6 +152,14 @@
                     </DockPanel>
                     <Rectangle Style="{StaticResource Between}"/>
                     <DockPanel Style="{StaticResource Row}">
+                        <Button Style="{StaticResource Side}" Content="Show" AutomationProperties.Name="Show saved routines" Click="OnRoutines"/>
+                        <StackPanel Style="{StaticResource Text}">
+                            <TextBlock Text="Saved routines"/>
+                            <TextBlock Style="{StaticResource Why}" Text="What you do often, done by saying its name."/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Rectangle Style="{StaticResource Between}"/>
+                    <DockPanel Style="{StaticResource Row}">
                         <Button Style="{StaticResource Side}" Content="Choose" AutomationProperties.Name="Choose which other apps can use Windfall" Click="OnApps"/>
                         <StackPanel Style="{StaticResource Text}">
                             <TextBlock Text="Use Windfall from other apps"/>

@@ -137,7 +137,26 @@ public sealed partial class InputExecutor
                     return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, lost, outcomes);
                 }
 
+                if (effectiveMode != SafetyMode.DryRun && step.Program is { Length: > 0 } program && await ComeToAsync(program, request.PatienceMs, config, ct) is { } elsewhere)
+                {
+                    outcomes.Add(Refusal(i, step, "wrong_window", elsewhere));
+                    return Finish(false, _guard.IsHumanInterrupted, _guard.IsEmergencyStopped, false, false, batchClock.ElapsedMilliseconds, elsewhere, outcomes);
+                }
+
+                // In a routine, a place on the screen says nothing about what is there today.
+                if (request.PatienceMs > 0 && step.X is not null && IsClickOrDrag(step.Kind))
+                {
+                    const string place = "Nothing done: this step was a place on the screen without a name, and what is there today is not known.";
+                    outcomes.Add(Refusal(i, step, "only_a_place", place));
+                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, place, outcomes);
+                }
+
                 var target = ResolveTarget(step, config);
+                for (var waited = Stopwatch.StartNew(); target.Status is "element_not_found" or "element_gone" && waited.ElapsedMilliseconds < request.PatienceMs && !ct.IsCancellationRequested && !CheckInterrupted();)
+                {
+                    await Task.Delay(150, ct);
+                    target = ResolveTarget(step, config);
+                }
                 if (target.Refusal is not null)
                 {
                     outcomes.Add(Refusal(i, step, target.Status, target.Refusal, target.Element?.Bounds));
@@ -256,9 +275,32 @@ public sealed partial class InputExecutor
         }
     }
 
+    /// <summary>Waits until the program a step belongs to is in front, and brings it there if it is open somewhere else.</summary>
+    /// <returns>Null when it is in front, otherwise why nothing may be done.</returns>
+    private async Task<string?> ComeToAsync(string program, int patienceMs, WindfallConfig config, CancellationToken ct)
+    {
+        var waited = Stopwatch.StartNew();
+        var fetched = false;
+        while (true)
+        {
+            if (WindowEnumerator.GetForegroundWindowInfo(config) is { IsPrivacyExcluded: false } front && front.ProcessName.Equals(program, StringComparison.OrdinalIgnoreCase)) return null;
+            // One that was just started comes by itself. After a moment it is looked for among the others.
+            if (!fetched && waited.ElapsedMilliseconds >= Math.Min(700, patienceMs))
+            {
+                fetched = true;
+                if (WindowEnumerator.ListVisibleWindows(config).FirstOrDefault(w => !w.IsPrivacyExcluded && w.ProcessName.Equals(program, StringComparison.OrdinalIgnoreCase)) is { } there &&
+                    WindowEnumerator.FocusWindow(new nint(there.Handle)) && await WaitUntilForegroundAsync(new nint(there.Handle), 500, ct)) return null;
+            }
+            if (waited.ElapsedMilliseconds >= patienceMs || ct.IsCancellationRequested || CheckInterrupted()) return $"Nothing done: {program} is not in front, and that is where this step belongs.";
+            await Task.Delay(120, ct);
+        }
+    }
+
     private static bool IsClick(ActionKind kind) => kind is
         ActionKind.ClickId or ActionKind.InvokeOrClickId or ActionKind.ClickSemantic or ActionKind.DoubleClickId or ActionKind.RightClickId or
         ActionKind.ClickXy or ActionKind.DoubleClickXy or ActionKind.RightClickXy;
+
+    private static bool IsClickOrDrag(ActionKind kind) => IsClick(kind) || kind == ActionKind.Drag;
 
     /// <summary>True for a step that names no control of its own: keys and text go to the cursor, and coordinates to whatever is there.</summary>
     private static bool GoesWhereverThingsAre(ActionStep step) =>
@@ -483,6 +525,8 @@ public sealed partial class InputExecutor
     /// <summary>The step as a saved routine should remember it: by what the control is called.</summary>
     private static ActionStep Recordable(ActionStep step, Target target)
     {
+        // "Press Send" is something else in another program.
+        if (IsInputMutation(step.Kind) && target.Window is { IsPrivacyExcluded: false, ProcessName.Length: > 0 } window) step = step with { Program = window.ProcessName };
         if (target.Element is { } el && (el.Name.Length > 0 || el.AutomationId is not null) && step.Kind is not ActionKind.Drag)
         {
             var kind = step.Kind switch

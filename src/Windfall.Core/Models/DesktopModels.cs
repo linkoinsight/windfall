@@ -188,19 +188,23 @@ public sealed record ActionStep(
     WindowSnapPosition? Snap = null,
     int? TimeoutMs = null,
     bool ClearFirst = false,
-    bool OpenNewTabIfRunning = false)
+    bool OpenNewTabIfRunning = false,
+    // The program it was done in, for a step in a saved routine. It is done there and nowhere else.
+    string? Program = null)
 {
     [JsonIgnore]
     public string EffectiveText => Text ?? Value ?? Url ?? string.Empty;
 }
 
 /// <param name="ExpectedWindow">The window the user was in when they asked. Keys and text without a target go there and nowhere else.</param>
+/// <param name="PatienceMs">How long to wait for a control or a program that is not there yet. Nobody looks between the steps of a saved routine.</param>
 public sealed record ActionBatchRequest(
     IReadOnlyList<ActionStep> Steps,
     bool? DryRunOverride = null,
     string? IntentSummary = null,
     string? WorkspacePath = null,
-    long? ExpectedWindow = null);
+    long? ExpectedWindow = null,
+    int PatienceMs = 0);
 
 /// <param name="Verified">
 /// True when the result was read back and is right, false when it was looked for and not seen, null when there was nothing to check it against.

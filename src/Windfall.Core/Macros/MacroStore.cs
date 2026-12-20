@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Windfall.Core.Languages;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
 
@@ -6,25 +7,42 @@ namespace Windfall.Core.Macros;
 
 public sealed class MacroStore
 {
-    private readonly List<ActionStep> _recentRecordedSteps = [];
+    /// <summary>How long a routine waits for what its next step needs.</summary>
+    public const int PatienceMs = 6000;
+
+    private const int MostRequests = 10, MostSteps = 60;
+    private static readonly string[] RunIt = ["run", "do", "kör", "gör"];
+
+    private readonly string _folder;
+    private readonly List<List<ActionStep>> _done = [];
     private readonly object _gate = new();
+    private bool _isNewRequest = true;
+    private long _lastAt;
+
+    public MacroStore() : this(WindfallPaths.GlobalMacrosDir) { }
+
+    internal MacroStore(string folder) => _folder = folder;
+
+    /// <summary>The user has asked for something new. What is done from now on belongs to that, once there is something.</summary>
+    public void NewRequest() { lock (_gate) _isNewRequest = true; }
 
     public void RecordSuccessfulSteps(IEnumerable<ActionStep> steps)
     {
         lock (_gate)
         {
-            _recentRecordedSteps.AddRange(steps);
-            if (_recentRecordedSteps.Count > 100)
-                _recentRecordedSteps.RemoveRange(0, _recentRecordedSteps.Count - 100);
+            // An assistant in a window of its own does not tell when the user asks for something else. A long pause is the next best thing.
+            if (_isNewRequest || Environment.TickCount64 - _lastAt > 120_000) _done.Add([]);
+            if (_done.Count > MostRequests) _done.RemoveAt(0);
+            (_isNewRequest, _lastAt) = (false, Environment.TickCount64);
+            _done[^1].AddRange(steps);
+            if (_done[^1].Count > MostSteps) _done[^1].RemoveRange(0, _done[^1].Count - MostSteps);
         }
     }
 
-    public IReadOnlyList<ActionStep> GetRecentRecordedSteps(int maxCount = 25)
+    /// <summary>What was done for the last thing the user asked for, or for the last few.</summary>
+    public IReadOnlyList<ActionStep> LastSteps(int requests = 1)
     {
-        lock (_gate)
-        {
-            return _recentRecordedSteps.TakeLast(maxCount).ToArray();
-        }
+        lock (_gate) return [.. _done.TakeLast(Math.Clamp(requests, 1, MostRequests)).SelectMany(d => d)];
     }
 
     public IReadOnlyList<MacroDefinition> ListAll(string? workspacePath = null)
@@ -32,7 +50,7 @@ public sealed class MacroStore
         var results = new List<MacroDefinition>();
         var config = ConfigLoader.LoadEffective(workspacePath);
 
-        LoadFromDir(WindfallPaths.GlobalMacrosDir, "global", results);
+        LoadFromDir(_folder, "global", results);
         if (!string.IsNullOrWhiteSpace(config.ProjectMacrosDir))
             LoadFromDir(config.ProjectMacrosDir, "project", results);
 
@@ -46,23 +64,48 @@ public sealed class MacroStore
     public MacroDefinition? FindByName(string name, string? workspacePath = null) =>
         ListAll(workspacePath).FirstOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>The routine whose name was said, alone or after "run" or "start" in the user's language.</summary>
     public MacroDefinition? MatchVoiceTrigger(string transcript, string? workspacePath = null)
     {
-        var norm = NormalizePhrase(transcript);
-        if (string.IsNullOrWhiteSpace(norm))
-            return null;
+        var said = Letters.Plain(transcript);
+        if (said.Length == 0) return null;
+        var all = ListAll(workspacePath);
+        if (all.Count == 0) return null;
 
-        foreach (var macro in ListAll(workspacePath))
-        {
-            foreach (var trigger in macro.VoiceTriggers)
-            {
-                if (NormalizePhrase(trigger) == norm)
-                    return macro;
-            }
-        }
+        var ways = new List<string> { said };
+        if (RunIt.FirstOrDefault(r => said.StartsWith(r + " ", StringComparison.Ordinal)) is { } run) ways.Add(said[(run.Length + 1)..]);
+        if (SpokenCommands.ToEnglish(transcript) is { } english && english.StartsWith("open ", StringComparison.OrdinalIgnoreCase)) ways.Add(Letters.Plain(english[5..]));
+        // "Report May" is never taken for "Report June" when there is one of each.
+        return Find((way, phrase) => way == phrase) ?? Find(SoundsLike);
 
-        return null;
+        MacroDefinition? Find(Func<string, string, bool> fits) =>
+            ways.Select(way => all.FirstOrDefault(m => Phrases(m).Any(p => fits(Bare(way), Bare(p))))).FirstOrDefault(m => m is not null);
     }
+
+    /// <summary>What can be said to have it done.</summary>
+    public static IReadOnlyList<string> Phrases(MacroDefinition routine) => routine.VoiceTriggers is { Count: > 0 } triggers ? triggers : [routine.Name.Replace('-', ' ')];
+
+    // The speech engine writes "morgon rapport" one day and "morgonrapport" the next.
+    private static string Bare(string phrase) => Letters.Fold(Letters.Plain(phrase)).Replace(" ", "");
+
+    // A letter more or less, or an ending such as "rapporten", is the same in a long name and another word in a short one.
+    private static bool SoundsLike(string said, string phrase) =>
+        phrase.Length >= 9 && (Letters.Distance(said, phrase, 1) <= 1 || (said.StartsWith(phrase, StringComparison.Ordinal) && said.Length - phrase.Length <= 2));
+
+    /// <returns>Why it cannot be called that, or null.</returns>
+    public static string? Problem(string phrase) =>
+        Letters.Plain(phrase).Length < 4 ? "The name is too short to be heard for certain. Take at least four letters."
+        : SpokenCommands.Meaning(phrase) is not null ? $"“{phrase.Trim()}” already means something else. Take another name."
+        : null;
+
+    public void Delete(string name)
+    {
+        // Only one of those it lists, so that a name never leads anywhere else.
+        if (ListAll().FirstOrDefault(m => m.Scope == "global" && m.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } there) File.Delete(Path.Combine(_folder, $"{there.Name}.json"));
+    }
+
+    /// <summary>Puts back one that was taken away.</summary>
+    public void Restore(MacroDefinition routine) => Write(_folder, routine);
 
     public MacroDefinition SaveMacro(
         string name,
@@ -73,7 +116,7 @@ public sealed class MacroStore
         bool saveToProject = false)
     {
         var sanitized = SanitizeFileName(name);
-        var targetDir = WindfallPaths.GlobalMacrosDir;
+        var targetDir = _folder;
         var scope = "global";
 
         if (saveToProject && !string.IsNullOrWhiteSpace(workspacePath))
@@ -83,7 +126,6 @@ public sealed class MacroStore
             scope = "project";
         }
 
-        Directory.CreateDirectory(targetDir);
         steps = steps.Select(Portable).ToArray();
 
         var macro = new MacroDefinition(
@@ -95,9 +137,14 @@ public sealed class MacroStore
             Steps: steps,
             CreatedAtUtc: DateTimeOffset.UtcNow);
 
-        var path = Path.Combine(targetDir, $"{sanitized}.json");
-        File.WriteAllText(path, JsonSerializer.Serialize(macro, ConfigLoader.JsonOptions));
+        Write(targetDir, macro);
         return macro;
+    }
+
+    private static void Write(string folder, MacroDefinition macro)
+    {
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, $"{macro.Name}.json"), JsonSerializer.Serialize(macro, ConfigLoader.JsonOptions));
     }
 
     /// <summary>
@@ -158,14 +205,6 @@ public sealed class MacroStore
                 // Skip invalid macro files without breaking store.
             }
         }
-    }
-
-    private static string NormalizePhrase(string text)
-    {
-        var chars = text.Trim().ToLowerInvariant()
-            .Where(c => char.IsLetterOrDigit(c) || char.IsWhiteSpace(c))
-            .ToArray();
-        return string.Join(' ', new string(chars).Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
 
     private static string SanitizeFileName(string name)
