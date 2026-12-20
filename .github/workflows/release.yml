@@ -16,9 +16,6 @@ jobs:
     name: Make, try and publish the installer
     runs-on: windows-latest
     timeout-minutes: 20
-    env:
-      GH_TOKEN: ${{ github.token }}
-      VPK_TOKEN: ${{ github.token }}
 
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +44,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # The key is only there for the steps that need it: what a test that hangs was doing is kept where anybody can read it.
       - name: Make the installer
+        env:
+          VPK_TOKEN: ${{ github.token }}
         shell: pwsh
         run: ./scripts/pack.ps1 -Since "https://github.com/$env:GITHUB_REPOSITORY"
 
@@ -62,6 +62,8 @@ jobs:
 
       - name: Publish
         if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
           # The small files tell a Windfall that is already installed what is new. They go in the same release as the installer.
