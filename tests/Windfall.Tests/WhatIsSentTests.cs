@@ -3,6 +3,7 @@ using System.Text.Json.Serialization.Metadata;
 using Windfall.Core.Formatting;
 using Windfall.Core.Ipc;
 using Windfall.Core.Models;
+using Windfall.Native.Uia;
 using Xunit;
 
 namespace Windfall.Tests;
@@ -26,6 +27,19 @@ public sealed class WhatIsSentTests
         Assert.Contains("Sparade sökningar", UiTreeFormatter.ToCompactText(Sent(seen)));
         Assert.Equal(Chrome, Sent(new WorldSnapshot(DateTimeOffset.UtcNow, Chrome, [Chrome], seen, null, [])).ActiveUiTree!.TargetWindow);
         Assert.Contains("Booli", Chrome.ToString());
+    }
+
+    [Fact]
+    public void ABrowserWithoutItsPage_IsNotTakenForAWholeOne()
+    {
+        static UiElementNode Node(int id, string type, string name, int? parent = null, string? aid = null) => new(id, type, name, aid, null, new ScreenRect(0, 0, 10, 10), true, true, false, false, 3, parent);
+        static UiTreeSnapshot Seen(bool cut, params UiElementNode[] nodes) => new(1, DateTimeOffset.UtcNow, Chrome, nodes, nodes.Length, cut);
+        var (button, page, link) = (Node(1, "Button", "Reload"), Node(2, "Document", "Booli", aid: "RootWebArea"), Node(3, "Hyperlink", "Sparade sökningar", parent: 2));
+
+        Assert.True(UiTreeInspector.IsPageMissing(Seen(false, button)));
+        Assert.True(UiTreeInspector.IsPageMissing(Seen(false, button, page)));
+        Assert.False(UiTreeInspector.IsPageMissing(Seen(false, button, page, link)));
+        Assert.False(UiTreeInspector.IsPageMissing(Seen(true, button, page)));
     }
 
     [Fact]

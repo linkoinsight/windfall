@@ -955,13 +955,13 @@ public partial class App : Application, ISettingsHost
                 case IpcMethods.Inspect:
                 {
                     var hwnd = req.Params?["windowHandle"]?.GetValue<long?>();
-                    var maxDepth = req.Params?["maxDepth"]?.GetValue<int>() ?? 10;
+                    var maxDepth = req.Params?["maxDepth"]?.GetValue<int>() ?? 30;
                     var maxElements = req.Params?["maxElements"]?.GetValue<int>() ?? 220;
                     var includeText = req.Params?["includeText"]?.GetValue<bool>() ?? false;
                     var ws = req.Params?["workspacePath"]?.GetValue<string>();
                     var cfg = ConfigLoader.LoadEffective(ws);
 
-                    var snap = _inspector.InspectWindow(hwnd, cfg, maxDepth, maxElements, includeText);
+                    var snap = await _inspector.InspectWithPageAsync(hwnd, cfg, maxDepth, maxElements, includeText, ct);
                     return new IpcResponse(req.Id, true, IpcSerializer.ToNode(snap));
                 }
 

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
 using Windfall.Core.Models;
@@ -28,6 +29,29 @@ public sealed class UiTreeInspector
         _registry = registry;
     }
 
+    /// <summary>
+    /// For an assistant, who looks once and believes what it sees. A browser nobody has read for a while tells what is on the page only about a second after it was
+    /// first asked. Until then there are its own buttons, and nothing to say that a page is missing.
+    /// </summary>
+    public async Task<UiTreeSnapshot> InspectWithPageAsync(long? windowHandle, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, CancellationToken ct = default)
+    {
+        var window = windowHandle is > 0 ? windowHandle.Value : NativeMethods.GetForegroundWindow().ToInt64();
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            var seen = InspectWindow(window, config, maxDepth, maxElements, includeNonInteractiveText);
+            if (clock.ElapsedMilliseconds > 1500 || seen.TargetWindow.IsPrivacyExcluded || !IsChromiumOrElectronWindow(new nint(window), seen.TargetWindow.ProcessName) || !IsPageMissing(seen)) return seen;
+            await Task.Delay(120, ct);
+        }
+    }
+
+    /// <summary>True when there is no page in a browser's window, or one with nothing in it. One that was not followed to the end is not called empty.</summary>
+    internal static bool IsPageMissing(UiTreeSnapshot seen)
+    {
+        var pages = seen.Elements.Where(e => e is { ControlType: "Document", AutomationId: "RootWebArea" }).Select(e => e.Id).ToHashSet();
+        return !seen.Truncated && !seen.Elements.Any(e => e.ParentId is { } parent && pages.Contains(parent));
+    }
+
     public UiTreeSnapshot InspectWindow(
         long? windowHandle,
         WindfallConfig config,
@@ -54,6 +78,7 @@ public sealed class UiTreeInspector
         var liveHandles = new Dictionary<int, AutomationElement>(Math.Min(maxElements, 256));
         var visited = 0;
         var truncated = false;
+        var goesDeeper = false;
         var nextId = 1;
 
         try
@@ -64,7 +89,7 @@ public sealed class UiTreeInspector
 
             if (root is not null)
             {
-                Walk(root, 0, null, maxDepth, maxElements, includeNonInteractiveText, elements, liveHandles, ref visited, ref nextId, ref truncated);
+                Walk(root, 0, null, maxDepth, maxElements, includeNonInteractiveText, elements, liveHandles, ref visited, ref nextId, ref truncated, ref goesDeeper);
             }
         }
         catch
@@ -73,7 +98,7 @@ public sealed class UiTreeInspector
         }
 
         var (cleanElements, cleanHandles) = PruneOccludedBackgroundWebAreas(winInfo, elements, liveHandles);
-        return _registry.RegisterSnapshot(winInfo, cleanElements, cleanHandles, visited, truncated);
+        return _registry.RegisterSnapshot(winInfo, cleanElements, cleanHandles, visited, truncated || goesDeeper);
     }
 
     /// <summary>
@@ -288,11 +313,14 @@ public sealed class UiTreeInspector
         Dictionary<int, AutomationElement> liveHandles,
         ref int visited,
         ref int nextId,
-        ref bool truncated)
+        ref bool truncated,
+        ref bool goesDeeper)
     {
         if (depth > maxDepth || results.Count >= maxElements)
         {
             if (results.Count >= maxElements) truncated = true;
+            // What is beside it can still be read.
+            else goesDeeper = true;
             return;
         }
 
@@ -384,7 +412,7 @@ public sealed class UiTreeInspector
             var child = walker.GetFirstChild(element);
             while (child is not null)
             {
-                Walk(child, depth + 1, currentNodeId, maxDepth, maxElements, includeNonInteractiveText, results, liveHandles, ref visited, ref nextId, ref truncated);
+                Walk(child, depth + 1, currentNodeId, maxDepth, maxElements, includeNonInteractiveText, results, liveHandles, ref visited, ref nextId, ref truncated, ref goesDeeper);
                 if (truncated) break;
                 child = walker.GetNextSibling(child);
             }

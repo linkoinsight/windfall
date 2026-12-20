@@ -53,6 +53,16 @@ public sealed class TrustOnRealWindowTests : IDisposable
         if (File.Exists(_auditPath)) File.Delete(_auditPath);
     }
 
+    [Fact]
+    public async Task AWindowThatWasNotReadToTheEnd_SaysSo()
+    {
+        Assert.False(Look().Truncated);
+        Assert.True(_inspector.InspectWindow(_window.Handle, new WindfallConfig(), maxDepth: 1).Truncated);
+        // Only a browser is waited for.
+        var seen = await _inspector.InspectWithPageAsync(_window.Handle, new WindfallConfig(), 30, 220, false);
+        Assert.Contains(seen.Elements, e => e.Name == "Spara");
+    }
+
     private UiTreeSnapshot Look() => _inspector.InspectWindow(_window.Handle, new WindfallConfig());
     private static UiElementNode Find(UiTreeSnapshot tree, string name) => tree.Elements.Single(e => e.Name == name);
     private Task<ActionBatchResult> Do(params ActionStep[] steps) => _executor.ExecuteBatchAsync(new ActionBatchRequest(steps), SafetyMode.TieredLive, new WindfallConfig());
