@@ -159,8 +159,9 @@ public sealed class WindfallMemoryStore
             }
         }
 
-        // "mailto:anna@example.com" is an address already. With "https://" in front it would be a visit to example.com.
-        if (System.Text.RegularExpressions.Regex.IsMatch(s, @"^[A-Za-z][A-Za-z0-9+\-]*:(?!\d)")) return false;
+        // "mailto:anna@example.com" is an address already. With "https://" in front it would be a visit to example.com. Only a number
+        // after the colon, as in "server:8080/start", is the door of a computer.
+        if (System.Text.RegularExpressions.Regex.IsMatch(s, @"^[A-Za-z][A-Za-z0-9+\-]*:(?!\d{1,5}([/?#]|$))")) return false;
 
         // Match domain.tld (e.g. example.com, youtube.com, localhost:3000)
         if ((s.Contains('.') && s.Length >= 4 && !s.StartsWith('.') && !s.EndsWith('.')) ||
