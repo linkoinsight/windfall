@@ -1,7 +1,7 @@
 {
   "name": "windfall",
   "displayName": "Windfall Desktop",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Use your Windows computer by voice. Windfall opens, clicks, types and answers on the screen beside you, asks before it sends, pays or deletes, and recognises speech in 25 European languages on the computer itself.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
