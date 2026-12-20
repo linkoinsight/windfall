@@ -194,11 +194,16 @@ public sealed class CapsuleOnRealWindowTests
     [Fact]
     public Task TheQuestion_NeverTakesTheKeyboard() => OnScreen(async capsule =>
     {
-        var before = NativeMethods.GetForegroundWindow();
+        // Other tests open windows meanwhile, so which one is in front can change. It is never this one, not for a moment.
+        var hadIt = false;
+        capsule.Activated += (_, _) => hadIt = true;
         _ = capsule.AskAsync("Really?", "");
-        await Until(() => IsSeen(capsule));
+        var own = new System.Windows.Interop.WindowInteropHelper(capsule).Handle;
+        Assert.NotEqual(0, own);
+        Assert.True(await Until(() => { hadIt |= NativeMethods.GetForegroundWindow() == own; return Find(capsule, "Second").IsEnabled; }));
+        Assert.True(IsSeen(capsule));
+        Assert.False(hadIt);
         Assert.False(capsule.IsActive);
-        Assert.Equal(before, NativeMethods.GetForegroundWindow());
     });
 
     [Fact]
