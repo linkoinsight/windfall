@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
 using Windfall.Core.Models;
@@ -29,57 +28,71 @@ public sealed class UiTreeInspector
         _registry = registry;
     }
 
+    /// <summary>What one walk through a window has come across.</summary>
+    private sealed class Reading(WindowInfo window)
+    {
+        public readonly WindowInfo Window = window;
+        public readonly List<UiElementNode> Elements = new(256);
+        public readonly Dictionary<int, AutomationElement> Live = new(256);
+        public int Visited, NextId = 1;
+        /// <summary>There was room for no more.</summary>
+        public bool IsFull;
+        /// <summary>Something in view lies deeper than was asked for.</summary>
+        public bool GoesDeeper;
+        /// <summary>There is a web page with something in it, told about or not.</summary>
+        public bool HasPage;
+    }
+
+    private (long Window, long AtMs) _waitedFor = (0, long.MinValue / 2);
+
+    public UiTreeSnapshot InspectWindow(long? windowHandle, WindfallConfig config, int maxDepth = 20, int maxElements = 220, bool includeNonInteractiveText = false) =>
+        Keep(Read(WindowOf(windowHandle), config, maxDepth, maxElements, includeNonInteractiveText));
+
     /// <summary>
     /// For an assistant, who looks once and believes what it sees. A browser nobody has read for a while tells what is on the page only about a second after it was
-    /// first asked. Until then there are its own buttons, and nothing to say that a page is missing.
+    /// first asked. Until then there are its own buttons, and nothing to say that a page is missing. A window that has no page is waited for once, and not each time.
     /// </summary>
     public async Task<UiTreeSnapshot> InspectWithPageAsync(long? windowHandle, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, CancellationToken ct = default)
     {
-        var window = windowHandle is > 0 ? windowHandle.Value : NativeMethods.GetForegroundWindow().ToInt64();
-        var clock = Stopwatch.StartNew();
-        while (true)
+        var window = WindowOf(windowHandle);
+        var started = Environment.TickCount64;
+        var reading = Read(window, config, maxDepth, maxElements, includeNonInteractiveText);
+        if (!IsPageMissing(reading, window) || (_waitedFor.Window == window && started - _waitedFor.AtMs < 30_000)) return Keep(reading);
+        while (IsPageMissing(reading, window) && Environment.TickCount64 - started < 1500)
         {
-            var seen = InspectWindow(window, config, maxDepth, maxElements, includeNonInteractiveText);
-            if (clock.ElapsedMilliseconds > 1500 || seen.TargetWindow.IsPrivacyExcluded || !IsChromiumOrElectronWindow(new nint(window), seen.TargetWindow.ProcessName) || !IsPageMissing(seen)) return seen;
-            await Task.Delay(120, ct);
+            await Task.Delay(120, ct).ConfigureAwait(false);
+            // It may have been closed meanwhile, and then what was seen last is what there is to tell.
+            if (!NativeMethods.IsWindowVisible(window)) break;
+            reading = Read(window, config, maxDepth, maxElements, includeNonInteractiveText);
         }
+        if (IsPageMissing(reading, window)) _waitedFor = (window, Environment.TickCount64);
+        return Keep(reading);
     }
 
-    /// <summary>True when there is no page in a browser's window, or one with nothing in it. One that was not followed to the end is not called empty.</summary>
-    internal static bool IsPageMissing(UiTreeSnapshot seen)
+    private static bool IsPageMissing(Reading reading, nint window) =>
+        reading is { HasPage: false, IsFull: false, GoesDeeper: false, Window: { IsPrivacyExcluded: false, IsMinimized: false } } && IsChromiumOrElectronWindow(window, reading.Window.ProcessName);
+
+    private static nint WindowOf(long? handle) => handle is > 0 ? new nint(handle.Value) : NativeMethods.GetForegroundWindow();
+
+    /// <summary>Gives the controls their lasting numbers. Only a reading that is told about is kept.</summary>
+    private UiTreeSnapshot Keep(Reading reading)
     {
-        var pages = seen.Elements.Where(e => e is { ControlType: "Document", AutomationId: "RootWebArea" }).Select(e => e.Id).ToHashSet();
-        return !seen.Truncated && !seen.Elements.Any(e => e.ParentId is { } parent && pages.Contains(parent));
+        if (reading.Window.IsPrivacyExcluded) return _registry.RegisterSnapshot(reading.Window, [], null, 0, false);
+        var (elements, live) = PruneOccludedBackgroundWebAreas(reading.Window, reading.Elements, reading.Live);
+        return _registry.RegisterSnapshot(reading.Window, elements, live, reading.Visited, reading.IsFull || reading.GoesDeeper);
     }
 
-    public UiTreeSnapshot InspectWindow(
-        long? windowHandle,
-        WindfallConfig config,
-        int maxDepth = 20,
-        int maxElements = 220,
-        bool includeNonInteractiveText = false)
+    private static Reading Read(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText)
     {
-        var hWnd = windowHandle is > 0
-            ? new nint(windowHandle.Value)
-            : NativeMethods.GetForegroundWindow();
-
         var winInfo = WindowEnumerator.GetWindowInfo(hWnd, config)
             ?? new WindowInfo(hWnd.ToInt64(), "Desktop", "explorer", 0, WindowEnumerator.GetVirtualScreenBounds(), true, false, false, false);
-
-        if (winInfo.IsPrivacyExcluded)
-            return _registry.RegisterSnapshot(winInfo, [], null, 0, false);
+        var reading = new Reading(winInfo);
+        if (winInfo.IsPrivacyExcluded) return reading;
 
         // Chromium & Electron Deep-DOM Awakening: poke ALL Chrome_RenderWidgetHostHWND views with WM_GETOBJECT
         // so Electron apps (Antigravity, VS Code, Cursor, Slack, Notion) and browsers expose full DOM controls & input boxes!
         if (IsChromiumOrElectronWindow(hWnd, winInfo.ProcessName))
             TryWakeChromiumAccessibility(hWnd);
-
-        var elements = new List<UiElementNode>(Math.Min(maxElements, 256));
-        var liveHandles = new Dictionary<int, AutomationElement>(Math.Min(maxElements, 256));
-        var visited = 0;
-        var truncated = false;
-        var goesDeeper = false;
-        var nextId = 1;
 
         try
         {
@@ -88,17 +101,13 @@ public sealed class UiTreeInspector
                 : AutomationElement.RootElement;
 
             if (root is not null)
-            {
-                Walk(root, 0, null, maxDepth, maxElements, includeNonInteractiveText, elements, liveHandles, ref visited, ref nextId, ref truncated, ref goesDeeper);
-            }
+                Walk(root, 0, null, maxDepth, maxElements, includeNonInteractiveText, reading);
         }
         catch
         {
             // Partial snapshot on racing window teardown.
         }
-
-        var (cleanElements, cleanHandles) = PruneOccludedBackgroundWebAreas(winInfo, elements, liveHandles);
-        return _registry.RegisterSnapshot(winInfo, cleanElements, cleanHandles, visited, truncated || goesDeeper);
+        return reading;
     }
 
     /// <summary>
@@ -309,29 +318,33 @@ public sealed class UiTreeInspector
         int maxDepth,
         int maxElements,
         bool includeNonInteractiveText,
-        List<UiElementNode> results,
-        Dictionary<int, AutomationElement> liveHandles,
-        ref int visited,
-        ref int nextId,
-        ref bool truncated,
-        ref bool goesDeeper)
+        Reading reading)
     {
-        if (depth > maxDepth || results.Count >= maxElements)
+        if (reading.Elements.Count >= maxElements)
         {
-            if (results.Count >= maxElements) truncated = true;
+            reading.IsFull = true;
+            return;
+        }
+        if (depth > maxDepth)
+        {
             // What is beside it can still be read.
-            else goesDeeper = true;
+            if (!reading.GoesDeeper)
+            {
+                try { reading.GoesDeeper = element.GetCurrentPropertyValue(AutomationElement.IsOffscreenProperty) is not true; }
+                catch (ElementNotAvailableException) { }
+            }
             return;
         }
 
-        visited++;
-        if (visited > maxElements * 8)
+        reading.Visited++;
+        if (reading.Visited > maxElements * 8)
         {
-            truncated = true;
+            reading.IsFull = true;
             return;
         }
 
         int? currentNodeId = parentId;
+        var isPage = false;
 
         try
         {
@@ -356,6 +369,7 @@ public sealed class UiTreeInspector
             var isEnabled = element.Current.IsEnabled;
             var isFocusable = element.Current.IsKeyboardFocusable;
             var isPassword = element.Current.IsPassword;
+            isPage = typeName == "Document" && automationId == "RootWebArea";
 
             if (ShouldInclude(typeName, name, automationId, bounds, isFocusable, isPassword, depth, includeNonInteractiveText))
             {
@@ -371,8 +385,8 @@ public sealed class UiTreeInspector
                     value = TryReadValueSafe(element, typeName);
                 }
 
-                var id = nextId++;
-                results.Add(new UiElementNode(
+                var id = reading.NextId++;
+                reading.Elements.Add(new UiElementNode(
                     Id: id,
                     ControlType: typeName,
                     Name: name,
@@ -387,7 +401,7 @@ public sealed class UiTreeInspector
                     ParentId: parentId,
                     Capabilities: caps));
 
-                liveHandles[id] = element;
+                reading.Live[id] = element;
                 currentNodeId = id;
             }
         }
@@ -400,9 +414,9 @@ public sealed class UiTreeInspector
             // Keep walking siblings.
         }
 
-        if (results.Count >= maxElements)
+        if (reading.Elements.Count >= maxElements)
         {
-            truncated = true;
+            reading.IsFull = true;
             return;
         }
 
@@ -410,10 +424,11 @@ public sealed class UiTreeInspector
         {
             var walker = TreeWalker.ControlViewWalker;
             var child = walker.GetFirstChild(element);
+            if (isPage && child is not null) reading.HasPage = true;
             while (child is not null)
             {
-                Walk(child, depth + 1, currentNodeId, maxDepth, maxElements, includeNonInteractiveText, results, liveHandles, ref visited, ref nextId, ref truncated, ref goesDeeper);
-                if (truncated) break;
+                Walk(child, depth + 1, currentNodeId, maxDepth, maxElements, includeNonInteractiveText, reading);
+                if (reading.IsFull) break;
                 child = walker.GetNextSibling(child);
             }
         }

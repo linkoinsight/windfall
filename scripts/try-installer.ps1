@@ -66,6 +66,27 @@ try {
     Check "It can do something" ((Ask "desktop_act_batch" '{"steps":[{"kind":"WaitMs","timeoutMs":50}]}').text -match '"succeeded":true')
 }
 finally { Stop-Process $other -Force -ErrorAction SilentlyContinue }
+
+# And a web page, in a browser that has just been opened and has never been read. The first answer has to hold the page.
+$edge = Join-Path ${env:ProgramFiles(x86)} "Microsoft/Edge/Application/msedge.exe"
+$folder = Join-Path ([IO.Path]::GetTempPath()) "windfall-try-$PID"
+New-Item -ItemType Directory $folder | Out-Null
+try {
+    $file = Join-Path $folder "page.html"
+    Set-Content $file '<!doctype html><title>Windfall try</title><h1>Bakery</h1><p>Baked today</p><button>Buy a loaf</button>'
+    Start-Process $edge -ArgumentList "--user-data-dir=`"$(Join-Path $folder 'profile')`"", "--no-first-run", "--no-default-browser-check", "`"$file`""
+    $page = $null
+    for ($i = 0; $i -lt 60 -and -not $page; $i++) {
+        Start-Sleep -Milliseconds 500
+        $page = (Ask "desktop_list_windows").text | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object title -like "Windfall try*" | Select-Object -First 1
+    }
+    Check "A browser with a page is open" ($null -ne $page)
+    $read = (Ask "desktop_inspect" "{`"windowHandle`":$($page.handle),`"includeText`":true}").text
+    Check "It can read the page the first time it looks" ($read -match 'Buy a loaf' -and $read -match 'Baked today')
+}
+finally {
+    Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object CommandLine -like "*windfall-try-$PID*" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
 $tools.StandardInput.Close()
 if (-not $tools.WaitForExit(5000)) { $tools.Kill() }
 

@@ -233,7 +233,7 @@ public sealed class McpStdioServer
             """{"type":"object","properties":{"workspacePath":{"type":"string","description":"Optional workspace path to load .agents/windfall.json rules."}}}"""),
 
         Tool("desktop_inspect",
-            "LOW-TOKEN PRIMARY PERCEPTION: Walk Windows UI Automation (UIA) for the active or target window and return a compact interactive element tree with numeric IDs (an ID keeps meaning the same control, also after the window is read again), capabilities {inv,val,sel,tog,exp}, and bounding boxes. truncated=True means there is more in the window than is told: ask for more elements. Always prefer this BEFORE desktop_screenshot.",
+            "LOW-TOKEN PRIMARY PERCEPTION: Walk Windows UI Automation (UIA) for the active or target window and return a compact interactive element tree with numeric IDs (an ID keeps meaning the same control, also after the window is read again), capabilities {inv,val,sel,tog,exp}, and bounding boxes. truncated=True means there is more in the window than is told: raise maxElements, or maxDepth. Always prefer this BEFORE desktop_screenshot.",
             """{"type":"object","properties":{"windowHandle":{"type":"integer","description":"Optional HWND from desktop_list_windows; omit for foreground window."},"maxDepth":{"type":"integer","default":30},"maxElements":{"type":"integer","default":220},"includeText":{"type":"boolean","default":false,"description":"Include text that cannot be pressed, such as the words of a page."},"workspacePath":{"type":"string"}}}"""),
 
         Tool("desktop_screenshot",
