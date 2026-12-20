@@ -55,5 +55,11 @@ public sealed class ActivityTests
         var field = new UiElementNode(3, "Edit", "Message", "", null, new ScreenRect(0, 0, 10, 10), true, true, true, false, 1, null);
         Assert.Equal("Type in “Message”", PlainWords.Step(new ActionStep(ActionKind.SetValueOrType, ElementId: 3, Text: "a secret"), field, null));
         Assert.Equal("Open example.com", PlainWords.Step(new ActionStep(ActionKind.OpenUrl, Text: "https://example.com"), null, null));
+
+        var open = new ActionStep(ActionKind.OpenUrl, Text: "https://example.com");
+        var press = new ActionStep(ActionKind.ClickSemantic, TargetName: "Sign in");
+        Assert.Equal("Open example.com, press “Sign in”, type in “Message”", PlainWords.Steps([open, new(ActionKind.WaitMs), press, new(ActionKind.TypeText, TargetName: "Message", Text: "a secret")]));
+        Assert.Equal("Open example.com, press “Sign in”, press “Sign in”, and 2 more", PlainWords.Steps([open, press, press, press, press]));
+        Assert.Equal("One step", PlainWords.Steps([new(ActionKind.Scroll)]));
     }
 }

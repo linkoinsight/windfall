@@ -16,7 +16,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
         <StackPanel Margin="20,16,20,16">
             <TextBlock Text="Saved routines" FontSize="20" FontWeight="SemiBold" Margin="2,0,0,4"/>
-            <TextBlock Style="{StaticResource Why}" Margin="2,0,2,14" Text="When Windfall has done something for you, say “save that as morning report”. Next time, “morning report” is enough. In any language."/>
+            <TextBlock Style="{StaticResource Why}" Margin="2,0,2,14" Text="After Windfall does something, say “save that as morning report”, in any language. Next time, just say “morning report”."/>
             <Border x:Name="Saved" Style="{StaticResource Group}" Margin="0">
                 <StackPanel x:Name="Lines"/>
             </Border>

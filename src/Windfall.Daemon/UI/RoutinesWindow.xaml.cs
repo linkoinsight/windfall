@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using Windfall.Core.Formatting;
 using Windfall.Core.Macros;
 using Windfall.Core.Models;
 using Button = System.Windows.Controls.Button;
@@ -20,15 +21,14 @@ public partial class RoutinesWindow : Window
         Look.Dress(this);
         MaxHeight = SystemParameters.WorkArea.Height;
         foreach (var routine in store.ListAll().Where(r => r.Scope == "global")) Add(routine);
-        if (Lines.Children.Count == 0) Lines.Children.Add(new DockPanel { Style = (Style)FindResource("Row"), Children = { Text("None yet", null) } });
+        if (Lines.Children.Count == 0) Lines.Children.Add(new DockPanel { Style = (Style)FindResource("Row"), Children = { new TextBlock { Style = (Style)FindResource("Why"), FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Text = "No saved routines yet" } } });
     }
 
-    private StackPanel Text(string what, string? more)
+    private StackPanel Text(string what, string more) => new()
     {
-        var text = new StackPanel { Style = (Style)FindResource("Text"), Children = { new TextBlock { Text = what, TextWrapping = TextWrapping.Wrap } } };
-        if (!string.IsNullOrWhiteSpace(more)) text.Children.Add(new TextBlock { Style = (Style)FindResource("Why"), Text = more });
-        return text;
-    }
+        Style = (Style)FindResource("Text"),
+        Children = { new TextBlock { Text = what, TextWrapping = TextWrapping.Wrap }, new TextBlock { Style = (Style)FindResource("Why"), Text = more } }
+    };
 
     private void Add(MacroDefinition routine)
     {
@@ -36,7 +36,7 @@ public partial class RoutinesWindow : Window
         var name = MacroStore.Phrases(routine)[0];
         var remove = new Button { Style = (Style)FindResource("Side"), Content = "Remove" };
         AutomationProperties.SetName(remove, $"Remove {name}");
-        var text = Text($"“{name}”", routine.Description);
+        var text = Text($"“{name}”", string.IsNullOrWhiteSpace(routine.Description) ? PlainWords.Steps(routine.Steps) : routine.Description);
         Lines.Children.Add(new DockPanel { Style = (Style)FindResource("Row"), Children = { remove, text } });
 
         var gone = false;

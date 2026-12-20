@@ -81,6 +81,16 @@ public static partial class PlainWords
         return $"Type{(string.IsNullOrWhiteSpace(name) ? "" : $" in “{Short(name, 60)}”")}{(Program(window) is { } program ? $" in {program}" : string.Empty)}";
     }
 
+    /// <summary>What a routine does, for one that was saved without a word about it: "Open example.com, press “Sign in”, and 2 more".</summary>
+    public static string Steps(IReadOnlyList<ActionStep> steps)
+    {
+        var told = steps.Where(s => s.Kind is not (ActionKind.WaitMs or ActionKind.WaitUiChange or ActionKind.Scroll or ActionKind.HoverId or ActionKind.HoverXy or ActionKind.FocusWindow or ActionKind.SnapWindow))
+            .Select(s => Step(s, null, null)).ToArray();
+        if (told.Length == 0) return steps.Count == 1 ? "One step" : $"{steps.Count} steps";
+        var first = string.Join(", ", told.Take(3).Select((t, i) => i == 0 ? t : char.ToLowerInvariant(t[0]) + t[1..]));
+        return told.Length > 3 ? $"{first}, and {told.Length - 3} more" : first;
+    }
+
     internal static string Question(ActionStep step, UiElementNode? element, WindowInfo? window)
     {
         var name = element is { Name.Length: > 0 } ? element.Name : step.TargetName;
