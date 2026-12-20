@@ -433,8 +433,8 @@ public sealed class TrustOnRealWindowTests : IDisposable
             }) { IsBackground = true };
             _thread.SetApartmentState(ApartmentState.STA);
             _thread.Start();
-            // The first one opens while all the other tests are starting too.
-            if (!ready.Wait(TimeSpan.FromSeconds(60))) throw new TimeoutException("The test window did not open.");
+            // Longer than GitHub lets a test stand still (90 seconds), so that what the program was doing is kept before this gives up.
+            if (!ready.Wait(TimeSpan.FromSeconds(120))) throw new TimeoutException("The test window did not open.");
         }
 
         public void Run(Action<TestWindow> change)
