@@ -29,7 +29,7 @@ public static class LiveElementReader
         var el = AutomationElement.FromPoint(new System.Windows.Point(x, y));
         // Parts of Windows itself do not always answer. Then there is only a frame without a name, or the answer is about the window behind. What would be pressed is still
         // what lies in front.
-        if (el is not null && top != nint.Zero && IsBehind(TopWindowOf(el), top)) el = null;
+        if (el is not null && top != nint.Zero && IsBehind(TopWindowOf(el), top, UiTreeInspector.NormalizeControlType(el.Current.ControlType))) el = null;
         if (top != nint.Zero && (el is null || el.Current.ControlType == ControlType.Pane || el.Current.ControlType == ControlType.Window)) el = Islands.At(top, x, y, askWindow: el is null) ?? el;
         if (el is null) return null;
 
@@ -57,15 +57,17 @@ public static class LiveElementReader
 
     internal static bool IsPressable(string controlType) => Pressable.Contains(controlType);
 
-    /// <summary>True when the window that was told about is not the one in front. A list or a menu has a window of its own and can still be told about by the one it came from.</summary>
-    internal static bool IsBehind(nint told, nint front)
+    /// <summary>
+    /// True when what was told about is not in the window in front. A list or a menu that has come down has a window of its own, and what is in it can still be told about by the
+    /// window it came from. A button can not: then it lies behind a dialog.
+    /// </summary>
+    internal static bool IsBehind(nint told, nint front, string controlType)
     {
-        if (told == nint.Zero || told == front || NativeMethods.GetAncestor(front, NativeMethods.GA_ROOTOWNER) == told) return false;
-        // GetAncestor passes over the owner of a window with an ordinary frame.
-        var owner = front;
-        for (var step = 0; step < 8 && (owner = NativeMethods.GetWindow(owner, NativeMethods.GW_OWNER)) != nint.Zero; step++)
-            if (owner == told) return false;
-        return true;
+        if (told == nint.Zero || told == front) return false;
+        if (controlType is not ("ListItem" or "MenuItem" or "TreeItem" or "DataItem" or "List" or "Menu" or "Tree" or "ComboBox")) return true;
+        if (NativeMethods.GetAncestor(front, NativeMethods.GA_ROOTOWNER) == told) return false;
+        // Not every such list says whose it is, but it always belongs to the same thread.
+        return NativeMethods.GetWindowThreadProcessId(told, out _) != NativeMethods.GetWindowThreadProcessId(front, out _);
     }
 
     public static UiElementNode ReadNode(AutomationElement element, int id = 0)

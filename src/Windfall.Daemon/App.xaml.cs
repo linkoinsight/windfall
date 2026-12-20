@@ -649,7 +649,7 @@ public partial class App : Application, ISettingsHost
     {
         var guiding = _visualState == AgentVisualState.GuideMode;
         // Known before Windfall counts as ready for the answer to it.
-        _hasAsked = Questions.IsAsked(reply.Text);
+        _hasAsked = Questions.IsAsked(reply.Text) || (reply.ShowedAnswer && _hasAsked);
         _visualState = guiding ? AgentVisualState.GuideMode : RestingState;
         _voice.KeepAwake();
         var text = PlainWords.Reading(reply.Text);
@@ -1037,6 +1037,7 @@ public partial class App : Application, ISettingsHost
                     if (card is null || string.IsNullOrWhiteSpace(card.Body))
                         return new IpcResponse(req.Id, false, null, "HudCardRequest requires body text.");
 
+                    _hasAsked = Questions.IsAsked(card.Body);
                     var reading = PlainWords.Reading(card.Body);
                     Answer(card.Title, reading, card.DurationMs);
                     if (_tts.Enabled) _tts.SpeakAsync(reading);

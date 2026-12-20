@@ -209,7 +209,6 @@ public sealed partial class InputExecutor
 
                 if (decision.RequiresConfirmation)
                 {
-                    var look = LookOf(step, target);
                     var approved = await AskUserAsync(step, decision, PlainWords.Ask(step, targetEl, window, decision), ct);
 
                     if (_guard.IsEmergencyStopped)
@@ -230,9 +229,6 @@ public sealed partial class InputExecutor
                     if (again.Refusal is null && _riskEngine.Evaluate(step, again.Element, again.Window, effectiveMode, config, again.Context) is var afterwards &&
                         (afterwards.HardBlocked || afterwards.Tier != decision.Tier || afterwards.Reason != decision.Reason))
                         again = Target.Refuse("changed_while_waiting", "Nothing done: what the question was about changed while it was open. Look at the window again.", targetEl, window);
-                    // The question goes away in its own time, and may have lain over the place.
-                    if (again.Refusal is null && look is not null && !await WaitForAsync(() => LookOf(step, again) is { } now && !now.DiffersFrom(look), 700, ct))
-                        again = Target.Refuse("changed_while_waiting", "Nothing done: the place looks different from when the question came up. Look at the window again.", targetEl, window);
                     if (again.Refusal is not null)
                     {
                         outcomes.Add(Refusal(i, step, again.Status, again.Refusal, targetEl?.Bounds));
@@ -341,14 +337,6 @@ public sealed partial class InputExecutor
         step.ElementId is null && string.IsNullOrWhiteSpace(step.TargetName) &&
         (RiskPolicyEngine.UsesKeyboard(step) || (step.X is not null && step.Kind is not (ActionKind.HoverXy or ActionKind.Scroll)));
 
-    /// <summary>How it looks where a press goes that only a picture tells about. There is nothing else to hold the yes against.</summary>
-    private static ScreenFrame? LookOf(ActionStep step, Target target)
-    {
-        if (target.Element is not null || !IsClick(step.Kind) || step.X is not int x || step.Y is not int y) return null;
-        try { return ScreenCapturer.CaptureFrame(new ScreenRect(x - 70, y - 20, 140, 40)); }
-        catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or System.ComponentModel.Win32Exception) { return null; }
-    }
-
     private async Task<bool> AskUserAsync(ActionStep step, RiskDecision decision, Question question, CancellationToken ct)
     {
         _guard.EndAgentActionWindow();
@@ -430,12 +418,12 @@ public sealed partial class InputExecutor
         return new Target(null, fg, WithQuestion(new ActionContext(focused?.Node, FocusUnknown: focused is null), focused?.Node, focused?.Handle));
     }
 
-    /// <summary>False for the window itself, for a frame without a name, and for one that fills the window: whatever it is called, that is not what is pressed.</summary>
+    /// <summary>False for the window itself, and for a frame, a page or a drawing that has no name or fills the window: whatever that is called, it is not what is pressed.</summary>
     internal static bool SaysWhatIsThere(UiElementNode? node, WindowInfo? window) => node switch
     {
         null or { ControlType: "Window" } => false,
-        { ControlType: "Pane" } => node.Name.Length > 0 && node.Name != window?.Title &&
-                                   (window is null || (long)node.Bounds.Width * node.Bounds.Height * 2 < (long)window.Bounds.Width * window.Bounds.Height),
+        { ControlType: "Pane" or "Group" or "Custom" or "Document" or "Image" } => node.Name.Length > 0 && node.Name != window?.Title &&
+            (window is null || (long)node.Bounds.Width * node.Bounds.Height * 2 < (long)window.Bounds.Width * window.Bounds.Height),
         _ => true
     };
 

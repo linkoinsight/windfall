@@ -412,6 +412,19 @@ public sealed class VoiceSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task ThatsAll_IsTheRestOfASentenceThatHadOnlyPaused()
+    {
+        if (_voice is null) return;
+        _voice.OnHeard("Hey Windfall.", Moment);
+        _voice.OnHeard("Skriv i listan att", Moment);
+        _voice.OnHeard("det var allt.", Moment);
+        Assert.True(_voice.IsSessionActive);
+        Assert.True(await _arrived.WaitAsync(3000));
+        Assert.Contains("Skriv i listan att", Assert.Single(_said));
+        Assert.EndsWith("det var allt.", _said[0]);
+    }
+
+    [Fact]
     public async Task ThatsAll_AnswersTheQuestion_AndEndsTheSession()
     {
         if (_voice is null) return;

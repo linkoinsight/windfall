@@ -25,7 +25,7 @@ public static class Goodbyes
 {
     /// <summary>What the parts of a sentence say. Praise alone says nothing about being done, and neither does "that's fine": both can also be a yes.</summary>
     [Flags]
-    private enum Says { Fine = 0, Thanks = 1, No = 2, Enough = 4, Done = 8, Bye = 16 }
+    private enum Says { Fine = 0, Thanks = 1, No = 2, Enough = 4, Done = 8, Bye = 16, Tak = 32 }
 
     private static readonly Dictionary<string, Dictionary<string, string[]>> All = Load();
 
@@ -38,8 +38,7 @@ public static class Goodbyes
     public static Goodbye Read(string? transcript)
     {
         var words = Split(transcript);
-        // "Tak" is thanks in Danish and yes in Polish.
-        if (words.Length is 0 or > 12 || words.All(w => w == "tak")) return Goodbye.None;
+        if (words.Length is 0 or > 12) return Goodbye.None;
         return Phrases.Max(phrases => Read(words, phrases));
     }
 
@@ -63,15 +62,16 @@ public static class Goodbyes
 
     private static Goodbye Meant(Says said) =>
         said.HasFlag(Says.Bye) ? Goodbye.Farewell
+        : said.HasFlag(Says.No) ? (said & (Says.Thanks | Says.Tak | Says.Enough | Says.Done)) != 0 ? Goodbye.Declined : Goodbye.None
         : said.HasFlag(Says.Done) ? Goodbye.Done
-        : said.HasFlag(Says.No) ? (said & (Says.Thanks | Says.Enough)) != 0 ? Goodbye.Declined : Goodbye.None
-        : said.HasFlag(Says.Thanks) ? Goodbye.Thanks
+        // "Okay, tak" is thanks in Danish and yes in Polish, so it takes something more.
+        : said.HasFlag(Says.Thanks) || said.HasFlag(Says.Tak | Says.Enough) ? Goodbye.Thanks
         : Goodbye.None;
 
     private static (string[] Words, Says Says)[] InOneLanguage(string language, Dictionary<string, string[]> kinds) =>
         [.. new (IEnumerable<string> Phrases, Says Says)[]
             {
-                (kinds["thanks"], Says.Thanks), (kinds["no"], Says.No), (kinds["fine"].Concat(Everywhere), Says.Fine), (kinds["enough"], Says.Enough),
+                (kinds["thanks"].Where(p => p != "tak"), Says.Thanks), (kinds["thanks"].Where(p => p == "tak"), Says.Tak), (kinds["no"], Says.No), (kinds["fine"].Concat(Everywhere), Says.Fine), (kinds["enough"], Says.Enough),
                 (SpokenCommands.Saying(SpokenCommands.Done, language), Says.Done), (SpokenCommands.Saying(SpokenCommands.Sleep, language), Says.Bye)
             }
             .SelectMany(kind => kind.Phrases.Select(p => (Words: Split(p), kind.Says))).DistinctBy(p => (string.Join(' ', p.Words), p.Says))];

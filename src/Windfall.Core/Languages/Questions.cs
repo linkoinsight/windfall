@@ -23,10 +23,11 @@ public static class Questions
     public static bool IsAsked(string answer)
     {
         var text = answer.TrimEnd();
+        var end = text[^Math.Min(text.Length, 60)..];
         // In Greek the sign for a question looks like a semicolon.
-        var isGreek = text.Length > 1 && text[^1] is ';' or '\u037E' && text[^2] is >= '\u0370' and <= '\u03FF' or >= '\u1F00' and <= '\u1FFF';
-        var at = isGreek ? text.Length - 1 : text.LastIndexOf('?');
-        return at >= 0 && text.Length - at <= 60;
+        var isGreek = end.Any(c => c is >= '\u0370' and <= '\u03FF' and not '\u037E' or >= '\u1F00' and <= '\u1FFF');
+        // In the middle of a word it belongs to an address: "example.com/?page=2".
+        return Enumerable.Range(0, end.Length).Any(i => (end[i] == '?' || (isGreek && end[i] is ';' or '\u037E')) && (i + 1 == end.Length || !char.IsLetterOrDigit(end[i + 1])));
     }
 
     private static bool Holds(string said, string[] phrases)

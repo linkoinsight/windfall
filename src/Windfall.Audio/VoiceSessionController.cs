@@ -350,11 +350,14 @@ public sealed class VoiceSessionController : IDisposable
         if (IsLocalStopWord(said)) { Stop(text); return; }
         if (IsHideCommand(said) || (addressed && NamedHide.Contains(Letters.Fold(Letters.Plain(said))))) { HideUiRequested?.Invoke(); return; }
         var isSleep = IsSleepCommand(said) || (addressed && NamedSleep.Contains(Letters.Fold(Letters.Plain(said))));
-        if (IsGoodbye(isSleep ? Goodbye.Farewell : SpokenCommands.Meaning(said) == SpokenCommands.Done ? Goodbye.Done : Goodbyes.Read(said), said, woken || addressed, duration)) return;
+        if (IsGoodbye(isSleep ? Goodbye.Farewell : Read(said), said, woken || addressed, duration)) return;
         if (SpokenCommands.NewWakePhrase(said) is { } name) { NewWakePhraseRequested?.Invoke(name); return; }
 
         EmitOrHold(said, woken || addressed, duration);
     }
+
+    private static Goodbye Read(string said) =>
+        Goodbyes.Read(said) is var bye and not Goodbye.None ? bye : SpokenCommands.Meaning(said) == SpokenCommands.Done ? Goodbye.Done : Goodbye.None;
 
     /// <returns>True when there is nothing more to do with what was said.</returns>
     private bool IsGoodbye(Goodbye bye, string said, bool woken, TimeSpan duration)
@@ -365,6 +368,7 @@ public sealed class VoiceSessionController : IDisposable
         {
             // The answer to a question, or the end of a sentence that had only paused.
             case Goodbye.Thanks or Goodbye.Declined when asked || IsHolding:
+            case Goodbye.Done when IsHolding:
             // In the middle of the work, a no is about the work.
             case Goodbye.Declined when busy:
                 return false;

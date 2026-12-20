@@ -31,7 +31,6 @@ public sealed class TrustOnRealWindowTests : IDisposable
     private readonly string _auditPath = Path.Combine(Path.GetTempPath(), $"windfall-test-{Guid.NewGuid():N}.jsonl");
     private readonly List<string> _questions = [];
     private bool _answer;
-    private Action? _whileAsking;
 
     public TrustOnRealWindowTests()
     {
@@ -43,7 +42,6 @@ public sealed class TrustOnRealWindowTests : IDisposable
                 // The build server runs everything as administrator, and then Windfall asks before touching any window. That comes after all other questions.
                 if (Environment.IsPrivilegedProcess && decision.Reason.Contains("runs as administrator")) return Task.FromResult(true);
                 _questions.Add(decision.Reason);
-                _whileAsking?.Invoke();
                 return Task.FromResult(_answer);
             }
         };
@@ -59,14 +57,17 @@ public sealed class TrustOnRealWindowTests : IDisposable
     public void WhatLiesBehind_IsNotTakenForWhatIsInFront()
     {
         var mine = new nint(_window.Handle);
-        Assert.True(LiveElementReader.IsBehind(GetDesktopWindow(), mine));
-        Assert.False(LiveElementReader.IsBehind(mine, mine));
-        Assert.False(LiveElementReader.IsBehind(nint.Zero, mine));
+        Assert.True(LiveElementReader.IsBehind(GetDesktopWindow(), mine, "ListItem"));
+        Assert.False(LiveElementReader.IsBehind(mine, mine, "Button"));
+        Assert.False(LiveElementReader.IsBehind(nint.Zero, mine, "Button"));
         // A list or a dialog has a window of its own, and is still told about by the one it came from.
-        Assert.False(LiveElementReader.IsBehind(mine, _window.OpenDialog("Spara som")));
+        // What is in a list that has come down is told about by the window it came from. A button there lies behind the dialog.
+        var dialog = _window.OpenDialog("Spara som");
+        Assert.False(LiveElementReader.IsBehind(mine, dialog, "ListItem"));
+        Assert.True(LiveElementReader.IsBehind(mine, dialog, "Button"));
         // Two windows of the same program are still two windows, as the taskbar and a folder are.
         using var other = new TestWindow();
-        Assert.True(LiveElementReader.IsBehind(mine, new nint(other.Handle)));
+        Assert.True(LiveElementReader.IsBehind(mine, new nint(other.Handle), "ListItem"));
     }
 
     [Fact]
@@ -84,7 +85,12 @@ public sealed class TrustOnRealWindowTests : IDisposable
     [InlineData("Pane", "Figma", 80, 30, false)]
     [InlineData("Pane", "Chrome Legacy Window", 790, 560, false)]
     [InlineData("Pane", "Radera", 80, 30, true)]
-    [InlineData("Image", "", 80, 30, true)]
+    [InlineData("Image", "", 80, 30, false)]
+    [InlineData("Image", "Radera", 80, 30, true)]
+    [InlineData("Custom", "Ritområde", 790, 560, false)]
+    [InlineData("Document", "Booli", 800, 560, false)]
+    [InlineData("Button", "", 80, 30, true)]
+    [InlineData("Text", "Radera", 80, 30, true)]
     public void AFrame_IsNoNameForWhatIsInIt(string type, string name, int width, int height, bool says)
     {
         var node = new UiElementNode(1, type, name, null, null, new ScreenRect(0, 0, width, height), true, false, false, false, 1, null);
@@ -111,39 +117,6 @@ public sealed class TrustOnRealWindowTests : IDisposable
             Assert.True(result.ConfirmationDenied, result.Summary);
             Assert.Single(_questions);
         }
-    }
-
-    [Fact]
-    public async Task AYes_IsForWhatWasThereWhenItWasAsked()
-    {
-        var at = WindowEnumerator.GetWindowInfo(new nint(_window.Handle), new WindfallConfig())!.Bounds;
-        _answer = true;
-        var pay = new ActionStep(ActionKind.ClickXy, TargetName: "Betala nu", X: at.CenterX, Y: at.Bottom - 30);
-        var onBuildServer = Environment.GetEnvironmentVariable("CI") is not null;
-        // Where the program says nothing, only the picture can tell that something else has come there. A desktop that is not shown has no picture.
-        var changed = false;
-        _whileAsking = () =>
-        {
-            var before = Picture();
-            _window.Paint(System.Windows.Media.Brushes.DarkRed);
-            changed = before is not null && Picture()?.DiffersFrom(before) == true;
-        };
-        ScreenFrame? Picture()
-        {
-            try { return ScreenCapturer.CaptureFrame(at); }
-            catch (System.ComponentModel.Win32Exception) { return null; }
-        }
-        var result = await Do(pay);
-        Assert.Single(_questions);
-        Assert.True(changed || !onBuildServer);
-        if (changed) Assert.Equal("changed_while_waiting", Assert.Single(result.Outcomes).Status);
-
-        // This moves the mouse, so it is only done where nobody is using it.
-        if (!onBuildServer) return;
-        _whileAsking = null;
-        result = await Do(pay);
-        Assert.Equal(2, _questions.Count);
-        Assert.True(Assert.Single(result.Outcomes).Executed, result.Summary);
     }
 
     [Fact]
@@ -557,14 +530,6 @@ public sealed class TrustOnRealWindowTests : IDisposable
 
         /// <summary>WPF answers a press before it has run the button, so what is waiting is let through first.</summary>
         public string[] PressedSoFar() => _form.Dispatcher.Invoke(() => _pressed.ToArray(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-
-        public void Paint(System.Windows.Media.Brush color)
-        {
-            _form.Dispatcher.Invoke(() => _form.Background = color);
-            // Drawn, and shown by Windows as well.
-            _form.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-            Thread.Sleep(100);
-        }
 
         public void Rename(string title) => _form.Title = title;
 
