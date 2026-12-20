@@ -40,7 +40,7 @@ public sealed class TakenBackTests
             Told = new StreamReader(_told);
             var from = new StreamReader(new AnonymousPipeClientStream(PipeDirection.In, _said.ClientSafePipeHandle));
             var to = new StreamWriter(new AnonymousPipeClientStream(PipeDirection.Out, _told.ClientSafePipeHandle));
-            _running = new McpStdioServer(new WindfallPipeClient("", _name)).RunAsync(from, to, CancellationToken.None);
+            _running = new McpStdioServer(new WindfallPipeClient("", _name, connectMs: (int)Patience.TotalMilliseconds)).RunAsync(from, to, CancellationToken.None);
         }
 
         public TaskCompletionSource Asking { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -113,7 +113,7 @@ public sealed class TakenBackTests
         using var rig = new Rig();
         await using (var pipe = new NamedPipeClientStream(".", rig.Name, PipeDirection.InOut, PipeOptions.Asynchronous))
         {
-            await pipe.ConnectAsync(5000);
+            await pipe.ConnectAsync((int)Patience.TotalMilliseconds);
             await pipe.WriteAsync(Encoding.UTF8.GetBytes(IpcSerializer.Serialize(new IpcRequest("x", IpcMethods.ActBatch, new JsonObject())) + "\n"));
             await rig.Asking.Task.WaitAsync(Patience);
             Assert.False(rig.TakenAway.Task.IsCompleted);

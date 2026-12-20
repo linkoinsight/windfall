@@ -10,10 +10,12 @@ public sealed class WindfallPipeClient
 {
     private readonly string? _daemonExePath;
     private readonly string _name;
+    private readonly int _connectMs;
 
-    public WindfallPipeClient(string? daemonExePath = null, string name = IpcConstants.PipeName)
+    public WindfallPipeClient(string? daemonExePath = null, string name = IpcConstants.PipeName, int connectMs = 1200)
     {
         _name = name;
+        _connectMs = connectMs;
         _daemonExePath = daemonExePath ?? FindSiblingDaemonExe();
     }
 
@@ -23,7 +25,7 @@ public sealed class WindfallPipeClient
 
         try
         {
-            return await SendOnceAsync(req, timeoutMs: 1200, ct);
+            return await SendOnceAsync(req, _connectMs, ct);
         }
         catch (TimeoutException)
         {
