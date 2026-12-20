@@ -49,6 +49,7 @@ public partial class App : Application, ISettingsHost
     private ScreenCapturer _capturer = null!;
     private RiskPolicyEngine _riskEngine = null!;
     private AuditLogger _audit = null!;
+    private string? _lastToolFailure;
     private MacroStore _macros = null!;
     private WindfallMemoryStore _memory = null!;
     private GlobalInputGuard _inputGuard = null!;
@@ -977,7 +978,7 @@ public partial class App : Application, ISettingsHost
                 case IpcMethods.ActBatch:
                 {
                     var breq = IpcSerializer.FromNode<ActionBatchRequest>(req.Params);
-                    if (breq is null || breq.Steps.Count == 0)
+                    if (breq?.Steps is not { Count: > 0 } || breq.Steps.Any(s => s is null))
                         return new IpcResponse(req.Id, false, null, "ActionBatchRequest requires at least one step.");
 
                     var cfg = ConfigLoader.LoadEffective(breq.WorkspacePath);
@@ -1004,7 +1005,7 @@ public partial class App : Application, ISettingsHost
                 case IpcMethods.OverlayGuide:
                 {
                     var greq = IpcSerializer.FromNode<OverlayGuideRequest>(req.Params);
-                    if (greq is null)
+                    if (greq?.Annotations is null)
                         return new IpcResponse(req.Id, false, null, "Invalid OverlayGuideRequest.");
 
                     if (greq.Annotations.Count > 0) _visualState = AgentVisualState.GuideMode;
@@ -1173,9 +1174,11 @@ public partial class App : Application, ISettingsHost
         }
         catch (Exception ex)
         {
-            // Only the assistant is told otherwise, and what it makes of it is "a technical error".
-            if (ex is not OperationCanceledException)
-                _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "tool_failed", _safetyMode.ToString(), "", "", req.Method, false, $"{ex.GetType().Name}: {PlainWords.Short(ex.Message, 300)}"));
+            // Only the assistant is told otherwise, and what it makes of it is "a technical error". The message itself can hold what was typed or where a file is, so it
+            // is left out, and an assistant that tries again and again does not fill the log.
+            var failure = $"{req.Method}: {ex.GetType().Name}";
+            if (ex is not OperationCanceledException && Interlocked.Exchange(ref _lastToolFailure, failure) != failure)
+                _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "tool_failed", _safetyMode.ToString(), "", "", req.Method, false, ex.GetType().Name));
             return new IpcResponse(req.Id, false, null, ex.Message);
         }
     }

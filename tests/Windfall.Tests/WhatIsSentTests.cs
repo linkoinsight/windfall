@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Windfall.Core.Formatting;
 using Windfall.Core.Ipc;
+using Windfall.Core.Memory;
 using Windfall.Core.Models;
 using Windfall.Native.Uia;
 using Xunit;
@@ -26,6 +27,7 @@ public sealed class WhatIsSentTests
         Assert.Equal(link, Assert.Single(Sent(seen).Elements));
         Assert.Contains("Sparade sökningar", UiTreeFormatter.ToCompactText(Sent(seen)));
         Assert.Equal(Chrome, Sent(new WorldSnapshot(DateTimeOffset.UtcNow, Chrome, [Chrome], seen, null, [])).ActiveUiTree!.TargetWindow);
+        Assert.Equal(Chrome, Sent(new ScreenshotResult(false, "AAAA", "image/jpeg", 10, 10, new ScreenRect(0, 0, 10, 10), 1, 1, "ab", 0, 0, Chrome)).TargetWindow);
         Assert.Contains("Booli", Chrome.ToString());
     }
 
@@ -46,7 +48,7 @@ public sealed class WhatIsSentTests
     public void NothingThatIsSent_HoldsItself()
     {
         var options = new JsonSerializerOptions(IpcSerializer.Options) { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
-        var kinds = typeof(WindowInfo).Assembly.GetExportedTypes().Where(t => t.Namespace == typeof(WindowInfo).Namespace && !t.IsEnum && !t.IsAbstract).ToArray();
+        var kinds = typeof(WindowInfo).Assembly.GetExportedTypes().Where(t => t.Namespace == typeof(WindowInfo).Namespace && !t.IsEnum && !t.IsAbstract).Append(typeof(MemoryFact)).ToArray();
         Assert.Contains(typeof(UiTreeSnapshot), kinds);
         Assert.All(kinds, kind => Follow(kind, []));
 
@@ -55,7 +57,7 @@ public sealed class WhatIsSentTests
             type = Nullable.GetUnderlyingType(type) ?? type;
             Assert.False(above.Contains(type), $"{string.Join(" > ", above.Select(t => t.Name))} > {type.Name} never ends.");
             var about = options.GetTypeInfo(type);
-            if (about.Kind is JsonTypeInfoKind.Enumerable or JsonTypeInfoKind.Dictionary) Follow(about.ElementType!, above);
+            if (about.Kind is JsonTypeInfoKind.Enumerable or JsonTypeInfoKind.Dictionary) Follow(about.ElementType!, [.. above, type]);
             foreach (var property in about.Properties.Where(p => p.Get is not null)) Follow(property.PropertyType, [.. above, type]);
         }
     }

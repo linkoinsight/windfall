@@ -44,7 +44,9 @@ function Ask([string]$Tool, [string]$With = "{}") {
     $tools.StandardInput.WriteLine("{`"jsonrpc`":`"2.0`",`"id`":2,`"method`":`"tools/call`",`"params`":{`"name`":`"$Tool`",`"arguments`":$With}}")
     $answer = $tools.StandardOutput.ReadLineAsync()
     if (-not $answer.Wait(30000)) { throw "$Tool gave no answer." }
-    $said = ($answer.Result | ConvertFrom-Json).result
+    $whole = if ($answer.Result) { $answer.Result | ConvertFrom-Json }
+    $said = $whole.result
+    if (-not $said) { throw "$Tool went wrong: $(if ($whole) { $whole.error.message } else { 'the program for the tools has stopped' })" }
     if ($said.isError) { throw "$Tool went wrong: $($said.content[0].text)" }
     $said.content
 }
@@ -55,6 +57,8 @@ $other = Start-Process charmap.exe -PassThru
 try {
     for ($i = 0; $i -lt 40 -and $other.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 250; $other.Refresh() }
     $window = $other.MainWindowHandle
+    Check "There is a window to look at" ($window -ne 0)
+    Start-Sleep -Milliseconds 700
     Check "It sees which windows are open" ((Ask "desktop_list_windows").text -match "`"handle`":$window\b")
     Check "It knows what is going on" ((Ask "desktop_get_world" '{"forceRefresh":true}').text -match '"visibleWindows"')
     Check "It can read a window" ((Ask "desktop_inspect" "{`"windowHandle`":$window,`"maxDepth`":20,`"includeText`":true}").text -match '\[\d+\] Button')

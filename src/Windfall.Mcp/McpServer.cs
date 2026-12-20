@@ -43,9 +43,9 @@ public sealed class McpStdioServer
                 continue;
             }
 
-            if (msg is null) continue;
+            if (msg is not JsonObject) continue;
             var id = msg["id"];
-            var method = msg["method"]?.GetValue<string>() ?? string.Empty;
+            var method = msg["method"] is JsonValue named && named.TryGetValue<string>(out var asked) ? asked : string.Empty;
             var @params = msg["params"];
 
             // Notifications (no id) require no response.

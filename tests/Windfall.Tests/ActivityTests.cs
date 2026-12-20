@@ -71,6 +71,8 @@ public sealed class ActivityTests
         Assert.Equal("Waited", Told(new(ActionKind.WaitMs, TimeoutMs: 1500)));
         Assert.Equal("Switched to another window", Told(new(ActionKind.FocusWindow, WindowHandle: 5)));
         Assert.Equal("Moved a window", Told(new(ActionKind.SnapWindow, Snap: WindowSnapPosition.Left)));
+        Assert.Equal("Minimized a window", Told(new(ActionKind.SnapWindow, Snap: WindowSnapPosition.Minimize)));
+        Assert.Equal("Go ahead", PlainWords.Ask(new ActionStep(ActionKind.FocusWindow, TargetName: "Cancel it"), null, chrome, new RiskDecision(RiskTier.Destructive, false, false, true, "")).Yes);
         Assert.Equal("Scrolled in Google Chrome", Told(new(ActionKind.Scroll, ScrollDelta: -360)));
         Assert.Equal("Pointed at “Menu” in Google Chrome", Told(new(ActionKind.HoverId, TargetName: "Menu")));
 

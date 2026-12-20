@@ -25,6 +25,7 @@ public static partial class PlainWords
             case ActionKind.KeyCombo: return "Press it";
             case ActionKind.OpenUrl or ActionKind.LaunchApp or ActionKind.OpenOrFocusApp: return "Open it";
             case ActionKind.Drag: return "Drop it";
+            case ActionKind.Scroll or ActionKind.FocusWindow or ActionKind.SnapWindow: return "Go ahead";
         }
         var name = (element is { Name.Length: > 0 } ? element.Name : step.TargetName ?? string.Empty).Trim();
         // Two buttons that both say "Cancel" would be a riddle.
@@ -108,7 +109,7 @@ public static partial class PlainWords
             ActionKind.HoverId or ActionKind.HoverXy => name is null ? $"Point here{place}?" : $"Point at “{Short(name, 50)}”{place}?",
             ActionKind.Scroll => $"Scroll{place}?",
             ActionKind.FocusWindow => "Switch to another window?",
-            ActionKind.SnapWindow => "Move a window?",
+            ActionKind.SnapWindow => $"{(step.Snap is WindowSnapPosition.Minimize or WindowSnapPosition.Maximize or WindowSnapPosition.Restore ? step.Snap.ToString() : "Move")} a window?",
             ActionKind.WaitMs or ActionKind.WaitUiChange => "Wait?",
             _ => name is null ? $"Click here{place}?" : $"Press “{Short(name, 50)}”{place}?"
         };
