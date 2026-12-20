@@ -7,6 +7,6 @@
     <Deterministic>true</Deterministic>
     <Authors>Windfall</Authors>
     <Product>Windfall</Product>
-    <Version>0.6.2</Version>
+    <Version>0.6.3</Version>
   </PropertyGroup>
 </Project>
