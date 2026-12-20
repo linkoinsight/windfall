@@ -40,6 +40,9 @@ public static class SpokenCommands
     private static readonly string[][] Background = Phrases(l => l.Background ?? []);
     private static readonly HashSet<string> Unfinished = All.Values.SelectMany(l => l.Unfinished).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Everything that means this, in all the languages.</summary>
+    internal static IEnumerable<string> Saying(string meaning) => All.Values.SelectMany(l => l.Say.GetValueOrDefault(meaning, []));
+
     /// <summary>The languages with everyday commands of their own, as two-letter codes.</summary>
     public static IEnumerable<string> Languages => All.Keys;
 

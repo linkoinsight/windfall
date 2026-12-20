@@ -61,12 +61,18 @@ public sealed class VoiceSessionController : IDisposable
     /// <summary>Tells whether Windfall is in the middle of something, so that the session is not ended under it.</summary>
     public Func<bool>? IsBusy { get; set; }
 
+    /// <summary>Tells whether the last thing Windfall said was a question, so that "thanks" and "that's fine" can be the answer to it.</summary>
+    public Func<bool>? HasAsked { get; set; }
+
     public event Action<string>? PartialTranscriptChanged;
     public event Action<VoiceUtteranceEvent>? UtteranceRecognized;
     public event Action<string>? LocalStopWordTriggered;
     public event Action<string>? WakeWordTriggered;
     public event Action<string>? NewWakePhraseRequested;
     public event Action? HideUiRequested;
+
+    /// <summary>The user was polite in the middle of the work. Nothing is to be done about it.</summary>
+    public event Action? Thanked;
 
     /// <summary>The speech model is being fetched (0 to 1) or started (null). Happens once, before the first word.</summary>
     public event Action<double?>? Preparing;
@@ -344,6 +350,16 @@ public sealed class VoiceSessionController : IDisposable
         if (IsLocalStopWord(said)) { Stop(text); return; }
         if (IsHideCommand(said) || (addressed && NamedHide.Contains(Letters.Fold(Letters.Plain(said))))) { HideUiRequested?.Invoke(); return; }
         if (IsSleepCommand(said) || (addressed && NamedSleep.Contains(Letters.Fold(Letters.Plain(said))))) { StopSession(); return; }
+        switch (Goodbyes.Read(said))
+        {
+            case Goodbye.Farewell:
+            case Goodbye.Thanks when IsBusy?.Invoke() != true && HasAsked?.Invoke() != true:
+                StopSession();
+                return;
+            case Goodbye.Thanks when IsBusy?.Invoke() == true:
+                Thanked?.Invoke();
+                return;
+        }
         if (SpokenCommands.NewWakePhrase(said) is { } name) { NewWakePhraseRequested?.Invoke(name); return; }
 
         EmitOrHold(said, woken || addressed, duration);

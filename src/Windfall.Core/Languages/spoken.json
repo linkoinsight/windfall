@@ -9,7 +9,7 @@
     "notVerb": ["google chrome", "google drive", "google docs", "google sheets", "google maps", "google calendar", "google translate", "google meet", "google photos", "google home", "google account", "google is", "google was", "google has", "google and", "google does", "google doesn't", "google isn't", "google won't", "google can't", "google says", "google keeps", "type of", "tape it", "tape the", "tape this", "tape that", "tape my", "tape up", "select committee", "look up at"],
     "say": {
       "stop": ["stop", "cancel", "halt", "abort", "wait", "never mind", "nevermind", "stop it"],
-      "sleep": ["go to sleep", "stop listening", "that's all", "that is all", "thanks that's all", "thank you that's all", "that will be all", "go to standby", "end session", "goodbye"],
+      "sleep": ["go to sleep", "stop listening", "that's all", "that is all", "thanks that's all", "thank you that's all", "that will be all", "go to standby", "end session", "goodbye", "that's all for now", "that's all for today", "that's it for now", "that's everything", "bye", "bye bye", "good night"],
       "hide": ["hide yourself", "go away"],
       "rename": ["change the wake word to", "change your wake word to", "change wake word to", "change the wake phrase to", "change your name to", "set the wake word to"],
       "volume up": ["volume up", "turn the volume up", "turn up the volume", "turn it up", "louder", "unmute"], "volume down": ["volume down", "turn the volume down", "turn down the volume", "turn it down", "quieter"], "mute": ["mute", "mute the sound", "mute the volume"],
@@ -28,7 +28,7 @@
     "saveAs": ["spara det du gjorde som", "spara det du nyss gjorde som", "spara rutinen som", "spara den här rutinen som", "spara det som rutinen", "spara som rutin som heter", "spara som rutin", "spara det som en rutin som heter", "spara det som rutin som heter"],
     "say": {
       "stop": ["stopp", "stoppa", "avbryt", "sluta", "vänta", "strunta i det", "glöm det"],
-      "sleep": ["sluta lyssna", "gå och sov", "gå och lägg dig", "det var allt", "tack det var allt", "det räcker", "tack det räcker", "hej då", "avsluta sessionen"],
+      "sleep": ["sluta lyssna", "gå och sov", "gå och lägg dig", "det var allt", "tack det var allt", "det räcker", "tack det räcker", "hej då", "avsluta sessionen", "det var bra så", "det var allt för nu", "det var allt för idag", "det var bra för idag", "ha det bra", "ha det så bra", "ha en bra dag", "vi hörs", "hejdå", "adjö", "god natt"],
       "hide": ["göm dig", "försvinn"],
       "rename": ["byt väckningsord till", "ändra väckningsord till", "ändra väckningsordet till", "byt väckningsordet till", "byt ditt namn till", "ändra ditt namn till"],
       "volume up": ["höj volymen", "höj ljudet", "skruva upp volymen", "högre", "slå på ljudet"], "volume down": ["sänk volymen", "sänk ljudet", "skruva ner volymen", "lägre"], "mute": ["stäng av ljudet", "tysta ljudet", "ljud av"],
@@ -46,7 +46,7 @@
     "open": ["åpne", "start"], "switch": ["bytt til", "gå til"], "click": ["klikk på", "trykk på", "velg"], "type": ["skriv"], "search": ["søk etter"],
     "saveAs": ["lagre det du gjorde som", "lagre rutinen som", "lagre det som en rutine som heter", "lagre det som rutinen"],
     "say": {
-      "stop": ["stopp", "avbryt", "vent"], "sleep": ["slutt å lytte", "gå og sov", "det var alt", "takk det var alt", "ha det"],
+      "stop": ["stopp", "avbryt", "vent"], "sleep": ["slutt å lytte", "gå og sov", "det var alt", "takk det var alt", "ha det", "det var alt for nå", "det var alt for i dag", "ha det bra"],
       "volume up": ["skru opp volumet", "skru opp lyden", "høyere"], "volume down": ["skru ned volumet", "skru ned lyden", "lavere"], "mute": ["slå av lyden", "demp lyden"], "play pause": ["pause", "spill musikk"], "next track": ["neste sang", "neste låt"], "previous track": ["forrige sang", "forrige låt"],
       "scroll down": ["rull ned", "skroll ned"], "scroll up": ["rull opp", "skroll opp"], "copy": ["kopier"], "paste": ["lim inn"], "undo": ["angre"], "save": ["lagre"], "select all": ["merk alt", "velg alt"],
       "new tab": ["ny fane", "åpne ny fane"], "close tab": ["lukk fanen", "lukk fane"], "refresh": ["last inn på nytt", "oppdater", "oppdater siden"], "go back": ["gå tilbake", "tilbake"], "go forward": ["gå fremover"], "press enter": ["trykk enter"], "show desktop": ["vis skrivebordet"], "minimize": ["minimer"], "maximize": ["maksimer"], "take a screenshot": ["ta et skjermbilde"]
@@ -58,7 +58,7 @@
     "open": ["åbn", "start"], "switch": ["skift til", "gå til"], "click": ["klik på", "tryk på", "vælg"], "type": ["skriv"], "search": ["søg efter"],
     "saveAs": ["gem det du gjorde som", "gem rutinen som", "gem det som en rutine der hedder", "gem det som rutinen"],
     "say": {
-      "stop": ["stop", "annuller", "afbryd", "vent"], "sleep": ["stop med at lytte", "hold op med at lytte", "gå i seng", "det var alt", "tak det var alt", "farvel"],
+      "stop": ["stop", "annuller", "afbryd", "vent"], "sleep": ["stop med at lytte", "hold op med at lytte", "gå i seng", "det var alt", "tak det var alt", "farvel", "det var alt for nu", "det var alt for i dag", "ha det godt"],
       "volume up": ["skru op for lyden", "skru op", "højere"], "volume down": ["skru ned for lyden", "skru ned", "lavere"], "mute": ["slå lyden fra"], "play pause": ["pause", "afspil musik"], "next track": ["næste sang"], "previous track": ["forrige sang"],
       "scroll down": ["rul ned", "scroll ned"], "scroll up": ["rul op", "scroll op"], "copy": ["kopier", "kopiér"], "paste": ["indsæt", "sæt ind"], "undo": ["fortryd"], "save": ["gem"], "select all": ["marker alt", "markér alt", "vælg alt"],
       "new tab": ["ny fane", "åbn ny fane", "åbn en ny fane"], "close tab": ["luk fanen", "luk fane"], "refresh": ["genindlæs", "opdater siden"], "go back": ["gå tilbage", "tilbage"], "go forward": ["gå frem"], "press enter": ["tryk enter"], "show desktop": ["vis skrivebordet"], "minimize": ["minimer"], "maximize": ["maksimer"], "take a screenshot": ["tag et skærmbillede"]
@@ -70,7 +70,7 @@
     "open": ["avaa", "käynnistä"], "switch": ["vaihda", "siirry"], "click": ["napsauta", "klikkaa", "paina", "valitse"], "type": ["kirjoita"], "search": ["etsi", "hae"],
     "saveAs": ["tallenna rutiini nimellä", "tallenna rutiiniksi nimellä", "tallenna rutiiniksi"],
     "say": {
-      "stop": ["seis", "pysäytä", "peruuta", "odota", "lopeta"], "sleep": ["lopeta kuuntelu", "älä kuuntele", "mene nukkumaan", "siinä kaikki", "kiitos siinä kaikki", "näkemiin"],
+      "stop": ["seis", "pysäytä", "peruuta", "odota", "lopeta"], "sleep": ["lopeta kuuntelu", "älä kuuntele", "mene nukkumaan", "siinä kaikki", "kiitos siinä kaikki", "näkemiin", "siinä kaikki tältä päivältä", "moikka", "heippa"],
       "volume up": ["lisää ääntä", "kovemmalle", "nosta äänenvoimakkuutta"], "volume down": ["vähennä ääntä", "hiljemmalle", "laske äänenvoimakkuutta"], "mute": ["mykistä", "ääni pois"], "play pause": ["tauko", "soita musiikkia"], "next track": ["seuraava kappale"], "previous track": ["edellinen kappale"],
       "scroll down": ["vieritä alas", "rullaa alas"], "scroll up": ["vieritä ylös", "rullaa ylös"], "copy": ["kopioi"], "paste": ["liitä"], "undo": ["kumoa"], "redo": ["tee uudelleen"], "save": ["tallenna"], "select all": ["valitse kaikki"],
       "new tab": ["uusi välilehti", "avaa uusi välilehti"], "close tab": ["sulje välilehti"], "refresh": ["päivitä", "päivitä sivu", "lataa uudelleen"], "go back": ["mene takaisin", "takaisin"], "go forward": ["eteenpäin"], "press enter": ["paina enter", "paina enteriä"], "show desktop": ["näytä työpöytä"], "minimize": ["pienennä"], "maximize": ["suurenna"], "take a screenshot": ["ota kuvakaappaus"]
@@ -82,7 +82,7 @@
     "open": ["öffne", "öffnen sie", "starte"], "openEnd": ["öffnen", "starten", "aufmachen"], "switch": ["wechsle zu", "wechsel zu", "gehe zu", "geh zu"], "click": ["klicke auf", "klick auf", "klicken sie auf", "drücke", "drück", "wähle"], "type": ["schreibe", "schreib", "tippe"], "search": ["suche nach", "such nach", "google"],
     "saveAs": ["speichere die routine als", "speicher die routine als", "speichern sie die routine als", "speichere das als routine namens", "speicher das als routine namens", "speichere das als routine", "speicher das als routine"],
     "say": {
-      "stop": ["stopp", "stop", "halt", "abbrechen", "anhalten", "warte", "vergiss es"], "sleep": ["hör auf zuzuhören", "nicht mehr zuhören", "geh schlafen", "das war alles", "danke das war alles", "das ist alles", "tschüss", "auf wiedersehen"],
+      "stop": ["stopp", "stop", "halt", "abbrechen", "anhalten", "warte", "vergiss es"], "sleep": ["hör auf zuzuhören", "nicht mehr zuhören", "geh schlafen", "das war alles", "danke das war alles", "das ist alles", "tschüss", "auf wiedersehen", "das war's", "das war's für heute", "das war alles für heute", "tschau", "bis bald", "bis dann"],
       "volume up": ["lauter", "mach lauter", "lautstärke erhöhen"], "volume down": ["leiser", "mach leiser", "lautstärke verringern"], "mute": ["stumm", "ton aus", "stummschalten"], "play pause": ["pause", "musik abspielen", "weiterspielen"], "next track": ["nächstes lied", "nächster titel", "nächster song"], "previous track": ["vorheriges lied", "letztes lied"],
       "scroll down": ["nach unten scrollen", "scroll runter", "scrolle nach unten", "runterscrollen"], "scroll up": ["nach oben scrollen", "scroll hoch", "scrolle nach oben", "hochscrollen"], "copy": ["kopieren", "kopiere das"], "paste": ["einfügen", "füge das ein"], "undo": ["rückgängig", "rückgängig machen"], "redo": ["wiederholen"], "save": ["speichern", "speichere das"], "select all": ["alles markieren", "alles auswählen", "markiere alles"],
       "new tab": ["neuer tab", "öffne einen neuen tab", "neuen tab öffnen"], "close tab": ["tab schließen", "schließe den tab", "schließ den tab"], "refresh": ["aktualisieren", "seite neu laden", "neu laden"], "go back": ["zurück", "geh zurück", "gehe zurück"], "go forward": ["vorwärts"], "press enter": ["drücke enter", "enter drücken", "eingabetaste drücken"], "show desktop": ["desktop anzeigen", "zeige den desktop"], "minimize": ["minimieren", "fenster minimieren"], "maximize": ["maximieren", "fenster maximieren"], "take a screenshot": ["mach einen screenshot", "screenshot machen", "bildschirmfoto"]
@@ -94,7 +94,7 @@
     "open": ["open", "start"], "openEnd": ["openen"], "switch": ["ga naar", "schakel naar", "wissel naar"], "click": ["klik op", "druk op", "selecteer"], "type": ["typ", "schrijf"], "search": ["zoek naar", "zoek"],
     "saveAs": ["sla de routine op als", "bewaar de routine als", "sla dat op als routine met de naam", "sla dat op als routine"],
     "say": {
-      "stop": ["stop", "annuleer", "annuleren", "wacht", "laat maar"], "sleep": ["stop met luisteren", "ga slapen", "dat is alles", "dat was alles", "bedankt dat was alles", "tot ziens"],
+      "stop": ["stop", "annuleer", "annuleren", "wacht", "laat maar"], "sleep": ["stop met luisteren", "ga slapen", "dat is alles", "dat was alles", "bedankt dat was alles", "tot ziens", "dat was het", "dat was alles voor vandaag", "doei"],
       "volume up": ["harder", "volume omhoog", "zet het geluid harder"], "volume down": ["zachter", "volume omlaag", "zet het geluid zachter"], "mute": ["dempen", "geluid uit"], "play pause": ["pauze", "pauzeer", "speel muziek"], "next track": ["volgend nummer", "volgende nummer"], "previous track": ["vorig nummer", "vorige nummer"],
       "scroll down": ["scroll naar beneden", "naar beneden scrollen"], "scroll up": ["scroll naar boven", "naar boven scrollen"], "copy": ["kopieer", "kopiëren"], "paste": ["plakken", "plak"], "undo": ["ongedaan maken"], "redo": ["opnieuw uitvoeren"], "save": ["opslaan"], "select all": ["alles selecteren", "selecteer alles"],
       "new tab": ["nieuw tabblad", "open een nieuw tabblad"], "close tab": ["sluit tabblad", "sluit het tabblad", "tabblad sluiten"], "refresh": ["vernieuwen", "pagina vernieuwen"], "go back": ["ga terug", "terug"], "go forward": ["ga vooruit"], "press enter": ["druk op enter"], "show desktop": ["toon bureaublad"], "minimize": ["minimaliseer", "minimaliseren"], "maximize": ["maximaliseer", "maximaliseren"], "take a screenshot": ["maak een screenshot", "maak een schermafbeelding"]
@@ -106,7 +106,7 @@
     "open": ["ouvre", "ouvrez", "ouvrir", "lance", "lancez", "démarre"], "switch": ["va sur", "va à", "passe à", "passe sur", "aller à"], "click": ["clique sur", "cliquez sur", "cliquer sur", "appuie sur", "appuyez sur", "sélectionne"], "type": ["écris", "écrivez", "écrire", "tape", "tapez"], "search": ["cherche", "recherche", "cherchez", "recherchez"],
     "saveAs": ["enregistre la routine sous le nom de", "enregistre la routine sous le nom", "enregistrez la routine sous le nom", "enregistre la routine comme", "enregistre ça comme routine nommée", "enregistre ça comme routine"],
     "say": {
-      "stop": ["stop", "arrête", "arrêtez", "annule", "annuler", "attends", "laisse tomber"], "sleep": ["arrête d'écouter", "arrêtez d'écouter", "va dormir", "c'est tout", "merci c'est tout", "ce sera tout", "au revoir"],
+      "stop": ["stop", "arrête", "arrêtez", "annule", "annuler", "attends", "laisse tomber"], "sleep": ["arrête d'écouter", "arrêtez d'écouter", "va dormir", "c'est tout", "merci c'est tout", "ce sera tout", "au revoir", "c'est tout pour aujourd'hui", "c'est tout pour le moment", "à bientôt", "bonne journée"],
       "volume up": ["monte le son", "augmente le volume", "plus fort"], "volume down": ["baisse le son", "baisse le volume", "moins fort"], "mute": ["coupe le son", "muet"], "play pause": ["pause", "mets en pause", "joue de la musique"], "next track": ["chanson suivante", "piste suivante", "morceau suivant"], "previous track": ["chanson précédente", "piste précédente"],
       "scroll down": ["fais défiler vers le bas", "défile vers le bas", "descends"], "scroll up": ["fais défiler vers le haut", "défile vers le haut", "remonte"], "copy": ["copie", "copier", "copie ça"], "paste": ["colle", "coller", "colle ça"], "undo": ["annule ça", "annule la dernière action", "annuler la dernière action"], "redo": ["rétablir", "refaire"], "save": ["enregistre", "enregistrer", "sauvegarde", "sauvegarder"], "select all": ["sélectionne tout", "tout sélectionner"],
       "new tab": ["nouvel onglet", "ouvre un nouvel onglet"], "close tab": ["ferme l'onglet", "fermer l'onglet", "ferme cet onglet"], "refresh": ["actualise", "actualiser", "recharge la page"], "go back": ["retour", "retourne en arrière", "reviens en arrière"], "go forward": ["avance"], "press enter": ["appuie sur entrée", "appuyez sur entrée"], "show desktop": ["affiche le bureau", "montre le bureau"], "minimize": ["réduis la fenêtre", "réduire la fenêtre"], "maximize": ["agrandis la fenêtre", "agrandir la fenêtre"], "take a screenshot": ["fais une capture d'écran", "capture d'écran"]
@@ -118,7 +118,7 @@
     "open": ["abre", "abra", "abrir", "inicia"], "switch": ["cambia a", "ve a", "ir a"], "click": ["haz clic en", "haga clic en", "pulsa", "presiona", "selecciona"], "type": ["escribe", "escriba", "escribir"], "search": ["busca", "buscar"],
     "saveAs": ["guarda la rutina como", "guarde la rutina como", "guarda eso como rutina llamada", "guarda eso como rutina"], "notVerb": ["cerca de", "cerca del", "cerca hay", "cerca está", "cerca estoy"],
     "say": {
-      "stop": ["para", "para ya", "párate", "alto", "detente", "cancela", "cancelar", "espera", "olvídalo"], "sleep": ["deja de escuchar", "vete a dormir", "eso es todo", "gracias eso es todo", "adiós", "hasta luego"],
+      "stop": ["para", "para ya", "párate", "alto", "detente", "cancela", "cancelar", "espera", "olvídalo"], "sleep": ["deja de escuchar", "vete a dormir", "eso es todo", "gracias eso es todo", "adiós", "hasta luego", "eso es todo por hoy", "eso es todo por ahora", "hasta la vista", "hasta pronto", "chao"],
       "volume up": ["sube el volumen", "más alto", "más fuerte"], "volume down": ["baja el volumen", "más bajo"], "mute": ["silencio", "silencia", "quita el sonido"], "play pause": ["pausa", "pon música", "reproduce música"], "next track": ["siguiente canción", "canción siguiente"], "previous track": ["canción anterior"],
       "scroll down": ["desplázate hacia abajo", "baja", "baja la página"], "scroll up": ["desplázate hacia arriba", "sube", "sube la página"], "copy": ["copia", "copiar", "copia eso"], "paste": ["pega", "pegar", "pega eso"], "undo": ["deshacer", "deshaz"], "redo": ["rehacer"], "save": ["guarda", "guardar"], "select all": ["selecciona todo", "seleccionar todo"],
       "new tab": ["nueva pestaña", "abre una nueva pestaña"], "close tab": ["cierra la pestaña", "cerrar pestaña", "cierra esta pestaña"], "refresh": ["actualiza", "actualizar", "recarga la página"], "go back": ["atrás", "vuelve atrás", "volver"], "go forward": ["ir adelante", "ve adelante", "avanza"], "press enter": ["pulsa enter", "presiona enter", "pulsa intro"], "show desktop": ["muestra el escritorio", "mostrar escritorio"], "minimize": ["minimiza", "minimizar"], "maximize": ["maximiza", "maximizar"], "take a screenshot": ["haz una captura de pantalla", "captura de pantalla"]
@@ -130,7 +130,7 @@
     "open": ["abre", "abra", "abrir", "inicia", "inicie"], "switch": ["muda para", "mude para", "vai para", "vá para"], "click": ["clica em", "clica no", "clica na", "clique em", "clique no", "clique na", "carrega em", "carrega no", "carrega na", "pressione", "seleciona", "selecione"], "type": ["escreve", "escreva", "escrever", "digite"], "search": ["procura por", "procura", "pesquisa", "pesquise", "busque"],
     "saveAs": ["guarda a rotina como", "guarde a rotina como", "salva a rotina como", "salve a rotina como"],
     "say": {
-      "stop": ["para", "para já", "para com isso", "pare", "cancela", "cancelar", "espera", "esquece"], "sleep": ["para de ouvir", "pare de ouvir", "vai dormir", "é tudo", "isso é tudo", "obrigado é tudo", "obrigada é tudo", "adeus", "tchau"],
+      "stop": ["para", "para já", "para com isso", "pare", "cancela", "cancelar", "espera", "esquece"], "sleep": ["para de ouvir", "pare de ouvir", "vai dormir", "é tudo", "isso é tudo", "obrigado é tudo", "obrigada é tudo", "adeus", "tchau", "é tudo por hoje", "é tudo por agora", "isso é tudo por hoje", "até logo", "até já", "até mais"],
       "volume up": ["aumenta o volume", "aumente o volume", "mais alto"], "volume down": ["baixa o volume", "abaixe o volume", "mais baixo"], "mute": ["tira o som", "sem som", "silenciar"], "play pause": ["pausa", "toca música"], "next track": ["próxima música"], "previous track": ["música anterior"],
       "scroll down": ["desliza para baixo", "role para baixo"], "scroll up": ["desliza para cima", "role para cima"], "copy": ["copia", "copiar", "copie"], "paste": ["cola", "colar", "cole"], "undo": ["desfazer", "desfaz"], "redo": ["refazer"], "save": ["guarda", "guardar", "salvar", "salve"], "select all": ["seleciona tudo", "selecionar tudo"],
       "new tab": ["novo separador", "nova aba", "nova guia"], "close tab": ["fecha o separador", "fechar aba", "feche a aba", "fechar guia"], "refresh": ["atualiza", "atualizar", "recarrega a página"], "go back": ["voltar", "volta", "volte"], "go forward": ["avançar"], "press enter": ["pressione enter", "carrega em enter"], "show desktop": ["mostra o ambiente de trabalho", "mostrar área de trabalho"], "minimize": ["minimiza", "minimizar"], "maximize": ["maximiza", "maximizar"], "take a screenshot": ["tira uma captura de ecrã", "captura de tela"]
@@ -142,7 +142,7 @@
     "open": ["apri", "apra", "aprire", "avvia"], "switch": ["passa a", "passa al", "passa alla", "vai a", "vai al", "vai alla", "vai su", "vai sul", "vai sulla"], "click": ["clicca su", "clicca sul", "clicca sulla", "fai clic su", "fai clic sul", "fai clic sulla", "premi", "seleziona"], "type": ["scrivi", "scrivere", "digita"], "search": ["cerca", "cercare"],
     "saveAs": ["salva la routine come", "salvalo come routine chiamata", "salvalo come routine"],
     "say": {
-      "stop": ["ferma", "fermati", "stop", "annulla", "aspetta", "lascia stare"], "sleep": ["smetti di ascoltare", "vai a dormire", "è tutto", "grazie è tutto", "basta così", "arrivederci"],
+      "stop": ["ferma", "fermati", "stop", "annulla", "aspetta", "lascia stare"], "sleep": ["smetti di ascoltare", "vai a dormire", "è tutto", "grazie è tutto", "basta così", "arrivederci", "è tutto per oggi", "è tutto per ora", "a presto", "buona giornata"],
       "volume up": ["alza il volume", "più forte"], "volume down": ["abbassa il volume", "più piano"], "mute": ["muto", "togli l'audio", "disattiva l'audio"], "play pause": ["pausa", "metti in pausa", "riproduci musica"], "next track": ["canzone successiva", "prossima canzone"], "previous track": ["canzone precedente"],
       "scroll down": ["scorri in basso", "scorri verso il basso", "scorri giù"], "scroll up": ["scorri in alto", "scorri verso l'alto", "scorri su"], "copy": ["copia", "copialo"], "paste": ["incolla", "incollalo"], "undo": ["annulla l'ultima azione", "annulla l'ultima operazione"], "redo": ["ripeti", "ripristina"], "save": ["salva", "salvare"], "select all": ["seleziona tutto"],
       "new tab": ["nuova scheda", "apri una nuova scheda"], "close tab": ["chiudi la scheda", "chiudi scheda"], "refresh": ["aggiorna", "ricarica la pagina"], "go back": ["indietro", "torna indietro"], "go forward": ["avanti"], "press enter": ["premi invio"], "show desktop": ["mostra il desktop", "mostra desktop"], "minimize": ["riduci a icona"], "maximize": ["ingrandisci", "massimizza"], "take a screenshot": ["fai uno screenshot", "cattura lo schermo"]
@@ -154,7 +154,7 @@
     "open": ["deschide", "deschideți", "pornește"], "switch": ["treci la", "du-te la", "mergi la"], "click": ["apasă pe", "apasă", "dă clic pe", "fă clic pe", "selectează"], "type": ["scrie", "tastează"], "search": ["caută"],
     "saveAs": ["salvează rutina ca"],
     "say": {
-      "stop": ["stop", "oprește", "oprește-te", "anulează", "așteaptă"], "sleep": ["nu mai asculta", "du-te la culcare", "asta e tot", "asta a fost tot", "mulțumesc asta e tot", "la revedere"],
+      "stop": ["stop", "oprește", "oprește-te", "anulează", "așteaptă"], "sleep": ["nu mai asculta", "du-te la culcare", "asta e tot", "asta a fost tot", "mulțumesc asta e tot", "la revedere", "asta e tot pentru azi", "pe curând"],
       "volume up": ["mărește volumul", "dă mai tare", "mai tare"], "volume down": ["micșorează volumul", "dă mai încet", "mai încet"], "mute": ["oprește sunetul", "fără sunet"], "play pause": ["pauză", "pune muzică"], "next track": ["melodia următoare", "următoarea melodie"], "previous track": ["melodia anterioară"],
       "scroll down": ["derulează în jos"], "scroll up": ["derulează în sus"], "copy": ["copiază"], "paste": ["lipește"], "undo": ["anulează acțiunea"], "redo": ["refă"], "save": ["salvează"], "select all": ["selectează tot"],
       "new tab": ["filă nouă", "deschide o filă nouă"], "close tab": ["închide fila"], "refresh": ["reîncarcă", "reîmprospătează"], "go back": ["înapoi", "mergi înapoi"], "go forward": ["înainte"], "press enter": ["apasă enter"], "show desktop": ["arată desktopul"], "minimize": ["minimizează"], "maximize": ["maximizează"], "take a screenshot": ["fă o captură de ecran", "captură de ecran"]
@@ -166,7 +166,7 @@
     "open": ["otwórz", "uruchom", "włącz"], "switch": ["przejdź do", "przełącz na", "idź do"], "click": ["kliknij w", "kliknij na", "kliknij", "naciśnij", "wybierz"], "type": ["napisz", "wpisz"], "search": ["wyszukaj", "szukaj", "znajdź"],
     "saveAs": ["zapisz rutynę jako", "zapisz to jako rutynę"],
     "say": {
-      "stop": ["stop", "zatrzymaj", "zatrzymaj się", "anuluj", "czekaj", "poczekaj", "nieważne"], "sleep": ["przestań słuchać", "idź spać", "to wszystko", "dziękuję to wszystko", "do widzenia"],
+      "stop": ["stop", "zatrzymaj", "zatrzymaj się", "anuluj", "czekaj", "poczekaj", "nieważne"], "sleep": ["przestań słuchać", "idź spać", "to wszystko", "dziękuję to wszystko", "do widzenia", "to tyle", "to wszystko na dziś", "na razie"],
       "volume up": ["głośniej", "zwiększ głośność"], "volume down": ["ciszej", "zmniejsz głośność"], "mute": ["wycisz", "wyłącz dźwięk"], "play pause": ["pauza", "wstrzymaj", "odtwórz muzykę"], "next track": ["następna piosenka", "następny utwór"], "previous track": ["poprzednia piosenka", "poprzedni utwór"],
       "scroll down": ["przewiń w dół"], "scroll up": ["przewiń w górę"], "copy": ["kopiuj", "skopiuj"], "paste": ["wklej"], "undo": ["cofnij"], "redo": ["ponów"], "save": ["zapisz"], "select all": ["zaznacz wszystko"],
       "new tab": ["nowa karta", "otwórz nową kartę"], "close tab": ["zamknij kartę"], "refresh": ["odśwież", "odśwież stronę"], "go back": ["wstecz", "wróć"], "go forward": ["do przodu", "idź do przodu"], "press enter": ["naciśnij enter"], "show desktop": ["pokaż pulpit"], "minimize": ["minimalizuj", "zminimalizuj"], "maximize": ["maksymalizuj", "zmaksymalizuj"], "take a screenshot": ["zrób zrzut ekranu", "zrzut ekranu"]
@@ -178,7 +178,7 @@
     "open": ["otevři", "otevřete", "spusť"], "switch": ["přepni na", "jdi na", "přejdi na"], "click": ["klikni na", "klikněte na", "stiskni", "vyber"], "type": ["napiš", "napište"], "search": ["vyhledej", "hledej", "najdi"],
     "saveAs": ["ulož rutinu jako", "ulož to jako rutinu"],
     "say": {
-      "stop": ["stop", "zastav", "přestaň", "zruš", "zrušit", "počkej"], "sleep": ["přestaň poslouchat", "jdi spát", "to je vše", "to je všechno", "děkuji to je vše", "na shledanou"],
+      "stop": ["stop", "zastav", "přestaň", "zruš", "zrušit", "počkej"], "sleep": ["přestaň poslouchat", "jdi spát", "to je vše", "to je všechno", "děkuji to je vše", "na shledanou", "to je pro dnešek vše", "to je vše pro dnešek", "nashle"],
       "volume up": ["hlasitěji", "zesil", "zvyš hlasitost"], "volume down": ["tišeji", "ztlum", "sniž hlasitost"], "mute": ["vypni zvuk"], "play pause": ["pauza", "pozastav", "přehraj hudbu"], "next track": ["další písnička", "další skladba"], "previous track": ["předchozí písnička", "předchozí skladba"],
       "scroll down": ["posuň dolů"], "scroll up": ["posuň nahoru"], "copy": ["kopíruj", "zkopíruj", "kopírovat"], "paste": ["vlož", "vložit"], "undo": ["vrať zpět", "krok zpět"], "redo": ["znovu provést", "opakovat akci", "zopakuj to"], "save": ["ulož", "uložit"], "select all": ["vyber vše", "označ vše"],
       "new tab": ["nová karta", "otevři novou kartu"], "close tab": ["zavři kartu", "zavřít kartu"], "refresh": ["obnov stránku", "aktualizuj"], "go back": ["zpět", "jdi zpět"], "go forward": ["vpřed"], "press enter": ["stiskni enter"], "show desktop": ["zobraz plochu"], "minimize": ["minimalizuj"], "maximize": ["maximalizuj"], "take a screenshot": ["udělej snímek obrazovky", "snímek obrazovky"]
@@ -190,7 +190,7 @@
     "open": ["otvor", "otvorte", "spusti"], "switch": ["prepni na", "choď na", "prejdi na"], "click": ["klikni na", "stlač", "vyber"], "type": ["napíš", "napíšte"], "search": ["vyhľadaj", "hľadaj", "nájdi"],
     "saveAs": ["ulož rutinu ako", "ulož to ako rutinu"],
     "say": {
-      "stop": ["stop", "zastav", "prestaň", "zruš", "počkaj"], "sleep": ["prestaň počúvať", "choď spať", "to je všetko", "ďakujem to je všetko", "dovidenia"],
+      "stop": ["stop", "zastav", "prestaň", "zruš", "počkaj"], "sleep": ["prestaň počúvať", "choď spať", "to je všetko", "ďakujem to je všetko", "dovidenia", "to je na dnes všetko", "to je pre dnešok všetko"],
       "volume up": ["hlasnejšie", "zvýš hlasitosť"], "volume down": ["tichšie", "zníž hlasitosť"], "mute": ["vypni zvuk", "stlm"], "play pause": ["pauza", "pozastav", "prehraj hudbu"], "next track": ["ďalšia pesnička", "ďalšia skladba"], "previous track": ["predchádzajúca pesnička"],
       "scroll down": ["posuň nadol", "posuň dole"], "scroll up": ["posuň nahor", "posuň hore"], "copy": ["kopíruj", "skopíruj"], "paste": ["vlož", "prilep"], "undo": ["vráť späť"], "save": ["ulož"], "select all": ["vyber všetko", "označ všetko"],
       "new tab": ["nová karta", "otvor novú kartu"], "close tab": ["zatvor kartu"], "refresh": ["obnov stránku"], "go back": ["späť", "choď späť"], "go forward": ["dopredu"], "press enter": ["stlač enter"], "show desktop": ["zobraz plochu"], "minimize": ["minimalizuj"], "maximize": ["maximalizuj"], "take a screenshot": ["urob snímku obrazovky", "snímka obrazovky"]
@@ -202,7 +202,7 @@
     "open": ["nyisd meg a", "nyisd meg az", "nyisd meg", "indítsd el a", "indítsd el az", "indítsd el"], "switch": ["válts a", "válts az", "válts", "menj a", "menj az"], "click": ["kattints a", "kattints az", "kattints", "válaszd a", "válaszd az"], "type": ["írd be hogy", "írd be", "írd"], "search": ["keresd meg", "keress rá"],
     "saveAs": ["mentsd el a rutint mint", "mentsd el a rutint ezen a néven"],
     "say": {
-      "stop": ["állj", "stop", "mégse", "várj", "hagyd abba"], "sleep": ["ne figyelj tovább", "menj aludni", "ennyi volt", "köszönöm ennyi", "ez minden", "viszlát"],
+      "stop": ["állj", "stop", "mégse", "várj", "hagyd abba"], "sleep": ["ne figyelj tovább", "menj aludni", "ennyi volt", "köszönöm ennyi", "ez minden", "viszlát", "mára ennyi", "ennyi volt mára", "viszontlátásra"],
       "volume up": ["hangosabban", "hangosítsd fel"], "volume down": ["halkabban", "halkítsd le"], "mute": ["némítás", "némítsd el"], "play pause": ["szünet", "játssz zenét"], "next track": ["következő szám", "következő dal"], "previous track": ["előző szám", "előző dal"],
       "scroll down": ["görgess le", "görgess lefelé"], "scroll up": ["görgess fel", "görgess felfelé"], "copy": ["másold", "másolás"], "paste": ["illeszd be", "beillesztés"], "undo": ["visszavonás", "vond vissza"], "save": ["mentés", "mentsd el"], "select all": ["jelölj ki mindent", "összes kijelölése"],
       "new tab": ["új lap", "nyiss új lapot"], "close tab": ["zárd be a lapot", "lap bezárása"], "refresh": ["frissítés", "frissítsd az oldalt"], "go back": ["vissza", "menj vissza"], "go forward": ["előre"], "press enter": ["nyomj entert"], "show desktop": ["mutasd az asztalt"], "minimize": ["kis méret"], "maximize": ["teljes méret"], "take a screenshot": ["készíts képernyőképet", "képernyőkép"]
@@ -214,7 +214,7 @@
     "open": ["otvori", "otvorite", "pokreni"], "switch": ["prebaci na", "idi na", "pređi na"], "click": ["klikni na", "pritisni", "odaberi", "izaberi"], "type": ["napiši", "upiši"], "search": ["pretraži", "traži", "potraži"],
     "saveAs": ["spremi rutinu kao", "spremi to kao rutinu"],
     "say": {
-      "stop": ["stop", "stani", "zaustavi", "otkaži", "odustani", "čekaj", "pričekaj"], "sleep": ["prestani slušati", "prestani da slušaš", "idi spavati", "to je sve", "hvala to je sve", "doviđenja"],
+      "stop": ["stop", "stani", "zaustavi", "otkaži", "odustani", "čekaj", "pričekaj"], "sleep": ["prestani slušati", "prestani da slušaš", "idi spavati", "to je sve", "hvala to je sve", "doviđenja", "to je sve za danas", "to je sve za sada", "vidimo se"],
       "volume up": ["glasnije", "pojačaj", "pojačaj zvuk"], "volume down": ["tiše", "smanji zvuk"], "mute": ["isključi zvuk"], "play pause": ["pauza", "pauziraj", "pusti glazbu", "pusti muziku"], "next track": ["sljedeća pjesma", "sledeća pesma"], "previous track": ["prethodna pjesma", "prethodna pesma"],
       "scroll down": ["pomakni dolje", "skrolaj dolje"], "scroll up": ["pomakni gore", "skrolaj gore"], "copy": ["kopiraj"], "paste": ["zalijepi", "nalepi"], "undo": ["poništi"], "redo": ["ponovi"], "save": ["spremi", "sačuvaj"], "select all": ["odaberi sve", "označi sve", "izaberi sve"],
       "new tab": ["nova kartica", "otvori novu karticu"], "close tab": ["zatvori karticu"], "refresh": ["osvježi", "osvježi stranicu", "osveži"], "go back": ["natrag", "nazad", "idi natrag"], "go forward": ["naprijed", "napred"], "press enter": ["pritisni enter"], "show desktop": ["prikaži radnu površinu"], "minimize": ["minimiziraj"], "maximize": ["maksimiziraj"], "take a screenshot": ["napravi snimku zaslona", "uslikaj zaslon", "snimka zaslona"]
@@ -226,7 +226,7 @@
     "open": ["odpri", "odprite", "zaženi"], "switch": ["preklopi na", "pojdi na"], "click": ["klikni na", "klikni", "pritisni", "izberi"], "type": ["napiši", "vpiši"], "search": ["poišči", "išči"],
     "saveAs": ["shrani rutino kot", "shrani to kot rutino"],
     "say": {
-      "stop": ["stop", "ustavi", "ustavi se", "prekliči", "počakaj"], "sleep": ["nehaj poslušati", "pojdi spat", "to je vse", "hvala to je vse", "nasvidenje"],
+      "stop": ["stop", "ustavi", "ustavi se", "prekliči", "počakaj"], "sleep": ["nehaj poslušati", "pojdi spat", "to je vse", "hvala to je vse", "nasvidenje", "to je vse za danes", "to je vse za zdaj", "se vidimo"],
       "volume up": ["glasneje", "povečaj glasnost"], "volume down": ["tišje", "zmanjšaj glasnost"], "mute": ["izklopi zvok"], "play pause": ["premor", "začasno ustavi", "predvajaj glasbo"], "next track": ["naslednja pesem", "naslednja skladba"], "previous track": ["prejšnja pesem", "prejšnja skladba"],
       "scroll down": ["pomakni navzdol", "drsaj navzdol"], "scroll up": ["pomakni navzgor", "drsaj navzgor"], "copy": ["kopiraj"], "paste": ["prilepi"], "undo": ["razveljavi"], "redo": ["uveljavi"], "save": ["shrani"], "select all": ["izberi vse", "označi vse"],
       "new tab": ["nov zavihek", "odpri nov zavihek"], "close tab": ["zapri zavihek"], "refresh": ["osveži", "osveži stran"], "go back": ["nazaj", "pojdi nazaj"], "go forward": ["naprej"], "press enter": ["pritisni enter"], "show desktop": ["pokaži namizje"], "minimize": ["pomanjšaj"], "maximize": ["povečaj okno"], "take a screenshot": ["naredi posnetek zaslona", "posnetek zaslona"]
@@ -238,7 +238,7 @@
     "open": ["отвори", "отворете", "стартирай", "пусни"], "switch": ["премини към", "отиди на", "отиди в"], "click": ["кликни на", "кликни върху", "натисни", "избери"], "type": ["напиши", "въведи"], "search": ["търси", "потърси"],
     "saveAs": ["запази рутината като"],
     "say": {
-      "stop": ["стоп", "спри", "отмени", "отказ", "чакай", "изчакай"], "sleep": ["спри да слушаш", "отивай да спиш", "това е всичко", "благодаря това е всичко", "довиждане"],
+      "stop": ["стоп", "спри", "отмени", "отказ", "чакай", "изчакай"], "sleep": ["спри да слушаш", "отивай да спиш", "това е всичко", "благодаря това е всичко", "довиждане", "това е всичко за днес", "това е всичко засега", "чао", "до скоро"],
       "volume up": ["по-силно", "увеличи звука"], "volume down": ["по-тихо", "намали звука"], "mute": ["изключи звука", "без звук"], "play pause": ["пауза", "пусни музика"], "next track": ["следваща песен", "следващата песен"], "previous track": ["предишна песен", "предишната песен"],
       "scroll down": ["превърти надолу"], "scroll up": ["превърти нагоре"], "copy": ["копирай"], "paste": ["постави"], "undo": ["върни"], "save": ["запази", "запиши"], "select all": ["избери всичко", "маркирай всичко"],
       "new tab": ["нов раздел", "отвори нов раздел"], "close tab": ["затвори раздела"], "refresh": ["обнови", "презареди страницата"], "go back": ["назад", "върни се назад"], "go forward": ["напред"], "press enter": ["натисни ентър", "натисни enter"], "show desktop": ["покажи работния плот"], "minimize": ["минимизирай"], "maximize": ["максимизирай"], "take a screenshot": ["направи екранна снимка", "екранна снимка"]
@@ -250,7 +250,7 @@
     "open": ["άνοιξε το", "άνοιξε τη", "άνοιξε την", "άνοιξε τον", "άνοιξε", "ανοίξτε", "ξεκίνα"], "switch": ["πήγαινε στο", "πήγαινε στον", "πήγαινε στην", "πήγαινε στη", "άλλαξε στο"], "click": ["κάνε κλικ στο", "κάνε κλικ στον", "κάνε κλικ στη", "κάνε κλικ στην", "πάτησε το", "πάτησε τον", "πάτησε τη", "πάτησε την", "πάτησε", "επίλεξε"], "type": ["γράψε", "πληκτρολόγησε"], "search": ["ψάξε για", "ψάξε", "αναζήτησε"],
     "saveAs": ["αποθήκευσε τη ρουτίνα ως"],
     "say": {
-      "stop": ["στοπ", "σταμάτα", "σταμάτησε", "ακύρωσε", "άκυρο", "περίμενε"], "sleep": ["σταμάτα να ακούς", "πήγαινε για ύπνο", "αυτό ήταν", "αυτό είναι όλο", "ευχαριστώ αυτό ήταν", "αντίο"],
+      "stop": ["στοπ", "σταμάτα", "σταμάτησε", "ακύρωσε", "άκυρο", "περίμενε"], "sleep": ["σταμάτα να ακούς", "πήγαινε για ύπνο", "αυτό ήταν", "αυτό είναι όλο", "ευχαριστώ αυτό ήταν", "αντίο", "αυτά για σήμερα", "αυτό ήταν για σήμερα", "τα λέμε"],
       "volume up": ["πιο δυνατά", "δυνάμωσε", "αύξησε την ένταση"], "volume down": ["πιο σιγά", "χαμήλωσε", "μείωσε την ένταση"], "mute": ["σίγαση", "κλείσε τον ήχο"], "play pause": ["παύση", "παίξε μουσική"], "next track": ["επόμενο τραγούδι"], "previous track": ["προηγούμενο τραγούδι"],
       "scroll down": ["κύλησε κάτω", "κύλησε προς τα κάτω"], "scroll up": ["κύλησε πάνω", "κύλησε προς τα πάνω"], "copy": ["αντιγραφή", "αντέγραψε"], "paste": ["επικόλληση", "επικόλλησε"], "undo": ["αναίρεση"], "save": ["αποθήκευση", "αποθήκευσε"], "select all": ["επιλογή όλων", "επίλεξε όλα"],
       "new tab": ["νέα καρτέλα", "άνοιξε νέα καρτέλα"], "close tab": ["κλείσε την καρτέλα"], "refresh": ["ανανέωση", "ανανέωσε τη σελίδα"], "go back": ["πίσω", "πήγαινε πίσω"], "go forward": ["μπροστά"], "press enter": ["πάτησε enter", "πάτησε έντερ"], "show desktop": ["δείξε την επιφάνεια εργασίας"], "minimize": ["ελαχιστοποίηση", "ελαχιστοποίησε"], "maximize": ["μεγιστοποίηση", "μεγιστοποίησε"], "take a screenshot": ["στιγμιότυπο οθόνης", "τράβηξε στιγμιότυπο οθόνης"]
@@ -262,7 +262,7 @@
     "open": ["ava", "avage", "käivita"], "switch": ["mine", "lülitu"], "click": ["klõpsa", "vajuta", "vali"], "type": ["kirjuta", "sisesta"], "search": ["otsi"],
     "saveAs": ["salvesta rutiin nimega"],
     "say": {
-      "stop": ["stopp", "peatu", "tühista", "katkesta", "oota"], "sleep": ["lõpeta kuulamine", "ära kuula", "mine magama", "see on kõik", "aitäh see on kõik", "head aega"],
+      "stop": ["stopp", "peatu", "tühista", "katkesta", "oota"], "sleep": ["lõpeta kuulamine", "ära kuula", "mine magama", "see on kõik", "aitäh see on kõik", "head aega", "see on tänaseks kõik", "nägemist"],
       "volume up": ["valjemaks", "tee valjemaks"], "volume down": ["vaiksemaks", "tee vaiksemaks"], "mute": ["vaigista", "heli välja"], "play pause": ["paus", "mängi muusikat"], "next track": ["järgmine laul", "järgmine lugu"], "previous track": ["eelmine laul", "eelmine lugu"],
       "scroll down": ["keri alla"], "scroll up": ["keri üles"], "copy": ["kopeeri"], "paste": ["kleebi"], "undo": ["võta tagasi"], "save": ["salvesta"], "select all": ["vali kõik"], "new tab": ["uus vahekaart", "uus vaheleht"], "close tab": ["sulge vahekaart", "sulge vaheleht"], "refresh": ["värskenda"],
       "go back": ["tagasi", "mine tagasi"], "go forward": ["edasi"], "press enter": ["vajuta enter"], "show desktop": ["näita töölauda"], "minimize": ["minimeeri"], "maximize": ["maksimeeri"], "take a screenshot": ["tee ekraanipilt", "ekraanipilt"]
@@ -274,7 +274,7 @@
     "open": ["atver", "atveriet", "palaid"], "switch": ["pārslēdzies uz", "ej uz"], "click": ["noklikšķini uz", "klikšķini uz", "nospied", "izvēlies"], "type": ["raksti", "uzraksti", "ieraksti"], "search": ["meklē", "sameklē"],
     "saveAs": ["saglabā rutīnu kā"],
     "say": {
-      "stop": ["stop", "apstājies", "atcel", "pagaidi"], "sleep": ["beidz klausīties", "ej gulēt", "tas ir viss", "paldies tas ir viss", "uz redzēšanos"],
+      "stop": ["stop", "apstājies", "atcel", "pagaidi"], "sleep": ["beidz klausīties", "ej gulēt", "tas ir viss", "paldies tas ir viss", "uz redzēšanos", "tas šodien ir viss", "atā"],
       "volume up": ["skaļāk"], "volume down": ["klusāk"], "mute": ["izslēdz skaņu"], "play pause": ["pauze", "atskaņo mūziku"], "next track": ["nākamā dziesma"], "previous track": ["iepriekšējā dziesma"],
       "scroll down": ["ritini uz leju"], "scroll up": ["ritini uz augšu"], "copy": ["kopē", "nokopē"], "paste": ["ielīmē"], "undo": ["atsauc"], "save": ["saglabā"], "select all": ["atlasi visu", "iezīmē visu"], "new tab": ["jauna cilne"], "close tab": ["aizver cilni"], "refresh": ["atsvaidzini"],
       "go back": ["atpakaļ", "ej atpakaļ"], "go forward": ["uz priekšu"], "press enter": ["nospied enter"], "show desktop": ["parādi darbvirsmu"], "minimize": ["minimizē"], "maximize": ["maksimizē"], "take a screenshot": ["uzņem ekrānuzņēmumu", "ekrānuzņēmums"]
@@ -286,7 +286,7 @@
     "open": ["atidaryk", "atidarykite", "paleisk"], "switch": ["pereik į", "perjunk į", "eik į"], "click": ["spustelėk", "paspausk", "pasirink"], "type": ["parašyk", "rašyk", "įrašyk"], "search": ["ieškok", "surask"],
     "saveAs": ["išsaugok rutiną kaip"],
     "say": {
-      "stop": ["stop", "sustok", "sustabdyk", "atšauk", "palauk"], "sleep": ["nustok klausytis", "eik miegoti", "tai viskas", "ačiū tai viskas", "viso gero"],
+      "stop": ["stop", "sustok", "sustabdyk", "atšauk", "palauk"], "sleep": ["nustok klausytis", "eik miegoti", "tai viskas", "ačiū tai viskas", "viso gero", "šiandien tiek", "iki pasimatymo"],
       "volume up": ["garsiau", "pagarsink"], "volume down": ["tyliau", "patylink"], "mute": ["išjunk garsą"], "play pause": ["pauzė", "pristabdyk", "grok muziką"], "next track": ["kita daina"], "previous track": ["ankstesnė daina"],
       "scroll down": ["slink žemyn"], "scroll up": ["slink aukštyn"], "copy": ["kopijuok", "nukopijuok"], "paste": ["įklijuok"], "undo": ["anuliuok"], "save": ["išsaugok"], "select all": ["pažymėk viską"], "new tab": ["naujas skirtukas"], "close tab": ["uždaryk skirtuką"], "refresh": ["atnaujink"],
       "go back": ["atgal", "grįžk atgal"], "go forward": ["pirmyn"], "press enter": ["paspausk enter"], "show desktop": ["rodyk darbalaukį"], "minimize": ["sumažink langą"], "maximize": ["išskleisk langą", "padidink langą"], "take a screenshot": ["padaryk ekrano kopiją", "ekrano kopija"]
@@ -298,7 +298,7 @@
     "open": ["открой", "откройте", "запусти"], "switch": ["переключись на", "перейди на", "перейди в"], "click": ["нажми на", "нажми", "кликни на", "выбери"], "type": ["напиши", "введи", "напечатай"], "search": ["найди", "поищи", "ищи"],
     "saveAs": ["сохрани рутину как", "сохраните рутину как", "сохрани это как рутину"],
     "say": {
-      "stop": ["стоп", "остановись", "останови", "отмена", "отмени", "подожди", "хватит"], "sleep": ["перестань слушать", "не слушай", "иди спать", "это всё", "это все", "спасибо это всё", "до свидания"],
+      "stop": ["стоп", "остановись", "останови", "отмена", "отмени", "подожди", "хватит"], "sleep": ["перестань слушать", "не слушай", "иди спать", "это всё", "это все", "спасибо это всё", "до свидания", "на сегодня всё", "на сегодня все", "это всё на сегодня", "пока пока"],
       "volume up": ["громче", "сделай громче"], "volume down": ["тише", "сделай тише"], "mute": ["выключи звук", "без звука"], "play pause": ["пауза", "включи музыку"], "next track": ["следующая песня", "следующий трек"], "previous track": ["предыдущая песня", "предыдущий трек"],
       "scroll down": ["прокрути вниз", "листай вниз"], "scroll up": ["прокрути вверх", "листай вверх"], "copy": ["копировать", "скопируй"], "paste": ["вставить", "вставь"], "undo": ["отменить действие"], "redo": ["повторить"], "save": ["сохранить", "сохрани"], "select all": ["выделить всё", "выдели всё", "выдели все"],
       "new tab": ["новая вкладка", "открой новую вкладку"], "close tab": ["закрой вкладку", "закрыть вкладку"], "refresh": ["обнови", "обнови страницу"], "go back": ["назад", "вернись назад"], "go forward": ["вперёд", "вперед"], "press enter": ["нажми enter", "нажми энтер"], "show desktop": ["покажи рабочий стол"], "minimize": ["сверни окно", "свернуть"], "maximize": ["разверни окно", "развернуть"], "take a screenshot": ["сделай скриншот", "снимок экрана"]
@@ -310,7 +310,7 @@
     "open": ["відкрий", "відкрийте", "запусти"], "switch": ["перейди на", "перейди до", "перемкнись на"], "click": ["натисни на", "натисни", "клікни на", "вибери"], "type": ["напиши", "введи", "надрукуй"], "search": ["знайди", "пошукай", "шукай"],
     "saveAs": ["збережи рутину як", "збережіть рутину як"],
     "say": {
-      "stop": ["стоп", "зупинись", "зупини", "скасуй", "скасувати", "зачекай", "досить"], "sleep": ["перестань слухати", "не слухай", "іди спати", "це все", "дякую це все", "до побачення"],
+      "stop": ["стоп", "зупинись", "зупини", "скасуй", "скасувати", "зачекай", "досить"], "sleep": ["перестань слухати", "не слухай", "іди спати", "це все", "дякую це все", "до побачення", "на сьогодні все", "це все на сьогодні", "бувай", "до зустрічі"],
       "volume up": ["гучніше", "зроби гучніше"], "volume down": ["тихіше", "зроби тихіше"], "mute": ["вимкни звук", "без звуку"], "play pause": ["пауза", "увімкни музику"], "next track": ["наступна пісня"], "previous track": ["попередня пісня"],
       "scroll down": ["прокрути вниз", "гортай вниз"], "scroll up": ["прокрути вгору", "гортай вгору"], "copy": ["копіювати", "скопіюй"], "paste": ["вставити", "встав"], "undo": ["скасувати дію"], "redo": ["повторити"], "save": ["зберегти", "збережи"], "select all": ["виділити все", "виділи все"],
       "new tab": ["нова вкладка", "відкрий нову вкладку"], "close tab": ["закрий вкладку", "закрити вкладку"], "refresh": ["онови", "онови сторінку"], "go back": ["назад", "повернись назад"], "go forward": ["вперед"], "press enter": ["натисни enter", "натисни ентер"], "show desktop": ["покажи робочий стіл"], "minimize": ["згорни вікно", "згорнути"], "maximize": ["розгорни вікно", "розгорнути"], "take a screenshot": ["зроби скріншот", "зроби скриншот", "знімок екрана"]
@@ -321,7 +321,7 @@
     "polite": ["tista'", "tista", "jekk jogħġbok"], "and": ["u", "imbagħad"], "unfinished": ["u", "jew", "imma", "li", "jekk", "mingħajr"],
     "open": ["iftaħ"], "switch": ["mur fuq"], "click": ["agħfas", "ikklikkja fuq"], "type": ["ikteb"], "search": ["fittex"],
     "saveAs": ["issejvja r-rutina bħala"],
-    "say": { "stop": ["ieqaf", "waqqaf", "ikkanċella", "stenna"], "sleep": ["tibqax tisma'", "mur orqod", "dak kollox", "grazzi dak kollox", "saħħa"], "copy": ["ikkopja"], "paste": ["waħħal"], "save": ["issejvja", "salva"], "select all": ["agħżel kollox"], "refresh": ["aġġorna"], "go back": ["lura"], "go forward": ["'il quddiem"], "press enter": ["agħfas enter"],
+    "say": { "stop": ["ieqaf", "waqqaf", "ikkanċella", "stenna"], "sleep": ["tibqax tisma'", "mur orqod", "dak kollox", "grazzi dak kollox", "saħħa", "dak kollox għal-lum", "ċaw"], "copy": ["ikkopja"], "paste": ["waħħal"], "save": ["issejvja", "salva"], "select all": ["agħżel kollox"], "refresh": ["aġġorna"], "go back": ["lura"], "go forward": ["'il quddiem"], "press enter": ["agħfas enter"],
              "volume up": ["għolli l-volum"], "volume down": ["baxxi l-volum"], "mute": ["itfi l-ħoss"], "play pause": ["pawża"], "new tab": ["tab ġdid"], "close tab": ["agħlaq it-tab"] }
   }
 }

@@ -382,6 +382,43 @@ public sealed class VoiceSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task Thanks_EndTheSession_ButNotTheWork_AndCanBeAnAnswer()
+    {
+        if (_voice is null) return;
+        bool busy = true, asked = false;
+        var polite = 0;
+        _voice.IsBusy = () => busy;
+        _voice.HasAsked = () => asked;
+        _voice.Thanked += () => polite++;
+        _voice.OnHeard("Hey Windfall.", Moment);
+        _voice.OnHeard("Tack.", Moment);
+        Assert.True(_voice.IsSessionActive);
+        Assert.Equal(1, polite);
+        Assert.False(await _arrived.WaitAsync(200));
+
+        (busy, asked) = (false, true);
+        _voice.OnHeard("Nej tack, det är bra.", Moment);
+        Assert.True(_voice.IsSessionActive);
+        Assert.True(await _arrived.WaitAsync(2000));
+        Assert.Equal(["Nej tack, det är bra."], _said);
+
+        asked = false;
+        _voice.OnHeard("Okej, tack det allt.", Moment);
+        Assert.False(_voice.IsSessionActive);
+    }
+
+    [Fact]
+    public void AFarewell_EndsTheSession_WhateverCameBefore()
+    {
+        if (_voice is null) return;
+        _voice.IsBusy = () => true;
+        _voice.HasAsked = () => true;
+        _voice.OnHeard("Hey Windfall.", Moment);
+        _voice.OnHeard("Tack det var bra så.", Moment);
+        Assert.False(_voice.IsSessionActive);
+    }
+
+    [Fact]
     public async Task TheSession_EndsByItself_WhenNobodySpeaks_ButNotInTheMiddleOfSomething()
     {
         if (_voice is null) return;

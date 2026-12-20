@@ -19,6 +19,15 @@ public static class Questions
     /// <summary>Worth waiting a little longer for.</summary>
     public static bool NeedsThought(string said) => Holds(said, Hard);
 
+    /// <summary>True when an answer ends by asking something, with at most a short sentence after it: "Shall I send it? Just say so."</summary>
+    public static bool IsAsked(string answer)
+    {
+        var text = answer.TrimEnd();
+        // In Greek the sign for a question looks like a semicolon.
+        var at = Math.Max(text.LastIndexOf('?'), text.Length > 0 && text[^1] is ';' or '\u037E' ? text.Length - 1 : -1);
+        return at >= 0 && text.Length - at <= 60;
+    }
+
     private static bool Holds(string said, string[] phrases)
     {
         var text = $" {Letters.Fold(Letters.Plain(said))} ";

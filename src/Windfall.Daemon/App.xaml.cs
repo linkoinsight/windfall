@@ -80,6 +80,8 @@ public partial class App : Application, ISettingsHost
 
     // Stopped by voice: the next thing asked for lifts it.
     private volatile bool _stoppedByVoice;
+    // What the assistant said last was a question.
+    private volatile bool _hasAsked;
     private const string VoiceStop = "Voice stop";
 
     // Told to close. Ctrl+Space brings it back.
@@ -168,7 +170,8 @@ public partial class App : Application, ISettingsHost
         _voice = new VoiceSessionController(_tts, new WakePhrase(_config.WakePhrase, _config.WakeHeardAs), _config.EnableWakeWord)
         {
             EndAfterSilence = TimeSpan.FromSeconds(_config.EndSessionAfterSeconds),
-            IsBusy = () => _visualState is AgentVisualState.Thinking or AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode
+            IsBusy = () => _visualState is AgentVisualState.Thinking or AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode,
+            HasAsked = () => _hasAsked
         };
         _assistant = new AssistantDesk(
             AssistantDesk.ToolsFile(AppContext.BaseDirectory), WindfallPaths.WorkDir, () => new AssistantChoice(_config.Assistant, _config.AssistantCommand, _config.AssistantModel))
@@ -301,6 +304,7 @@ public partial class App : Application, ISettingsHost
             _inputGuard.TriggerEmergencyStop($"{VoiceStop} '{word}'");
         };
         _voice.NewWakePhraseRequested += ChangeWakePhrase;
+        _voice.Thanked += () => { if (Volatile.Read(ref _work) is { } work) Say(Face.Working, work.Text); };
         _voice.HideUiRequested += () => _ = Task.Run(SwitchOffAsync);
         _voice.UtteranceRecognized += said => _ = HandleVoiceUtteranceAsync(said);
 
@@ -429,6 +433,7 @@ public partial class App : Application, ISettingsHost
     private async Task HandleVoiceUtteranceAsync(VoiceUtteranceEvent evt)
     {
         var clock = Stopwatch.StartNew();
+        _hasAsked = false;
 
         // Having said stop, the next thing the user asks for is also leave to go on. Nothing else lifts it except the button.
         if (_stoppedByVoice)
@@ -645,6 +650,7 @@ public partial class App : Application, ISettingsHost
         _visualState = guiding ? AgentVisualState.GuideMode : RestingState;
         _voice.KeepAwake();
         var text = PlainWords.Reading(reply.Text);
+        _hasAsked = Questions.IsAsked(text);
         if (_tts.Enabled && text.Length > 0 && !reply.ShowedAnswer) _tts.SpeakAsync(text);
         // The guide and the card are on the screen already.
         if (guiding || reply.ShowedAnswer) return;
