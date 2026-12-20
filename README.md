@@ -30,6 +30,7 @@ Windfall starts with Windows and keeps itself up to date: once a day it looks he
 | Start | *"Hey Windfall"*, or `Ctrl+Space` |
 | Say it all at once | *"Hey Windfall, open Spotify"* |
 | End | *"that's all"*, *"tack, det var allt"*, *"das war alles"*, *"c'est tout"* …, `Ctrl+Space` again, or say nothing for 30 seconds |
+| Have it done again another day | *"save that as morning report"*, and from then on *"morning report"* |
 | Stop what it is doing | *"stop"*, the Stop button, or just use your mouse or keyboard |
 | Stop everything at once | `Esc` twice. Nothing runs until you press *Resume* |
 | Change the wake phrase | *"change the wake word to Hey Nova"*, *"byt väckningsord till Hej Kompis"*, or in the settings |
@@ -40,6 +41,8 @@ Drag the capsule to where you want it. It never takes the keyboard from you, and
 **Languages:** English, Swedish, Danish, Finnish, German, Dutch, French, Spanish, Portuguese, Italian, Romanian, Polish, Czech, Slovak, Hungarian, Croatian, Slovenian, Bulgarian, Greek, Estonian, Latvian, Lithuanian, Maltese, Russian and Ukrainian. You do not choose one: just speak.
 
 **Wake phrase:** any words in any of the languages work. One with an uncommon name in it is safest: a word you use every day, such as "computer", will sometimes wake it by itself.
+
+**Saved routines:** what Windfall has done for you once can be saved under a name and done again by saying it, without waiting for an assistant to think. Every step looks for its own program and control first and waits for them to appear, and asks before anything risky just as it did the first time. When something no longer looks as it did, your assistant takes over from there. The settings show what you have saved, and take it away again.
 
 ## Assistants
 
