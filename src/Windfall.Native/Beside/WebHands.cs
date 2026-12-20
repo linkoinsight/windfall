@@ -251,7 +251,8 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
         : ComesBack().Match(now) is { Success: true } back && Uri.TryCreate(Uri.UnescapeDataString(back.Groups[1].Value), UriKind.Absolute, out var to) && Uri.TryCreate(before, UriKind.Absolute, out var from) && OwnerOf(to.Host) == OwnerOf(from.Host) ? before : null;
 
     // "shop.se" for "login.shop.se", and "shop.co.uk" for "www.shop.co.uk".
-    private static string OwnerOf(string host) => host.Split('.') is { Length: > 2 } all && !char.IsDigit(all[^1][0]) ? string.Join('.', all[(all[^1].Length == 2 && all[^2].Length <= 3 ? ^3 : ^2)..]) : host;
+    private static string OwnerOf(string host) => host.TrimEnd('.').Split('.') is { Length: > 2 } all && !char.IsDigit(all[^1].FirstOrDefault())
+        ? string.Join('.', all[(all[^1].Length == 2 && all[^2] is "co" or "com" or "org" or "net" or "gov" or "ac" or "edu" ? ^3 : ^2)..]) : host.TrimEnd('.');
 
     [GeneratedRegex("[?&]redirect_ur[il]=([^&#]+)", RegexOptions.IgnoreCase)]
     private static partial Regex ComesBack();
@@ -382,13 +383,13 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
             : (new ActionStep(ActionKind.KeyCombo, Keys: key), (UiElementNode?)null, new ActionContext(Focused: it?.Node, NearbyText: it?.Question));
         // A field that sends a message or a payment says so itself, whatever the button is called. What the page is called only counts when it is not known what Enter does there.
         var byKey = new ActionContext(Focused: it?.Node, NearbyText: it?.Question);
-        var site = window with { Title = SiteOf(_pages.Address) };
         if (on is not null && risk.Evaluate(step, on, window, Now.Mode, Now.Config, context) is { RequiresConfirmation: false, HardBlocked: false } &&
-            risk.Evaluate(new ActionStep(ActionKind.KeyCombo, Keys: key), null, site, Now.Mode, Now.Config, byKey) is { RequiresConfirmation: true })
+            risk.Evaluate(new ActionStep(ActionKind.KeyCombo, Keys: key), null, window, Now.Mode, Now.Config, byKey with { IsEnterKnown = true }) is { RequiresConfirmation: true })
             (step, on, context) = (new ActionStep(ActionKind.KeyCombo, Keys: key), null, byKey);
         // Enter in a dialog is a yes to what it asks, whatever its button is called.
-        RiskDecision? given = on is null && it is { Role: "searchbox" } && !window.IsPrivacyExcluded ? risk.Evaluate(step, null, site, Now.Mode, Now.Config, context) : null;
-        if (it is { IsField: true, IsInDialog: true } && (given ?? risk.Evaluate(step, on, window, Now.Mode, Now.Config, context)) is { RequiresConfirmation: false, HardBlocked: false } && risk.Evaluate(new ActionStep(ActionKind.ClickId, TargetName: Ok.Name), Ok, window, Now.Mode, Now.Config, byKey) is { RequiresConfirmation: true } asks)
+        RiskDecision? given = null;
+        if (on is null && it is { Role: "searchbox" }) context = context with { IsEnterKnown = true };
+        if (it is { IsField: true, IsInDialog: true } && risk.Evaluate(step, on, window, Now.Mode, Now.Config, context) is { RequiresConfirmation: false, HardBlocked: false } && risk.Evaluate(new ActionStep(ActionKind.ClickId, TargetName: Ok.Name), Ok, window, Now.Mode, Now.Config, byKey) is { RequiresConfirmation: true } asks)
             given = asks with { Reason = RiskLexicon.MatchDialogText(it.Question) is { Tier: RiskTier.Destructive } lost ? RiskLexicon.Consequence(lost.Word) : "You may not be able to undo this." };
         await AllowAsync(step, on, context, window, async () => _pages.Session == page && (it is null ? await FocusedAsync(ct) is null : it.IsStill(await FocusedAsync(ct))), ct, it?.Sends is { IsSeen: true } ? it.Sends : it, given);
         await SendKeyAsync(key, page, ct);

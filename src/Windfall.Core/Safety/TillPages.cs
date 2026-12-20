@@ -57,6 +57,9 @@ public static partial class TillPages
 
     public static bool Is(string? title) => RiskLexicon.Normalize(title) is { Length: > 0 } name && Part().Split(name).Any(IsTill);
 
+    /// <summary>Whether the site itself is there for paying, whatever the page is called.</summary>
+    public static bool IsSite(string? title) => Part().Split(RiskLexicon.Normalize(title)).Any(part => PayingSite().IsMatch(part));
+
     private static bool IsTill(string part)
     {
         var words = Word().Matches(part).Select(m => m.Value).ToArray();

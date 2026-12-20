@@ -144,14 +144,15 @@ internal sealed class OwnBrowser : IDisposable
         var session = (string)(await Tools.CallAsync("Target.attachToTarget", new() { ["targetId"] = page, ["flatten"] = true }, patienceMs: 3000))["sessionId"]!;
         const string choose = "new Promise(done => { const set = left => globalThis.chrome?.settingsPrivate ? chrome.settingsPrivate.setPref('session.restore_on_startup', 1, '', done) : left ? setTimeout(set, 50, left - 1) : done(false); set(60); })";
         for (var i = 0; i < 3 && !isChosen; i++)
+        {
             try
             {
                 var came = await Tools.CallAsync("Runtime.evaluate", new() { ["expression"] = choose, ["awaitPromise"] = true, ["returnByValue"] = true }, session, patienceMs: 4000);
                 isChosen = came["result"]?["value"] is JsonValue value && value.TryGetValue(out bool well) && well;
-                if (!isChosen) await Task.Delay(100);
             }
-            // The settings were still on their way there.
-            catch (DevToolsProblem) when (i < 2) { await Task.Delay(100); }
+            catch (DevToolsProblem) { /* The settings were still on their way there. */ }
+            if (!isChosen) await Task.Delay(100);
+        }
         await Tools.CallAsync("Target.closeTarget", new() { ["targetId"] = page }, patienceMs: 3000);
         return isChosen;
     }

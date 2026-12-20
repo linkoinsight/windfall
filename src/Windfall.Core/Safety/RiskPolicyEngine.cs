@@ -7,12 +7,14 @@ namespace Windfall.Core.Safety;
 /// <summary>What the decision needs to know beyond the step itself: where the keyboard is, what a drop lands on, and what a dialog is asking.</summary>
 /// <param name="FocusUnknown">It was looked for and the program did not say. Not the same as nobody having looked.</param>
 /// <param name="NearbyUnknown">The question next to a plain "OK" could not be read in time.</param>
+/// <param name="IsEnterKnown">It is known what Enter does in the field, such as searching, so what the page is called says nothing more about it.</param>
 public sealed record ActionContext(
     UiElementNode? Focused = null,
     UiElementNode? DropTarget = null,
     string? NearbyText = null,
     bool FocusUnknown = false,
-    bool NearbyUnknown = false);
+    bool NearbyUnknown = false,
+    bool IsEnterKnown = false);
 
 public sealed partial class RiskPolicyEngine
 {
@@ -416,7 +418,7 @@ public sealed partial class RiskPolicyEngine
             return (RiskTier.Elevated, "Enter sends the message.");
 
         // In a web form Enter presses the form's own button, wherever on the page that is.
-        if (inTextField && IsKnownBrowser(process) && (Checkout.IsMatch(fieldName) || TillPages.Is(window?.Title)))
+        if (inTextField && IsKnownBrowser(process) && (Checkout.IsMatch(fieldName) || (context.IsEnterKnown ? TillPages.IsSite(window?.Title) : TillPages.Is(window?.Title))))
             return (RiskTier.Elevated, "Enter sends the form, and this looks like a payment page.");
 
         return null;

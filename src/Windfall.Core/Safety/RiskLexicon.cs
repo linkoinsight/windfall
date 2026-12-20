@@ -197,7 +197,7 @@ public static class RiskLexicon
     /// <summary>True for a text about cookies that talks of nothing risky, not for a whole page that has a cookie line in it. A long one has to speak of them more than once, and to be whole: what was left out could be about anything.</summary>
     public static bool IsCookieNotice(string? text) =>
         // What its own buttons say is there too, and is what is being judged.
-        Normalize(text) is { Length: > 0 and < 2600 } notice && (notice.Length < 600 ? Cookies.IsMatch(notice) : Cookies.Count(notice) > 1 && !text!.Contains('…')) &&
+        Normalize(text) is { Length: > 0 and < 2600 } notice && Cookies.Count(notice) >= (notice.Length < 600 ? 1 : 2) && !(text!.Length > 500 && text.Contains('…')) &&
         !AsksForAccess(notice) && MatchDialogText(TakingBack.Replace(ApprovalWords.Replace(notice, " "), " ")) is null;
 
     /// <summary>"Yes, delete my account…" or "Click here to pay…": a long link that is an answer and not a headline.</summary>

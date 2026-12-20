@@ -234,6 +234,7 @@ public sealed class TrustRulesTests
         Assert.True(Click("Button", "Godkänn och stäng: Godkänn vår databearbetning och stäng", nearby: "Vi använder cookies. Du kan återkalla ditt samtycke.").AllowedWithoutConfirm);
         Assert.True(Click("Button", "Godkänn och stäng: Godkänn köpet", nearby: "Vi använder cookies. Att betala 900 kr.").RequiresConfirmation);
         Assert.True(Click("Button", "Godkänn", nearby: "Vi använder cookies. Återkalla alla dina fullmakter.").RequiresConfirmation);
+        Assert.True(Click("Button", "Godkänn", nearby: "Terms & Conditions. Privacy & cookies. " + new string('a', 560) + "…").RequiresConfirmation);
         Assert.True(Click("Button", "Godkänn betalning", nearby: "Vi använder cookies.").RequiresConfirmation);
         Assert.True(Click("Button", "Godkänn", nearby: "Vi använder cookies. Att betala 1 250 kr.").RequiresConfirmation);
     }
