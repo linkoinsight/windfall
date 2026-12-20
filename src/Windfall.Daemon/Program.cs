@@ -22,11 +22,12 @@ internal static class Program
     [STAThread]
     public static void Main()
     {
-        // A new version takes over when Windfall starts, and that closes the one that is running. Somebody who only opens the settings does not mean that.
+        // A new version takes over when Windfall starts, and that closes the one that is running. Somebody who only opens the settings does not mean that, and
+        // somebody who has switched it off does not either, also when it has been fetched already.
         var isRunning = Mutex.TryOpenExisting(OneName, out var other);
         other?.Dispose();
         VelopackApp.Build()
-            .SetAutoApplyOnStartup(!isRunning)
+            .SetAutoApplyOnStartup(!isRunning && ConfigLoader.LoadEffective().KeepUpToDate)
             .OnAfterInstallFastCallback(_ => StartWithWindows.Set(true, Environment.ProcessPath!))
             .OnBeforeUninstallFastCallback(_ => LeaveNothingBig())
             .Run();

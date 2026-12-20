@@ -9,7 +9,7 @@ public sealed class AppLinksTests : IDisposable
 {
     private const string Tools = @"C:\Program Files\Windfall åäö\Windfall.Mcp.exe";
     private readonly string _root = Directory.CreateTempSubdirectory("windfall-apps").FullName;
-    private string? _claude, _codex;
+    private string? _claude, _codex, _agy;
 
     private string At(params string[] parts) => Path.Combine([_root, .. parts]);
 
@@ -21,7 +21,7 @@ public sealed class AppLinksTests : IDisposable
     }
 
     private AppLinks Links(string tools = Tools) => new(tools, At("program", "plugin"), At("before"), At("home"), At("roaming"), At("local"),
-        command => command switch { "claude" => _claude, "codex" => _codex, _ => null });
+        command => command switch { "claude" => _claude, "codex" => _codex, "agy" => _agy, _ => null });
 
     private AppLink One(string id) => Links().Here.Single(a => a.Id == id);
 
@@ -100,7 +100,7 @@ public sealed class AppLinksTests : IDisposable
     public async Task AnAppThatWritesItsOwnSettings_IsAskedTo()
     {
         // Stands in for the real one: puts the file there when it is told to add, and takes it away when it is told to remove.
-        Put("{ \"mcpServers\": { \"windfall\": { \"command\": \"somewhere\" } } }", "with.json");
+        Put($"{{ \"mcpServers\": {{ \"windfall\": {{ \"command\": {System.Text.Json.JsonSerializer.Serialize(Tools)} }} }} }}", "with.json");
         _claude = Put("@echo off\r\necho %*>>\"%~dp0told.txt\"\r\nif \"%2\"==\"add\" copy /y \"%~dp0with.json\" \"%~dp0home\\.claude.json\" >nul\r\nif \"%2\"==\"remove\" del \"%~dp0home\\.claude.json\"\r\n", "claude.cmd");
         Directory.CreateDirectory(At("home"));
         await One("claude-code").SetAsync(true);
@@ -113,6 +113,31 @@ public sealed class AppLinksTests : IDisposable
 
         _claude = Put("@exit /b 1", "broken.cmd");
         await Assert.ThrowsAsync<AppLinkProblem>(() => One("claude-code").SetAsync(true));
+        // One that keeps the old address has not accepted the new one.
+        Put("{ \"mcpServers\": { \"windfall\": { \"command\": \"C:/old/Windfall.Mcp.exe\" } } }", "home", ".claude.json");
+        await Assert.ThrowsAsync<AppLinkProblem>(() => One("claude-code").SetAsync(true));
+    }
+
+    [Fact]
+    public async Task APluginSwitchedOffInAntigravity_StaysOff_UntilItsSwitchIsPressedHere()
+    {
+        Put("{ \"mcpServers\": { \"windfall\": { \"command\": \"__WINDFALL_MCP__\" } } }", "program", "plugin", "mcp_config.json");
+        var mine = Put("{ \"mcpServers\": { \"windfall\": { \"command\": \"C:/old/Windfall.Mcp.exe\" } } }", "home", ".gemini", "config", "plugins", "windfall", "mcp_config.json");
+        Put("{ \"plugins\": { \"windfall\": { \"enabled\": false } } }", "home", ".gemini", "config", "config.json");
+        await Links().FollowAsync();
+        Assert.Contains("C:/old", File.ReadAllText(mine));
+        Assert.Null(One("antigravity").Target);
+
+        // Without a program of its own to ask, the user is told where to do it.
+        await One("antigravity").SetAsync(true);
+        Assert.Null(One("antigravity").Target);
+        Assert.Contains("Enable", One("antigravity").Then);
+
+        Put("{ \"plugins\": { \"windfall\": { \"enabled\": true } } }", "on.json");
+        _agy = Put("@if \"%1 %2 %3\"==\"plugin enable windfall\" copy /y \"%~dp0on.json\" \"%~dp0home\\.gemini\\config\\config.json\" >nul\r\n", "agy.cmd");
+        await One("antigravity").SetAsync(true);
+        Assert.Equal(Tools.Replace('\\', '/'), One("antigravity").Target);
+        Assert.DoesNotContain("Enable", One("antigravity").Then);
     }
 
     [Fact]

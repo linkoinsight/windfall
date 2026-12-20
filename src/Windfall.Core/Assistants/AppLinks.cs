@@ -22,7 +22,7 @@ public abstract class AppLink(string id, string name, string then)
 
     public string Id => id;
     public string Name => name;
-    public string Then => then;
+    public virtual string Then => then;
 
     public abstract bool IsHere { get; }
 
@@ -33,13 +33,45 @@ public abstract class AppLink(string id, string name, string then)
     /// <exception cref="AppLinkProblem">Nothing was changed, and this is why.</exception>
     public async Task SetAsync(bool on, CancellationToken ct = default)
     {
-        // Each has a file of its own, so waiting is only for the same one, and that is over in a moment.
+        // One change at a time. Most are over at once, and the slowest is given twenty seconds.
         await OneAtATime.WaitAsync(ct);
         try { await ChangeAsync(on, ct); }
         finally { OneAtATime.Release(); }
     }
 
     protected abstract Task ChangeAsync(bool on, CancellationToken ct);
+
+    internal static bool Same(string one, string other) => one.Replace('/', '\\').Equals(other.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Has the app's own program do something, with nothing on the screen.</summary>
+    protected async Task RunAsync(string? program, string[] arguments, CancellationToken ct)
+    {
+        try
+        {
+            var start = new ProcessStartInfo(program ?? throw new AppLinkProblem($"{Name} was not found on this computer."))
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            };
+            foreach (var argument in arguments) start.ArgumentList.Add(argument);
+            using var process = Process.Start(start) ?? throw new IOException();
+            process.StandardInput.Close();
+            process.OutputDataReceived += (_, _) => { };
+            process.ErrorDataReceived += (_, _) => { };
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            using var patience = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            patience.CancelAfter(TimeSpan.FromSeconds(20));
+            try { await process.WaitForExitAsync(patience.Token); }
+            catch (OperationCanceledException)
+            {
+                process.Kill(entireProcessTree: true);
+                ct.ThrowIfCancellationRequested();
+                throw new AppLinkProblem($"{Name} did not answer. Try again.");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or Win32Exception or InvalidOperationException) { throw new AppLinkProblem($"{Name} could not be started.", ex); }
+    }
 }
 
 /// <summary>The apps Windfall can be added to with a switch. Where each keeps its tools is in its own documentation, read on 20 December 2026.</summary>
@@ -60,7 +92,7 @@ public sealed class AppLinks
         const string again = "If it is open, close it and open it again.";
         _all =
         [
-            new PluginLink("antigravity", "Antigravity", "Then choose Enable there, under Plugins, Installed.", Path.Combine(home, ".gemini", "config"), pluginFolder, toolsFile),
+            new PluginLink("antigravity", "Antigravity", again, () => find("agy"), Path.Combine(home, ".gemini", "config"), pluginFolder, toolsFile),
             new FileLink("claude", "Claude", again, ClaudeFolder(roaming, local), "claude_desktop_config.json", toolsFile, keep),
             new CommandLink("claude-code", "Claude Code", again, () => find("claude"), ["mcp", "add", "--scope", "user", AppLink.Entry, "--", toolsFile], ["mcp", "remove", "--scope", "user", AppLink.Entry],
                 () => FileLink.TargetIn(Path.Combine(home, ".claude.json"))),
@@ -88,7 +120,7 @@ public sealed class AppLinks
     {
         // Something else can have the same name, and is none of Windfall's business.
         foreach (var app in Here)
-            try { if (app.Target is { } target && !Same(target, ToolsFile) && Path.GetFileName(target).Equals("Windfall.Mcp.exe", StringComparison.OrdinalIgnoreCase)) await app.SetAsync(true); }
+            try { if (app.Target is { } target && !AppLink.Same(target, ToolsFile) && Path.GetFileName(target).Equals("Windfall.Mcp.exe", StringComparison.OrdinalIgnoreCase)) await app.SetAsync(true); }
             catch (AppLinkProblem) { /* Its switch in the settings tells the same, when somebody asks for it. */ }
     }
 
@@ -97,11 +129,9 @@ public sealed class AppLinks
     {
         // Those that take a moment last: a file is changed at once, and a program has to be started.
         foreach (var app in Here.OrderBy(a => a is CommandLink))
-            try { if (app.Target is { } target && Same(target, ToolsFile)) await app.SetAsync(false, ct); }
+            try { if (app.Target is { } target && AppLink.Same(target, ToolsFile)) await app.SetAsync(false, ct); }
             catch (Exception ex) when (ex is AppLinkProblem or OperationCanceledException) { /* It will say itself that Windfall is gone. */ }
     }
-
-    private static bool Same(string one, string other) => one.Replace('/', '\\').Equals(other.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase);
 
     // The one from Microsoft's store has folders of its own, and does not see a change in the ordinary one once it has written there.
     private static string ClaudeFolder(string roaming, string local)
@@ -200,38 +230,9 @@ internal sealed partial class CommandLink(string id, string name, string then, F
     protected override async Task ChangeAsync(bool on, CancellationToken ct)
     {
         // It does not replace one that is there already.
-        if (on && Target is not null) await RunAsync(remove, ct);
-        await RunAsync(on ? add : remove, ct);
-        if (Target is not null != on) throw new AppLinkProblem($"{Name} did not accept the change.");
-    }
-
-    private async Task RunAsync(string[] arguments, CancellationToken ct)
-    {
-        try
-        {
-            var start = new ProcessStartInfo(find() ?? throw new AppLinkProblem($"{Name} was not found on this computer."))
-            {
-                UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-                WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
-            };
-            foreach (var argument in arguments) start.ArgumentList.Add(argument);
-            using var process = Process.Start(start) ?? throw new IOException();
-            process.StandardInput.Close();
-            process.OutputDataReceived += (_, _) => { };
-            process.ErrorDataReceived += (_, _) => { };
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
-            using var patience = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            patience.CancelAfter(TimeSpan.FromSeconds(20));
-            try { await process.WaitForExitAsync(patience.Token); }
-            catch (OperationCanceledException)
-            {
-                process.Kill(entireProcessTree: true);
-                ct.ThrowIfCancellationRequested();
-                throw new AppLinkProblem($"{Name} did not answer. Try again.");
-            }
-        }
-        catch (Exception ex) when (ex is IOException or Win32Exception or InvalidOperationException) { throw new AppLinkProblem($"{Name} could not be started.", ex); }
+        if (on && Target is not null) await RunAsync(find(), remove, ct);
+        await RunAsync(find(), on ? add : remove, ct);
+        if (on ? Target is not { } now || !Same(now, add[^1]) : Target is not null) throw new AppLinkProblem($"{Name} did not accept the change.");
     }
 
     // Up to the next line that begins with a bracket, which is where the next part begins.
@@ -240,15 +241,35 @@ internal sealed partial class CommandLink(string id, string name, string then, F
 }
 
 /// <summary>Antigravity, which takes a whole folder: the tools, the rules for using them, and what they are good for.</summary>
-internal sealed class PluginLink(string id, string name, string then, string settings, string source, string toolsFile) : AppLink(id, name, then)
+internal sealed class PluginLink(string id, string name, string then, Func<string?> find, string settings, string source, string toolsFile) : AppLink(id, name, then)
 {
     private string Folder => Path.Combine(settings, "plugins", Entry);
 
     public override bool IsHere => Directory.Exists(settings) && Directory.Exists(source);
 
-    public override string? Target => FileLink.TargetIn(Path.Combine(Folder, "mcp_config.json"));
+    public override string? Target => IsSwitchedOff ? null : FileLink.TargetIn(Path.Combine(Folder, "mcp_config.json"));
 
-    protected override Task ChangeAsync(bool on, CancellationToken ct) => Task.Run(() =>
+    public override string Then => IsSwitchedOff ? "Then choose Enable there, under Plugins, Installed." : base.Then;
+
+    // A plugin is on from the start, until somebody switches it off in Antigravity.
+    private bool IsSwitchedOff
+    {
+        get
+        {
+            var file = Path.Combine(settings, "config.json");
+            try { return File.Exists(file) && JsonNode.Parse(File.ReadAllText(file)) is JsonObject all && all["plugins"] is JsonObject plugins && plugins[Entry] is JsonObject entry && entry["enabled"] is JsonValue on && on.TryGetValue<bool>(out var isOn) && !isOn; }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+        }
+    }
+
+    protected override async Task ChangeAsync(bool on, CancellationToken ct)
+    {
+        await PutAsync(on, ct);
+        // Antigravity's own program is asked to switch it on again. Without one, the user is told where to do it.
+        if (on && IsSwitchedOff && find() is { } agy) await RunAsync(agy, ["plugin", "enable", Entry], ct);
+    }
+
+    private Task PutAsync(bool on, CancellationToken ct) => Task.Run(() =>
     {
         try
         {

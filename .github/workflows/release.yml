@@ -54,5 +54,5 @@ jobs:
         shell: pwsh
         run: |
           # The small files tell a Windfall that is already installed what is new. They go in the same release as the installer.
-          $files = @("out/Windfall-Setup.exe", "out/release/releases.win.json", "out/release/assets.win.json") + (Get-ChildItem out/release/*.nupkg | Where-Object { $_.Name -like "*-$($env:GITHUB_REF_NAME.TrimStart('v'))-*" }).FullName
+          $files = @("out/Windfall-Setup.exe", "out/release/releases.win.json") + (Get-ChildItem out/release/*.nupkg | Where-Object { $_.Name -like "*-$($env:GITHUB_REF_NAME.TrimStart('v'))-*" }).FullName
           gh release create $env:GITHUB_REF_NAME @files --title "Windfall $($env:GITHUB_REF_NAME.TrimStart('v'))" --generate-notes
