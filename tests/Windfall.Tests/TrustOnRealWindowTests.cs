@@ -124,10 +124,15 @@ public sealed class TrustOnRealWindowTests : IDisposable
         var changed = false;
         _whileAsking = () =>
         {
-            var before = ScreenCapturer.CaptureFrame(at);
+            var before = Picture();
             _window.Paint(System.Windows.Media.Brushes.DarkRed);
-            changed = ScreenCapturer.CaptureFrame(at).DiffersFrom(before);
+            changed = before is not null && Picture()?.DiffersFrom(before) == true;
         };
+        ScreenFrame? Picture()
+        {
+            try { return ScreenCapturer.CaptureFrame(at); }
+            catch (System.ComponentModel.Win32Exception) { return null; }
+        }
         var result = await Do(pay);
         Assert.Single(_questions);
         Assert.True(changed || !onBuildServer);
