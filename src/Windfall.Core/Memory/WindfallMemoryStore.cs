@@ -159,6 +159,9 @@ public sealed class WindfallMemoryStore
             }
         }
 
+        // "mailto:anna@example.com" is an address already. With "https://" in front it would be a visit to example.com.
+        if (System.Text.RegularExpressions.Regex.IsMatch(s, @"^[A-Za-z][A-Za-z0-9+\-]*:(?!\d)")) return false;
+
         // Match domain.tld (e.g. example.com, youtube.com, localhost:3000)
         if ((s.Contains('.') && s.Length >= 4 && !s.StartsWith('.') && !s.EndsWith('.')) ||
             s.StartsWith("localhost:", StringComparison.OrdinalIgnoreCase))

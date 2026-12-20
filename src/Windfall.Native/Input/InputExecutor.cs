@@ -842,6 +842,7 @@ public sealed partial class InputExecutor
                 var focus = await FocusAndCheckAsync(index, step.Kind, existing, "focused_existing", config, ct);
                 if (focus.Executed && step.OpenNewTabIfRunning)
                 {
+                    if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
                     if (!SendKeyCombo("ctrl+n")) return InputBlocked(index, step.Kind);
                     await Task.Delay(65, ct);
                 }
@@ -1244,18 +1245,18 @@ public sealed partial class InputExecutor
 
     private async Task<ActionStepOutcome> OpenUrlAsync(int index, ActionStep step, bool hasFollowUp, WindfallConfig config, CancellationToken ct)
     {
-        var rawUrl = step.EffectiveText;
-        if (string.IsNullOrWhiteSpace(rawUrl))
+        var rawUrl = step.EffectiveText.Trim();
+        if (rawUrl.Length == 0)
             return new ActionStepOutcome(index, step.Kind, false, false, false, "invalid_args", "Url or Text is required for OpenUrl.");
 
         if (InnerPages.BrowserOf(rawUrl) is { } browser)
-            return await OpenInnerPageAsync(index, step, browser, rawUrl.Trim(), config, ct);
+            return await OpenInnerPageAsync(index, step, browser, rawUrl, config, ct);
 
         if (!Windfall.Core.Memory.WindfallMemoryStore.TryNormalizeUrlOrDomain(rawUrl, out var finalUrl))
             finalUrl = rawUrl;
 
         // A page in Settings and a new mail are opened by Windows, also when a browser is in front. No browser knows a page in Settings, whatever the step says.
-        bool Is(string scheme) => rawUrl.TrimStart().StartsWith(scheme, StringComparison.OrdinalIgnoreCase);
+        bool Is(string scheme) => rawUrl.StartsWith(scheme, StringComparison.OrdinalIgnoreCase);
         var browserExe = Is("ms-settings:") || (Is("mailto:") && string.IsNullOrWhiteSpace(step.AppOrTitle)) ? null : ResolveBrowserExecutable(step.AppOrTitle, config);
         var before = NativeMethods.GetForegroundWindow();
         var title = WindowEnumerator.GetWindowTitle(before);

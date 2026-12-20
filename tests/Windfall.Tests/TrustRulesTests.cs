@@ -450,6 +450,17 @@ public sealed class TrustRulesTests
     }
 
     [Theory]
+    [InlineData("example.com", "https://example.com")]
+    [InlineData("example.com:8080/a", "https://example.com:8080/a")]
+    [InlineData("localhost:3000", "http://localhost:3000")]
+    [InlineData("mailto:anna@example.com", null)]
+    [InlineData("MAILTO:anna@example.com?subject=a.b", null)]
+    [InlineData("ms-settings:wifi?x=a.b", null)]
+    [InlineData("file:///C:/a.html", null)]
+    public void AnAddressWithItsOwnBeginning_IsNotMadeAWebAddress(string address, string? expected) =>
+        Assert.Equal(expected, Windfall.Core.Memory.WindfallMemoryStore.TryNormalizeUrlOrDomain(address, out var made) ? made : null);
+
+    [Theory]
     [InlineData("https://youtube.com", null, false)]
     [InlineData("localhost:3000", null, false)]
     [InlineData("example.com:8080/x", "chrome.exe", false)]
