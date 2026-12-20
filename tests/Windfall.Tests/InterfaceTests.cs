@@ -366,7 +366,7 @@ public sealed class CapsuleOnRealWindowTests
     [Fact]
     public Task WhenItIsOver_NothingIsLeftOnTheScreen() => OnScreen(async capsule =>
     {
-        capsule.Say(Face.Done, "Done", TimeSpan.FromMilliseconds(200));
+        capsule.Say(Face.Done, "Done", TimeSpan.FromMilliseconds(900));
         Assert.True(await Until(() => IsSeen(capsule)));
         Assert.True(await Until(() => !capsule.IsVisible));
         Assert.Equal(Face.Rest, capsule.Face);
