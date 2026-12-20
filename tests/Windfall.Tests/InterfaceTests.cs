@@ -162,6 +162,42 @@ public sealed class CapsuleOnRealWindowTests
     });
 
     [Fact]
+    public Task ThePageInTheBackground_IsShownWithWhatItBelongsTo() => OnScreen(async capsule =>
+    {
+        var encoder = new System.Windows.Media.Imaging.JpegBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(System.Windows.Media.Imaging.BitmapSource.Create(8, 6, 96, 96, System.Windows.Media.PixelFormats.Bgr24, null, new byte[8 * 6 * 3], 24)));
+        using var picture = new System.IO.MemoryStream();
+        encoder.Save(picture);
+        var page = new WebView(picture.ToArray(), "example.com", [0.2, 0.2, 0.3, 0.2]);
+        bool Has(string part) => ((UIElement)capsule.FindName(part)).Visibility == Visibility.Visible;
+
+        capsule.Say(Face.Working, "Looking for trains");
+        capsule.ShowPage(page);
+        Assert.True(Has("Fold"));
+        // A question has the picture it came with, and one about something else has none.
+        _ = capsule.AskAsync("Press “Pay” on example.com?", "", about: page);
+        Assert.True(Has("PagePlace"));
+        capsule.Deny();
+        // Something very small on the page.
+        _ = capsule.AskAsync("Press “x” on example.com?", "", about: page with { Mark = [0.2, 0.2, 0.01, 0.001], Round = 0.5 });
+        Assert.True(Has("PagePlace"));
+        capsule.Deny();
+        _ = capsule.AskAsync("Run this?", "");
+        Assert.False(Has("PagePlace"));
+        capsule.Deny();
+        // What comes after has nothing to do with the page, whether it was taken away or not.
+        capsule.Say(Face.Rest);
+        capsule.ShowPage(page);
+        capsule.Say(Face.Working, "Opening Notepad");
+        Assert.False(Has("Fold"));
+        capsule.ShowPage(page);
+        Assert.True(Has("Fold"));
+        capsule.ShowPage(null);
+        Assert.False(Has("Fold"));
+        await Task.CompletedTask;
+    });
+
+    [Fact]
     public Task AQuestionRightAfterAnother_IsSeenToo() => OnScreen(async capsule =>
     {
         var first = capsule.AskAsync("First?", "");

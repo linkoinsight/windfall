@@ -9,6 +9,7 @@
 - **Your own assistant does the thinking**: Antigravity, GitHub Copilot, Claude Code, Codex, Cursor and others, with the plan you already have. Goose and OpenCode can use a model on your own computer. See [Assistants](#assistants).
 - **Everyday things need no assistant.** Opening programs, closing tabs, scrolling, volume, copying and undoing are done on the computer, in all the languages.
 - **Your mouse stays yours.** Windfall presses buttons through Windows itself and shows where with a pointer of its own. Touch the mouse or the keyboard and it stops.
+- **It can work beside you.** Say *"in the background"*, and Windfall goes to the web pages in a browser of its own while you go on with what you are doing.
 - **Out of the way.** One small capsule at the top of the screen while something is going on, and nothing at all when nothing is.
 
 Windows 11, open source, MIT.
@@ -31,6 +32,7 @@ Windfall starts with Windows and keeps itself up to date: once a day it looks he
 | Say it all at once | *"Hey Windfall, open Spotify"* |
 | End | *"that's all"*, *"tack, det var allt"*, *"das war alles"*, *"c'est tout"* …, `Ctrl+Space` again, or say nothing for 30 seconds |
 | Have it done again another day | *"save the routine as morning report"*, and from then on *"morning report"* |
+| Go on working meanwhile | *"find the cheapest train to Malmö on Friday, in the background"* |
 | Stop what it is doing | *"stop"*, the Stop button, or just use your mouse or keyboard |
 | Stop everything at once | `Esc` twice. Nothing runs until you press *Resume* |
 | Change the wake phrase | *"change the wake word to Hey Nova"*, *"byt väckningsord till Hej Kompis"*, or in the settings |
@@ -43,6 +45,8 @@ Drag the capsule to where you want it. It never takes the keyboard from you, and
 **Wake phrase:** any words in any of the languages work. One with an uncommon name in it is safest: a word you use every day, such as "computer", will sometimes wake it by itself.
 
 **Saved routines:** what Windfall has done for you once can be saved under a name and done again by saying it, without waiting for an assistant to think. Every press and every text goes to the same program and the same control as the first time, waits for them to appear, and asks before anything risky just as before. When something no longer looks as it did, your assistant takes over from there. What is saved is what was done on the screen, not commands an assistant has run by other means. The settings show your routines, and take them away again.
+
+**In the background:** Windfall uses the Edge or Chrome you already have, but as a browser of its own that is not on your screen, so nothing moves there and your mouse and keyboard are yours. The capsule has a small live picture of the page. Click it to see more, and again to make it small. When Windfall asks something, it shows that part of the page with a ring around what it will press. It does not know the sites you are signed in to in your own browser. When one needs it, Windfall asks and opens the window for you to sign in, once; it never sees the password. The settings open that browser too, and sign you out of everything in it. A file it fetches for you ends up in your Downloads folder, and programs it leaves to you. It is for web pages: other programs are still used on your screen.
 
 ## Assistants
 
@@ -67,7 +71,7 @@ Antigravity and Claude Code have been tried with real requests. The others follo
 { "assistantCommand": "my-assistant --acp" }
 ```
 
-What goes to the assistant: what you said, the name of the window in front and its controls, the names of the other windows, the text you have selected, the text in the field you are writing in what you have asked Windfall to remember and the names of your saved routines, and the steps that are left when one of those gets stuck. When the question is about how something looks, or the window has few controls to read, a picture of it too. Passwords are left out, and so is everything in password managers, BankID, online banks and private browsing, the name of the window included.
+What goes to the assistant: what you said, the name of the window in front and its controls, the names of the other windows, the text you have selected, the text in the field you are writing in what you have asked Windfall to remember and the names of your saved routines, and the steps that are left when one of those gets stuck. When the question is about how something looks, or the window has few controls to read, a picture of it too. When it works in the background, the words of the pages it opens there, and a picture of one when the assistant asks for it. Passwords are left out, and so is everything in password managers, BankID, online banks and private browsing, the name of the window included.
 
 ### Use Windfall from other apps
 
@@ -81,7 +85,7 @@ Any other app that can use [MCP](https://modelcontextprotocol.io) servers works 
 - **It asks before it sends, pays, deletes, installs or runs something.** Buttons are judged in the same 25 languages and Norwegian, and a plain *OK* or *Yes* by the question next to it. You can choose to be asked only about the serious ones, or to have Windfall do nothing and just tell.
 - **A yes is a mouse click.** The question never takes the keyboard, so typing cannot answer it. It closes as a no on `Esc` or after a minute, and nothing else runs while it is open.
 - **Anything the assistant wants to do by other means**, such as running a command, changing a file or looking something up, is asked about first. Antigravity, Claude Code, Codex, Gemini CLI, Goose, OpenCode and Qwen Code are set to ask, also when you have told them to go on by themselves in your other work; the others follow their own settings. What they find harmless, such as reading a file, they can do without asking. If you have chosen to be asked only about the serious things, it may look things up without asking.
-- **Password fields and private windows are closed to it** in every mode.
+- **Password fields and private windows are closed to it** in every mode. In the background it leaves card numbers and one-time codes to you as well.
 - **It says what it saw.** Typed text and tick boxes are read back, and after a click the window is watched for a change. The assistant is told whether the result was seen.
 - **Your clipboard comes back** after a paste, with pictures, files and formatting.
 
@@ -91,10 +95,10 @@ Known limits: a button with no name and no telling id cannot be judged by its wo
 
 ```text
 src/Windfall.Core/     Safety rules, languages, everyday commands, and the connection to the assistants and other apps
-src/Windfall.Native/   Reading and pressing controls through Windows UI Automation, the keyboard and the clipboard
+src/Windfall.Native/   Reading and pressing controls through Windows UI Automation, the keyboard and the clipboard, and the browser in the background
 src/Windfall.Audio/    Microphone, speech recognition (Parakeet v3 and Silero VAD through sherpa-onnx), wake phrase
 src/Windfall.Daemon/   The program itself: capsule, pointer, guide and settings
-src/Windfall.Mcp/      The 16 tools an assistant can use, as an MCP server
+src/Windfall.Mcp/      The 17 tools an assistant can use, as an MCP server
 plugin/                The plugin for Google Antigravity
 scripts/pack.ps1       Makes the installer
 tests/                 dotnet test Windfall.sln -c Release

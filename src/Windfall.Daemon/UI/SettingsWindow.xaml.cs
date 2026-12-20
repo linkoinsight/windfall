@@ -39,6 +39,17 @@ public interface ISettingsHost
     void ShowApps();
 
     void ShowRoutines();
+
+    /// <summary>Whether there is a browser that Windfall can use in the background.</summary>
+    bool CanWorkBeside { get; }
+
+    /// <summary>The sites the user has signed in to there, or null when they have not opened it.</summary>
+    IReadOnlyList<string>? BrowserSignIns { get; }
+
+    /// <summary>Opens it where the user can see it, to sign in.</summary>
+    Task ShowBrowserAsync();
+
+    Task ClearBrowserAsync();
 }
 
 public partial class SettingsWindow : Window
@@ -96,6 +107,8 @@ public partial class SettingsWindow : Window
         Stays.IsChecked = config.KeepLeafOnScreen;
         Updates.IsChecked = config.KeepUpToDate;
         Starts.IsChecked = host.StartsWithWindows;
+        BrowserRow.Visibility = host.CanWorkBeside ? Visibility.Visible : Visibility.Collapsed;
+        ShowSignIns();
         _ready = true;
         if (any) Loaded += (_, _) => FetchModels();
 
@@ -307,4 +320,47 @@ public partial class SettingsWindow : Window
     private void OnRoutines(object sender, RoutedEventArgs e) => _host.ShowRoutines();
 
     private void OnApps(object sender, RoutedEventArgs e) => _host.ShowApps();
+
+    private async void OnBrowser(object sender, RoutedEventArgs e)
+    {
+        Browser.IsEnabled = false;
+        try
+        {
+            await _host.ShowBrowserAsync();
+            ShowSignIns();
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or System.ComponentModel.Win32Exception) { BrowserNote.Text = ex.Message; }
+        finally { Browser.IsEnabled = true; }
+    }
+
+    private async void OnClearBrowser(object sender, RoutedEventArgs e)
+    {
+        SignOut.IsEnabled = false;
+        try
+        {
+            await _host.ClearBrowserAsync();
+            ShowSignIns();
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { SignInsNote.Text = ex.Message; }
+        finally { SignOut.IsEnabled = true; }
+    }
+
+    private void ShowSignIns()
+    {
+        var sites = _host.BrowserSignIns;
+        SignInsRow.Visibility = sites is null ? Visibility.Collapsed : Visibility.Visible;
+        SignOut.Content = sites?.Count == 1 ? "Sign out" : "Sign out of all";
+        SignInsNote.Inlines.Clear();
+        if (sites is null or []) { SignInsNote.Inlines.Add("You may be signed in to sites there"); return; }
+        SignInsNote.Inlines.Add("Signed in to ");
+        var named = sites.Take(3).ToArray();
+        for (var i = 0; i < named.Length; i++)
+        {
+            if (i > 0) SignInsNote.Inlines.Add(i == sites.Count - 1 ? " and " : ", ");
+            var site = new System.Windows.Documents.Run(named[i]) { FontWeight = FontWeights.SemiBold };
+            site.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Ink");
+            SignInsNote.Inlines.Add(site);
+        }
+        if (sites.Count > 3) SignInsNote.Inlines.Add($" and {sites.Count - 3} more");
+    }
 }

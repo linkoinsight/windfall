@@ -159,6 +159,26 @@
                         </StackPanel>
                     </DockPanel>
                     <Rectangle Style="{StaticResource Between}"/>
+                    <StackPanel x:Name="BrowserRow">
+                        <DockPanel Style="{StaticResource Row}">
+                            <Button x:Name="Browser" Style="{StaticResource Side}" Content="Open" AutomationProperties.Name="Open the background browser" Click="OnBrowser"/>
+                            <StackPanel Style="{StaticResource Text}">
+                                <TextBlock Text="Background browser"/>
+                                <TextBlock x:Name="BrowserNote" Style="{StaticResource Why}" Text="For web pages Windfall uses while you work. It opens by itself when you need to sign in."/>
+                            </StackPanel>
+                        </DockPanel>
+                        <StackPanel x:Name="SignInsRow">
+                            <!-- A part of the row above. -->
+                            <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6" Margin="0,2,0,12" Padding="12,7,7,7">
+                                <Border.Background><SolidColorBrush Color="Gray" Opacity="0.06"/></Border.Background>
+                                <DockPanel>
+                                    <Button x:Name="SignOut" Style="{StaticResource Side}" Width="NaN" MinWidth="78" MinHeight="32" Padding="12,4" AutomationProperties.Name="Sign out of all sites in the background browser" Click="OnClearBrowser"/>
+                                    <TextBlock x:Name="SignInsNote" FontSize="13" Foreground="{DynamicResource Soft}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                                </DockPanel>
+                            </Border>
+                        </StackPanel>
+                        <Rectangle Style="{StaticResource Between}"/>
+                    </StackPanel>
                     <DockPanel Style="{StaticResource Row}">
                         <Button Style="{StaticResource Side}" Content="Choose" AutomationProperties.Name="Choose which other apps can use Windfall" Click="OnApps"/>
                         <StackPanel Style="{StaticResource Text}">

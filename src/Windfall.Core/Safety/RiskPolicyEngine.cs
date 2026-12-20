@@ -338,7 +338,7 @@ public sealed partial class RiskPolicyEngine
             found = RiskLexicon.MatchLabel(RiskLexicon.SplitIdentifier(autoId));
 
         if (found is { Tier: RiskTier.Destructive } || DestructiveControlRegex.IsMatch(combined))
-            return (RiskTier.Destructive, "This may delete something, cost money or be impossible to undo.");
+            return (RiskTier.Destructive, RiskLexicon.Consequence(found is { Tier: RiskTier.Destructive } risky ? risky.Word : null));
 
         if (RiskLexicon.IsPlainYes(safeLabel))
         {
@@ -346,6 +346,8 @@ public sealed partial class RiskPolicyEngine
                 return (RiskTier.Elevated, $"The question that “{label}” answers could not be read.");
             if (RiskLexicon.MatchDialogText(context.NearbyText) is { } asked)
                 return (asked.Tier, $"“{label}” answers a question about “{asked.Word}”.");
+            if (RiskLexicon.AsksForAccess(context.NearbyText))
+                return (RiskTier.Elevated, "This lets somebody in to an account of yours, or tells them who you are.");
         }
         else if (RiskLexicon.IsApproval(safeLabel) && RiskLexicon.IsCookieNotice(context.NearbyText))
         {

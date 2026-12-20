@@ -1,5 +1,6 @@
 {
   "en": {
+    "background": ["in the background", "in background"],
     "polite": ["can you", "could you", "would you", "will you", "please", "go ahead and", "i want you to", "i'd like you to", "just", "now"],
     "and": ["and", "then", "and then"],
     "unfinished": ["a", "an", "the", "to", "without", "in", "on", "at", "for", "with", "from", "into", "of", "by", "my", "your", "this", "that", "which", "if", "whether", "about", "like", "as", "and", "or", "but", "because", "so"],
@@ -19,6 +20,7 @@
     }
   },
   "sv": {
+    "background": ["i bakgrunden"],
     "polite": ["kan du", "skulle du kunna", "kan ni", "snälla", "vänligen", "jag vill att du", "var snäll och", "bara", "nu"],
     "and": ["och", "sen", "och sen", "sedan", "och sedan"],
     "unfinished": ["en", "ett", "att", "till", "utan", "i", "på", "vid", "för", "med", "från", "av", "min", "mitt", "din", "ditt", "den", "det", "som", "om", "och", "eller", "men", "eftersom"],
@@ -39,6 +41,7 @@
     }
   },
   "no": {
+    "background": ["i bakgrunnen"],
     "polite": ["kan du", "vær så snill å", "vennligst", "jeg vil at du"], "and": ["og", "så"], "unfinished": ["en", "et", "å", "til", "uten", "i", "på", "for", "med", "fra", "av", "og", "eller", "men"],
     "open": ["åpne", "start"], "switch": ["bytt til", "gå til"], "click": ["klikk på", "trykk på", "velg"], "type": ["skriv"], "search": ["søk etter"],
     "saveAs": ["lagre det du gjorde som", "lagre rutinen som", "lagre det som en rutine som heter", "lagre det som rutinen"],
@@ -50,6 +53,7 @@
     }
   },
   "da": {
+    "background": ["i baggrunden"],
     "polite": ["kan du", "vær venlig at", "venligst", "jeg vil have dig til at"], "and": ["og", "så"], "unfinished": ["en", "et", "at", "til", "uden", "i", "på", "for", "med", "fra", "af", "og", "eller", "men"],
     "open": ["åbn", "start"], "switch": ["skift til", "gå til"], "click": ["klik på", "tryk på", "vælg"], "type": ["skriv"], "search": ["søg efter"],
     "saveAs": ["gem det du gjorde som", "gem rutinen som", "gem det som en rutine der hedder", "gem det som rutinen"],
@@ -61,6 +65,7 @@
     }
   },
   "fi": {
+    "background": ["taustalla"],
     "polite": ["voitko", "voisitko", "ole hyvä ja", "ole kiltti ja"], "and": ["ja", "sitten"], "unfinished": ["ja", "tai", "mutta", "että", "jos", "kun", "ilman"],
     "open": ["avaa", "käynnistä"], "switch": ["vaihda", "siirry"], "click": ["napsauta", "klikkaa", "paina", "valitse"], "type": ["kirjoita"], "search": ["etsi", "hae"],
     "saveAs": ["tallenna rutiini nimellä", "tallenna rutiiniksi nimellä", "tallenna rutiiniksi"],
@@ -72,6 +77,7 @@
     }
   },
   "de": {
+    "background": ["im hintergrund"],
     "polite": ["kannst du", "könntest du", "können sie", "könnten sie", "bitte", "ich möchte dass du"], "and": ["und", "dann", "und dann"], "unfinished": ["ein", "eine", "einen", "der", "die", "das", "zu", "ohne", "in", "auf", "an", "für", "mit", "von", "aus", "mein", "meine", "und", "oder", "aber", "weil", "dass", "wenn"],
     "open": ["öffne", "öffnen sie", "starte"], "openEnd": ["öffnen", "starten", "aufmachen"], "switch": ["wechsle zu", "wechsel zu", "gehe zu", "geh zu"], "click": ["klicke auf", "klick auf", "klicken sie auf", "drücke", "drück", "wähle"], "type": ["schreibe", "schreib", "tippe"], "search": ["suche nach", "such nach", "google"],
     "saveAs": ["speichere die routine als", "speicher die routine als", "speichern sie die routine als", "speichere das als routine namens", "speicher das als routine namens", "speichere das als routine", "speicher das als routine"],
@@ -83,6 +89,7 @@
     }
   },
   "nl": {
+    "background": ["op de achtergrond", "in de achtergrond"],
     "polite": ["kun je", "kan je", "kunt u", "alsjeblieft", "alstublieft", "ik wil dat je"], "and": ["en", "dan", "en dan"], "unfinished": ["een", "de", "het", "te", "zonder", "in", "op", "voor", "met", "van", "uit", "en", "of", "maar", "dat", "als"],
     "open": ["open", "start"], "openEnd": ["openen"], "switch": ["ga naar", "schakel naar", "wissel naar"], "click": ["klik op", "druk op", "selecteer"], "type": ["typ", "schrijf"], "search": ["zoek naar", "zoek"],
     "saveAs": ["sla de routine op als", "bewaar de routine als", "sla dat op als routine met de naam", "sla dat op als routine"],
@@ -94,6 +101,7 @@
     }
   },
   "fr": {
+    "background": ["en arrière-plan", "en tâche de fond"],
     "polite": ["peux-tu", "peux tu", "tu peux", "pouvez-vous", "pouvez vous", "pourrais-tu", "pourriez-vous", "s'il te plaît", "s'il vous plaît", "je veux que tu"], "and": ["et", "puis", "et puis", "ensuite"], "unfinished": ["un", "une", "le", "la", "les", "des", "à", "sans", "dans", "sur", "pour", "avec", "de", "du", "mon", "ma", "mes", "que", "si", "et", "ou", "mais"],
     "open": ["ouvre", "ouvrez", "ouvrir", "lance", "lancez", "démarre"], "switch": ["va sur", "va à", "passe à", "passe sur", "aller à"], "click": ["clique sur", "cliquez sur", "cliquer sur", "appuie sur", "appuyez sur", "sélectionne"], "type": ["écris", "écrivez", "écrire", "tape", "tapez"], "search": ["cherche", "recherche", "cherchez", "recherchez"],
     "saveAs": ["enregistre la routine sous le nom de", "enregistre la routine sous le nom", "enregistrez la routine sous le nom", "enregistre la routine comme", "enregistre ça comme routine nommée", "enregistre ça comme routine"],
@@ -105,6 +113,7 @@
     }
   },
   "es": {
+    "background": ["en segundo plano"],
     "polite": ["puedes", "podrías", "puede", "por favor", "quiero que"], "and": ["y", "luego", "y luego", "después"], "unfinished": ["un", "una", "el", "la", "los", "las", "a", "sin", "en", "para", "con", "de", "del", "mi", "tu", "que", "si", "y", "o", "pero", "porque"],
     "open": ["abre", "abra", "abrir", "inicia"], "switch": ["cambia a", "ve a", "ir a"], "click": ["haz clic en", "haga clic en", "pulsa", "presiona", "selecciona"], "type": ["escribe", "escriba", "escribir"], "search": ["busca", "buscar"],
     "saveAs": ["guarda la rutina como", "guarde la rutina como", "guarda eso como rutina llamada", "guarda eso como rutina"], "notVerb": ["cerca de", "cerca del", "cerca hay", "cerca está", "cerca estoy"],
@@ -116,6 +125,7 @@
     }
   },
   "pt": {
+    "background": ["em segundo plano"],
     "polite": ["podes", "pode", "você pode", "poderia", "por favor", "quero que"], "and": ["e", "depois", "e depois"], "unfinished": ["um", "uma", "o", "a", "os", "as", "sem", "em", "no", "na", "para", "com", "de", "do", "da", "meu", "minha", "que", "se", "e", "ou", "mas"],
     "open": ["abre", "abra", "abrir", "inicia", "inicie"], "switch": ["muda para", "mude para", "vai para", "vá para"], "click": ["clica em", "clica no", "clica na", "clique em", "clique no", "clique na", "carrega em", "carrega no", "carrega na", "pressione", "seleciona", "selecione"], "type": ["escreve", "escreva", "escrever", "digite"], "search": ["procura por", "procura", "pesquisa", "pesquise", "busque"],
     "saveAs": ["guarda a rotina como", "guarde a rotina como", "salva a rotina como", "salve a rotina como"],
@@ -127,6 +137,7 @@
     }
   },
   "it": {
+    "background": ["in background", "in secondo piano", "in sottofondo"],
     "polite": ["puoi", "potresti", "può", "per favore", "per piacere", "voglio che tu"], "and": ["e", "poi", "e poi"], "unfinished": ["un", "una", "il", "lo", "la", "i", "gli", "le", "a", "senza", "in", "su", "per", "con", "di", "del", "della", "mio", "mia", "che", "se", "e", "o", "ma"],
     "open": ["apri", "apra", "aprire", "avvia"], "switch": ["passa a", "passa al", "passa alla", "vai a", "vai al", "vai alla", "vai su", "vai sul", "vai sulla"], "click": ["clicca su", "clicca sul", "clicca sulla", "fai clic su", "fai clic sul", "fai clic sulla", "premi", "seleziona"], "type": ["scrivi", "scrivere", "digita"], "search": ["cerca", "cercare"],
     "saveAs": ["salva la routine come", "salvalo come routine chiamata", "salvalo come routine"],
@@ -138,6 +149,7 @@
     }
   },
   "ro": {
+    "background": ["în fundal"],
     "polite": ["poți să", "ai putea să", "te rog", "vă rog", "vreau să"], "and": ["și", "apoi", "și apoi"], "unfinished": ["un", "o", "la", "fără", "în", "pe", "pentru", "cu", "de", "din", "că", "dacă", "și", "sau", "dar"],
     "open": ["deschide", "deschideți", "pornește"], "switch": ["treci la", "du-te la", "mergi la"], "click": ["apasă pe", "apasă", "dă clic pe", "fă clic pe", "selectează"], "type": ["scrie", "tastează"], "search": ["caută"],
     "saveAs": ["salvează rutina ca"],
@@ -149,6 +161,7 @@
     }
   },
   "pl": {
+    "background": ["w tle"],
     "polite": ["czy możesz", "możesz", "czy mógłbyś", "czy mogłabyś", "proszę", "chcę żebyś"], "and": ["i", "potem", "a potem", "następnie"], "unfinished": ["do", "bez", "w", "na", "dla", "z", "ze", "od", "mój", "moja", "że", "jeśli", "i", "lub", "albo", "ale"],
     "open": ["otwórz", "uruchom", "włącz"], "switch": ["przejdź do", "przełącz na", "idź do"], "click": ["kliknij w", "kliknij na", "kliknij", "naciśnij", "wybierz"], "type": ["napisz", "wpisz"], "search": ["wyszukaj", "szukaj", "znajdź"],
     "saveAs": ["zapisz rutynę jako", "zapisz to jako rutynę"],
@@ -160,6 +173,7 @@
     }
   },
   "cs": {
+    "background": ["na pozadí", "v pozadí"],
     "polite": ["můžeš", "mohl bys", "mohla bys", "můžete", "prosím", "chci abys"], "and": ["a", "pak", "a pak", "potom"], "unfinished": ["do", "bez", "v", "na", "pro", "s", "z", "od", "můj", "moje", "že", "jestli", "a", "nebo", "ale"],
     "open": ["otevři", "otevřete", "spusť"], "switch": ["přepni na", "jdi na", "přejdi na"], "click": ["klikni na", "klikněte na", "stiskni", "vyber"], "type": ["napiš", "napište"], "search": ["vyhledej", "hledej", "najdi"],
     "saveAs": ["ulož rutinu jako", "ulož to jako rutinu"],
@@ -171,6 +185,7 @@
     }
   },
   "sk": {
+    "background": ["na pozadí", "v pozadí"],
     "polite": ["môžeš", "mohol by si", "môžete", "prosím", "chcem aby si"], "and": ["a", "potom", "a potom"], "unfinished": ["do", "bez", "v", "na", "pre", "s", "z", "od", "môj", "moja", "že", "ak", "a", "alebo", "ale"],
     "open": ["otvor", "otvorte", "spusti"], "switch": ["prepni na", "choď na", "prejdi na"], "click": ["klikni na", "stlač", "vyber"], "type": ["napíš", "napíšte"], "search": ["vyhľadaj", "hľadaj", "nájdi"],
     "saveAs": ["ulož rutinu ako", "ulož to ako rutinu"],
@@ -182,6 +197,7 @@
     }
   },
   "hu": {
+    "background": ["a háttérben", "háttérben"],
     "polite": ["tudnád", "meg tudnád", "kérlek", "légy szíves", "szeretném ha"], "and": ["és", "majd", "aztán"], "unfinished": ["egy", "a", "az", "és", "vagy", "de", "hogy", "ha", "nélkül"],
     "open": ["nyisd meg a", "nyisd meg az", "nyisd meg", "indítsd el a", "indítsd el az", "indítsd el"], "switch": ["válts a", "válts az", "válts", "menj a", "menj az"], "click": ["kattints a", "kattints az", "kattints", "válaszd a", "válaszd az"], "type": ["írd be hogy", "írd be", "írd"], "search": ["keresd meg", "keress rá"],
     "saveAs": ["mentsd el a rutint mint", "mentsd el a rutint ezen a néven"],
@@ -193,6 +209,7 @@
     }
   },
   "hr": {
+    "background": ["u pozadini"],
     "polite": ["možeš li", "možete li", "molim te", "molim vas", "želim da"], "and": ["i", "zatim", "onda", "pa"], "unfinished": ["do", "bez", "u", "na", "za", "s", "sa", "iz", "od", "moj", "moja", "da", "ako", "i", "ili", "ali"],
     "open": ["otvori", "otvorite", "pokreni"], "switch": ["prebaci na", "idi na", "pređi na"], "click": ["klikni na", "pritisni", "odaberi", "izaberi"], "type": ["napiši", "upiši"], "search": ["pretraži", "traži", "potraži"],
     "saveAs": ["spremi rutinu kao", "spremi to kao rutinu"],
@@ -204,6 +221,7 @@
     }
   },
   "sl": {
+    "background": ["v ozadju"],
     "polite": ["ali lahko", "lahko", "prosim", "želim da"], "and": ["in", "potem", "nato"], "unfinished": ["do", "brez", "v", "na", "za", "s", "z", "iz", "od", "moj", "moja", "da", "če", "in", "ali", "ampak"],
     "open": ["odpri", "odprite", "zaženi"], "switch": ["preklopi na", "pojdi na"], "click": ["klikni na", "klikni", "pritisni", "izberi"], "type": ["napiši", "vpiši"], "search": ["poišči", "išči"],
     "saveAs": ["shrani rutino kot", "shrani to kot rutino"],
@@ -215,6 +233,7 @@
     }
   },
   "bg": {
+    "background": ["на заден план", "във фонов режим"],
     "polite": ["можеш ли да", "бихте ли", "моля", "искам да"], "and": ["и", "после", "след това"], "unfinished": ["до", "без", "в", "на", "за", "с", "от", "че", "ако", "и", "или", "но"],
     "open": ["отвори", "отворете", "стартирай", "пусни"], "switch": ["премини към", "отиди на", "отиди в"], "click": ["кликни на", "кликни върху", "натисни", "избери"], "type": ["напиши", "въведи"], "search": ["търси", "потърси"],
     "saveAs": ["запази рутината като"],
@@ -226,6 +245,7 @@
     }
   },
   "el": {
+    "background": ["στο παρασκήνιο"],
     "polite": ["μπορείς να", "θα μπορούσες να", "μπορείτε να", "παρακαλώ", "σε παρακαλώ", "θέλω να"], "and": ["και", "μετά", "και μετά"], "unfinished": ["ένα", "μια", "το", "τη", "την", "τον", "στο", "στη", "στην", "στον", "χωρίς", "για", "με", "από", "ότι", "αν", "και", "ή", "αλλά"],
     "open": ["άνοιξε το", "άνοιξε τη", "άνοιξε την", "άνοιξε τον", "άνοιξε", "ανοίξτε", "ξεκίνα"], "switch": ["πήγαινε στο", "πήγαινε στον", "πήγαινε στην", "πήγαινε στη", "άλλαξε στο"], "click": ["κάνε κλικ στο", "κάνε κλικ στον", "κάνε κλικ στη", "κάνε κλικ στην", "πάτησε το", "πάτησε τον", "πάτησε τη", "πάτησε την", "πάτησε", "επίλεξε"], "type": ["γράψε", "πληκτρολόγησε"], "search": ["ψάξε για", "ψάξε", "αναζήτησε"],
     "saveAs": ["αποθήκευσε τη ρουτίνα ως"],
@@ -237,6 +257,7 @@
     }
   },
   "et": {
+    "background": ["taustal"],
     "polite": ["kas sa saaksid", "kas sa võiksid", "palun"], "and": ["ja", "siis", "seejärel"], "unfinished": ["ja", "või", "aga", "et", "kui", "ilma"],
     "open": ["ava", "avage", "käivita"], "switch": ["mine", "lülitu"], "click": ["klõpsa", "vajuta", "vali"], "type": ["kirjuta", "sisesta"], "search": ["otsi"],
     "saveAs": ["salvesta rutiin nimega"],
@@ -248,6 +269,7 @@
     }
   },
   "lv": {
+    "background": ["fonā"],
     "polite": ["vai tu vari", "vai vari", "lūdzu"], "and": ["un", "tad", "pēc tam"], "unfinished": ["un", "vai", "bet", "ka", "ja", "bez", "uz", "ar", "no"],
     "open": ["atver", "atveriet", "palaid"], "switch": ["pārslēdzies uz", "ej uz"], "click": ["noklikšķini uz", "klikšķini uz", "nospied", "izvēlies"], "type": ["raksti", "uzraksti", "ieraksti"], "search": ["meklē", "sameklē"],
     "saveAs": ["saglabā rutīnu kā"],
@@ -259,6 +281,7 @@
     }
   },
   "lt": {
+    "background": ["fone", "fono režimu"],
     "polite": ["ar gali", "ar galėtum", "prašau"], "and": ["ir", "tada", "paskui"], "unfinished": ["ir", "arba", "bet", "kad", "jei", "be", "į", "su", "iš"],
     "open": ["atidaryk", "atidarykite", "paleisk"], "switch": ["pereik į", "perjunk į", "eik į"], "click": ["spustelėk", "paspausk", "pasirink"], "type": ["parašyk", "rašyk", "įrašyk"], "search": ["ieškok", "surask"],
     "saveAs": ["išsaugok rutiną kaip"],
@@ -270,6 +293,7 @@
     }
   },
   "ru": {
+    "background": ["в фоне", "в фоновом режиме"],
     "polite": ["можешь", "ты можешь", "не мог бы ты", "пожалуйста", "я хочу чтобы ты"], "and": ["и", "потом", "а потом", "затем"], "unfinished": ["до", "без", "в", "на", "для", "с", "из", "от", "что", "если", "и", "или", "но"],
     "open": ["открой", "откройте", "запусти"], "switch": ["переключись на", "перейди на", "перейди в"], "click": ["нажми на", "нажми", "кликни на", "выбери"], "type": ["напиши", "введи", "напечатай"], "search": ["найди", "поищи", "ищи"],
     "saveAs": ["сохрани рутину как", "сохраните рутину как", "сохрани это как рутину"],
@@ -281,6 +305,7 @@
     }
   },
   "uk": {
+    "background": ["у фоні", "в фоні", "у фоновому режимі", "в фоновому режимі"],
     "polite": ["можеш", "ти можеш", "чи не міг би ти", "будь ласка", "я хочу щоб ти"], "and": ["і", "та", "потім", "а потім"], "unfinished": ["до", "без", "в", "у", "на", "для", "з", "від", "що", "якщо", "і", "та", "або", "але"],
     "open": ["відкрий", "відкрийте", "запусти"], "switch": ["перейди на", "перейди до", "перемкнись на"], "click": ["натисни на", "натисни", "клікни на", "вибери"], "type": ["напиши", "введи", "надрукуй"], "search": ["знайди", "пошукай", "шукай"],
     "saveAs": ["збережи рутину як", "збережіть рутину як"],
@@ -292,6 +317,7 @@
     }
   },
   "mt": {
+    "background": ["fl-isfond"],
     "polite": ["tista'", "tista", "jekk jogħġbok"], "and": ["u", "imbagħad"], "unfinished": ["u", "jew", "imma", "li", "jekk", "mingħajr"],
     "open": ["iftaħ"], "switch": ["mur fuq"], "click": ["agħfas", "ikklikkja fuq"], "type": ["ikteb"], "search": ["fittex"],
     "saveAs": ["issejvja r-rutina bħala"],

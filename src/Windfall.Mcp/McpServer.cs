@@ -104,6 +104,7 @@ public sealed class McpStdioServer
             "desktop_inspect" => await HandleInspectAsync(args, ct),
             "desktop_screenshot" => await HandleScreenshotAsync(args, ct),
             "desktop_act_batch" => await ForwardTextAsync(IpcMethods.ActBatch, args, ct),
+            "desktop_background_browser" => await HandleBesideAsync(args, ct),
             "desktop_overlay_guide" => await ForwardTextAsync(IpcMethods.OverlayGuide, args, ct),
             "desktop_overlay_clear" => await ForwardTextAsync(IpcMethods.OverlayClear, args, ct),
             "desktop_show_card" => await ForwardTextAsync(IpcMethods.ShowHudCard, args, ct),
@@ -177,6 +178,15 @@ public sealed class McpStdioServer
         };
     }
 
+    private async Task<JsonObject> HandleBesideAsync(JsonObject args, CancellationToken ct)
+    {
+        var resp = await _pipe.CallAsync(IpcMethods.WebBeside, args, ct);
+        if (!resp.Ok || IpcSerializer.FromNode<WebResult>(resp.Result) is not { } result) return ToolError(resp.Error ?? "The background browser gave no answer.");
+        var content = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = result.Text });
+        if (result.PictureBase64 is { Length: > 0 } picture) content.Add(new JsonObject { ["type"] = "image", ["data"] = picture, ["mimeType"] = "image/jpeg" });
+        return new JsonObject { ["content"] = content, ["isError"] = !result.Succeeded };
+    }
+
     private async Task<JsonObject> ForwardTextAsync(string ipcMethod, JsonObject args, CancellationToken ct)
     {
         var resp = await _pipe.CallAsync(ipcMethod, args, ct);
@@ -233,6 +243,10 @@ public sealed class McpStdioServer
         Tool("desktop_act_batch",
             "Execute an atomic batch of high-speed Windows UI actions (2ms Direct UIA InvokeOrClickId / ClickSemantic / SetValueOrType without hijacking physical mouse, OpenOrFocusApp, OpenUrl, SnapWindow, KeyCombo, Scroll, Drag) with 60fps AI Virtual Cursor feedback and Tiered Safety. Send targetName along with elementId: if they do not belong together nothing is done. Each outcome has verified (true = read back and right, false = not seen, null = could not be checked); unconfirmed counts the steps whose effect was not seen. When a step is refused or not seen, inspect the window again instead of repeating it, and do not report it as done.",
             """{"type":"object","required":["steps"],"properties":{"intentSummary":{"type":"string"},"dryRunOverride":{"type":"boolean","description":"Force preview without executing real input."},"workspacePath":{"type":"string"},"steps":{"type":"array","items":{"type":"object","required":["kind"],"properties":{"kind":{"type":"string","enum":["ClickId","InvokeOrClickId","ClickSemantic","DoubleClickId","RightClickId","HoverId","ClickXy","DoubleClickXy","RightClickXy","HoverXy","TypeText","SetValueOrType","KeyCombo","Scroll","Drag","FocusWindow","OpenOrFocusApp","OpenUrl","LaunchApp","SnapWindow","WaitMs","WaitUiChange"]},"elementId":{"type":"integer","description":"Number from desktop_inspect or the prompt."},"targetName":{"type":"string","description":"Control label or synonym for ClickSemantic, or process hint for OpenOrFocusApp."},"controlType":{"type":"string"},"x":{"type":"integer"},"y":{"type":"integer"},"toX":{"type":"integer"},"toY":{"type":"integer"},"text":{"type":"string"},"value":{"type":"string"},"url":{"type":"string","description":"URL or domain for OpenUrl (e.g. https://youtube.com)."},"keys":{"type":"string","description":"e.g. Ctrl+S, Alt+Tab, Enter, Win+E"},"scrollDelta":{"type":"integer","description":"Negative scrolls down (e.g. -360)."},"windowHandle":{"type":"integer"},"appOrTitle":{"type":"string"},"snap":{"type":"string","enum":["Left","Right","TopLeft","TopRight","BottomLeft","BottomRight","Maximize","Minimize","Restore","Center"]},"timeoutMs":{"type":"integer"},"clearFirst":{"type":"boolean"},"openNewTabIfRunning":{"type":"boolean"}}}}}}"""),
+
+        Tool("desktop_background_browser",
+            "Use web pages in Windfall's own browser, which is not on the user's screen: they go on working and nothing there moves. Use it when they ask for something to be done in the background or meanwhile, and to read several pages. It is not signed in to the sites they use in their own browser; do a sign_in step when a page needs it, and only the user signs in. Every call gives the page as text with [numbers]: press, type and choose take the number in id, with name as written there. Windfall asks the user itself before paying, sending or deleting. Say nothing is done unless the page shows it.",
+            """{"type":"object","required":["steps"],"properties":{"label":{"type":"string","description":"A few words on what it is about, in the user's language. Shown to them."},"steps":{"type":"array","items":{"type":"object","required":["do"],"properties":{"do":{"type":"string","enum":["open","press","type","choose","key","scroll","back","wait","read","sign_in"]},"url":{"type":"string","description":"For open, and for sign_in when it is another page than the one that is open."},"id":{"type":"integer","description":"Number from the latest description of the page."},"name":{"type":"string","description":"What the control with that number is called."},"text":{"type":"string","description":"What to type, or the choice to take in a list."},"enter":{"type":"boolean","default":false,"description":"Press Enter after typing."},"key":{"type":"string","description":"Enter, Tab, Escape, Space, ArrowDown and the like."},"screens":{"type":"number","default":1,"description":"How far to scroll down. Below zero is up."}}}},"whole":{"type":"boolean","default":false,"description":"Describe the whole page and not only what is in view."},"picture":{"type":"boolean","default":false,"description":"Send a picture of the page too, when how it looks matters."},"workspacePath":{"type":"string"}}}"""),
 
         Tool("desktop_overlay_guide",
             "AUTO-ADVANCING GUIDE MODE (Read-Only): Draw glowing numbered step rings, boxes, and callouts on screen without moving the mouse. When autoAdvanceSteps=true, Windfall automatically advances from Step 1 to Step 2 as the user clicks!",

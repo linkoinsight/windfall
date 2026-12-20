@@ -130,6 +130,13 @@ public sealed class NativeAndAudioTests
         Assert.True(sw.ElapsedMilliseconds < 50);
     }
 
+    [Theory]
+    [InlineData("Search Google for trains to Malmö", true)]
+    [InlineData("Search Google for trains to Malmö in the background", false)]
+    [InlineData("Sök efter tåg till Malmö i bakgrunden", false)]
+    [InlineData("Im Hintergrund suche nach Zügen nach Wien", false)]
+    public void WhatIsForTheBackground_DoesNotComeUpOnTheScreen(string said, bool isDoneHere) => Assert.Equal(isDoneHere, LocalIntentRouter.TryMatch(said) is not null);
+
     [Fact]
     public void LocalIntentRouter_ResolvesBilingualSwedishUiaControls_Directly()
     {

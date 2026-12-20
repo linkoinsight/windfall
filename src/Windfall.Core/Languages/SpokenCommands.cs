@@ -12,7 +12,7 @@ public static class SpokenCommands
 
     private sealed record Language(
         string[] Polite, string[] And, string[] Unfinished, string[] Open, string[]? OpenEnd, string[] Switch, string[] Click, string[] Type, string[] Search,
-        Dictionary<string, string[]> Say, string[]? NotVerb = null, string[]? SaveAs = null);
+        Dictionary<string, string[]> Say, string[]? NotVerb = null, string[]? SaveAs = null, string[]? Background = null);
 
     private static readonly IReadOnlyDictionary<string, Language> All = Load();
 
@@ -37,6 +37,7 @@ public static class SpokenCommands
     private static readonly string[][] PressEnter = Phrases(l => l.Say.GetValueOrDefault("press enter", []));
     private static readonly string[][] Renames = Phrases(l => l.Say.GetValueOrDefault(Rename, []));
     private static readonly string[][] SaveAs = Phrases(l => l.SaveAs ?? []);
+    private static readonly string[][] Background = Phrases(l => l.Background ?? []);
     private static readonly HashSet<string> Unfinished = All.Values.SelectMany(l => l.Unfinished).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The languages with everyday commands of their own, as two-letter codes.</summary>
@@ -133,6 +134,13 @@ public static class SpokenCommands
 
     /// <summary>The name in "save the routine as morning report", or null. "Save that as draft" can just as well be about the document in front, and is for the assistant to judge.</summary>
     public static string? RoutineName(string? transcript) => After(SaveAs, transcript);
+
+    /// <summary>True for "search for trains in the background", which is not to come up on the screen.</summary>
+    public static bool AsksForBackground(string? transcript)
+    {
+        var words = Letters.Words(transcript);
+        return Enumerable.Range(0, words.Count).Any(at => Background.Any(phrase => StartsWith(words, at, phrase)));
+    }
 
     private static string? After(string[][] beginnings, string? transcript)
     {

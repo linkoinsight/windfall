@@ -19,6 +19,7 @@ using Windfall.Core.Models;
 using Windfall.Core.Safety;
 using Windfall.Daemon.Ipc;
 using Windfall.Daemon.UI;
+using Windfall.Native.Beside;
 using Windfall.Native.Capture;
 using Windfall.Native.Hooks;
 using Windfall.Native.Input;
@@ -39,7 +40,7 @@ public partial class App : Application, ISettingsHost
     private Updates? _updates;
     private WindfallConfig _config = new();
     private SafetyMode _safetyMode = SafetyMode.TieredLive;
-    private AgentVisualState _visualState = AgentVisualState.Idle;
+    private volatile AgentVisualState _visualState = AgentVisualState.Idle;
     private string? _lastInterruptReason;
 
     private ElementRegistry _registry = null!;
@@ -57,6 +58,12 @@ public partial class App : Application, ISettingsHost
     private VoiceSessionController _voice = null!;
     private AssistantDesk _assistant = null!;
     private WindfallPipeServer _pipeServer = null!;
+    private WebBeside _beside = null!;
+    private volatile WebView? _seen;
+    private int _isSeenNew, _besideNow;
+    private volatile string _besideWhat = "";
+    // Goes off when everything is stopped, for work that another program has asked for.
+    private CancellationTokenSource _halt = new();
 
     private CapsuleWindow _capsule = null!;
     private PointerWindow _pointer = null!;
@@ -129,6 +136,22 @@ public partial class App : Application, ISettingsHost
         _inputGuard = new GlobalInputGuard(_config.DoubleEscWindowMs, _config.HumanInterruptMouseDeltaPx) { Talk = TalkKeys };
         _executor = new InputExecutor(_registry, _inspector, _capturer, _riskEngine, _inputGuard, _audit, _macros);
 
+        _beside = new WebBeside(_riskEngine, _audit, WindfallPaths.BrowserDir)
+        {
+            IsStopped = () => _inputGuard.IsEmergencyStopped,
+            Asks = (question, ct) => AskAloneAsync(question, AgentVisualState.Acting, ct),
+            Looks = view =>
+            {
+                // The last picture of a page may come when something is being done on the screen already.
+                if (view is not null && _besideNow == 0 && _visualState == AgentVisualState.Acting) return;
+                // Only the latest one is worth drawing.
+                _seen = view;
+                if (Interlocked.Exchange(ref _isSeenNew, 1) == 0)
+                    Dispatcher.BeginInvoke(() => { Interlocked.Exchange(ref _isSeenNew, 0); if (_besideNow > 0 || _visualState != AgentVisualState.Acting) _capsule.ShowPage(_seen); }, System.Windows.Threading.DispatcherPriority.Background);
+            },
+            Waits = isWaiting => { if (!_inputGuard.IsEmergencyStopped) Say(Face.Working, isWaiting ? "Waiting for you to sign in" : _besideWhat); }
+        };
+
         _tts = new LocalTtsEngine { Enabled = _config.EnableLocalTts };
         _apps = new InstalledApps();
         _voice = new VoiceSessionController(_tts, new WakePhrase(_config.WakePhrase, _config.WakeHeardAs), _config.EnableWakeWord)
@@ -151,6 +174,7 @@ public partial class App : Application, ISettingsHost
             IsStopped = () => _inputGuard.IsEmergencyStopped && !_stoppedByVoice,
             WorkingOn = () => Volatile.Read(ref _work)?.Text,
             StaysOnScreen = _config.KeepLeafOnScreen,
+            IsPageFolded = _config.FoldBackgroundPage,
             Spot = _config.CapsuleAt is [var x, var y] ? new Point(x, y) : null
         };
 
@@ -187,7 +211,10 @@ public partial class App : Application, ISettingsHost
             // What has been taken back ends while the next thing is already being thought about.
             if (state == AgentVisualState.Idle && _visualState is not (AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation)) return;
             _visualState = state;
-            if (state == AgentVisualState.Acting) Say(Face.Working, text);
+            if (state != AgentVisualState.Acting) return;
+            // What is done on the screen has nothing to do with the page in the background.
+            if (_besideNow == 0) { _seen = null; _ = Dispatcher.BeginInvoke(() => _capsule.ShowPage(null)); }
+            Say(Face.Working, text);
         };
 
         _inputGuard.PhysicalLeftClickObserved += (x, y) => Dispatcher.BeginInvoke(() => _overlay.NotifyPhysicalClick(x, y));
@@ -204,6 +231,7 @@ public partial class App : Application, ISettingsHost
             _visualState = AgentVisualState.EmergencyStopped;
             Interlocked.Exchange(ref _routine, null)?.Cancel();
             _assistant.Cancel();
+            Interlocked.Exchange(ref _halt, new CancellationTokenSource()).Cancel();
             _tts.Stop();
             Dispatcher.BeginInvoke(() =>
             {
@@ -267,6 +295,7 @@ public partial class App : Application, ISettingsHost
         _capsule.ResumeClicked += Resume;
         _capsule.LeafClicked += () => _ = Task.Run(ToggleListeningAsync);
         _capsule.Dismissed += () => _overlay.Clear();
+        _capsule.PageFolded += folded => Change(c => c with { FoldBackgroundPage = folded }, nameof(WindfallConfig.FoldBackgroundPage));
         _capsule.Moved += at => Change(c => c with { CapsuleAt = [Math.Round(at.X, 4), Math.Round(at.Y, 4)] }, nameof(WindfallConfig.CapsuleAt));
         _overlay.StepChanged += (lead, text) => _capsule.Say(Face.Guide, text, lead: lead);
         _overlay.Ended += done =>
@@ -645,14 +674,22 @@ public partial class App : Application, ISettingsHost
         // Looking things up changes nothing, and the user has chosen to be asked only about what does.
         if (_safetyMode == SafetyMode.FullLive && step.Kind is "read" or "search" or "fetch") return Log(true, "not asked about in this mode");
 
+        var yes = await AskAloneAsync(PlainWords.Ask(name, step), AgentVisualState.Thinking, ct);
+        return Log(yes, yes ? "the user said yes" : "no yes");
+    }
+
+    /// <summary>Asks about something that is done elsewhere than on the screen, while nothing moves there.</summary>
+    /// <param name="after">What goes on again when it has been answered.</param>
+    private async Task<bool> AskAloneAsync(Question question, AgentVisualState after, CancellationToken ct)
+    {
         var yes = await _executor.AskAloneAsync(async () =>
         {
             _visualState = AgentVisualState.AwaitingConfirmation;
-            try { return await AskOnScreenAsync(PlainWords.Ask(name, step), ct); }
-            finally { if (_visualState == AgentVisualState.AwaitingConfirmation) _visualState = AgentVisualState.Thinking; }
+            try { return await AskOnScreenAsync(question, ct); }
+            finally { if (_visualState == AgentVisualState.AwaitingConfirmation) _visualState = after; }
         }, ct);
         if (!yes && !ct.IsCancellationRequested) _saidNo = true;
-        return Log(yes, yes ? "the user said yes" : "no yes");
+        return yes;
     }
 
     /// <summary>Asks on the screen and waits for a click. What has been stopped already is not asked about.</summary>
@@ -660,7 +697,7 @@ public partial class App : Application, ISettingsHost
     {
         var answer = await Dispatcher.InvokeAsync(() => ct.IsCancellationRequested || _inputGuard.IsEmergencyStopped
             ? (Asked: false, Task: Task.FromResult(false))
-            : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code)));
+            : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page)));
         if (!answer.Asked) return false;
         using var _ = ct.Register(() => Dispatcher.BeginInvoke(() => _capsule.Deny(answer.Task)));
         return await answer.Task;
@@ -709,6 +746,50 @@ public partial class App : Application, ISettingsHost
         // The one who asked has gone, and nobody else will say that it is over.
         if (!_assistant.IsBusy) Say(Face.Rest);
     }
+
+    private async Task<WebResult> WorkBesideAsync(WebRequest request, string? workspace, CancellationToken gone)
+    {
+        var stopping = _assistant.Stopping;
+        var what = string.IsNullOrWhiteSpace(request.Label) ? "Working in the background" : PlainWords.Short(request.Label, 60);
+        // One at a time is worked on, and a second one that has to wait does not change what is said about the first.
+        var isFirst = Interlocked.Increment(ref _besideNow) == 1;
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(gone, stopping, _halt.Token);
+        if (isFirst && !_inputGuard.IsEmergencyStopped)
+        {
+            _besideWhat = what;
+            _visualState = AgentVisualState.Acting;
+            Say(Face.Working, what);
+        }
+        WebResult? result = null;
+        try { return result = await _beside.DoAsync(request, _safetyMode, ConfigLoader.LoadEffective(workspace), either.Token); }
+        finally
+        {
+            if (Interlocked.Decrement(ref _besideNow) > 0) { }
+            else if (_assistant.IsBusy)
+            {
+                // Pages that were only looked at are no news. What was found there is told by the assistant.
+                if (result is { Changed: true }) _lastDone = (result.Succeeded ? what : "That could not be done on the page", result.Succeeded);
+                if (_visualState == AgentVisualState.Acting) _visualState = AgentVisualState.Thinking;
+            }
+            else if (!stopping.IsCancellationRequested && !_inputGuard.IsEmergencyStopped)
+            {
+                _visualState = RestingState;
+                _voice.KeepAwake();
+                // An app that uses Windfall looks at one page after the other, and thinks in between. That is one piece of work to whoever sees it.
+                // After a no, or when it could not be done, there is nothing more to see. While the user signs in, it goes on saying so.
+                var goesOn = result is { Succeeded: true } && !gone.IsCancellationRequested;
+                if (!_beside.IsShown) _ = Dispatcher.BeginInvoke(() => { if (goesOn) _capsule.Say(Face.Working, what, TimeSpan.FromSeconds(8)); else _capsule.Say(Face.Rest); });
+            }
+        }
+    }
+
+    bool ISettingsHost.CanWorkBeside => WebBeside.IsPossible;
+
+    IReadOnlyList<string>? ISettingsHost.BrowserSignIns => _beside.SignIns;
+
+    Task ISettingsHost.ShowBrowserAsync() => Task.Run(_beside.ShowAsync);
+
+    Task ISettingsHost.ClearBrowserAsync() => Task.Run(_beside.ForgetAsync);
 
     /// <summary>A routine as an assistant may know it: what it does, and not what is typed.</summary>
     private static JsonNode ToTell(MacroDefinition routine) => new JsonObject
@@ -900,6 +981,14 @@ public partial class App : Application, ISettingsHost
                     return new IpcResponse(req.Id, true, IpcSerializer.ToNode(res));
                 }
 
+                case IpcMethods.WebBeside:
+                {
+                    var wreq = IpcSerializer.FromNode<WebRequest>(req.Params);
+                    if (wreq?.Steps is not { Count: > 0 })
+                        return new IpcResponse(req.Id, false, null, "Give at least one step, such as {\"do\":\"open\",\"url\":\"https://...\"}.");
+                    return new IpcResponse(req.Id, true, IpcSerializer.ToNode(await WorkBesideAsync(wreq, req.Params?["workspacePath"]?.GetValue<string>(), ct)));
+                }
+
                 case IpcMethods.OverlayGuide:
                 {
                     var greq = IpcSerializer.FromNode<OverlayGuideRequest>(req.Params);
@@ -1082,6 +1171,8 @@ public partial class App : Application, ISettingsHost
         _updates?.Dispose();
         _assistant?.Dispose();
         _pipeServer?.Dispose();
+        // It goes when Windfall goes in any case. Given a moment, it saves what the user has signed in to.
+        if (_beside is not null) Task.Run(async () => await _beside.DisposeAsync()).Wait(TimeSpan.FromSeconds(3));
         _worldModel?.Dispose();
         _voice?.Dispose();
         _apps?.Dispose();

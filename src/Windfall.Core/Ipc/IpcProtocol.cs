@@ -16,6 +16,7 @@ public static class IpcMethods
     public const string GetWorld = "get_world";
     public const string Screenshot = "screenshot";
     public const string ActBatch = "act_batch";
+    public const string WebBeside = "web_beside";
     public const string OverlayGuide = "overlay_guide";
     public const string OverlayClear = "overlay_clear";
     public const string ShowHudCard = "show_hud_card";

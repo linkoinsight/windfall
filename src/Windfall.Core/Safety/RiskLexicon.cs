@@ -100,6 +100,7 @@ public static class RiskLexicon
 
     // How a question in a dialog describes what is about to happen.
     private static readonly Regex DialogConsequence = Words([
+        @"deletes", @"erases", @"wipes", @"raderar", @"tar bort", @"sletter", @"poistaa", @"löscht", @"supprime", @"efface", @"elimina", @"borra", @"cancella", @"verwijdert", @"apaga", @"usuwa",
         @"cannot be undone", @"can't be undone", @"can not be undone", @"permanently", @"will be (?:deleted|removed|erased|lost|charged|sent)",
         @"kan inte ångras", @"går inte att ångra", @"permanent", @"för alltid", @"raderas", @"tas bort", @"försvinner", @"förlorade?", @"debiteras", @"dras från",
         @"kan ikke (?:angres|fortrydes)", @"slettes", @"rückgängig gemacht werden", @"gelöscht", @"endgültig", @"irréversible", @"définitivement",
@@ -160,6 +161,7 @@ public static class RiskLexicon
         "approve", "approve all", "godkänn", "godkänn alla", "godkend", "godkjenn", "hyväksy", "genehmigen", "approuver", "aprobar", "approva", "goedkeuren", "aprovar", "zatwierdź",
         .. RiskyWords.Of("approval")
     ], StringComparer.OrdinalIgnoreCase);
+    private static readonly Regex ApprovalWords = Words([.. Approval.Select(Regex.Escape)]);
     private static readonly Regex Cookies = Words(["cookies?", "kakor", "cookie-?filer", "evästeet", "evästeitä", "informasjonskapsler", .. RiskyWords.Of("cookies")]);
 
     private static readonly Regex Amount = new(
@@ -173,12 +175,40 @@ public static class RiskLexicon
     /// <summary>"Approve" and nothing more; "Approve payment" says by itself what it is.</summary>
     public static bool IsApproval(string? label) => Approval.Contains(Normalize(label).Trim(' ', '.', '!'));
 
+    // What Google, Microsoft and others write when another site wants to know who the user is, or get at what they have there.
+    private static readonly Regex Access = new(
+        @"(?:wants?|would like|requests?|requesting|asking) (?:to |for )?access|allow \S.{0,60} to access|access (?:to )?your .{0,20}account|will share your|(?:delar|dela) ditt namn|(?:vill|begär|önskar) (?:ha |få |komma )?åt(?:komst)?(?![\p{L}])|åtkomst till ditt .{0,20}konto|" +
+        @"(?:vil|ønsker) (?:ha|have|at få) (?:tilgang|adgang)|deler navnet|haluaa käyttää|möchte (?:auf .{0,60} zugreifen|zugriff)|zugriff auf (?:ihr|dein)|souhaite accéder|accéder à votre compte|partagera votre|quiere acceder|acceder a tu cuenta|compartirá tu|" +
+        @"vuole accedere|accedere al tuo account|condividerà il tuo|wil toegang|toegang tot (?:uw|je) account|chce uzyskać dostęp|dostęp do (?:twojego )?konta|(?:quer|pretende|deseja) (?:acessar|aceder)|(?:compartilhará|partilhará) (?:seu|o seu)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>True when the text is about letting somebody in to an account of the user's.</summary>
+    public static bool AsksForAccess(string? text) => Access.IsMatch(Normalize(text));
+
     /// <summary>True for a short text about cookies that talks of nothing risky, not for a whole page that has a cookie line in it.</summary>
     public static bool IsCookieNotice(string? text) =>
-        Normalize(text) is { Length: > 0 and < 600 } notice && Cookies.IsMatch(notice) && MatchDialogText(notice) is null;
+        // What its own buttons say is there too, and is what is being judged.
+        Normalize(text) is { Length: > 0 and < 600 } notice && Cookies.IsMatch(notice) && !AsksForAccess(notice) && MatchDialogText(ApprovalWords.Replace(notice, " ")) is null;
 
     /// <summary>"Yes, delete my account…" or "Click here to pay…": a long link that is an answer and not a headline.</summary>
     public static bool SpeaksForTheUser(string label) => InTheUsersName.IsMatch(label);
+
+    // How the words above that are about money begin. The rest are about losing something.
+    private static readonly Regex Money = new(@"^(?!tühista).*?(?<!\p{L})(?:" +
+        "buy|purchase|pay|place order|place bid|order|complete order|confirm order|confirm payment|donat|send money|transfer|betal|köp|slutför köp|genomför köp|" +
+        "bekräfta köp|beställ|lägg order|lägg bud|överför|för över|swish|doner|kjøp|køb|bestil|overfør|osta|maksa|tilaa|jetzt kauf|kauf|bezahl|jetzt bezahl|jetzt zahl|" +
+        "bestell|zahlungspflichtig|überweis|achet|command|valider la commande|passer la commande|virement|virer|compr|pag|pedido|acquist|ordin|trasferisc|bonifico|" +
+        "kopen|koop|betaal|overmaken|kup|zapłać|zamów|zamawiam|przelej|cumpăr|plăt|comand|doneaz|koupit|zaplatit|objedn|peníze|platb|přispět|darovat|kúpiť|zaplatiť|" +
+        "peniaze|prispieť|darovať|vásárl|megv|fizet|kifizet|rendel|megrendel|utal|átutal|adomány|plati|plaća|naruč|narudžb|novac|doniraj|plačaj|plačil|naroči|naročil|" +
+        "nakup|nakaž|куп|плат|плащан|поръч|пари|превод|дари|αγορ|πληρ|παραγγελ|χρημ|χρήμ|δωρε|makse|telli|kanna üle|anneta|pirkt|iegādāt|maksāt|samaksāt|apmaksāt|" +
+        "pasūt|pārskait|ziedot|mokėti|apmokėti|sumokėti|užsak|pervesti|aukoti|paaukoti|оплат|заплат|заказ|деньги|перевод|пожертв|придбат|сплат|замов|переказ|кошти|" +
+        "ixtri|ħallas|ordn|ittrasf)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>What can happen when something with one of the risky words on it is pressed, so that the user is told that and not everything that could be.</summary>
+    /// <param name="word">The word that was found, or null when it was found in another way than by its words.</param>
+    public static string Consequence(string? word) =>
+        word is null ? "This may cost money, or lose something for good." : Money.IsMatch(word) ? "This may cost you money." : "Something may be lost for good.";
 
     /// <summary>True for "OK", "Ja", "Continue" and the like, whose meaning is in the question next to them.</summary>
     public static bool IsPlainYes(string? label) => PlainYes.Contains(Normalize(label).Trim(' ', '.', '!', '…'));

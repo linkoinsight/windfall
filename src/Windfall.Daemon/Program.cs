@@ -43,16 +43,18 @@ internal static class Program
     /// <summary>Goes off when the user opens Windfall and it is already there. They want to see something.</summary>
     public static EventWaitHandle Shown() => new(false, EventResetMode.AutoReset, ShowName);
 
-    /// <summary>What can be had again is taken away. Settings, routines and what the user has asked Windfall to remember stay, for those who come back.</summary>
+    /// <summary>What can be had again is taken away, and so are the sign-ins in Windfall's own browser, which nobody would look for. Settings, routines and what the user has asked Windfall to remember stay, for those who come back.</summary>
     private static void LeaveNothingBig()
     {
         StartWithWindows.Set(false, "");
         // The installer waits for half a minute and no longer. Programs that are started for this are not left behind.
         using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         Task.Run(() => Apps.LeaveAsync(patience.Token)).Wait(TimeSpan.FromSeconds(20));
-        foreach (var folder in new[] { WindfallPaths.ModelsDir, WindfallPaths.WorkDir })
-            try { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Something holds on to it. */ }
+        foreach (var folder in new[] { WindfallPaths.ModelsDir, WindfallPaths.WorkDir, WindfallPaths.BrowserDir })
+            // The browser in the background ends with Windfall, but takes a moment to let go of its files.
+            for (var i = 0; i < 20 && Directory.Exists(folder); i++)
+                try { Directory.Delete(folder, recursive: true); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(150); }
         try { File.Delete(WindfallPaths.AuditLogPath); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Something holds on to it. */ }
     }

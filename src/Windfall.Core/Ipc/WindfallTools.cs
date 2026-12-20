@@ -5,7 +5,7 @@ public static class WindfallTools
 {
     public static readonly IReadOnlySet<string> Names = new HashSet<string>(StringComparer.Ordinal)
     {
-        "desktop_get_world", "desktop_list_windows", "desktop_inspect", "desktop_screenshot", "desktop_act_batch", "desktop_overlay_guide", "desktop_overlay_clear", "desktop_show_card",
+        "desktop_get_world", "desktop_list_windows", "desktop_inspect", "desktop_screenshot", "desktop_act_batch", "desktop_background_browser", "desktop_overlay_guide", "desktop_overlay_clear", "desktop_show_card",
         "desktop_safety_status", "desktop_speak", "desktop_macro_list", "desktop_macro_run", "desktop_macro_save_last", "desktop_memory_list", "desktop_memory_remember", "desktop_memory_forget"
     };
 }

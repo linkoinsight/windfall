@@ -8,7 +8,8 @@ namespace Windfall.Core.Formatting;
 /// <summary>What is asked before something risky.</summary>
 /// <param name="Yes">What the button that goes ahead says, which is what it does.</param>
 /// <param name="Code">A command, a file or an address, to be shown exactly as it is.</param>
-public sealed record Question(string Text, string Why, string Yes, bool IsSerious, string? Code = null);
+/// <param name="Page">The page in the background that it is about, with a mark around what will be pressed.</param>
+public sealed record Question(string Text, string Why, string Yes, bool IsSerious, string? Code = null, WebView? Page = null);
 
 /// <summary>Says what a step is the way a person would, for the question on the screen.</summary>
 public static partial class PlainWords

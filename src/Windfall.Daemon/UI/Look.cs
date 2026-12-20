@@ -48,13 +48,13 @@ public static class Look
         ("Surface", "#1E1E21"), ("Tint", "#DE1A1A1E"), ("Card", "#10FFFFFF"), ("Line", "#16FFFFFF"), ("Trim", "#26FFFFFF"), ("Ink", "#F6F6F7"), ("Soft", "#C6C6CE"), ("Wash", "#17FFFFFF"), ("Firm", "#2BFFFFFF"), ("Rim", "#6BFFFFFF"),
         ("Calm", "#DCDCE2"), ("OnCalm", "#141416"), ("Leaf", "#43D488"), ("Switch", "#1C9A5F"),
         ("Ask", "#F7C664"), ("AskWash", "#29F5A623"), ("AskLine", "#59F5A623"), ("Amber", "#F6B73C"), ("OnAmber", "#2A1B00"),
-        ("Wrong", "#FF8A82"), ("WrongWash", "#2EEF4444"), ("WrongLine", "#61EF4444"));
+        ("Wrong", "#FFBDB8"), ("WrongWash", "#2EE5484D"), ("WrongLine", "#99E5686C"));
 
     private static readonly Dictionary<string, Color> Light = All(
         ("Surface", "#FFFFFF"), ("Tint", "#D9FAFAFC"), ("Card", "#C8FFFFFF"), ("Line", "#14000000"), ("Trim", "#22000000"), ("Ink", "#1B1B1D"), ("Soft", "#55555D"), ("Wash", "#0F000000"), ("Firm", "#1A000000"), ("Rim", "#6B000000"),
         ("Calm", "#1C1C1F"), ("OnCalm", "#FFFFFF"), ("Leaf", "#0F8551"), ("Switch", "#0F8551"),
         ("Ask", "#824700"), ("AskWash", "#24D98200"), ("AskLine", "#52B46900"), ("Amber", "#E9A21B"), ("OnAmber", "#2A1B00"),
-        ("Wrong", "#B3201C"), ("WrongWash", "#1AC82323"), ("WrongLine", "#4DC82323"));
+        ("Wrong", "#A81A16"), ("WrongWash", "#12D92020"), ("WrongLine", "#70C82323"));
 
     /// <summary>The user's own colours, and nothing in between.</summary>
     private static Dictionary<string, Color> Contrast()

@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Windfall.Core.Models;
 using Windfall.Native.Win32;
 using Brushes = System.Windows.Media.Brushes;
 using FlowDirection = System.Windows.FlowDirection;
@@ -54,6 +55,11 @@ public partial class CapsuleWindow : Window
     private BitmapSource? _behindIt;
     private Size _becomes;
     private bool _isLooking;
+
+    // The page that is used in the background.
+    // The page in the background as it is now, and the one that the question is about.
+    private WebView? _live, _about;
+    private WebView? _page;
 
     /// <summary>Where the pointer took hold and where the window was then, in the pixels of the screen.</summary>
     private sealed record Grip(int X, int Y, int Left, int Top) { public bool Moved { get; set; } }
@@ -143,7 +149,8 @@ public partial class CapsuleWindow : Window
     /// <param name="yes">What the button that goes ahead says, which is what it does.</param>
     /// <param name="serious">True when it cannot be undone or costs money.</param>
     /// <param name="code">A command, a file or an address, shown exactly as it is.</param>
-    public Task<bool> AskAsync(string question, string reason, string yes = "Go ahead", bool serious = false, string? code = null)
+    /// <param name="about">The page in the background that it is about, which then has to be seen.</param>
+    public Task<bool> AskAsync(string question, string reason, string yes = "Go ahead", bool serious = false, string? code = null, WebView? about = null)
     {
         // Stopped is stopped, and "Resume" stays where it is.
         if (IsStopped?.Invoke() == true) return Task.FromResult(false);
@@ -154,7 +161,7 @@ public partial class CapsuleWindow : Window
         _unread = unread;
         _behind = (Face is Face.Answer or Face.Guide ? Face.Rest : Face, TextNow);
         _question = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        (_reason, _yes, _serious, _code) = (reason, yes, serious, code);
+        (_reason, _yes, _serious, _code, _about) = (reason, yes, serious, code, about);
         _ending = null;
         _askedAt = _opened = DateTime.UtcNow;
         _later.Stop();
@@ -163,6 +170,109 @@ public partial class CapsuleWindow : Window
         // The pause is for reading, so it starts when the question can be seen and not while it is being drawn.
         Dispatcher.BeginInvoke(() => { _askedAt = DateTime.UtcNow; if (_question is not null) _asking.Start(); }, DispatcherPriority.ContextIdle);
         return _question.Task;
+    }
+
+    /// <summary>Whether the page in the background is only a small picture beside the words. The user decides, and it stays that way: it must not cover what they are doing.</summary>
+    public bool IsPageFolded { get; set; } = true;
+
+    public event Action<bool>? PageFolded;
+
+    /// <summary>Shows the page that Windfall is using where the user cannot see it, or takes it away.</summary>
+    public void ShowPage(WebView? page)
+    {
+        // One that comes when the work is over has nothing to do with what is next.
+        _live = Face is Face.Working or Face.Question or Face.Notice or Face.Hearing ? page : null;
+        // What a question shows is what it was about when it was asked.
+        if (Face == Face.Working) PlacePage();
+    }
+
+    private void OnFold(object sender, RoutedEventArgs e)
+    {
+        IsPageFolded = !IsPageFolded;
+        PlacePage();
+        PageFolded?.Invoke(IsPageFolded);
+    }
+
+    private void PlacePage()
+    {
+        // What is over is over.
+        if (Face is not (Face.Working or Face.Question or Face.Notice or Face.Hearing)) _live = null;
+        var asks = Face == Face.Question;
+        // A question about something else has nothing to do with the page.
+        _page = asks ? _about : _live;
+        var isThere = _page is not null && (asks || Face == Face.Working);
+        var isOpen = isThere && (asks || !IsPageFolded);
+        var picture = isThere ? Picture(_page!.Picture, isOpen ? 0 : 120) : null;
+        (isThere, isOpen) = (isThere && picture is not null, isOpen && picture is not null);
+
+        Fold.Visibility = isThere && !asks ? Visibility.Visible : Visibility.Collapsed;
+        FoldShape.RenderTransform = new ScaleTransform(1, isOpen ? 1 : -1);
+        Small.Visibility = isOpen ? Visibility.Collapsed : Visibility.Visible;
+        Small.Background = isThere && !isOpen ? new ImageBrush(picture) { Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Top } : null;
+        Fold.ToolTip = isOpen ? "Make the page small" : "Show the page";
+        AutomationProperties.SetName(Fold, isOpen ? "Make the page small" : "Show the page");
+
+        PagePlace.Visibility = isOpen ? Visibility.Visible : Visibility.Collapsed;
+        PageFoot.Visibility = asks ? Visibility.Collapsed : Visibility.Visible;
+        PageIs.Visibility = isOpen && asks ? Visibility.Visible : Visibility.Collapsed;
+        if (Face == Face.Working)
+        {
+            Inside.Width = isOpen ? Inside.MaxWidth : double.NaN;
+            // In line with the page below it.
+            Trail.Margin = new Thickness(0, 5, isOpen ? 10 : 5, 5);
+        }
+        if (!isOpen) { Page.Background = null; PageMark.Children.Clear(); return; }
+
+        // As far from the edge on every side, with corners that follow the ones around it.
+        PagePlace.Margin = asks ? new Thickness(14, 12, 14, 0) : new Thickness(10, 3, 10, 9);
+        PageNote.Text = _page!.Site;
+        var width = Inside.MaxWidth - PagePlace.Margin.Left - PagePlace.Margin.Right;
+        Page.Height = Math.Min(asks ? 270 : 260, width * picture!.PixelHeight / Math.Max(1, picture.PixelWidth));
+        Page.Background = new ImageBrush(picture) { Stretch = Stretch.Fill };
+        PointOut(width - 2, Page.Height - 2);
+    }
+
+    /// <summary>A ring around what will be pressed, with the rest a little darker, and a shadow where the page goes on above.</summary>
+    private void PointOut(double width, double height)
+    {
+        PageMark.Children.Clear();
+        if (_page!.IsCut && Face == Face.Question) PageMark.Children.Add(new Border { Width = width, Height = 8, CornerRadius = new CornerRadius(9, 9, 0, 0), Background = GoesOnAbove });
+        if (_page.Mark is not [var left, var top, var across, var down]) return;
+        var ring = new Rect(left * width - 3, top * height - 3, across * width + 6, down * height + 6);
+        var round = Math.Min(Math.Max(_page.Round * down * height + 3, 5), ring.Height / 2);
+        var others = new System.Windows.Shapes.Path
+        {
+            Data = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(0, 0, width, height), 9, 9), new RectangleGeometry(ring, round, round)),
+            Fill = Brushes.Black, Opacity = 0.05
+        };
+        PageMark.Children.Add(others);
+        // The page can have any colour, and so can the button. White inside of black is seen on all of them.
+        foreach (var (colour, outside) in new[] { (Brushes.White, 0.0), (Brushes.Black, 2.0) })
+        {
+            var around = new System.Windows.Shapes.Rectangle { Width = ring.Width + 2 * outside, Height = ring.Height + 2 * outside, RadiusX = round + outside, RadiusY = round + outside, StrokeThickness = 2, Stroke = colour };
+            Canvas.SetLeft(around, ring.X - outside);
+            Canvas.SetTop(around, ring.Y - outside);
+            PageMark.Children.Add(around);
+        }
+    }
+
+    private static readonly LinearGradientBrush GoesOnAbove = new(System.Windows.Media.Color.FromArgb(30, 0, 0, 0), Colors.Transparent, 90);
+
+    /// <param name="width">How many pixels of it are needed, or 0 for all.</param>
+    private static BitmapImage? Picture(byte[] jpeg, int width)
+    {
+        var picture = new BitmapImage();
+        try
+        {
+            picture.BeginInit();
+            picture.CacheOption = BitmapCacheOption.OnLoad;
+            picture.DecodePixelWidth = width;
+            picture.StreamSource = new System.IO.MemoryStream(jpeg);
+            picture.EndInit();
+        }
+        catch (Exception ex) when (ex is NotSupportedException or System.IO.IOException or ArgumentException) { return null; }
+        picture.Freeze();
+        return picture;
     }
 
     /// <summary>Closes the question with a no. Safe to call at any time.</summary>
@@ -174,7 +284,7 @@ public partial class CapsuleWindow : Window
     private void Reply(bool yes)
     {
         if (_question is not { } question) return;
-        _question = null;
+        (_question, _about) = (null, null);
         _asking.Stop();
         question.TrySetResult(yes);
         var (face, text) = _behind;
@@ -236,7 +346,7 @@ public partial class CapsuleWindow : Window
         // Something new to say while the last thing is fading away has to bring the capsule back, not fade with it.
         var appearing = _leaving || Whole.Opacity < 0.05 || !IsVisible;
         Face = face;
-        if (face == Face.Rest && !StaysOnScreen) { Leave(); return; }
+        if (face == Face.Rest && !StaysOnScreen) { _live = null; Leave(); return; }
         // The leaf that is always there must not cost anything worth mentioning.
         _looking.Interval = TimeSpan.FromMilliseconds(face == Face.Rest ? 3000 : 500);
 
@@ -297,6 +407,7 @@ public partial class CapsuleWindow : Window
         Answers.Visibility = First.Content is null && Second.Content is null ? Visibility.Collapsed : Visibility.Visible;
         Second.IsEnabled = true;
         Place(face, isCard);
+        PlacePage();
 
         if (appearing) Appear();
     }
@@ -306,13 +417,13 @@ public partial class CapsuleWindow : Window
     {
         var asks = face == Face.Question;
         var beside = face == Face.Stopped;
-        Mark.Margin = face == Face.Rest ? new Thickness(9) : isCard ? new Thickness(16, 15, 10, 8) : new Thickness(13, 9, 9, 9);
+        Mark.Margin = face == Face.Rest ? new Thickness(9) : isCard ? new Thickness(16, 15, 10, 0) : new Thickness(13, 9, 9, 9);
         Words.Margin = isCard ? new Thickness(0, 14, asks ? 16 : 10, 0) : new Thickness(0, 8, Trail.IsVisible || Trail.Visibility == Visibility.Visible ? 10 : 16, 9);
         Words.VerticalAlignment = isCard ? VerticalAlignment.Top : VerticalAlignment.Center;
         Trail.Margin = isCard ? new Thickness(0, 10, 12, 0) : new Thickness(0, 5, 5, 5);
-        BodyPlace.Margin = new Thickness(0, 4, 16, 0);
+        BodyPlace.Margin = new Thickness(0, asks ? 2 : 6, 16, 0);
 
-        Grid.SetRow(Answers, beside ? 0 : 2);
+        Grid.SetRow(Answers, beside ? 0 : 3);
         Grid.SetColumn(Answers, beside ? 2 : 0);
         Grid.SetColumnSpan(Answers, beside ? 1 : 3);
         Answers.Margin = beside ? new Thickness(-2, 6, 6, 6) : new Thickness(14, 14, 14, 14);

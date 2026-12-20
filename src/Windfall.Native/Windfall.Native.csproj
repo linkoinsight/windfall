@@ -10,6 +10,9 @@
     <ProjectReference Include="..\Windfall.Core\Windfall.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Beside\page.js" LogicalName="page.js" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Windfall.Tests" />
   </ItemGroup>
 </Project>

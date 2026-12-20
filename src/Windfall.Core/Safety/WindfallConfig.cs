@@ -24,6 +24,9 @@ public sealed record WindfallConfig
     // Where the capsule is, as a share of the screen across and down. Null is the top centre.
     public IReadOnlyList<double>? CapsuleAt { get; init; }
 
+    // The page that is used in the background is a small picture in the capsule, until the user opens it.
+    public bool FoldBackgroundPage { get; init; } = true;
+
     // False shows nothing at all when nothing is going on.
     public bool KeepLeafOnScreen { get; init; }
 
@@ -129,6 +132,9 @@ public static class WindfallPaths
     // Where the assistant is started, so that it does not take one of the user's own folders for its project.
     public static string WorkDir => Path.Combine(DataDir, "work");
     public static string MemoryPath => Path.Combine(DataDir, "memory.json");
+
+    // What Windfall's own browser has saved, such as where the user has signed in there.
+    public static string BrowserDir => Path.Combine(DataDir, "browser");
 
     public static void EnsureDirectories()
     {

@@ -96,7 +96,7 @@ public static partial class LocalIntentRouter
         WindfallMemoryStore? memory = null,
         IReadOnlyList<KnownApp>? apps = null)
     {
-        if (string.IsNullOrWhiteSpace(rawTranscript))
+        if (string.IsNullOrWhiteSpace(rawTranscript) || SpokenCommands.AsksForBackground(rawTranscript))
             return null;
 
         var mem = memory ?? DefaultMemory;

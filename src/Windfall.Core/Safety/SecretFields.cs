@@ -20,6 +20,15 @@ public static class SecretFields
     // Long enough never to sit inside an ordinary word, so ids written together ("userpassword") are caught too.
     private static readonly string[] InsideIds = ["password", "passwd", "passcode", "passphrase", "lösenord", "losenord", "passwort", "kennwort", "apikey", "api_key", "clientsecret"];
 
+    private static readonly Regex Cards = RiskLexicon.Words([
+        "card ?(?:number|no|nr)", "(?:credit|debit) ?card", "kort(?:ets)? ?(?:nummer|nr)", "(?:kredit|betal|konto)kort(?:snummer|nummer)?", "karten ?nummer", "kreditkarte", "kortin numero", "korttinumero",
+        "num[ée]ro de (?:la )?carte", "n[úu]mero de (?:la )?tarjeta", "numero (?:della |di )?carta", "kaartnummer", "n[úu]mero do cart[ãa]o", "numer karty", "[čc][íi]slo karty", "k[áa]rtyasz[áa]m",
+        "num[ăa]r(?:ul)? (?:de )?card(?:ului)?", "broj kartice", "[šs]tevilka kartice", "kaardi ?number", "kortel[ėe]s numeris", "kartes numurs", "numru tal-kard", "номер (?:на )?карт(?:ата|ы|и|ки)", "αριθμός κάρτας",
+        "mm ?/ ?(?:yy|[åa][åa]|jj|aa|rr)(?:yy)?"]);
+
+    /// <summary>The number on a bank card, for a page that does not say it in the way browsers know.</summary>
+    public static bool IsCardLabel(string? name, string? id) => Cards.IsMatch(RiskLexicon.Normalize(name)) || Cards.IsMatch(RiskLexicon.SplitIdentifier(id));
+
     public static bool IsSecretLabel(string? name, string? automationId)
     {
         if (Labels.IsMatch(RiskLexicon.Normalize(name)) || Alone.Contains(RiskLexicon.Normalize(name).Trim(' ', ':', '*')) || Labels.IsMatch(RiskLexicon.SplitIdentifier(automationId)))

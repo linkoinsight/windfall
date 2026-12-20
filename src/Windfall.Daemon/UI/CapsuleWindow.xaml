@@ -65,19 +65,42 @@
                         <RowDefinition Height="Auto" MinHeight="36"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
                     <ui:LeafMark x:Name="Mark" Width="18" Height="18" VerticalAlignment="Top"/>
                     <TextBlock x:Name="Words" Grid.Column="1" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                    <Button x:Name="Trail" Grid.Column="2" Style="{StaticResource Round}" VerticalAlignment="Top" Click="OnTrail">
-                        <Path x:Name="TrailShape" Fill="{DynamicResource Ink}" Stroke="{DynamicResource Ink}" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                    </Button>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
+                        <!-- The page in the background: a small picture of it, or what folds it away again. -->
+                        <Button x:Name="Fold" Style="{StaticResource Quiet}" Height="26" MinWidth="26" Margin="0,5,8,5" Visibility="Collapsed" Click="OnFold">
+                            <Button.Tag><CornerRadius>8</CornerRadius></Button.Tag>
+                            <StackPanel Orientation="Horizontal">
+                                <Border x:Name="Small" Width="34" Height="20" CornerRadius="5" BorderThickness="1" BorderBrush="{DynamicResource Firm}" Margin="3,0,-1,0"/>
+                                <Path x:Name="FoldShape" Data="M0,4.5 L4.5,0 L9,4.5" Stroke="{DynamicResource Ink}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="7,0"
+                                      VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="Trail" Style="{StaticResource Round}" VerticalAlignment="Top" Click="OnTrail">
+                            <Path x:Name="TrailShape" Fill="{DynamicResource Ink}" Stroke="{DynamicResource Ink}" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                        </Button>
+                    </StackPanel>
 
                     <ScrollViewer x:Name="BodyPlace" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" MaxHeight="400" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,16,0">
                         <StackPanel x:Name="Body"/>
                     </ScrollViewer>
 
-                    <StackPanel x:Name="Answers" Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <StackPanel x:Name="PagePlace" Grid.Row="2" Grid.ColumnSpan="3" Visibility="Collapsed">
+                        <Border x:Name="Page" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource Trim}" AutomationProperties.Name="The web page Windfall is using in the background">
+                            <Canvas x:Name="PageMark" ClipToBounds="True"/>
+                        </Border>
+                        <DockPanel x:Name="PageFoot" Margin="4,5,4,0">
+                            <TextBlock x:Name="PageOnly" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Soft}" Text="Live preview"/>
+                            <TextBlock x:Name="PageNote" FontSize="12" Foreground="{DynamicResource Soft}" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </StackPanel>
+
+                    <TextBlock x:Name="PageIs" Grid.Row="3" Grid.ColumnSpan="3" FontSize="12" Foreground="{DynamicResource Soft}" Text="Picture of the page" VerticalAlignment="Center" Margin="18,0,0,0" Visibility="Collapsed"/>
+                    <StackPanel x:Name="Answers" Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button x:Name="Second" Style="{StaticResource Word}" Click="OnSecond"/>
                         <Button x:Name="First" Style="{StaticResource Word}" Click="OnFirst"/>
                     </StackPanel>

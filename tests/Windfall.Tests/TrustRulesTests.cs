@@ -75,6 +75,29 @@ public sealed class TrustRulesTests
     public void AGreekPostalCode_IsNoPassword(string label, bool secret) => Assert.Equal(secret, SecretFields.IsSecretLabel(label, null));
 
     [Theory]
+    [InlineData("Card number", null, true)]
+    [InlineData("Kortnummer *", null, true)]
+    [InlineData("Numéro de carte", null, true)]
+    [InlineData("MM / ÅÅ", null, true)]
+    [InlineData("", "cardNumber", true)]
+    [InlineData("Postnummer", "zip", false)]
+    [InlineData("Card title", null, false)]
+    [InlineData("Order number", "orderNumber", false)]
+    [InlineData("Kort beskrivning", null, false)]
+    public void TheNumberOnABankCard_IsKnownByItsLabel(string label, string? id, bool isCard) => Assert.Equal(isCard, SecretFields.IsCardLabel(label, id));
+
+    [Theory]
+    [InlineData("Continue", "Google will share your name, email address and profile picture with example.com.", RiskTier.Elevated)]
+    [InlineData("Fortsätt", "Google delar ditt namn, din e-postadress och din profilbild med example.com.", RiskTier.Elevated)]
+    [InlineData("Accept", "Example wants to access your account.", RiskTier.Elevated)]
+    [InlineData("Approve", "Example would like to access your account. We use cookies.", RiskTier.Elevated)]
+    [InlineData("Continue", "This deletes everything you have.", RiskTier.Destructive)]
+    [InlineData("Approve all", "We and our partners store and access information on a device, such as cookies.", RiskTier.Benign)]
+    [InlineData("Continue", "Choose a seat for the journey.", RiskTier.Benign)]
+    public void LettingSomebodyIn_IsAskedAbout(string button, string near, RiskTier tier) =>
+        Assert.Equal(tier, new RiskPolicyEngine().Evaluate(new ActionStep(ActionKind.ClickId, TargetName: button), new UiElementNode(1, "Button", button, null, null, default, true, true, false, false, 0, null), null, SafetyMode.TieredLive, new WindfallConfig(), new ActionContext(NearbyText: near)).Tier);
+
+    [Theory]
     [InlineData("Inbox (3) - Mail", "Inbox (4) - Mail", true)]
     [InlineData("*notes.txt - Notepad", "notes.txt - Notepad", true)]
     [InlineData("Invoice 12 - Shop", "My bank - Shop", false)]
