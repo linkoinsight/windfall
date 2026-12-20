@@ -70,7 +70,7 @@ public static partial class PlainWords
         ("Select all", "Selected all"), ("New tab", "Opened a new tab"), ("New document", "Opened a new document"), ("Zoom", "Zoomed"), ("Scroll", "Scrolled"), ("Page", "Went a page"),
         ("Open", "Opened"), ("Reopen", "Reopened"), ("Close", "Closed"), ("Copy", "Copied"), ("Paste", "Pasted"), ("Undo", "Undone"), ("Redo", "Redone"), ("Save", "Saved"),
         ("Enter", "Pressed Enter"), ("Back", "Went back"), ("Forward", "Went forward"), ("Refresh", "Refreshed"), ("Search", "Searched"), ("Type", "Typed"), ("Click", "Pressed"),
-        ("Press", "Pressed"), ("Switch", "Switched"), ("Focus", "Switched to"), ("Snap", "Moved"), ("Mute", "Muted"), ("Take", "Took"), ("Minimize", "Minimized"), ("Maximize", "Maximized"),
+        ("Press", "Pressed"), ("Switch", "Switched"), ("Focus", "Switched to"), ("Snap", "Moved"), ("Move", "Moved"), ("Point", "Pointed"), ("Wait", "Waited"), ("Mute", "Muted"), ("Take", "Took"), ("Minimize", "Minimized"), ("Maximize", "Maximized"),
         ("Restore", "Restored"), ("Show", "Showed"), ("Lock", "Locked"), ("To the", "Went to the"), ("Next", "Went to the next"), ("Previous", "Went to the previous")
     ];
 
@@ -105,6 +105,11 @@ public static partial class PlainWords
             ActionKind.DoubleClickId or ActionKind.DoubleClickXy => name is null ? $"Double-click here{place}?" : $"Double-click “{Short(name, 50)}”{place}?",
             ActionKind.RightClickId or ActionKind.RightClickXy => name is null ? $"Right-click here{place}?" : $"Right-click “{Short(name, 50)}”{place}?",
             ActionKind.Drag => $"Drag and drop{place}?",
+            ActionKind.HoverId or ActionKind.HoverXy => name is null ? $"Point here{place}?" : $"Point at “{Short(name, 50)}”{place}?",
+            ActionKind.Scroll => $"Scroll{place}?",
+            ActionKind.FocusWindow => "Switch to another window?",
+            ActionKind.SnapWindow => "Move a window?",
+            ActionKind.WaitMs or ActionKind.WaitUiChange => "Wait?",
             _ => name is null ? $"Click here{place}?" : $"Press “{Short(name, 50)}”{place}?"
         };
     }

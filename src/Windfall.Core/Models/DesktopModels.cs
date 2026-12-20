@@ -55,8 +55,11 @@ public sealed record WindowInfo(
     /// <summary>What a private window is called. Its own title can hold the name of a page, a bank or an account, and titles go to the assistant and the log.</summary>
     public const string Private = "Private window";
 
-    /// <summary>The window as it can be told about: a private one is there, and that is all there is to say.</summary>
-    public WindowInfo Discreet => IsPrivacyExcluded ? this with { Title = Private, ProcessName = string.Empty } : this;
+    /// <summary>
+    /// The window as it can be told about: a private one is there, and that is all there is to say. Never a property: what is sent to an assistant holds every
+    /// property, so a window that has a window for one can never be sent.
+    /// </summary>
+    public WindowInfo ToDiscreet() => IsPrivacyExcluded ? this with { Title = Private, ProcessName = string.Empty } : this;
 }
 
 public sealed record UiElementNode(

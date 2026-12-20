@@ -57,7 +57,7 @@ public static class WindowEnumerator
                 IsForeground: hWnd == fg,
                 IsMinimized: NativeMethods.IsIconic(hWnd),
                 IsElevated: elevated,
-                IsPrivacyExcluded: excluded).Discreet);
+                IsPrivacyExcluded: excluded).ToDiscreet());
 
             return true;
         }, nint.Zero);
@@ -86,7 +86,7 @@ public static class WindowEnumerator
             IsForeground: hWnd == NativeMethods.GetForegroundWindow(),
             IsMinimized: NativeMethods.IsIconic(hWnd),
             IsElevated: elevated,
-            IsPrivacyExcluded: excluded).Discreet;
+            IsPrivacyExcluded: excluded).ToDiscreet();
     }
 
     /// <summary>Where on the screen there is something private, also in windows without a title and in the menus and messages that belong to a private window.</summary>

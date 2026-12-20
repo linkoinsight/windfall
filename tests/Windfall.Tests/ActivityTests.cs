@@ -62,4 +62,19 @@ public sealed class ActivityTests
         Assert.Equal("Open example.com, press “Sign in”, press “Sign in”, and 2 more", PlainWords.Steps([open, press, press, press, press]));
         Assert.Equal("One step", PlainWords.Steps([new(ActionKind.Scroll)]));
     }
+
+    [Fact]
+    public void OnlyAClick_IsCalledAClick()
+    {
+        var chrome = new WindowInfo(5, "Plan - Google Chrome", "chrome", 42, new ScreenRect(0, 0, 800, 600), true, false, false, false);
+        string Told(ActionStep step) => PlainWords.Done(PlainWords.Step(step, null, chrome));
+        Assert.Equal("Waited", Told(new(ActionKind.WaitMs, TimeoutMs: 1500)));
+        Assert.Equal("Switched to another window", Told(new(ActionKind.FocusWindow, WindowHandle: 5)));
+        Assert.Equal("Moved a window", Told(new(ActionKind.SnapWindow, Snap: WindowSnapPosition.Left)));
+        Assert.Equal("Scrolled in Google Chrome", Told(new(ActionKind.Scroll, ScrollDelta: -360)));
+        Assert.Equal("Pointed at “Menu” in Google Chrome", Told(new(ActionKind.HoverId, TargetName: "Menu")));
+
+        var clicks = new[] { ActionKind.ClickId, ActionKind.InvokeOrClickId, ActionKind.ClickSemantic, ActionKind.ClickXy };
+        Assert.All(Enum.GetValues<ActionKind>(), kind => Assert.Equal(clicks.Contains(kind), PlainWords.Step(new ActionStep(kind), null, chrome).StartsWith("Click here", StringComparison.Ordinal)));
+    }
 }

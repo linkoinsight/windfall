@@ -40,9 +40,28 @@ $tools = [Diagnostics.Process]::Start($start)
 $tools.StandardInput.WriteLine('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"try","version":"1"}}}')
 $hello = $tools.StandardOutput.ReadLineAsync()
 Check "Assistants can reach its tools" ($hello.Wait(15000) -and $hello.Result -match '"serverInfo"')
-$tools.StandardInput.WriteLine('{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"desktop_safety_status","arguments":{}}}')
-$status = $tools.StandardOutput.ReadLineAsync()
-Check "And Windfall itself answers" ($status.Wait(15000) -and $status.Result -match 'mode' -and $status.Result -notmatch '"isError":true')
+function Ask([string]$Tool, [string]$With = "{}") {
+    $tools.StandardInput.WriteLine("{`"jsonrpc`":`"2.0`",`"id`":2,`"method`":`"tools/call`",`"params`":{`"name`":`"$Tool`",`"arguments`":$With}}")
+    $answer = $tools.StandardOutput.ReadLineAsync()
+    if (-not $answer.Wait(30000)) { throw "$Tool gave no answer." }
+    $said = ($answer.Result | ConvertFrom-Json).result
+    if ($said.isError) { throw "$Tool went wrong: $($said.content[0].text)" }
+    $said.content
+}
+Check "And Windfall itself answers" ((Ask "desktop_safety_status").text -match '"mode"')
+
+# What an assistant sees with. Each of these goes through both programs, as it does for the user.
+$other = Start-Process charmap.exe -PassThru
+try {
+    for ($i = 0; $i -lt 40 -and $other.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 250; $other.Refresh() }
+    $window = $other.MainWindowHandle
+    Check "It sees which windows are open" ((Ask "desktop_list_windows").text -match "`"handle`":$window\b")
+    Check "It knows what is going on" ((Ask "desktop_get_world" '{"forceRefresh":true}').text -match '"visibleWindows"')
+    Check "It can read a window" ((Ask "desktop_inspect" "{`"windowHandle`":$window,`"maxDepth`":20,`"includeText`":true}").text -match '\[\d+\] Button')
+    Check "It can take a picture of one" ((Ask "desktop_screenshot" "{`"windowHandle`":$window,`"skipIfUnchanged`":false}").type -contains "image")
+    Check "It can do something" ((Ask "desktop_act_batch" '{"steps":[{"kind":"WaitMs","timeoutMs":50}]}').text -match '"succeeded":true')
+}
+finally { Stop-Process $other -Force -ErrorAction SilentlyContinue }
 $tools.StandardInput.Close()
 if (-not $tools.WaitForExit(5000)) { $tools.Kill() }
 

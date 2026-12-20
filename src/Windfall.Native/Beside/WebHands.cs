@@ -742,7 +742,7 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
     private async Task AllowAsync(ActionStep step, UiElementNode? target, ActionContext context, WindowInfo window, Func<Task<bool>>? isSame, CancellationToken ct, Control? at = null, RiskDecision? given = null)
     {
         var decision = given ?? risk.Evaluate(step, target, window, Now.Mode, Now.Config, context);
-        var told = window.Discreet;
+        var told = window.ToDiscreet();
         if (decision.HardBlocked)
         {
             Log("action_blocked", false, window.IsPrivacyExcluded ? "Private" : decision.Reason);
@@ -827,7 +827,7 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
                     yes = !decision.HardBlocked && ((!decision.RequiresConfirmation && isClear) || await Asks(new Question(Short(words, 200), $"{site} asks this.", "OK", decision.Tier == RiskTier.Destructive), ends));
                     // The question was taken back, and nobody has said no.
                     if (!yes && ends.IsCancellationRequested) break;
-                    audit.Log(new AuditEntry(DateTimeOffset.UtcNow, yes ? "action_executed" : "confirmation_denied", Now.Mode.ToString(), window.Discreet.Title, window.Discreet.ProcessName, $"{(yes ? "OK" : "Cancel")} to a question from {site}", yes, "in the background"));
+                    audit.Log(new AuditEntry(DateTimeOffset.UtcNow, yes ? "action_executed" : "confirmation_denied", Now.Mode.ToString(), window.ToDiscreet().Title, window.ToDiscreet().ProcessName, $"{(yes ? "OK" : "Cancel")} to a question from {site}", yes, "in the background"));
                     if (yes) told = $"The page asked: \"{Short(words, 300)}\" The answer was OK.";
                     break;
             }

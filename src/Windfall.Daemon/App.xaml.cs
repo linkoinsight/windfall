@@ -1173,6 +1173,9 @@ public partial class App : Application, ISettingsHost
         }
         catch (Exception ex)
         {
+            // Only the assistant is told otherwise, and what it makes of it is "a technical error".
+            if (ex is not OperationCanceledException)
+                _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "tool_failed", _safetyMode.ToString(), "", "", req.Method, false, $"{ex.GetType().Name}: {PlainWords.Short(ex.Message, 300)}"));
             return new IpcResponse(req.Id, false, null, ex.Message);
         }
     }

@@ -676,10 +676,10 @@ public sealed class AssistantTests : IDisposable
     [Fact]
     public void APrivateWindow_IsToldAboutAsThat_AndNoMore()
     {
-        var bank = (Window(5, "Acme Bank, konto 1234", "chrome") with { IsPrivacyExcluded = true }).Discreet;
+        var bank = (Window(5, "Acme Bank, konto 1234", "chrome") with { IsPrivacyExcluded = true }).ToDiscreet();
         var mail = Window(6, "Plan - Word", "winword");
         Assert.Equal((WindowInfo.Private, ""), (bank.Title, bank.ProcessName));
-        Assert.Same(mail, mail.Discreet);
+        Assert.Same(mail, mail.ToDiscreet());
 
         var inFront = AssistantPrompt.Request("what is this?", new WorldSnapshot(DateTimeOffset.UtcNow, bank, [bank, mail], null, null, []));
         Assert.Contains("a private one", inFront);
