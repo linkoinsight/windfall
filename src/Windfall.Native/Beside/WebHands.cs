@@ -246,8 +246,15 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
         }
     }
 
-    // The address a site makes up for a sign-in is good for once. The page it was asked for on is there the next time too.
-    private string? Came(string before, string now) => now == before ? Wanted : before.StartsWith("http", StringComparison.Ordinal) && SiteOf(now) != SiteOf(before) ? before : null;
+    // The address a site makes up for a sign-in is good for once. The page it was asked for on is there the next time too. It says itself where it is to come back to: one that a search engine led to does not.
+    private string? Came(string before, string now) => now == before ? Wanted
+        : ComesBack().Match(now) is { Success: true } back && Uri.TryCreate(Uri.UnescapeDataString(back.Groups[1].Value), UriKind.Absolute, out var to) && Uri.TryCreate(before, UriKind.Absolute, out var from) && OwnerOf(to.Host) == OwnerOf(from.Host) ? before : null;
+
+    // "shop.se" for "login.shop.se", and "shop.co.uk" for "www.shop.co.uk".
+    private static string OwnerOf(string host) => host.Split('.') is { Length: > 2 } all && !char.IsDigit(all[^1][0]) ? string.Join('.', all[(all[^1].Length == 2 && all[^2].Length <= 3 ? ^3 : ^2)..]) : host;
+
+    [GeneratedRegex("[?&]redirect_ur[il]=([^&#]+)", RegexOptions.IgnoreCase)]
+    private static partial Regex ComesBack();
 
     private Task<string> DoNowAsync(WebStep step, CancellationToken ct) => step.Do switch
     {
@@ -373,13 +380,15 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
         var (step, on, context) = it?.Sends is { } send
             ? (new ActionStep(ActionKind.ClickId, TargetName: send.Name), send.Node, new ActionContext(NearbyText: send.Question))
             : (new ActionStep(ActionKind.KeyCombo, Keys: key), (UiElementNode?)null, new ActionContext(Focused: it?.Node, NearbyText: it?.Question));
-        // A field that sends a message or a payment says so itself, whatever the button is called.
+        // A field that sends a message or a payment says so itself, whatever the button is called. What the page is called only counts when it is not known what Enter does there.
         var byKey = new ActionContext(Focused: it?.Node, NearbyText: it?.Question);
-        if (on is not null && risk.Evaluate(step, on, window, Now.Mode, Now.Config, context) is { RequiresConfirmation: false, HardBlocked: false })
+        var site = window with { Title = SiteOf(_pages.Address) };
+        if (on is not null && risk.Evaluate(step, on, window, Now.Mode, Now.Config, context) is { RequiresConfirmation: false, HardBlocked: false } &&
+            risk.Evaluate(new ActionStep(ActionKind.KeyCombo, Keys: key), null, site, Now.Mode, Now.Config, byKey) is { RequiresConfirmation: true })
             (step, on, context) = (new ActionStep(ActionKind.KeyCombo, Keys: key), null, byKey);
         // Enter in a dialog is a yes to what it asks, whatever its button is called.
-        RiskDecision? given = null;
-        if (it is { IsField: true, IsInDialog: true } && risk.Evaluate(step, on, window, Now.Mode, Now.Config, context) is { RequiresConfirmation: false, HardBlocked: false } && risk.Evaluate(new ActionStep(ActionKind.ClickId, TargetName: Ok.Name), Ok, window, Now.Mode, Now.Config, byKey) is { RequiresConfirmation: true } asks)
+        RiskDecision? given = on is null && it is { Role: "searchbox" } && !window.IsPrivacyExcluded ? risk.Evaluate(step, null, site, Now.Mode, Now.Config, context) : null;
+        if (it is { IsField: true, IsInDialog: true } && (given ?? risk.Evaluate(step, on, window, Now.Mode, Now.Config, context)) is { RequiresConfirmation: false, HardBlocked: false } && risk.Evaluate(new ActionStep(ActionKind.ClickId, TargetName: Ok.Name), Ok, window, Now.Mode, Now.Config, byKey) is { RequiresConfirmation: true } asks)
             given = asks with { Reason = RiskLexicon.MatchDialogText(it.Question) is { Tier: RiskTier.Destructive } lost ? RiskLexicon.Consequence(lost.Word) : "You may not be able to undo this." };
         await AllowAsync(step, on, context, window, async () => _pages.Session == page && (it is null ? await FocusedAsync(ct) is null : it.IsStill(await FocusedAsync(ct))), ct, it?.Sends is { IsSeen: true } ? it.Sends : it, given);
         await SendKeyAsync(key, page, ct);
@@ -503,7 +512,6 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
     public async Task<string> ReadAsync(bool whole, CancellationToken ct)
     {
         var text = new StringBuilder();
-        var turn = Interlocked.Increment(ref _judgements);
         var parts = await _pages.PartsAsync(ct);
         var visit = _pages.Visit;
         var (isPartlyPrivate, at) = (false, "");
@@ -531,7 +539,7 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
                 IsPrivate = Window(title, address).IsPrivacyExcluded;
                 if (IsPrivate)
                 {
-                    Judge(new Judged(turn, address, visit, true));
+                    Judge(new Judged(Interlocked.Increment(ref _judgements), address, visit, true));
                     return "This page is private, and can be neither read nor used.";
                 }
                 if (address.StartsWith("http", StringComparison.Ordinal)) Address = address;
@@ -549,7 +557,7 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
             if ((bool)read["isFull"]!) text.AppendLine(whole ? "(the page goes on, but is too long to describe in full)" : "(there is more here: scroll, or ask for the whole page)");
             left -= body.Length;
         }
-        if (isPartlyPrivate) Judge(new Judged(turn, at, visit, true));
+        if (isPartlyPrivate) Judge(new Judged(Interlocked.Increment(ref _judgements), at, visit, true));
         // That nothing in it is private takes a look at all of it, on one and the same page. The reading stops when it has read enough.
         else try { isPartlyPrivate = await JudgeAsync(ct) is not { IsPrivate: false }; } catch (DevToolsProblem) { isPartlyPrivate = true; }
         IsPrivate = isPartlyPrivate;

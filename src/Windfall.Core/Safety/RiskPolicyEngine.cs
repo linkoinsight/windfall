@@ -340,6 +340,9 @@ public sealed partial class RiskPolicyEngine
         if (found is { Tier: RiskTier.Destructive } || DestructiveControlRegex.IsMatch(combined))
             return (RiskTier.Destructive, RiskLexicon.Consequence(found is { Tier: RiskTier.Destructive } risky ? risky.Word : null));
 
+        if ((RiskLexicon.IsPlainYes(safeLabel) || RiskLexicon.IsApproval(safeLabel)) && RiskLexicon.IsCookieNotice(context.NearbyText))
+            return null;
+
         if (RiskLexicon.IsPlainYes(safeLabel))
         {
             if (context.NearbyUnknown)
@@ -348,10 +351,6 @@ public sealed partial class RiskPolicyEngine
                 return (asked.Tier, $"“{label}” answers a question about “{asked.Word}”.");
             if (RiskLexicon.AsksForAccess(context.NearbyText))
                 return (RiskTier.Elevated, "This lets somebody in to an account of yours, or tells them who you are.");
-        }
-        else if (RiskLexicon.IsApproval(safeLabel) && RiskLexicon.IsCookieNotice(context.NearbyText))
-        {
-            return null;
         }
 
         if (found is not null || ElevatedControlRegex.IsMatch(combined))

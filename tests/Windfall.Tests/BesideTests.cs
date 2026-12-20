@@ -91,7 +91,7 @@ public sealed class BesidePages : IAsyncLifetime
             """,
         ["/signed"] = """<title>Account</title><p id="p"></p><p id="q"></p><script>p.textContent = document.cookie.includes('me=') ? 'Signed in' : 'Not signed in'; q.textContent = document.cookie.includes('now=') ? 'Known from before' : 'Not seen before'; document.cookie = 'me=1; max-age=99999'; document.cookie = 'now=1'</script>""",
         ["/mine"] = """<title>My things</title><script>location.href = location.origin.replace('localhost', '127.0.0.1') + '/login?state=once'</script>""",
-        ["/front"] = """<title>Front</title><button onclick="location.href = location.origin.replace('localhost', '127.0.0.1') + '/login?state=once'">Log in</button><a href="/login?from=front">Log in here</a>""",
+        ["/front"] = """<title>Front</title><button onclick="location.href = location.origin.replace('localhost', '127.0.0.1') + '/login?state=once&redirect_uri=' + encodeURIComponent(location.origin + '/back')">Log in</button><button onclick="location.href = location.origin.replace('localhost', '127.0.0.1') + '/login'">Somebody else</button><a href="/login?from=front">Log in here</a>""",
         ["/login"] = """<title>Sign in</title><label>Password <input type="password"></label>""",
         ["/cookies-long"] = """
             <title>Marknad</title><p>Allt som är till salu.</p><dialog id="d"><h1>Cookieinställningar</h1><p>När du är inloggad sparas dina cookieval på ditt konto och gäller för alla enheter där du är inloggad på Marknad. Om ditt konto inte har några sparade val, sparar vi de aktiva valen när du loggar in.</p>
@@ -99,6 +99,10 @@ public sealed class BesidePages : IAsyncLifetime
             <p>Välj ”Hantera eller avvisa” för att hantera dina samtycken eller för att avvisa behandlingen av data baserat på berättigat intresse. Du kan när som helst ändra dina inställningar genom att använda länken ”Cookieinställningar” på tjänstens sida.</p>
             <a href="/new">Personuppgifts- och cookiepolicy</a><button onclick="d.close()">Godkänn alla</button><button>Hantera eller avvisa</button></dialog><script>d.showModal()</script>
             """,
+        ["/cookies-part"] = """<title>Marknad</title><p>Allt som är till salu.</p><iframe src="/cookies-inside" width="700" height="500"></iframe>""",
+        ["/cookies-inside"] = """<title>Notice</title><div><p>Vi och våra 95 partners använder cookies och liknande teknik. Du kan när som helst återkalla ditt samtycke under Cookieinställningar.</p></div><div><div><button onclick="document.body.textContent = 'It is closed'">Godkänn alla</button><button>Hantera eller avvisa</button></div></div>""",
+        ["/till-filter"] = """<title>Kassa</title><form onsubmit="p.textContent = 'Looked for ' + i.value; return false"><label>Min <input id="i"></label><button>Filter</button></form><input type="search" aria-label="Vad?" onkeydown="if (event.key === 'Enter') p.textContent = 'Found it'"><label>Name <input aria-label="Name"></label><p id="p"></p>""",
+        ["/long"] = """<title>Agreement</title><dialog id="d"><p>Cookie policy and cookie settings.</p><p id="w"></p><p>This costs 900 kr a month.</p><p id="x"></p><a href="/new">Cookie policy</a> <a href="/new">Cookie settings</a><button onclick="d.close()">Approve</button></dialog><script>w.textContent = x.textContent = 'These are the terms that go with it. '.repeat(50); d.showModal()</script>""",
         ["/filter"] = """<title>"volvo v60" | Bilar | Köp på Marknad | Marknad</title><label>Min <input onkeydown="if (event.key === 'Enter') p.textContent = 'From ' + this.value"></label><p id="p"></p>""",
         ["/linked"] = """
             <title>Linked</title><style>.own{position:relative;height:60px;width:400px}.own input{position:absolute;left:0;top:0;width:40px;height:40px;opacity:0}label{display:block;margin-left:60px}</style>
@@ -237,6 +241,26 @@ public class BesideTests(BesidePages pages) : IClassFixture<BesidePages>
         var page = await OpenAsync("/cookies-long");
         Assert.Contains("Allt som är till salu.", (await DoAsync(new WebStep("press", NumberOf(page, "Godkänn alla")))).Text);
         Assert.Empty(pages.Asked);
+        // In a part of its own, where nothing says that it is a question.
+        page = await OpenAsync("/cookies-part");
+        Assert.Contains("It is closed", (await DoAsync(new WebStep("press", NumberOf(page, "Godkänn alla")))).Text);
+        Assert.Empty(pages.Asked);
+        // Too long to be judged as a whole, so it is not taken for one.
+        page = await OpenAsync("/long");
+        Assert.False((await DoAsync(new WebStep("press", NumberOf(page, "Approve")))).Succeeded);
+        Assert.Single(pages.Asked);
+    }
+
+    [Fact]
+    public async Task WhatEnterDoesCountsMoreThanWhatThePageIsCalled()
+    {
+        if (!WebBeside.IsPossible) return;
+        var page = await OpenAsync("/till-filter");
+        Assert.Contains("Looked for 2023", (await DoAsync(new WebStep("type", NumberOf(page, "Min"), Text: "2023", Enter: true))).Text);
+        Assert.Contains("Found it", (await DoAsync(new WebStep("type", NumberOf(page, "Vad?"), Text: "a bike", Enter: true))).Text);
+        Assert.Empty(pages.Asked);
+        Assert.False((await DoAsync(new WebStep("type", NumberOf(page, "Name"), Text: "Anna", Enter: true))).Succeeded);
+        Assert.Single(pages.Asked);
     }
 
     [Fact]
@@ -262,6 +286,8 @@ public class BesideTests(BesidePages pages) : IClassFixture<BesidePages>
     [InlineData("/mine", null, "localhost")]
     [InlineData("/front", "Log in", "localhost")]
     [InlineData("/front", "Log in here", "localhost")]
+    // A link that leads to another site's own sign-in, as from a search engine.
+    [InlineData("/front", "Somebody else", "127.0.0.1")]
     [InlineData("/login", null, "localhost")]
     public async Task SigningIn_IsForTheSiteThatWasWanted(string start, string? press, string site)
     {

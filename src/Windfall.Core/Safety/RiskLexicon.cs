@@ -158,7 +158,7 @@ public static class RiskLexicon
 
     private static readonly HashSet<string> Approval = new(
     [
-        "approve", "approve all", "godkänn", "godkänn alla", "godkend", "godkjenn", "hyväksy", "genehmigen", "approuver", "aprobar", "approva", "goedkeuren", "aprovar", "zatwierdź",
+        "approve", "approve all", "godkänn", "godkänn alla", "jag godkänner", "godkend", "godkjenn", "hyväksy", "genehmigen", "approuver", "aprobar", "approva", "goedkeuren", "aprovar", "zatwierdź",
         .. RiskyWords.Of("approval")
     ], StringComparer.OrdinalIgnoreCase);
     private static readonly Regex ApprovalWords = Words([.. Approval.Select(Regex.Escape)]);
@@ -173,7 +173,10 @@ public static class RiskLexicon
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     /// <summary>"Approve" and nothing more; "Approve payment" says by itself what it is.</summary>
-    public static bool IsApproval(string? label) => Approval.Contains(Normalize(label).Trim(' ', '.', '!'));
+    public static bool IsApproval(string? label) => Approval.Contains(AndClose.Replace(Normalize(label), "").Trim(' ', '.', '!'));
+
+    // "Godkänn och stäng: Godkänn vår databehandling och stäng", as many notices about cookies have it. What it is about is judged by the text around it.
+    private static readonly Regex AndClose = new(@" (?:och stäng|and close|close|og lu[kn]k?|ja sulje|und schlie(?:ß|ss)en|et fermer|y cerrar|e chiudi|en sluiten|e fechar|i zamknij)(?::.*)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     // What Google, Microsoft and others write when another site wants to know who the user is, or get at what they have there.
     private static readonly Regex Access = new(
@@ -185,10 +188,17 @@ public static class RiskLexicon
     /// <summary>True when the text is about letting somebody in to an account of the user's.</summary>
     public static bool AsksForAccess(string? text) => Access.IsMatch(Normalize(text));
 
-    /// <summary>True for a text about cookies that talks of nothing risky, not for a whole page that has a cookie line in it. A long one has to speak of them throughout.</summary>
+    // "You can withdraw your consent at any time": that is said in almost every one of them, and takes nothing away.
+    private static readonly Regex TakingBack = new(
+        @"\b(?:återkalla|dra(?:r)? tillbaka|ta tillbaka|withdraw|revoke|trække? (?:\p{L}+ ){0,3}tilbage|tilbagekalde?|trekke (?:\p{L}+ ){0,3}tilbake|peruuttaa|peruutt?aa|widerrufen|zurückziehen|retirer|révoquer|revocar|retirar|revocare|ritirare|intrekken|wycofać|cofnąć|odvolat|odvolať|" +
+        @"visszavonni|retrage|opozvati|povući|preklicati|umakniti|оттеглите|оттегляне|ανακαλέσετε|ανακαλέσει|tagasi võtta|atsaukt|atšaukti|отозвать|відкликати)\b(?=.{0,50}\b(?:samtycke|consent|samtykke|suostumu|einwilligung|zustimmung|consentement|consentimiento|consentimento|consenso|toestemming|zgod|souhlas|súhlas|hozzájárul|consimțăm|privol|suglasnost|soglasj|съгласи|συγκατάθεσ|nõusolek|piekrišan|sutikim|согласи|згод))",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>True for a text about cookies that talks of nothing risky, not for a whole page that has a cookie line in it. A long one has to speak of them more than once, and to be whole: what was left out could be about anything.</summary>
     public static bool IsCookieNotice(string? text) =>
         // What its own buttons say is there too, and is what is being judged.
-        Normalize(text) is { Length: > 0 and < 1400 } notice && Cookies.Count(notice) >= (notice.Length < 600 ? 1 : 3) && !AsksForAccess(notice) && MatchDialogText(ApprovalWords.Replace(notice, " ")) is null;
+        Normalize(text) is { Length: > 0 and < 2600 } notice && (notice.Length < 600 ? Cookies.IsMatch(notice) : Cookies.Count(notice) > 1 && !text!.Contains('…')) &&
+        !AsksForAccess(notice) && MatchDialogText(TakingBack.Replace(ApprovalWords.Replace(notice, " "), " ")) is null;
 
     /// <summary>"Yes, delete my account…" or "Click here to pay…": a long link that is an answer and not a headline.</summary>
     public static bool SpeaksForTheUser(string label) => InTheUsersName.IsMatch(label);

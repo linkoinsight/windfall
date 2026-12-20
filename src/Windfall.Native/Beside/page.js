@@ -177,11 +177,12 @@
   // What stands closest to it. In a dialog all of it counts, for the buttons often have a row of their own there.
   const dialogOf = e => { for (let up = above(e); up; up = above(up)) if (up.matches('dialog,[role=dialog],[role=alertdialog],[aria-modal=true]')) return up; return null; };
   const questionBy = e => {
-    const enough = nameOf(e).length + 12, top = own('body'), dialog = dialogOf(e);
+    // What another site has put there, such as a notice about cookies, is a small page of its own: all of it is what is asked.
+    const enough = nameOf(e).length + 12, top = own('body'), dialog = dialogOf(e) ?? (self !== window.top ? top : null);
     let near = '';
     for (let up = above(e); up && !near; up = up === top || up === dialog ? null : above(up)) { const s = line(up.innerText, 600); if (s.length > enough || up === dialog || up.matches('form')) near = s; }
     const whole = dialog ? line(dialog.innerText, 20_000) : '';
-    return whole.length <= 1200 ? whole || near : `${near} … ${whole.slice(0, 300)} … ${whole.slice(-300)}`;
+    return whole.length <= 2500 ? whole || near : `${near} … ${whole.slice(0, 300)} … ${whole.slice(-300)}`;
   };
   const sender = form => elementsOf(form).find(e => (e.tagName === 'BUTTON' && e.type === 'submit' || e.tagName === 'INPUT' && ['submit', 'image'].includes(e.type)) && !e.disabled);
 
@@ -207,11 +208,13 @@
     if (!e) return { isGone: true };
     W.over = null;
     let seen = e;
+    const into = { block: 'center', inline: 'nearest', behavior: 'instant' }, isOwn = isShown(e) && e.getBoundingClientRect().width > 1;
     // A label can have a link in it, so the real one is better when it can be reached.
-    if ((!isShown(e) || e.getBoundingClientRect().width <= 1) && !(isDrawn(e) && !isCovered(e))) seen = [...(e.labels ?? [])].find(l => isShown(l)) ?? e;
+    if (!isOwn && isDrawn(e)) e.scrollIntoView(into);
+    if (!isOwn && !(isDrawn(e) && !isCovered(e))) seen = [...(e.labels ?? [])].find(l => isShown(l)) ?? e;
     const box = seen.getBoundingClientRect();
     // In a part of its own it can be in view there, and out of view on the page around it.
-    if (self !== top || box.top < 0 || box.left < 0 || box.bottom > innerHeight || box.right > innerWidth) seen.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    if (self !== top || box.top < 0 || box.left < 0 || box.bottom > innerHeight || box.right > innerWidth) seen.scrollIntoView(into);
     return { ...about(e), ...place(seen), isCovered: isCovered(seen), sends: sends(e) };
   };
 

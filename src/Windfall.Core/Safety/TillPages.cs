@@ -11,8 +11,11 @@ public static partial class TillPages
 {
     // These are about paying wherever they stand.
     private static readonly Regex Paying = RiskLexicon.Words([
-        "checkout", "payments?", "billing", "pay (?:your|my|bills?|invoices?|online|securely)", "kassan?", "betalning", "betala", "betaling", "zahlung", "bezahlen", "bezahlung", "paiement", "payer", "pago", "pagar",
+        "checkout", "payments?", "billing", "kassan?", "betalning", "betala", "betaling", "zahlung", "bezahlen", "bezahlung", "paiement", "payer", "pago", "pagar",
         "pagamento", "afrekenen", "betalen", "płatność", "płatności", "maksu", "maksuta\\w+", "maksaminen", "atsiskaitymas", "atsiskaityti", "platobn\\w+", "platebn\\w+", "card number", "name on card", "cardholder", "kortnummer", "korthållare", "namn på kortet", .. RiskyWords.Of("checkout")]);
+
+    // "Pay gap" is something else.
+    private static readonly Regex PayFor = RiskLexicon.Words(["pay (?:your|my|the|an?|bills?|invoices?|online|securely|here|with|by)", "(?:like|want|choose how) to pay"]);
 
     // An order is something that is sent, in most languages, whatever the title says about it.
     private static readonly Regex Ordering = RiskLexicon.Words([
@@ -22,7 +25,7 @@ public static partial class TillPages
     // The command line, the alphabet, the medical association and what is made to measure.
     private static readonly Regex OtherOrder = RiskLexicon.Words(["(?:ligne|lignes|invite) de commande", "in ordine", "ordine (?:degli|dei|dell|alfabetico|cronologico|di)", "на заказ", "на замовлення", "zamówienia publiczne"]);
 
-    // "How to pay your taxes" is something to read.
+    // "How to pay your taxes" is something to read. "How would you like to pay?" is not.
     private static readonly Regex HowTo = new(@"^\W*(?:how|hur|så|hvordan|slik|sådan|miten|näin|wie|so|comment|cómo|come|hoe|como|jak|ako|hogyan|cum|kako|как|як|πώς|πως|kuidas|kā|kaip|kif|navodila|guide)(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly HashSet<string> Buying = new(StringComparer.OrdinalIgnoreCase)
@@ -52,7 +55,7 @@ public static partial class TillPages
         "the", "a", "and", "to", "la", "le", "l", "de", "du", "della", "dell", "el", "del", "il", "o", "do", "da", "az", "η", "το", "της", "на", "den", "die", "der", "het", "gå", "go", "mata", "l-"
     };
 
-    public static bool Is(string? title) => RiskLexicon.Normalize(title) is { Length: > 0 } name && !HowTo.IsMatch(name) && Part().Split(name).Any(IsTill);
+    public static bool Is(string? title) => RiskLexicon.Normalize(title) is { Length: > 0 } name && Part().Split(name).Any(IsTill);
 
     private static bool IsTill(string part)
     {
@@ -60,6 +63,8 @@ public static partial class TillPages
         if (words.Length == 0) return false;
         // "pay.example.com": the site is a part of the title in the browser that nobody sees.
         if (PayingSite().IsMatch(part)) return true;
+        if (HowTo.IsMatch(part) && !part.Contains('?')) return false;
+        if (words.Length <= 10 && PayFor.IsMatch(part)) return true;
         var rest = string.Join(' ', words.Where(w => !Buying.Contains(w) && !Ordering.IsMatch(w)));
         if (words.Length <= 10 && Paying.IsMatch(rest)) return true;
         if (words.Length <= 5 && Ordering.IsMatch(part) && !OtherOrder.IsMatch(part)) return true;

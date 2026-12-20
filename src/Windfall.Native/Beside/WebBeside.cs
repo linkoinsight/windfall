@@ -52,6 +52,7 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
 
     // Kept with what the browser itself saves, and gone with it.
     private string SitesFile => Path.Combine(folder, "windfall-sites.txt");
+    private string KeptFile => Path.Combine(folder, "windfall-keeps");
 
     /// <summary>The sites the user has opened the browser for to sign in to, or null when it has not been opened.</summary>
     public IReadOnlyList<string>? SignIns
@@ -144,6 +145,7 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
         }
         catch { browser.Dispose(); throw; }
         (_browser, _hands) = (browser, hands);
+        await KeepSignInsAsync();
         // It was closed after a while without anything to do. It goes on where it was.
         if (address is not null) await hands.GoAsync(address, ct);
         return hands;
@@ -205,7 +207,12 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
     private async Task ShowNowAsync(string? address, string? isFor = null)
     {
         var program = Program;
-        await KeepSignInsAsync(program);
+        if (!File.Exists(KeptFile))
+        {
+            await CloseAsync();
+            _browser = OwnBrowser.Start(program, MadeFolder());
+            await KeepSignInsAsync();
+        }
         await CloseAsync();
         _shown?.Dispose();
         _shown = OwnBrowser.Show(program, MadeFolder(), address);
@@ -215,19 +222,10 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
     }
 
     /// <summary>Once, before the user signs in for the first time: what they do in the window is to be there when it has been closed.</summary>
-    private async Task KeepSignInsAsync(string program)
+    private async Task KeepSignInsAsync()
     {
-        var done = Path.Combine(MadeFolder(), "windfall-keeps");
-        if (File.Exists(done)) return;
-        try
-        {
-            if (_hands is not { IsThere: true })
-            {
-                await CloseAsync();
-                _browser = OwnBrowser.Start(program, MadeFolder());
-            }
-            if (await _browser!.GoOnFromLastTimeAsync()) File.WriteAllText(done, "");
-        }
+        if (File.Exists(KeptFile)) return;
+        try { if (await _browser!.GoOnFromLastTimeAsync()) File.WriteAllText(KeptFile, ""); }
         // The sites that let them stay signed in still do.
         catch (Exception ex) when (ex is DevToolsProblem or IOException or UnauthorizedAccessException) { }
     }
