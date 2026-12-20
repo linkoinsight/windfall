@@ -246,6 +246,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         // If this is stopped half-way, the old conversation must not be taken for the new one.
         (_startOver, _conversation) = (false, null);
         Directory.CreateDirectory(_folder);
+        await ToolsProgram.ReadyAsync(_toolsFile).WaitAsync(ct);
         var opened = await connection.CallAsync("session/new", new JsonObject
         {
             ["cwd"] = _folder,

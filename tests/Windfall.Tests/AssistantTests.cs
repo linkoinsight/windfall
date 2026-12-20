@@ -399,6 +399,17 @@ public sealed class AssistantTests : IDisposable
     }
 
     [Fact]
+    public async Task TheToolsAreStartedOnceBeforeTheyAreNeeded()
+    {
+        // It ends when nobody talks to it, as Windfall's own does.
+        var file = Path.Combine(Environment.SystemDirectory, "sort.exe");
+        var first = ToolsProgram.ReadyAsync(file);
+        Assert.Same(first, ToolsProgram.ReadyAsync(file));
+        await first.WaitAsync(TimeSpan.FromSeconds(10));
+        await ToolsProgram.ReadyAsync(Path.Combine(Path.GetTempPath(), "not-there.exe")).WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public async Task WithoutASignIn_TheUserIsToldWhatToDo()
     {
         await using var client = Client((_, _, _) => Task.CompletedTask, needsSignIn: true);

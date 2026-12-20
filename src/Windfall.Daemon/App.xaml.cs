@@ -195,6 +195,8 @@ public partial class App : Application, ISettingsHost
         _worldModel.Start();
         _pipeServer = new WindfallPipeServer(HandleIpcRequestAsync);
         _pipeServer.Start();
+        // For the assistants that start it themselves.
+        _ = ToolsProgram.ReadyAsync(AssistantDesk.ToolsFile(AppContext.BaseDirectory));
 
         if (_config.EnableWakeWord) _ = Task.Run(() => _voice.SetWakeWordEnabledAsync(true));
         else if (!_config.Introduced) Introduce();
