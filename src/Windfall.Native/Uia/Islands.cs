@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Windows.Automation;
 using Windfall.Native.Win32;
 
@@ -9,6 +11,9 @@ namespace Windfall.Native.Uia;
 /// </summary>
 internal static class Islands
 {
+    // Whoever waits for this has said how long, and a program that answers slowly is not to be asked for longer than that.
+    private const int LongestMs = 900;
+
     public static IReadOnlyList<nint> In(nint window)
     {
         var found = new List<nint>();
@@ -28,38 +33,41 @@ internal static class Islands
     /// <param name="askWindow">Whether to look in the window as a whole as well, which takes longer.</param>
     public static AutomationElement? At(nint window, int x, int y, bool askWindow)
     {
+        var clock = Stopwatch.StartNew();
         foreach (var part in askWindow ? [.. In(window), window] : In(window))
-        {
-            try
-            {
-                if (AutomationElement.FromHandle(part) is { } root && Innermost(root, x, y) is { } there) return there;
-            }
-            catch (ElementNotAvailableException)
-            {
-                // It closed meanwhile.
-            }
-        }
+            if (Read(part) is { } root && Innermost(root, x, y, clock) is { } there) return there;
         return null;
     }
 
-    private static AutomationElement? Innermost(AutomationElement root, int x, int y)
+    public static AutomationElement? Read(nint part)
     {
-        AutomationElement? found = null;
-        var current = root;
-        for (var depth = 0; depth < 40; depth++)
-        {
-            AutomationElement? inside = null;
-            // What comes last lies on top.
-            var child = TreeWalker.ControlViewWalker.GetLastChild(current);
-            for (var i = 0; i < 400 && child is not null && inside is null; i++)
-            {
-                var what = child.Current;
-                if (!what.IsOffscreen && what.BoundingRectangle is { IsEmpty: false } at && at.Contains(x, y)) inside = child;
-                child = TreeWalker.ControlViewWalker.GetPreviousSibling(child);
-            }
-            if (inside is null) break;
-            found = current = inside;
-        }
-        return found;
+        try { return AutomationElement.FromHandle(part); }
+        // It closed meanwhile, or does not let itself be asked.
+        catch (Exception ex) when (ex is ElementNotAvailableException or COMException or InvalidOperationException) { return null; }
     }
+
+    /// <summary>The innermost one that can be pressed or has a name. Something empty that lies over the rest, as many layers do, is only taken when there is nothing else.</summary>
+    internal static AutomationElement? Innermost(AutomationElement around, int x, int y, Stopwatch clock, int depth = 0)
+    {
+        AutomationElement? empty = null;
+        if (depth > 40) return null;
+        try
+        {
+            // What comes last mostly lies on top.
+            for (var child = TreeWalker.ControlViewWalker.GetLastChild(around); child is not null; child = TreeWalker.ControlViewWalker.GetPreviousSibling(child))
+            {
+                if (clock.ElapsedMilliseconds > LongestMs) break;
+                var what = child.Current;
+                if (what.IsOffscreen || what.BoundingRectangle is not { IsEmpty: false } at || !at.Contains(x, y)) continue;
+                var found = Innermost(child, x, y, clock, depth + 1) ?? child;
+                if (Tells(found)) return found;
+                empty ??= found;
+            }
+        }
+        catch (Exception ex) when (ex is ElementNotAvailableException or COMException or InvalidOperationException) { /* What was found by then is what there is. */ }
+        return empty;
+    }
+
+    private static bool Tells(AutomationElement control) =>
+        LiveElementReader.IsPressable(UiTreeInspector.NormalizeControlType(control.Current.ControlType)) || !string.IsNullOrWhiteSpace(control.Current.Name);
 }

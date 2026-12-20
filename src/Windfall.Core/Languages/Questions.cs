@@ -24,7 +24,8 @@ public static class Questions
     {
         var text = answer.TrimEnd();
         // In Greek the sign for a question looks like a semicolon.
-        var at = Math.Max(text.LastIndexOf('?'), text.Length > 0 && text[^1] is ';' or '\u037E' ? text.Length - 1 : -1);
+        var isGreek = text.Length > 1 && text[^1] is ';' or '\u037E' && text[^2] is >= '\u0370' and <= '\u03FF' or >= '\u1F00' and <= '\u1FFF';
+        var at = isGreek ? text.Length - 1 : text.LastIndexOf('?');
         return at >= 0 && text.Length - at <= 60;
     }
 

@@ -61,6 +61,16 @@ public sealed class RiskPolicyEngineTests
         Assert.Equal(asks, _engine.Evaluate(new ActionStep(ActionKind.ClickXy, TargetName: seen, X: 100, Y: 100), null, NormalWindow("Snabbinställningar", "ShellHost"), SafetyMode.TieredLive, _config).RequiresConfirmation);
 
     [Fact]
+    public void WhatThePictureShows_CountsBesideWhatTheProgramCallsThePlace()
+    {
+        var click = new ActionStep(ActionKind.ClickXy, TargetName: "Betala nu", X: 100, Y: 100);
+        Assert.True(_engine.Evaluate(click, Element("Custom", "Ritområde"), NormalWindow(), SafetyMode.TieredLive, _config).RequiresConfirmation);
+        Assert.False(_engine.Evaluate(click with { TargetName = "Cirkeln" }, Element("Custom", "Ritområde"), NormalWindow(), SafetyMode.TieredLive, _config).RequiresConfirmation);
+        // And the other way round.
+        Assert.True(_engine.Evaluate(click with { TargetName = "Cirkeln" }, Element("Button", "Betala nu"), NormalWindow(), SafetyMode.TieredLive, _config).RequiresConfirmation);
+    }
+
+    [Fact]
     public void TieredLive_AllowsBenignClick_ConfirmsElevatedAndDestructive()
     {
         var benign = _engine.Evaluate(new ActionStep(ActionKind.ClickId, ElementId: 1), Element("Button", "Save Draft"), NormalWindow(), SafetyMode.TieredLive, _config);

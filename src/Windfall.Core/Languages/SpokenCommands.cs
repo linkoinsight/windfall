@@ -8,7 +8,7 @@ namespace Windfall.Core.Languages;
 /// </summary>
 public static class SpokenCommands
 {
-    public const string Stop = "stop", Sleep = "sleep", Hide = "hide", Rename = "rename";
+    public const string Stop = "stop", Sleep = "sleep", Done = "done", Hide = "hide", Rename = "rename";
 
     private sealed record Language(
         string[] Polite, string[] And, string[] Unfinished, string[] Open, string[]? OpenEnd, string[] Switch, string[] Click, string[] Type, string[] Search,
@@ -19,7 +19,7 @@ public static class SpokenCommands
     // What may follow a verb is anything, so these are not looked for among the whole sentences.
     private static readonly (string Phrase, string Folded, string Meaning)[] Sentences = All.Values
         .SelectMany(l => l.Say.Where(s => s.Key != Rename).SelectMany(s => s.Value.Select(p => (Letters.Plain(p), s.Key))))
-        .Concat(All.Values.SelectMany(l => l.Say.Keys).Where(k => k is not (Rename or Sleep or Hide)).Select(k => (k, k)))
+        .Concat(All.Values.SelectMany(l => l.Say.Keys).Where(k => k is not (Rename or Sleep or Done or Hide)).Select(k => (k, k)))
         .Distinct().Select(p => (p.Item1, Letters.Fold(p.Item1), p.Item2)).ToArray();
     private static readonly ILookup<string, string> Exact = Sentences.ToLookup(s => s.Phrase, s => s.Meaning);
     private static readonly ILookup<string, string> Folded = Sentences.ToLookup(s => s.Folded, s => s.Meaning);
@@ -40,8 +40,7 @@ public static class SpokenCommands
     private static readonly string[][] Background = Phrases(l => l.Background ?? []);
     private static readonly HashSet<string> Unfinished = All.Values.SelectMany(l => l.Unfinished).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Everything that means this, in all the languages.</summary>
-    internal static IEnumerable<string> Saying(string meaning) => All.Values.SelectMany(l => l.Say.GetValueOrDefault(meaning, []));
+    internal static IEnumerable<string> Saying(string meaning, string language) => All.TryGetValue(language, out var l) ? l.Say.GetValueOrDefault(meaning, []) : [];
 
     /// <summary>The languages with everyday commands of their own, as two-letter codes.</summary>
     public static IEnumerable<string> Languages => All.Keys;
@@ -80,7 +79,7 @@ public static class SpokenCommands
     {
         if (string.IsNullOrWhiteSpace(transcript)) return null;
         if (Meaning(transcript) is { } whole)
-            return whole is Stop or Sleep or Hide ? null : whole;
+            return whole is Stop or Sleep or Done or Hide ? null : whole;
 
         var words = WithoutCourtesy(Letters.Words(transcript));
         if (FindVerb(words) is var (length, english))

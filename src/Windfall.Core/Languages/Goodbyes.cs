@@ -5,11 +5,15 @@ namespace Windfall.Core.Languages;
 /// <summary>What is meant by a sentence with nothing in it but thanks and being done.</summary>
 public enum Goodbye
 {
-    /// <summary>There is something else in it, so it is a request.</summary>
+    /// <summary>There is something else in it, so it is a request or an answer.</summary>
     None,
-    /// <summary>"Thanks", "no, that's fine". Over, unless something was just asked: then it is the answer.</summary>
+    /// <summary>"Thanks", "okay, thank you so much".</summary>
     Thanks,
-    /// <summary>"That's all, goodbye". Over, whatever came before.</summary>
+    /// <summary>"No thanks", "no, that's fine".</summary>
+    Declined,
+    /// <summary>"That's all", "thanks, nothing else".</summary>
+    Done,
+    /// <summary>"Goodbye", "stop listening".</summary>
     Farewell
 }
 
@@ -19,46 +23,58 @@ public enum Goodbye
 /// </summary>
 public static class Goodbyes
 {
-    /// <summary>What a part of the sentence is. Praise alone says nothing about being done, and neither does "that's fine": both can also be an answer.</summary>
-    private enum Part { Thanks, Fine, Enough, Bye }
+    /// <summary>What the parts of a sentence say. Praise alone says nothing about being done, and neither does "that's fine": both can also be a yes.</summary>
+    [Flags]
+    private enum Says { Fine = 0, Thanks = 1, No = 2, Enough = 4, Done = 8, Bye = 16 }
 
     private static readonly Dictionary<string, Dictionary<string, string[]>> All = Load();
-    private static readonly (string[] Words, Part Part)[] Phrases =
-        [.. new[] { Those("thanks", Part.Thanks), Those("fine", Part.Fine), Those("enough", Part.Enough), SpokenCommands.Saying(SpokenCommands.Sleep).Select(p => (Words: Split(p), Part: Part.Bye)) }
-            .SelectMany(p => p).DistinctBy(p => (string.Join(' ', p.Words), p.Part))];
+
+    // "Da" is yes in one language and a filler in another, so a sentence has to make sense in one language at a time. These are said everywhere.
+    private static readonly string[] Everywhere = ["ok", "okay", "okej", "okey", "okei", "oké"];
+    private static readonly (string[] Words, Says Says)[][] Phrases = [.. All.Select(l => InOneLanguage(l.Key, l.Value))];
 
     public static IEnumerable<string> Languages => All.Keys;
 
     public static Goodbye Read(string? transcript)
     {
         var words = Split(transcript);
-        if (words.Length is 0 or > 12) return Goodbye.None;
-        var parts = new List<Part>();
-        var most = Goodbye.None;
-        From(0);
-        return most;
-
-        // The same words can be divided in more than one way, and the one that says the most counts.
-        void From(int at)
-        {
-            if (at == words.Length)
-            {
-                var says = parts.Contains(Part.Bye) ? Goodbye.Farewell : parts.Contains(Part.Thanks) || (parts.Contains(Part.Enough) && parts.Count > 1) ? Goodbye.Thanks : Goodbye.None;
-                if (says > most) most = says;
-                return;
-            }
-            foreach (var (phrase, part) in Phrases)
-            {
-                if (most == Goodbye.Farewell) return;
-                if (at + phrase.Length > words.Length || !words.AsSpan(at, phrase.Length).SequenceEqual(phrase)) continue;
-                parts.Add(part);
-                From(at + phrase.Length);
-                parts.RemoveAt(parts.Count - 1);
-            }
-        }
+        // "Tak" is thanks in Danish and yes in Polish.
+        if (words.Length is 0 or > 12 || words.All(w => w == "tak")) return Goodbye.None;
+        return Phrases.Max(phrases => Read(words, phrases));
     }
 
-    private static IEnumerable<(string[] Words, Part Part)> Those(string kind, Part part) => All.Values.SelectMany(l => l[kind]).Select(p => (Split(p), part));
+    private static Goodbye Read(string[] words, (string[] Words, Says Says)[] phrases)
+    {
+        // What can have been said up to each word. The same words can be divided in more than one way, but there are only so many things they can say.
+        var upTo = new HashSet<Says>?[words.Length + 1];
+        upTo[0] = [Says.Fine];
+        for (var at = 0; at < words.Length; at++)
+        {
+            if (upTo[at] is not { } before) continue;
+            foreach (var (phrase, says) in phrases)
+            {
+                if (at + phrase.Length > words.Length || !words.AsSpan(at, phrase.Length).SequenceEqual(phrase)) continue;
+                var after = upTo[at + phrase.Length] ??= [];
+                foreach (var said in before) after.Add(said | says);
+            }
+        }
+        return upTo[words.Length]?.Max(Meant) ?? Goodbye.None;
+    }
+
+    private static Goodbye Meant(Says said) =>
+        said.HasFlag(Says.Bye) ? Goodbye.Farewell
+        : said.HasFlag(Says.Done) ? Goodbye.Done
+        : said.HasFlag(Says.No) ? (said & (Says.Thanks | Says.Enough)) != 0 ? Goodbye.Declined : Goodbye.None
+        : said.HasFlag(Says.Thanks) ? Goodbye.Thanks
+        : Goodbye.None;
+
+    private static (string[] Words, Says Says)[] InOneLanguage(string language, Dictionary<string, string[]> kinds) =>
+        [.. new (IEnumerable<string> Phrases, Says Says)[]
+            {
+                (kinds["thanks"], Says.Thanks), (kinds["no"], Says.No), (kinds["fine"].Concat(Everywhere), Says.Fine), (kinds["enough"], Says.Enough),
+                (SpokenCommands.Saying(SpokenCommands.Done, language), Says.Done), (SpokenCommands.Saying(SpokenCommands.Sleep, language), Says.Bye)
+            }
+            .SelectMany(kind => kind.Phrases.Select(p => (Words: Split(p), kind.Says))).DistinctBy(p => (string.Join(' ', p.Words), p.Says))];
 
     private static string[] Split(string? text) => [.. Letters.Words(text).Select(w => Letters.Fold(w.Text))];
 

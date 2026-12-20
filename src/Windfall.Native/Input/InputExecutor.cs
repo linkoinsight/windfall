@@ -209,6 +209,7 @@ public sealed partial class InputExecutor
 
                 if (decision.RequiresConfirmation)
                 {
+                    var look = LookOf(step, target);
                     var approved = await AskUserAsync(step, decision, PlainWords.Ask(step, targetEl, window, decision), ct);
 
                     if (_guard.IsEmergencyStopped)
@@ -229,6 +230,9 @@ public sealed partial class InputExecutor
                     if (again.Refusal is null && _riskEngine.Evaluate(step, again.Element, again.Window, effectiveMode, config, again.Context) is var afterwards &&
                         (afterwards.HardBlocked || afterwards.Tier != decision.Tier || afterwards.Reason != decision.Reason))
                         again = Target.Refuse("changed_while_waiting", "Nothing done: what the question was about changed while it was open. Look at the window again.", targetEl, window);
+                    // The question goes away in its own time, and may have lain over the place.
+                    if (again.Refusal is null && look is not null && !await WaitForAsync(() => LookOf(step, again) is { } now && !now.DiffersFrom(look), 700, ct))
+                        again = Target.Refuse("changed_while_waiting", "Nothing done: the place looks different from when the question came up. Look at the window again.", targetEl, window);
                     if (again.Refusal is not null)
                     {
                         outcomes.Add(Refusal(i, step, again.Status, again.Refusal, targetEl?.Bounds));
@@ -337,6 +341,14 @@ public sealed partial class InputExecutor
         step.ElementId is null && string.IsNullOrWhiteSpace(step.TargetName) &&
         (RiskPolicyEngine.UsesKeyboard(step) || (step.X is not null && step.Kind is not (ActionKind.HoverXy or ActionKind.Scroll)));
 
+    /// <summary>How it looks where a press goes that only a picture tells about. There is nothing else to hold the yes against.</summary>
+    private static ScreenFrame? LookOf(ActionStep step, Target target)
+    {
+        if (target.Element is not null || !IsClick(step.Kind) || step.X is not int x || step.Y is not int y) return null;
+        try { return ScreenCapturer.CaptureFrame(new ScreenRect(x - 70, y - 20, 140, 40)); }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or System.ComponentModel.Win32Exception) { return null; }
+    }
+
     private async Task<bool> AskUserAsync(ActionStep step, RiskDecision decision, Question question, CancellationToken ct)
     {
         _guard.EndAgentActionWindow();
@@ -383,13 +395,17 @@ public sealed partial class InputExecutor
             var top = under?.TopWindow ?? LiveElementReader.RootWindowAt(x, y);
             var from = WindowEnumerator.GetWindowInfo(top, config) ?? WindowEnumerator.GetForegroundWindowInfo(config);
             // What the window as a whole is called says nothing about the place that is pressed in it. Then whoever sees it in the picture has to say what it is, and that is judged.
-            if (IsClick(step.Kind) && under is null or { Node.ControlType: "Window" or "Pane" })
+            if (IsClick(step.Kind) && !SaysWhatIsThere(under?.Node, from))
                 // A window that is not to be touched at all is turned down for that further on.
-                return string.IsNullOrWhiteSpace(step.TargetName) && from is not ({ IsPrivacyExcluded: true } or { IsElevated: true })
-                    ? Target.Refuse("name_needed", $"Nothing clicked: the program does not say what is at ({x},{y}). Send the step again with targetName set to what the picture shows there, such as the words on the button.", window: from)
+                return string.IsNullOrWhiteSpace(step.TargetName) && from is not ({ IsPrivacyExcluded: true } or { IsElevated: true }) && (from is null || IsOwnWindow?.Invoke(from) != true)
+                    ? Target.Refuse("name_needed", $"Nothing clicked: the program does not say what is at ({x},{y}). Look at a picture (desktop_screenshot) and send the step again with targetName set to what it shows there: the words on the button, or what it is, such as \"empty area\".", window: from)
                     : new Target(null, from, new ActionContext(NearbyUnknown: true));
             if (step.Kind != ActionKind.Drag || step.ToX is not int dx || step.ToY is not int dy)
-                return new Target(under?.Node, from, WithQuestion(new ActionContext(), under?.Node, under?.Handle));
+            {
+                // An "OK" that is only drawn answers a question too.
+                var node = under?.Node is { } drawn && !LiveElementReader.IsPressable(drawn.ControlType) && RiskLexicon.IsPlainYes(step.TargetName ?? "") ? drawn with { Name = step.TargetName! } : under?.Node;
+                return new Target(under?.Node, from, WithQuestion(new ActionContext(), node, under?.Handle));
+            }
 
             // Where something is dropped is held to the same rules as where it was taken.
             var over = LiveElementReader.FromPoint(dx, dy);
@@ -413,6 +429,15 @@ public sealed partial class InputExecutor
         }
         return new Target(null, fg, WithQuestion(new ActionContext(focused?.Node, FocusUnknown: focused is null), focused?.Node, focused?.Handle));
     }
+
+    /// <summary>False for the window itself, for a frame without a name, and for one that fills the window: whatever it is called, that is not what is pressed.</summary>
+    internal static bool SaysWhatIsThere(UiElementNode? node, WindowInfo? window) => node switch
+    {
+        null or { ControlType: "Window" } => false,
+        { ControlType: "Pane" } => node.Name.Length > 0 && node.Name != window?.Title &&
+                                   (window is null || (long)node.Bounds.Width * node.Bounds.Height * 2 < (long)window.Bounds.Width * window.Bounds.Height),
+        _ => true
+    };
 
     private Target ResolveNumber(ActionStep step, int id, WindfallConfig config)
     {

@@ -305,6 +305,10 @@ public sealed partial class RiskPolicyEngine
             var risk = ClassifyLabel(targetElement?.ControlType ?? step.ControlType ?? string.Empty, label, autoId, targetElement?.Capabilities ?? UiaCapabilities.None, context);
             if (risk is not null)
                 return risk.Value;
+            // What the picture shows at a place counts as well. "Drawing area" is no name for the button that is drawn there.
+            if (step.X is not null && targetElement is not null && !string.IsNullOrWhiteSpace(step.TargetName) &&
+                ClassifyLabel(string.Empty, step.TargetName, string.Empty, UiaCapabilities.None, context) is { } seen)
+                return seen;
         }
 
         if (step.Kind == ActionKind.Drag && context.DropTarget is { } drop && RecycleBin.IsMatch(RiskLexicon.Normalize(drop.Name)))

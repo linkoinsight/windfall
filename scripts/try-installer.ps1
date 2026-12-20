@@ -68,14 +68,21 @@ try {
 finally { Stop-Process $other -Force -ErrorAction SilentlyContinue }
 
 # Windows' own parts, which say that they are empty when they are asked from the outside.
-Add-Type -Namespace Try -Name Shell -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);'
+Add-Type -Namespace Try -Name Shell -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title); [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);'
+function Press([byte[]]$Keys) {
+    foreach ($key in $Keys) { [Try.Shell]::keybd_event($key, 0, 0, [IntPtr]::Zero) }
+    [array]::Reverse($Keys)
+    foreach ($key in $Keys) { [Try.Shell]::keybd_event($key, 0, 2, [IntPtr]::Zero) }
+}
 $bar = [Try.Shell]::FindWindow("Shell_TrayWnd", [NullString]::Value)
 if ($bar -ne 0) { Check "It can read the taskbar" ((Ask "desktop_inspect" "{`"windowHandle`":$bar}").text -match '\[\d+\] Button') }
-$null = Ask "desktop_act_batch" '{"steps":[{"kind":"KeyCombo","keys":"Win+A"},{"kind":"WaitMs","timeoutMs":2500}]}'
+# Windows and A. Windfall itself would ask first here, since everything on GitHub's computer runs as administrator.
+Press 0x5B, 0x41
+Start-Sleep -Seconds 3
 $quick = (Ask "desktop_inspect" '{"includeText":true}').text
 if ($quick -match 'proc=ShellHost') {
     Check "It can read Quick Settings" ($quick -match '\[\d+\] (Button|Slider|ListItem)')
-    $null = Ask "desktop_act_batch" '{"steps":[{"kind":"KeyCombo","keys":"Escape"}]}'
+    Press 0x1B
 }
 else { Write-Host "  (Quick Settings did not open here: $(($quick -split "`n")[0]))" }
 

@@ -120,23 +120,40 @@ public sealed class UiTreeInspector
         {
             if (reading.IsFull) return;
             if (reading.Parts.Contains(island) || reading.Parts.Contains(NativeMethods.GetAncestor(island, NativeMethods.GA_PARENT))) continue;
-            if (AutomationElement.FromHandle(island) is not { } root) continue;
+            if (Islands.Read(island) is not { } root) continue;
 
+            // Most windows do tell about these parts, without saying which part it was. The first few things in it are enough to know that.
+            if (reading.Elements.Count > 0)
+            {
+                var first = new Reading(reading.Window);
+                Walk(root, 0, null, maxDepth, 5, includeNonInteractiveText, first);
+                if (first.Elements.Count == 0 || first.Elements.All(e => Same(reading, e) is not null)) continue;
+            }
             var more = new Reading(reading.Window) { NextId = reading.NextId };
             Walk(root, 0, null, maxDepth, maxElements - reading.Elements.Count, includeNonInteractiveText, more);
-            reading.Visited += more.Visited;
-            // Most windows do tell about these parts, without saying which part it was.
-            if (more.Live.Values.Take(5).Select(LiveElementReader.RuntimeKey).OfType<string>().ToArray() is { Length: > 0 } first && reading.Live.Count > 0 &&
-                reading.Live.Values.Select(LiveElementReader.RuntimeKey).Any(key => first.Contains(key))) continue;
-
-            reading.NextId = more.NextId;
-            reading.Elements.AddRange(more.Elements);
-            foreach (var (id, element) in more.Live) reading.Live[id] = element;
-            reading.IsFull |= more.IsFull;
-            reading.GoesDeeper |= more.GoesDeeper;
-            reading.HasPage |= more.HasPage;
+            Add(more, reading);
         }
     }
+
+    private static void Add(Reading more, Reading reading)
+    {
+        var known = new Dictionary<int, int>();
+        foreach (var element in more.Elements)
+        {
+            var parent = element.ParentId is int p && known.TryGetValue(p, out var already) ? already : element.ParentId;
+            if (Same(reading, element) is { } same) { known[element.Id] = same.Id; continue; }
+            reading.Elements.Add(element with { ParentId = parent });
+            reading.Live[element.Id] = more.Live[element.Id];
+        }
+        reading.NextId = more.NextId;
+        reading.Visited += more.Visited;
+        reading.IsFull |= more.IsFull;
+        reading.GoesDeeper |= more.GoesDeeper;
+        reading.HasPage |= more.HasPage;
+    }
+
+    private static UiElementNode? Same(Reading reading, UiElementNode element) =>
+        reading.Elements.Find(e => e.Bounds == element.Bounds && e.ControlType == element.ControlType && e.Name == element.Name && e.AutomationId == element.AutomationId);
 
     /// <summary>
     /// Removes occluded background Electron/Chromium RootWebArea documents (such as hidden OAuth or preload webviews

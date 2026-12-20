@@ -30,7 +30,7 @@ public static class LiveElementReader
         // Parts of Windows itself do not always answer. Then there is only a frame without a name, or the answer is about the window behind. What would be pressed is still
         // what lies in front.
         if (el is not null && top != nint.Zero && IsBehind(TopWindowOf(el), top)) el = null;
-        if (top != nint.Zero && (el is null || el.Current.ControlType == ControlType.Pane)) el = Islands.At(top, x, y, askWindow: el is null) ?? el;
+        if (top != nint.Zero && (el is null || el.Current.ControlType == ControlType.Pane || el.Current.ControlType == ControlType.Window)) el = Islands.At(top, x, y, askWindow: el is null) ?? el;
         if (el is null) return null;
 
         var innermost = ReadNode(el);
@@ -55,13 +55,17 @@ public static class LiveElementReader
         return hWnd == nint.Zero ? nint.Zero : NativeMethods.GetAncestor(hWnd, NativeMethods.GA_ROOT);
     }
 
-    /// <summary>True when the two belong to different programs. A list or a menu has a window of its own and can still be told about by the one it came from.</summary>
+    internal static bool IsPressable(string controlType) => Pressable.Contains(controlType);
+
+    /// <summary>True when the window that was told about is not the one in front. A list or a menu has a window of its own and can still be told about by the one it came from.</summary>
     internal static bool IsBehind(nint told, nint front)
     {
-        if (told == nint.Zero || told == front) return false;
-        NativeMethods.GetWindowThreadProcessId(told, out var one);
-        NativeMethods.GetWindowThreadProcessId(front, out var other);
-        return one != other && NativeMethods.GetAncestor(front, NativeMethods.GA_ROOTOWNER) != told;
+        if (told == nint.Zero || told == front || NativeMethods.GetAncestor(front, NativeMethods.GA_ROOTOWNER) == told) return false;
+        // GetAncestor passes over the owner of a window with an ordinary frame.
+        var owner = front;
+        for (var step = 0; step < 8 && (owner = NativeMethods.GetWindow(owner, NativeMethods.GW_OWNER)) != nint.Zero; step++)
+            if (owner == told) return false;
+        return true;
     }
 
     public static UiElementNode ReadNode(AutomationElement element, int id = 0)

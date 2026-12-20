@@ -286,6 +286,7 @@ public partial class App : Application, ISettingsHost
         {
             // It takes a moment to start, and that moment is while the user is still talking.
             if (active) _assistant.GetReady();
+            else _hasAsked = false;
             if (active && _visualState == AgentVisualState.Idle) _visualState = AgentVisualState.Listening;
             if (!active && _visualState == AgentVisualState.Listening) _visualState = AgentVisualState.Idle;
             Dispatcher.BeginInvoke(() =>
@@ -647,10 +648,11 @@ public partial class App : Application, ISettingsHost
     private void Show(string name, string said, AssistantReply reply)
     {
         var guiding = _visualState == AgentVisualState.GuideMode;
+        // Known before Windfall counts as ready for the answer to it.
+        _hasAsked = Questions.IsAsked(reply.Text);
         _visualState = guiding ? AgentVisualState.GuideMode : RestingState;
         _voice.KeepAwake();
         var text = PlainWords.Reading(reply.Text);
-        _hasAsked = Questions.IsAsked(text);
         if (_tts.Enabled && text.Length > 0 && !reply.ShowedAnswer) _tts.SpeakAsync(text);
         // The guide and the card are on the screen already.
         if (guiding || reply.ShowedAnswer) return;

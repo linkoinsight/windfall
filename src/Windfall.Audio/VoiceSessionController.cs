@@ -61,7 +61,7 @@ public sealed class VoiceSessionController : IDisposable
     /// <summary>Tells whether Windfall is in the middle of something, so that the session is not ended under it.</summary>
     public Func<bool>? IsBusy { get; set; }
 
-    /// <summary>Tells whether the last thing Windfall said was a question, so that "thanks" and "that's fine" can be the answer to it.</summary>
+    /// <summary>Tells whether the last thing Windfall said was a question, so that "no thanks" and "that's all" can be the answer to it.</summary>
     public Func<bool>? HasAsked { get; set; }
 
     public event Action<string>? PartialTranscriptChanged;
@@ -349,21 +349,40 @@ public sealed class VoiceSessionController : IDisposable
 
         if (IsLocalStopWord(said)) { Stop(text); return; }
         if (IsHideCommand(said) || (addressed && NamedHide.Contains(Letters.Fold(Letters.Plain(said))))) { HideUiRequested?.Invoke(); return; }
-        if (IsSleepCommand(said) || (addressed && NamedSleep.Contains(Letters.Fold(Letters.Plain(said))))) { StopSession(); return; }
-        switch (Goodbyes.Read(said))
-        {
-            case Goodbye.Farewell:
-            case Goodbye.Thanks when IsBusy?.Invoke() != true && HasAsked?.Invoke() != true:
-                StopSession();
-                return;
-            case Goodbye.Thanks when IsBusy?.Invoke() == true:
-                Thanked?.Invoke();
-                return;
-        }
+        var isSleep = IsSleepCommand(said) || (addressed && NamedSleep.Contains(Letters.Fold(Letters.Plain(said))));
+        if (IsGoodbye(isSleep ? Goodbye.Farewell : SpokenCommands.Meaning(said) == SpokenCommands.Done ? Goodbye.Done : Goodbyes.Read(said), said, woken || addressed, duration)) return;
         if (SpokenCommands.NewWakePhrase(said) is { } name) { NewWakePhraseRequested?.Invoke(name); return; }
 
         EmitOrHold(said, woken || addressed, duration);
     }
+
+    /// <returns>True when there is nothing more to do with what was said.</returns>
+    private bool IsGoodbye(Goodbye bye, string said, bool woken, TimeSpan duration)
+    {
+        if (bye == Goodbye.None) return false;
+        var (asked, busy) = (HasAsked?.Invoke() == true, IsBusy?.Invoke() == true);
+        switch (bye)
+        {
+            // The answer to a question, or the end of a sentence that had only paused.
+            case Goodbye.Thanks or Goodbye.Declined when asked || IsHolding:
+            // In the middle of the work, a no is about the work.
+            case Goodbye.Declined when busy:
+                return false;
+            case Goodbye.Thanks when busy:
+                Thanked?.Invoke();
+                return true;
+            // "Anything else for the list?" "That's all." Whoever asked needs the answer, and nobody needs to listen for more.
+            case Goodbye.Done when asked:
+                StopSession();
+                Emit(new VoiceUtteranceEvent(said, woken, duration));
+                return true;
+            default:
+                StopSession();
+                return true;
+        }
+    }
+
+    private bool IsHolding { get { lock (_holdGate) return _heldText is not null; } }
 
     private void Stop(string said)
     {

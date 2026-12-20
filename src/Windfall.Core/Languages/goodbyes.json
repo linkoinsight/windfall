@@ -1,132 +1,158 @@
 {
   "en": {
     "thanks": ["thanks", "thank you", "thanks a lot", "thanks so much", "thank you so much", "thank you very much", "many thanks", "thanks for the help", "thanks for your help", "thank you for the help", "thank you for your help", "cheers"],
-    "fine": ["ok", "okay", "alright", "all right", "great", "perfect", "good", "nice", "super", "awesome", "cool", "lovely", "excellent", "no", "nope", "that's good", "that's great", "that was great", "that's perfect", "all good", "well done", "good job"],
-    "enough": ["that's fine", "that's it", "that is it", "that's enough", "i'm good", "i'm done", "we're done", "nothing else", "nothing more", "all done", "that will do", "that'll do", "it's fine"]
+    "no": ["no", "nope"],
+    "fine": ["ok", "okay", "alright", "all right", "great", "perfect", "good", "nice", "super", "awesome", "cool", "lovely", "excellent", "that's good", "that's great", "that was great", "that's perfect", "all good", "well done", "good job"],
+    "enough": ["that's fine", "that's it", "that is it", "that's enough", "i'm good", "i'm done", "we're done", "all done", "that will do", "that'll do", "it's fine"]
   },
   "sv": {
     "thanks": ["tack", "tackar", "tack så mycket", "tack så mycket för hjälpen", "tack för hjälpen", "tack för idag", "tack för i dag", "tack ska du ha", "tusen tack", "stort tack"],
-    "fine": ["ok", "okej", "okay", "bra", "jättebra", "perfekt", "toppen", "super", "kanon", "utmärkt", "fint", "snyggt", "nej", "nä", "då", "så", "det var bra", "det var jättebra", "det är jättebra", "det är perfekt", "det är toppen", "bra jobbat", "vad bra"],
-    "enough": ["det är bra", "det är bra så", "det är fint så", "det var det", "det allt", "det är allt", "inget mer", "ingenting mer", "inget annat", "jag är klar", "jag är nöjd", "vi är klara", "det räcker så", "det är lugnt"]
+    "no": ["nej", "nä"],
+    "fine": ["ok", "okej", "okay", "bra", "jättebra", "perfekt", "toppen", "super", "kanon", "utmärkt", "fint", "snyggt", "då", "så", "det var bra", "det var jättebra", "det är jättebra", "det är perfekt", "det är toppen", "bra jobbat", "vad bra"],
+    "enough": ["det är bra", "det är bra så", "det är fint så", "det var det", "det allt", "jag är klar", "jag är nöjd", "vi är klara", "det är lugnt"]
   },
   "no": {
     "thanks": ["takk", "takker", "tusen takk", "mange takk", "takk skal du ha", "takk for hjelpen", "takk for i dag"],
-    "fine": ["ok", "okei", "greit", "bra", "fint", "flott", "perfekt", "supert", "topp", "nei", "da", "det var bra", "det var fint", "bra jobba"],
-    "enough": ["det er bra", "det er fint", "det er greit", "det var det", "det er alt", "det holder", "ikke noe mer", "ingenting mer", "jeg er ferdig", "vi er ferdige"]
+    "no": ["nei"],
+    "fine": ["ok", "okei", "greit", "bra", "fint", "flott", "perfekt", "supert", "topp", "da", "det var bra", "det var fint", "bra jobba"],
+    "enough": ["det er bra", "det er fint", "det er greit", "det var det", "det holder", "jeg er ferdig", "vi er ferdige"]
   },
   "da": {
     "thanks": ["tak", "mange tak", "tusind tak", "tak for hjælpen", "tak skal du have", "tak for i dag"],
-    "fine": ["ok", "okay", "fint", "godt", "super", "perfekt", "nej", "så", "det var godt", "det var fint", "godt gået"],
-    "enough": ["det er fint", "det er godt", "det er nok", "det var det", "det er alt", "ikke mere", "ikke andet", "jeg er færdig", "vi er færdige"]
+    "no": ["nej"],
+    "fine": ["ok", "okay", "fint", "godt", "super", "perfekt", "så", "det var godt", "det var fint", "godt gået"],
+    "enough": ["det er fint", "det er godt", "det er nok", "det var det", "jeg er færdig", "vi er færdige"]
   },
   "fi": {
     "thanks": ["kiitos", "kiitti", "kiitoksia", "paljon kiitoksia", "kiitos paljon", "kiitos avusta"],
-    "fine": ["ok", "okei", "hyvä", "hienoa", "selvä", "loistavaa", "täydellistä", "ei", "se oli hyvä", "hyvin tehty"],
-    "enough": ["se riittää", "riittää", "ei muuta", "se on siinä", "se oli siinä", "se oli kaikki", "olen valmis"]
+    "no": ["ei"],
+    "fine": ["ok", "okei", "hyvä", "hienoa", "selvä", "loistavaa", "täydellistä", "se oli hyvä", "hyvin tehty"],
+    "enough": ["se riittää", "riittää", "se on siinä", "se oli siinä"]
   },
   "de": {
     "thanks": ["danke", "danke schön", "dankeschön", "danke sehr", "danke dir", "vielen dank", "danke für die hilfe", "vielen dank für die hilfe", "danke für deine hilfe"],
-    "fine": ["ok", "okay", "gut", "super", "perfekt", "prima", "toll", "alles klar", "nein", "na", "sehr gut", "das war gut", "das ist gut", "gut gemacht"],
-    "enough": ["das reicht", "das ist gut so", "das passt", "passt", "das passt so", "das genügt", "nichts weiter", "sonst nichts", "ich bin fertig", "wir sind fertig"]
+    "no": ["nein"],
+    "fine": ["ok", "okay", "gut", "super", "perfekt", "prima", "toll", "alles klar", "sehr gut", "das war gut", "das ist gut", "gut gemacht"],
+    "enough": ["das reicht", "das ist gut so", "das passt", "passt", "das passt so", "das genügt", "ich bin fertig", "wir sind fertig"]
   },
   "nl": {
     "thanks": ["bedankt", "dank je", "dank je wel", "dankjewel", "dank u", "dank u wel", "dankuwel", "hartelijk dank", "bedankt voor de hulp", "bedankt voor je hulp"],
-    "fine": ["ok", "oké", "okay", "goed", "prima", "mooi", "perfect", "super", "top", "nee", "dat was goed", "goed gedaan"],
-    "enough": ["dat is goed", "dat is goed zo", "zo is het goed", "het is goed zo", "dat is genoeg", "niets meer", "verder niets", "ik ben klaar", "we zijn klaar"]
+    "no": ["nee"],
+    "fine": ["ok", "oké", "okay", "goed", "prima", "mooi", "perfect", "super", "top", "dat was goed", "goed gedaan"],
+    "enough": ["dat is goed", "dat is goed zo", "zo is het goed", "het is goed zo", "dat is genoeg", "ik ben klaar", "we zijn klaar"]
   },
   "fr": {
     "thanks": ["merci", "merci beaucoup", "merci bien", "un grand merci", "merci pour ton aide", "merci pour votre aide", "merci pour l'aide"],
-    "fine": ["ok", "okay", "d'accord", "bien", "très bien", "parfait", "super", "génial", "bon", "non", "c'est parfait", "c'était parfait", "bien joué"],
-    "enough": ["ça suffit", "ça ira", "c'est bon", "c'est bien comme ça", "ça me va", "rien d'autre", "j'ai fini", "j'ai terminé", "on a fini", "c'est fini"]
+    "no": ["non"],
+    "fine": ["ok", "okay", "d'accord", "bien", "très bien", "parfait", "super", "génial", "bon", "c'est parfait", "c'était parfait", "bien joué"],
+    "enough": ["ça suffit", "ça ira", "c'est bon", "c'est bien comme ça", "ça me va", "j'ai fini", "j'ai terminé", "on a fini", "c'est fini"]
   },
   "es": {
     "thanks": ["gracias", "muchas gracias", "mil gracias", "gracias por la ayuda", "gracias por tu ayuda"],
-    "fine": ["ok", "okay", "vale", "bien", "muy bien", "perfecto", "genial", "estupendo", "bueno", "no", "está perfecto", "buen trabajo"],
-    "enough": ["está bien", "está bien así", "así está bien", "ya está", "es todo", "nada más", "con eso basta", "he terminado", "ya terminé", "hemos terminado"]
+    "no": ["no"],
+    "fine": ["ok", "okay", "vale", "bien", "muy bien", "perfecto", "genial", "estupendo", "bueno", "está perfecto", "buen trabajo"],
+    "enough": ["está bien", "está bien así", "así está bien", "ya está", "con eso basta", "he terminado", "ya terminé", "hemos terminado"]
   },
   "pt": {
     "thanks": ["obrigado", "obrigada", "muito obrigado", "muito obrigada", "obrigado pela ajuda", "obrigada pela ajuda", "valeu"],
-    "fine": ["ok", "okay", "bem", "muito bem", "perfeito", "ótimo", "boa", "tá bom", "não", "está perfeito", "bom trabalho"],
-    "enough": ["está bom", "está bom assim", "assim está bem", "está bem assim", "já chega", "mais nada", "nada mais", "acabei", "terminei", "já está", "é só isso", "só isso"]
+    "no": ["não"],
+    "fine": ["ok", "okay", "bem", "muito bem", "perfeito", "ótimo", "boa", "tá bom", "está perfeito", "bom trabalho"],
+    "enough": ["está bom", "está bom assim", "assim está bem", "está bem assim", "já chega", "acabei", "terminei", "já está"]
   },
   "it": {
     "thanks": ["grazie", "grazie mille", "molte grazie", "tante grazie", "grazie dell'aiuto", "grazie per l'aiuto"],
-    "fine": ["ok", "okay", "bene", "va bene", "perfetto", "ottimo", "benissimo", "fantastico", "no", "molto bene", "ben fatto"],
-    "enough": ["va bene così", "è abbastanza", "nient'altro", "niente altro", "ho finito", "abbiamo finito", "a posto così", "sono a posto", "siamo a posto"]
+    "no": ["no"],
+    "fine": ["ok", "okay", "bene", "va bene", "perfetto", "ottimo", "benissimo", "fantastico", "molto bene", "ben fatto"],
+    "enough": ["va bene così", "è abbastanza", "ho finito", "abbiamo finito", "a posto così", "sono a posto", "siamo a posto"]
   },
   "ro": {
     "thanks": ["mulțumesc", "mulțumesc mult", "mulțumesc frumos", "mersi", "mulțumesc pentru ajutor"],
-    "fine": ["ok", "bine", "foarte bine", "perfect", "super", "grozav", "nu", "a fost bine"],
-    "enough": ["e bine", "e bine așa", "este bine așa", "ajunge", "e suficient", "nimic altceva", "am terminat"]
+    "no": ["nu"],
+    "fine": ["ok", "bine", "foarte bine", "perfect", "super", "grozav", "a fost bine"],
+    "enough": ["e bine", "e bine așa", "este bine așa", "ajunge", "e suficient", "am terminat"]
   },
   "pl": {
     "thanks": ["dziękuję", "dzięki", "dziękuję bardzo", "bardzo dziękuję", "wielkie dzięki", "dziękuję za pomoc", "dzięki za pomoc"],
-    "fine": ["ok", "okej", "dobrze", "dobra", "świetnie", "super", "idealnie", "nie", "bardzo dobrze", "dobra robota"],
-    "enough": ["wystarczy", "to wystarczy", "tak jest dobrze", "nic więcej", "skończyłem", "skończyłam", "skończyliśmy"]
+    "no": ["nie"],
+    "fine": ["ok", "okej", "dobrze", "dobra", "świetnie", "super", "idealnie", "bardzo dobrze", "dobra robota"],
+    "enough": ["wystarczy", "to wystarczy", "tak jest dobrze", "skończyłem", "skończyłam", "skończyliśmy"]
   },
   "cs": {
     "thanks": ["děkuji", "děkuju", "díky", "děkuji moc", "moc děkuji", "mockrát děkuji", "díky moc", "děkuji za pomoc", "díky za pomoc"],
-    "fine": ["ok", "dobře", "dobrá", "výborně", "skvěle", "super", "perfektní", "ne", "to bylo dobré", "dobrá práce"],
-    "enough": ["to stačí", "stačí", "to je dobré", "takhle je to dobré", "nic víc", "nic dalšího", "jsem hotový", "jsem hotová", "máme hotovo"]
+    "no": ["ne"],
+    "fine": ["ok", "dobře", "dobrá", "výborně", "skvěle", "super", "perfektní", "to bylo dobré", "dobrá práce"],
+    "enough": ["to stačí", "stačí", "to je dobré", "takhle je to dobré", "jsem hotový", "jsem hotová", "máme hotovo"]
   },
   "sk": {
     "thanks": ["ďakujem", "ďakujem pekne", "ďakujem veľmi pekne", "vďaka", "ďakujem za pomoc", "vďaka za pomoc"],
-    "fine": ["ok", "dobre", "výborne", "skvelé", "super", "perfektné", "nie", "to bolo dobré", "dobrá práca"],
-    "enough": ["to stačí", "stačí", "to je dobré", "takto je to dobré", "nič viac", "nič ďalšie", "skončil som", "skončila som", "máme hotovo"]
+    "no": ["nie"],
+    "fine": ["ok", "dobre", "výborne", "skvelé", "super", "perfektné", "to bolo dobré", "dobrá práca"],
+    "enough": ["to stačí", "stačí", "to je dobré", "takto je to dobré", "skončil som", "skončila som", "máme hotovo"]
   },
   "hu": {
     "thanks": ["köszönöm", "köszi", "kösz", "köszönöm szépen", "nagyon köszönöm", "köszönöm a segítséget", "köszi a segítséget"],
-    "fine": ["ok", "oké", "jó", "rendben", "szuper", "tökéletes", "remek", "nem", "nagyon jó", "ez jó volt"],
-    "enough": ["ennyi", "ennyi elég", "ez elég", "elég", "jó így", "így jó", "semmi más", "kész vagyok", "készen vagyunk"]
+    "no": ["nem"],
+    "fine": ["ok", "oké", "jó", "rendben", "szuper", "tökéletes", "remek", "nagyon jó", "ez jó volt"],
+    "enough": ["ennyi", "ennyi elég", "ez elég", "jó így", "így jó", "kész vagyok", "készen vagyunk"]
   },
   "hr": {
     "thanks": ["hvala", "hvala ti", "hvala lijepa", "hvala lepo", "puno hvala", "hvala puno", "hvala na pomoći"],
-    "fine": ["ok", "dobro", "super", "odlično", "savršeno", "u redu", "ne", "to je bilo dobro", "bravo"],
-    "enough": ["to je dovoljno", "dovoljno", "dobro je", "dobro je tako", "ništa više", "ništa drugo", "gotov sam", "gotova sam", "gotovi smo"]
+    "no": ["ne"],
+    "fine": ["ok", "dobro", "super", "odlično", "savršeno", "u redu", "to je bilo dobro", "bravo"],
+    "enough": ["to je dovoljno", "dovoljno", "dobro je", "dobro je tako", "gotov sam", "gotova sam", "gotovi smo"]
   },
   "sl": {
     "thanks": ["hvala", "najlepša hvala", "hvala lepa", "hvala za pomoč"],
-    "fine": ["ok", "dobro", "super", "odlično", "popolno", "v redu", "ne", "to je bilo dobro"],
-    "enough": ["to je dovolj", "dovolj", "dobro je", "dobro je tako", "nič več", "nič drugega", "končal sem", "končala sem", "končali smo"]
+    "no": ["ne"],
+    "fine": ["ok", "dobro", "super", "odlično", "popolno", "v redu", "to je bilo dobro"],
+    "enough": ["to je dovolj", "dovolj", "dobro je", "dobro je tako", "končal sem", "končala sem", "končali smo"]
   },
   "bg": {
     "thanks": ["благодаря", "благодаря ти", "много благодаря", "мерси", "благодаря за помощта"],
-    "fine": ["ок", "окей", "добре", "супер", "чудесно", "отлично", "не", "много добре"],
-    "enough": ["стига", "това стига", "достатъчно", "така е добре", "добре е така", "нищо повече", "нищо друго", "готов съм", "готова съм", "приключихме"]
+    "no": ["не"],
+    "fine": ["ок", "окей", "добре", "супер", "чудесно", "отлично", "много добре"],
+    "enough": ["стига", "това стига", "достатъчно", "така е добре", "добре е така", "приключихме"]
   },
   "el": {
     "thanks": ["ευχαριστώ", "ευχαριστώ πολύ", "σε ευχαριστώ", "ευχαριστώ για τη βοήθεια"],
-    "fine": ["οκ", "εντάξει", "ωραία", "τέλεια", "καλά", "μια χαρά", "όχι", "πολύ καλά"],
-    "enough": ["αρκεί", "φτάνει", "είναι καλά έτσι", "καλά είναι έτσι", "τίποτα άλλο", "τελείωσα", "τελειώσαμε", "αυτά"]
+    "no": ["όχι"],
+    "fine": ["οκ", "εντάξει", "ωραία", "τέλεια", "καλά", "μια χαρά", "πολύ καλά"],
+    "enough": ["αρκεί", "φτάνει", "είναι καλά έτσι", "καλά είναι έτσι", "τελείωσα", "τελειώσαμε"]
   },
   "et": {
     "thanks": ["aitäh", "tänan", "suur aitäh", "suur tänu", "tänan abi eest", "aitäh abi eest"],
-    "fine": ["ok", "okei", "hästi", "tore", "super", "suurepärane", "ei", "väga hea"],
-    "enough": ["aitab", "sellest piisab", "piisab", "nii on hea", "rohkem ei midagi", "ei midagi muud", "olen valmis"]
+    "no": ["ei"],
+    "fine": ["ok", "okei", "hästi", "tore", "super", "suurepärane", "väga hea"],
+    "enough": ["aitab", "sellest piisab", "piisab", "nii on hea"]
   },
   "lv": {
     "thanks": ["paldies", "liels paldies", "paldies par palīdzību"],
-    "fine": ["ok", "labi", "lieliski", "super", "perfekti", "nē", "ļoti labi"],
-    "enough": ["pietiek", "ar to pietiek", "tā ir labi", "neko vairāk", "neko citu", "esmu beidzis", "esmu beigusi"]
+    "no": ["nē"],
+    "fine": ["ok", "labi", "lieliski", "super", "perfekti", "ļoti labi"],
+    "enough": ["pietiek", "ar to pietiek", "tā ir labi", "esmu beidzis", "esmu beigusi"]
   },
   "lt": {
     "thanks": ["ačiū", "labai ačiū", "dėkui", "dėkoju", "ačiū už pagalbą"],
-    "fine": ["ok", "okei", "gerai", "puiku", "super", "tobula", "ne", "labai gerai"],
-    "enough": ["užtenka", "to užtenka", "pakanka", "taip gerai", "nieko daugiau", "aš baigiau", "baigiau"]
+    "no": ["ne"],
+    "fine": ["ok", "okei", "gerai", "puiku", "super", "tobula", "labai gerai"],
+    "enough": ["užtenka", "to užtenka", "pakanka", "taip gerai", "aš baigiau", "baigiau"]
   },
   "ru": {
     "thanks": ["спасибо", "большое спасибо", "спасибо большое", "огромное спасибо", "благодарю", "спасибо за помощь"],
-    "fine": ["ок", "окей", "хорошо", "отлично", "супер", "прекрасно", "ладно", "нет", "очень хорошо"],
-    "enough": ["этого достаточно", "достаточно", "так хорошо", "больше ничего", "ничего больше", "я закончил", "я закончила", "мы закончили", "всё", "все"]
+    "no": ["нет"],
+    "fine": ["ок", "окей", "хорошо", "отлично", "супер", "прекрасно", "ладно", "очень хорошо"],
+    "enough": ["этого достаточно", "достаточно", "так хорошо", "я закончил", "я закончила", "мы закончили"]
   },
   "uk": {
     "thanks": ["дякую", "дуже дякую", "щиро дякую", "спасибі", "дякую за допомогу"],
-    "fine": ["ок", "окей", "добре", "чудово", "супер", "відмінно", "гаразд", "ні", "дуже добре"],
-    "enough": ["цього досить", "достатньо", "цього достатньо", "так добре", "більше нічого", "нічого більше", "я закінчив", "я закінчила", "ми закінчили"]
+    "no": ["ні"],
+    "fine": ["ок", "окей", "добре", "чудово", "супер", "відмінно", "гаразд", "дуже добре"],
+    "enough": ["цього досить", "достатньо", "цього достатньо", "так добре", "я закінчив", "я закінчила", "ми закінчили"]
   },
   "mt": {
     "thanks": ["grazzi", "grazzi ħafna", "grazzi tal-għajnuna"],
-    "fine": ["ok", "tajjeb", "tajjeb ħafna", "perfett", "le"],
-    "enough": ["biżżejjed", "hekk tajjeb", "xejn iżjed", "xejn aktar"]
+    "no": ["le"],
+    "fine": ["ok", "tajjeb", "tajjeb ħafna", "perfett"],
+    "enough": ["biżżejjed", "hekk tajjeb"]
   }
 }

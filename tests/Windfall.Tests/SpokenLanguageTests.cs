@@ -93,12 +93,11 @@ public sealed class SpokenLanguageTests
     [Theory]
     [InlineData("go to sleep")]
     [InlineData("Stop listening!")]
-    [InlineData("Tack, det var allt.")]
     [InlineData("Sluta lyssna")]
     [InlineData("Hej då")]
-    [InlineData("Danke, das war alles.")]
-    [InlineData("C'est tout, merci")]
-    [InlineData("To wszystko")]
+    [InlineData("Auf Wiedersehen, danke.")]
+    [InlineData("Au revoir, merci")]
+    [InlineData("Do widzenia")]
     public void ASession_CanBeEndedByVoice(string said) => Assert.True(VoiceSessionController.IsSleepCommand(said));
 
     [Theory]
@@ -396,6 +395,11 @@ public sealed class VoiceSessionTests : IDisposable
         Assert.Equal(1, polite);
         Assert.False(await _arrived.WaitAsync(200));
 
+        // A no in the middle of the work is about the work.
+        _voice.OnHeard("Nej tack.", Moment);
+        Assert.True(await _arrived.WaitAsync(2000));
+        _said.Clear();
+
         (busy, asked) = (false, true);
         _voice.OnHeard("Nej tack, det är bra.", Moment);
         Assert.True(_voice.IsSessionActive);
@@ -408,14 +412,20 @@ public sealed class VoiceSessionTests : IDisposable
     }
 
     [Fact]
-    public void AFarewell_EndsTheSession_WhateverCameBefore()
+    public async Task ThatsAll_AnswersTheQuestion_AndEndsTheSession()
     {
         if (_voice is null) return;
-        _voice.IsBusy = () => true;
         _voice.HasAsked = () => true;
         _voice.OnHeard("Hey Windfall.", Moment);
-        _voice.OnHeard("Tack det var bra så.", Moment);
+        _voice.OnHeard("Tack, det var allt.", Moment);
         Assert.False(_voice.IsSessionActive);
+        Assert.True(await _arrived.WaitAsync(2000));
+        Assert.Equal(["Tack, det var allt."], _said);
+
+        _voice.OnHeard("Hey Windfall.", Moment);
+        _voice.OnHeard("Hej då.", Moment);
+        Assert.False(_voice.IsSessionActive);
+        Assert.False(await _arrived.WaitAsync(200));
     }
 
     [Fact]
