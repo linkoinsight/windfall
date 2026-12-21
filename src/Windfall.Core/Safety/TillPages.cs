@@ -30,7 +30,7 @@ public static partial class TillPages
 
     private static readonly HashSet<string> Buying = new(StringComparer.OrdinalIgnoreCase)
     {
-        "order", "purchase", "buy", "pay", "booking", "reservation", "köp", "köpet", "bokning", "bokningen", "køb", "købet", "kjøp", "kjøpet", "ordre", "ordren", "kasse", "kassen", "kauf", "buchung", "caisse", "achat", "réservation", "compra", "reserva", "acquisto", "cassa", "prenotazione", "aankoop", "boeking", "kasa", "rezerwacja", "ostos", "varaus", "casă",
+        "order", "purchase", "buy", "pay", "köp", "köpet", "køb", "købet", "kjøp", "kjøpet", "ordre", "ordren", "kasse", "kassen", "kauf", "caisse", "achat", "compra", "acquisto", "cassa", "aankoop", "kasa", "ostos", "casă",
         "coș", "coșul", "košík", "kosár", "kosara", "košarica", "количка", "каса", "καλάθι", "ostukorv", "grozs", "kase", "krepšelis", "корзина", "кошик"
     };
 
