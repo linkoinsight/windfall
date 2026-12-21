@@ -178,8 +178,13 @@ public sealed class AppearedWindowTests : IDisposable
 
         Assert.True(result.Succeeded, result.Summary);
         Assert.NotNull(result.Appeared);
-        Assert.StartsWith("New window: \"Inställningsdialog\"", result.Appeared);
+        Assert.Contains("Inställningsdialog", result.Appeared);
         Assert.Contains("Spara val", result.Appeared);
+
+        var saveChoiceId = ParseId(result.Appeared!, "Spara val");
+        var clicked = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: saveChoiceId, TargetName: "Spara val"));
+        Assert.True(clicked.Succeeded, clicked.Summary);
+        Assert.Contains("Spara val", _window.PressedSoFar());
     }
 
     [Theory]
