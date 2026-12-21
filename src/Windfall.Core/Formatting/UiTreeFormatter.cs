@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Windfall.Core.Models;
 
@@ -28,7 +29,7 @@ public static class UiTreeFormatter
     {
         var sb = new StringBuilder(1024);
         var w = snapshot.TargetWindow;
-        sb.AppendLine($"New window: \"{w.Title}\" | proc={w.ProcessName} | hwnd={w.Handle} | bounds=({w.Bounds.X},{w.Bounds.Y},{w.Bounds.Width}x{w.Bounds.Height}) | elevated={w.IsElevated}");
+        sb.AppendLine($"New window: \"{Truncate(w.Title, 200)}\" | proc={Truncate(w.ProcessName, 80)} | hwnd={w.Handle} | bounds=({w.Bounds.X},{w.Bounds.Y},{w.Bounds.Width}x{w.Bounds.Height}) | elevated={w.IsElevated}");
         AppendElements(sb, snapshot.Elements, maxElements, snapshot.Truncated);
         return sb.ToString().TrimEnd();
     }
@@ -37,7 +38,7 @@ public static class UiTreeFormatter
     public static string FormatAppearedControls(WindowInfo window, IReadOnlyList<UiElementNode> added, int maxElements = 45)
     {
         var sb = new StringBuilder(1024);
-        sb.AppendLine($"Appeared in \"{window.Title}\" (hwnd={window.Handle}):");
+        sb.AppendLine($"Appeared in \"{Truncate(window.Title, 200)}\" (hwnd={window.Handle}):");
         AppendElements(sb, added, maxElements, truncated: false);
         return sb.ToString().TrimEnd();
     }
@@ -96,7 +97,16 @@ public static class UiTreeFormatter
 
     private static string Truncate(string input, int maxLen)
     {
-        var singleLine = input.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        var sb = new StringBuilder(input.Length);
+        foreach (var ch in input)
+        {
+            if (ch is '\r' or '\n') { sb.Append(' '); continue; }
+            // Strip invisible format/BiDi/control marks so hostile screen labels or window titles cannot hide or reverse text.
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) is UnicodeCategory.Format or UnicodeCategory.Control)
+                continue;
+            sb.Append(ch);
+        }
+        var singleLine = sb.ToString().Trim();
         return singleLine.Length <= maxLen ? singleLine : singleLine[..(maxLen - 1)] + "…";
     }
 }

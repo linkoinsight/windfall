@@ -120,7 +120,6 @@ public sealed partial class InputExecutor
         BeforeUi? beforeUi = null;
         ActionStep? lastOpeningStep = null;
         ActionStepOutcome? lastOpeningOutcome = null;
-        var lastOpeningIndex = -1;
         var hadWaitAfterOpen = false;
 
         try
@@ -242,10 +241,12 @@ public sealed partial class InputExecutor
 
                 // The last moment at which a hand on the mouse still counts.
                 if (Halted() is { } last) return last;
-                if (!isRoutine && MayOpenUi(step) &&
-                    (beforeUi is null || (beforeUi.ElementIds is null && step.Kind is not (ActionKind.OpenOrFocusApp or ActionKind.LaunchApp or ActionKind.FocusWindow) && target.Window?.Handle == beforeUi.WindowHandle)))
+                var canOpenMenu = !isRoutine && CanOpenPopupOrMenu(step, target.Element);
+                var tracksWindow = !isRoutine && (canOpenMenu || MaySwitchWindow(step) || IsClick(step.Kind));
+                if (tracksWindow &&
+                    (beforeUi is null || (beforeUi.ElementIds is null && canOpenMenu && target.Window?.Handle == beforeUi.WindowHandle)))
                 {
-                    beforeUi = CaptureBeforeUi(step, target, config);
+                    beforeUi = CaptureBeforeUi(step, target, canOpenMenu, config);
                 }
 
                 var stepOutcome = await ExecuteSingleStepAsync(i, step, target, i + 1 < request.Steps.Count, outcomes.LastOrDefault(), config, ct);
@@ -253,11 +254,10 @@ public sealed partial class InputExecutor
 
                 if (beforeUi is not null && stepOutcome.Executed)
                 {
-                    if (MayOpenUi(step))
+                    if (tracksWindow)
                     {
                         lastOpeningStep = step;
                         lastOpeningOutcome = stepOutcome;
-                        lastOpeningIndex = outcomes.Count - 1;
                         hadWaitAfterOpen = false;
                     }
                     else if (step.Kind is ActionKind.WaitMs or ActionKind.WaitUiChange)
@@ -290,17 +290,8 @@ public sealed partial class InputExecutor
             string? appeared = null;
             if (!isRoutine && effectiveMode != SafetyMode.DryRun && beforeUi is not null && lastOpeningStep is not null && !CheckInterrupted())
             {
+                // Keep the step's own outcome as it was; only report newly-appeared controls alongside it.
                 appeared = await WhatAppearedAsync(beforeUi, lastOpeningStep, lastOpeningOutcome, hadWaitAfterOpen, config, ct);
-                // A context menu, flyout or modal dialog can open outside the window's own frame or hold Invoke() until closed.
-                if (appeared is not null && lastOpeningIndex >= 0 && outcomes[lastOpeningIndex].Status is "no_visible_change" or "uncertain")
-                {
-                    outcomes[lastOpeningIndex] = outcomes[lastOpeningIndex] with
-                    {
-                        Status = "ok",
-                        Verified = true,
-                        Detail = "Opened new controls on the screen."
-                    };
-                }
             }
 
             var ms = batchClock.ElapsedMilliseconds;
@@ -711,34 +702,68 @@ public sealed partial class InputExecutor
 
     private sealed record BeforeUi(nint Foreground, long WindowHandle, HashSet<int>? ElementIds, HashSet<long> OwnedDialogs);
 
-    internal static bool MayOpenUi(ActionStep step) => step.Kind switch
+    /// <summary>
+    /// True only when the target or key is the kind that opens a menu, popup, flyout or dialog inside the same window,
+    /// so ordinary clicks that open nothing never pay for a before-and-after UIA tree walk.
+    /// </summary>
+    internal static bool CanOpenPopupOrMenu(ActionStep step, UiElementNode? target)
     {
-        ActionKind.ClickId or ActionKind.InvokeOrClickId or ActionKind.ClickSemantic or
-        ActionKind.DoubleClickId or ActionKind.RightClickId or
-        ActionKind.ClickXy or ActionKind.DoubleClickXy or ActionKind.RightClickXy or
-        ActionKind.OpenOrFocusApp or ActionKind.LaunchApp or ActionKind.FocusWindow => true,
-        ActionKind.TypeText or ActionKind.SetValueOrType => RiskPolicyEngine.EndsWithEnter(step.EffectiveText),
-        ActionKind.KeyCombo => !string.IsNullOrWhiteSpace(step.Keys) && !NeverOpensUiKey(RiskPolicyEngine.NormalizeKeyCombo(step.Keys)),
-        _ => false
-    };
+        if (step.Kind is ActionKind.RightClickId or ActionKind.RightClickXy)
+            return true;
 
-    private static bool NeverOpensUiKey(string normalized) => normalized is
-        "ctrl+c" or "ctrl+x" or "ctrl+v" or "ctrl+a" or "ctrl+z" or "ctrl+y" or
-        "backspace" or "left" or "right" or "home" or "end" or "pageup" or "pagedown" or "esc";
+        if (step.Kind is ActionKind.ClickId or ActionKind.InvokeOrClickId or ActionKind.ClickSemantic or
+            ActionKind.DoubleClickId or ActionKind.ClickXy or ActionKind.DoubleClickXy)
+        {
+            if (target is not null)
+            {
+                if (target.Capabilities.HasFlag(UiaCapabilities.ExpandCollapse))
+                    return true;
+                if (target.ControlType is "MenuItem" or "SplitButton" or "ComboBox")
+                    return true;
+            }
+            var label = (target is { Name.Length: > 0 } ? target.Name : step.TargetName)?.TrimEnd();
+            return label is not null && (label.EndsWith('…') || label.EndsWith("...", StringComparison.Ordinal));
+        }
 
-    private BeforeUi CaptureBeforeUi(ActionStep step, Target target, WindfallConfig config)
+        if (step.Kind == ActionKind.KeyCombo && !string.IsNullOrWhiteSpace(step.Keys))
+        {
+            var norm = RiskPolicyEngine.NormalizeKeyCombo(step.Keys);
+            if (norm is "alt" or "f10" or "shift+f10" or "apps" or "contextmenu")
+                return true;
+            if (norm.StartsWith("alt+", StringComparison.Ordinal) &&
+                norm is not ("alt+tab" or "alt+left" or "alt+right" or "alt+f4" or "alt+esc"))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool MaySwitchWindow(ActionStep step) =>
+        step.Kind is ActionKind.OpenOrFocusApp or ActionKind.LaunchApp or ActionKind.FocusWindow;
+
+    private BeforeUi CaptureBeforeUi(ActionStep step, Target target, bool canOpenMenu, WindfallConfig config)
     {
         var fg = NativeMethods.GetForegroundWindow();
         var windowHandle = target.Window?.Handle ?? fg.ToInt64();
         var ownedDialogs = windowHandle != 0 ? ListOwnedDialogs(new nint(windowHandle)) : [];
 
-        // Window-switching actions only care about the window that comes to the front; reading the old window is unnecessary.
-        if (step.Kind is ActionKind.OpenOrFocusApp or ActionKind.LaunchApp or ActionKind.FocusWindow || windowHandle == 0)
+        // Only read the window's controls beforehand when the target can open a menu, popup or dialog inside it.
+        if (!canOpenMenu || windowHandle == 0)
             return new BeforeUi(fg, windowHandle, null, ownedDialogs);
 
         var info = WindowEnumerator.GetWindowInfo(new nint(windowHandle), config);
         if (info is null || info.IsPrivacyExcluded || IsOwnWindow?.Invoke(info) == true)
             return new BeforeUi(fg, windowHandle, null, ownedDialogs);
+
+        // Reuse the snapshot that was just taken to look up this control instead of walking the tree twice.
+        var latest = _registry.LatestSnapshot;
+        if (latest is not null &&
+            !latest.TargetWindow.IsPrivacyExcluded &&
+            latest.TargetWindow.Handle == windowHandle &&
+            (DateTimeOffset.UtcNow - latest.CapturedAtUtc).TotalSeconds < 5)
+        {
+            return new BeforeUi(fg, windowHandle, latest.Elements.Select(e => e.Id).ToHashSet(), ownedDialogs);
+        }
 
         var snap = _inspector.InspectWindow(windowHandle, config, maxDepth: 25, maxElements: 220);
         var ids = snap.TargetWindow.IsPrivacyExcluded ? null : snap.Elements.Select(e => e.Id).ToHashSet();
@@ -753,7 +778,7 @@ public sealed partial class InputExecutor
         WindfallConfig config,
         CancellationToken ct)
     {
-        var maxWaitMs = PollBudgetMs(lastStep, lastOutcome, hadWaitAfterOpen);
+        var maxWaitMs = PollBudgetMs(before, lastStep, lastOutcome, hadWaitAfterOpen);
         var sw = Stopwatch.StartNew();
 
         while (true)
@@ -784,7 +809,7 @@ public sealed partial class InputExecutor
             }
             else
             {
-                // Check for a newly-opened owned dialog (also catches dialogs that do not steal foreground focus).
+                // Check for a newly-opened owned dialog (cheap Win32 EnumWindows; catches dialogs that do not steal focus).
                 if (before.WindowHandle != 0 && FindNewOwnedDialog(new nint(before.WindowHandle), before.OwnedDialogs) is var dlg && dlg != nint.Zero)
                 {
                     var dlgInfo = WindowEnumerator.GetWindowInfo(dlg, config);
@@ -798,7 +823,7 @@ public sealed partial class InputExecutor
                         return UiTreeFormatter.FormatAppearedWindow(snap);
                 }
 
-                // Same window: look for newly-appeared menu items, popup controls, flyouts or panels.
+                // Same window: only walk UIA when the target could open a menu, popup or flyout inside it.
                 if (before.WindowHandle != 0 && before.ElementIds is not null)
                 {
                     var winInfo = WindowEnumerator.GetWindowInfo(new nint(before.WindowHandle), config);
@@ -837,20 +862,22 @@ public sealed partial class InputExecutor
         }
     }
 
-    private static int PollBudgetMs(ActionStep lastStep, ActionStepOutcome? lastOutcome, bool hadWaitAfterOpen)
+    private static int PollBudgetMs(BeforeUi before, ActionStep lastStep, ActionStepOutcome? lastOutcome, bool hadWaitAfterOpen)
     {
         if (hadWaitAfterOpen) return 0;
-        if (lastOutcome is { Status: "no_visible_change" }) return 0;
-        // ClickWatch waited 450 ms without seeing the window; inspect once immediately without delaying further.
+        // When ClickWatch already saw no visible change (or waited 450 ms without seeing the window), never poll again.
+        if (lastOutcome is { Status: "no_visible_change" } or { Verified: false }) return 0;
         if (lastOutcome is { Verified: null } && lastOutcome.Detail?.Contains("so the result was not seen", StringComparison.Ordinal) == true)
             return 0;
-        if (lastStep.Kind is ActionKind.OpenOrFocusApp or ActionKind.LaunchApp or ActionKind.FocusWindow)
+        if (MaySwitchWindow(lastStep))
             return 120;
-        // ExpandCollapse / Toggle and KeyCombo return immediately without waiting for menus or dialogs to render.
-        if (lastStep.Kind is ActionKind.KeyCombo or ActionKind.TypeText or ActionKind.SetValueOrType ||
-            lastOutcome is { Verified: true })
+        // Ordinary clicks that are not menu/popup triggers only check once for a new window/dialog, never polling.
+        if (before.ElementIds is null)
+            return 0;
+        // Menu/popup triggers (ExpandCollapse, MenuItem, RightClick, Shift+F10, "…") may take a moment to render.
+        if (lastStep.Kind == ActionKind.KeyCombo || lastOutcome is { Verified: true })
             return 220;
-        return 150;
+        return 120;
     }
 
     private static HashSet<long> ListOwnedDialogs(nint ownerWindow)
@@ -1900,6 +1927,7 @@ public sealed partial class InputExecutor
             "left" or "arrowleft" or "leftarrow" => NativeMethods.VK_LEFT,
             "right" or "arrowright" or "rightarrow" => NativeMethods.VK_RIGHT,
             "capslock" => 0x14, "printscreen" or "prtsc" or "prtscn" => 0x2C, "numlock" => 0x90, "scrolllock" => 0x91,
+            "apps" or "contextmenu" => 0x5D,
             "f1" => 0x70, "f2" => 0x71, "f3" => 0x72, "f4" => 0x73,
             "f5" => 0x74, "f6" => 0x75, "f7" => 0x76, "f8" => 0x77,
             "f9" => 0x78, "f10" => 0x79, "f11" => 0x7A, "f12" => 0x7B,
