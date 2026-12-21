@@ -78,6 +78,8 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
 
     public required Func<bool> IsStopped { get; init; }
 
+    public Func<string>? QuestionLanguage { get; init; }
+
     /// <summary>The page as it looks right now, or null when it is not to be seen any more.</summary>
     public Action<WebView?>? Looks { get; set; }
 
@@ -750,14 +752,8 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
         }
         if (decision.RequiresConfirmation)
         {
-            var question = PlainWords.Ask(step, target, window, decision);
-            // One does things in a program, but on a site.
-            var (inside, on) = ($" in {PlainWords.Program(window)}?", $" on {PlainWords.Program(window)}?");
-            // The button itself is in the picture, and its name in the question. The same words once more below it would be a riddle.
-            var yes = await Asks(question with
-            {
-                Text = question.Text.Replace(inside, on, StringComparison.Ordinal), Yes = target is not null && question.Yes == target.Name.Trim() ? "Press it" : question.Yes, Page = step.Kind == ActionKind.OpenUrl ? null : await AroundAsync(at, ct)
-            }, ct);
+            var question = PlainWords.Ask(step, target, window, decision, QuestionLanguage?.Invoke(), onSite: true);
+            var yes = await Asks(question with { Page = step.Kind == ActionKind.OpenUrl ? null : await AroundAsync(at, ct) }, ct);
             if (!yes)
             {
                 Log("confirmation_denied", false, decision.Reason);
@@ -824,7 +820,7 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
                     var decision = risk.Evaluate(new ActionStep(ActionKind.ClickId, TargetName: Ok.Name), Ok, window, Now.Mode, Now.Config, new ActionContext(NearbyText: words));
                     // "Are you sure?" says nothing about what. It is enough that the user has just said yes to the button, or that they have chosen to be asked about less than what it does say.
                     var isClear = hadYes || RiskLexicon.MatchDialogText(words) is not null;
-                    yes = !decision.HardBlocked && ((!decision.RequiresConfirmation && isClear) || await Asks(new Question(Short(words, 200), $"{site} asks this.", "OK", decision.Tier == RiskTier.Destructive), ends));
+                    yes = !decision.HardBlocked && ((!decision.RequiresConfirmation && isClear) || await Asks(PlainWords.AskPage(Short(words, 200), site, decision.Tier == RiskTier.Destructive, QuestionLanguage?.Invoke()), ends));
                     // The question was taken back, and nobody has said no.
                     if (!yes && ends.IsCancellationRequested) break;
                     audit.Log(new AuditEntry(DateTimeOffset.UtcNow, yes ? "action_executed" : "confirmation_denied", Now.Mode.ToString(), window.ToDiscreet().Title, window.ToDiscreet().ProcessName, $"{(yes ? "OK" : "Cancel")} to a question from {site}", yes, "in the background"));

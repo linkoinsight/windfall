@@ -41,6 +41,8 @@ public partial class CapsuleWindow : Window
     private (string? Title, string Body, TimeSpan AtLeast)? _unread;
     private (string Label, Action Do)? _help;
     private string _yes = "";
+    private string _cancel = "Cancel";
+    private string _cancelIn = "Cancels itself in {0} s";
     private string? _code;
     private bool _serious;
     private TaskCompletionSource<bool>? _question;
@@ -150,7 +152,7 @@ public partial class CapsuleWindow : Window
     /// <param name="serious">True when it cannot be undone or costs money.</param>
     /// <param name="code">A command, a file or an address, shown exactly as it is.</param>
     /// <param name="about">The page in the background that it is about, which then has to be seen.</param>
-    public Task<bool> AskAsync(string question, string reason, string yes = "Go ahead", bool serious = false, string? code = null, WebView? about = null)
+    public Task<bool> AskAsync(string question, string reason, string yes = "Go ahead", bool serious = false, string? code = null, WebView? about = null, string cancel = "Cancel", string? cancelIn = null)
     {
         // Stopped is stopped, and "Resume" stays where it is.
         if (IsStopped?.Invoke() == true) return Task.FromResult(false);
@@ -161,7 +163,7 @@ public partial class CapsuleWindow : Window
         _unread = unread;
         _behind = (Face is Face.Answer or Face.Guide ? Face.Rest : Face, TextNow);
         _question = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        (_reason, _yes, _serious, _code, _about) = (reason, yes, serious, code, about);
+        (_reason, _yes, _cancel, _cancelIn, _serious, _code, _about) = (reason, yes, string.IsNullOrWhiteSpace(cancel) ? "Cancel" : cancel, string.IsNullOrWhiteSpace(cancelIn) ? "Cancels itself in {0} s" : cancelIn, serious, code, about);
         _ending = null;
         _askedAt = _opened = DateTime.UtcNow;
         _later.Stop();
@@ -307,7 +309,7 @@ public partial class CapsuleWindow : Window
         Second.IsEnabled = open >= ReadFirst;
         var left = AnswerWithin - open;
         if (left <= TimeSpan.Zero) { Deny(); return; }
-        var ending = left.TotalSeconds < 15 ? $"Cancels itself in {Math.Ceiling(left.TotalSeconds)} s" : null;
+        var ending = left.TotalSeconds < 15 ? string.Format(CultureInfo.InvariantCulture, _cancelIn, Math.Ceiling(left.TotalSeconds)) : null;
         if (ending == _ending) return;
         _ending = ending;
         BodyPlace.Visibility = Visibility.Visible;
@@ -401,7 +403,7 @@ public partial class CapsuleWindow : Window
         Trail.ToolTip = face == Face.Working ? "Stop" : "Close";
         AutomationProperties.SetName(Trail, face == Face.Working ? "Stop" : "Close");
 
-        (First.Content, Second.Content) = face switch { Face.Question => ("Cancel", (object?)_yes), Face.Answer => ("Copy", null), Face.Stopped => (null, "Resume"), Face.Trouble or Face.Done => (null, _help?.Label), _ => (null, null) };
+        (First.Content, Second.Content) = face switch { Face.Question => (_cancel, (object?)_yes), Face.Answer => ("Copy", null), Face.Stopped => (null, "Resume"), Face.Trouble or Face.Done => (null, _help?.Label), _ => (null, null) };
         First.Visibility = First.Content is null ? Visibility.Collapsed : Visibility.Visible;
         Second.Visibility = Second.Content is null ? Visibility.Collapsed : Visibility.Visible;
         Answers.Visibility = First.Content is null && Second.Content is null ? Visibility.Collapsed : Visibility.Visible;
