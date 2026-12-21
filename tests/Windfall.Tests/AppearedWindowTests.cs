@@ -20,6 +20,7 @@ namespace Windfall.Tests;
 /// Checks that clicking a menu, popup, inline panel or dialog returns the newly-appeared controls in desktop_act_batch
 /// with live [numbers] ready for the very next action, without an extra desktop_inspect round.
 /// </summary>
+[Collection("RealWindow")]
 public sealed class AppearedWindowTests : IDisposable
 {
     private readonly MenuTestWindow _window = new();
