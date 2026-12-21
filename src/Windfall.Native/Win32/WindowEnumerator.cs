@@ -17,7 +17,7 @@ public static class WindowEnumerator
         return new ScreenRect(x, y, w, h);
     }
 
-    public static IReadOnlyList<WindowInfo> ListVisibleWindows(WindfallConfig config)
+    public static IReadOnlyList<WindowInfo> ListVisibleWindows(WindfallConfig config, bool includeOwnProcess = false)
     {
         var list = new List<WindowInfo>();
         var fg = NativeMethods.GetForegroundWindow();
@@ -41,7 +41,7 @@ public static class WindowEnumerator
                 return true;
 
             NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
-            if (pid == currentPid)
+            if (!includeOwnProcess && pid == currentPid)
                 return true; // Skip Windfall's own windows.
 
             var procName = GetProcessName((int)pid);

@@ -143,7 +143,7 @@ public partial class App : Application, ISettingsHost
         _macros = new MacroStore();
         _memory = new WindfallMemoryStore();
         _inputGuard = new GlobalInputGuard(_config.DoubleEscWindowMs, _config.HumanInterruptMouseDeltaPx) { Talk = TalkKeys };
-        _executor = new InputExecutor(_registry, _inspector, _riskEngine, _inputGuard, _audit, _macros);
+        _executor = new InputExecutor(_registry, _inspector, _riskEngine, _inputGuard, _audit, _macros, _capturer);
 
         _beside = new WebBeside(_riskEngine, _audit, WindfallPaths.BrowserDir)
         {
