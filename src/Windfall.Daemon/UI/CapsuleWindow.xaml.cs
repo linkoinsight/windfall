@@ -605,17 +605,25 @@ public partial class CapsuleWindow : Window
         _placing = true;
         try
         {
+            var work = new ScreenRect(area.Left, area.Top, area.Right - area.Left, area.Bottom - area.Top);
             // The second time with the size the window has on the screen it was moved to.
             for (var i = 0; i < 2; i++)
             {
-                var scale = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-                var (w, h) = (Width * scale, Height * scale);
-                var x = area.Left + spot.X * (area.Right - area.Left) - w / 2;
-                var y = area.Top + spot.Y * (area.Bottom - area.Top) - (low ? h : 0);
-                NativeMethods.SetWindowPos(hwnd, -1, (int)x, (int)y, (int)w, (int)h, NativeMethods.SWP_NOACTIVATE);
+                var placed = PlaceBounds(work, spot, Width, Height, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                NativeMethods.SetWindowPos(hwnd, -1, placed.X, placed.Y, placed.Width, placed.Height, NativeMethods.SWP_NOACTIVATE);
             }
         }
         finally { _placing = false; }
+    }
+
+    internal static ScreenRect PlaceBounds(ScreenRect workArea, Point spot, double dipWidth, double dipHeight, double dpiScale)
+    {
+        var scale = dpiScale > 0 ? dpiScale : 1.0;
+        var low = spot.Y > 0.5;
+        var (w, h) = (dipWidth * scale, dipHeight * scale);
+        var x = workArea.X + spot.X * workArea.Width - w / 2;
+        var y = workArea.Y + spot.Y * workArea.Height - (low ? h : 0);
+        return new ScreenRect((int)x, (int)y, (int)w, (int)h);
     }
 
     // Windows' own way of moving a window also gives it the keyboard, in the middle of what the user is writing.

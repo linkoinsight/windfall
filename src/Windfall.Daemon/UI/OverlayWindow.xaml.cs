@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -27,6 +28,7 @@ public partial class OverlayWindow : Window
         InitializeComponent();
         Look.Dress(this);
         Look.StayOutOfTheWay(this, clicksPassThrough: true);
+        DpiChanged += (_, _) => { if (IsGuiding && IsVisible) { CoverTheScreen(); Draw(); } };
         _clear.Tick += (_, _) => Clear();
     }
 
@@ -87,20 +89,42 @@ public partial class OverlayWindow : Window
     private void CoverTheScreen()
     {
         _screen = WindowEnumerator.GetVirtualScreenBounds();
-        var (x, y) = Scale();
-        (Left, Top, Width, Height) = (_screen.X * x, _screen.Y * y, Math.Max(100, _screen.Width * x), Math.Max(100, _screen.Height * y));
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != nint.Zero)
+        {
+            // Position directly in physical pixels so a virtual screen spanning negative coordinates and mixed DPI (e.g. 150% + 100%) covers every monitor accurately.
+            NativeMethods.SetWindowPos(hwnd, -1, _screen.X, _screen.Y, Math.Max(100, _screen.Width), Math.Max(100, _screen.Height), NativeMethods.SWP_NOACTIVATE);
+            if (NativeMethods.GetWindowRect(hwnd, out var actual))
+                _screen = new ScreenRect(actual.Left, actual.Top, Math.Max(100, actual.Right - actual.Left), Math.Max(100, actual.Bottom - actual.Top));
+            return;
+        }
+        var (dpiX, dpiY) = DpiScale();
+        (Left, Top, Width, Height) = (_screen.X / dpiX, _screen.Y / dpiY, Math.Max(100, _screen.Width / dpiX), Math.Max(100, _screen.Height / dpiY));
+    }
+
+    /// <summary>Maps a physical-pixel control box into WPF DIP coordinates inside an overlay window spanning <paramref name="windowPhysical"/> at <paramref name="dpiScaleX"/>/<paramref name="dpiScaleY"/>.</summary>
+    internal static Rect ToCanvasDip(ScreenRect target, ScreenRect windowPhysical, double dpiScaleX, double dpiScaleY)
+    {
+        var sx = dpiScaleX > 0 ? dpiScaleX : 1.0;
+        var sy = dpiScaleY > 0 ? dpiScaleY : 1.0;
+        return new Rect(
+            (target.X - windowPhysical.X) / sx,
+            (target.Y - windowPhysical.Y) / sy,
+            target.Width / sx,
+            target.Height / sy);
     }
 
     private void Draw()
     {
         Sheet.Children.Clear();
-        var (sx, sy) = Scale();
+        var (dpiX, dpiY) = DpiScale();
         for (var i = _goesOn ? _current : 0; i < _steps.Count; i++)
         {
             var step = _steps[i];
             var now = !_goesOn || i == _current;
-            var (x, y) = ((step.Bounds.X - _screen.X) * sx - 5, (step.Bounds.Y - _screen.Y) * sy - 5);
-            var (w, h) = (Math.Max(18, step.Bounds.Width * sx) + 10, Math.Max(18, step.Bounds.Height * sy) + 10);
+            var dip = ToCanvasDip(step.Bounds, _screen, dpiX, dpiY);
+            var (x, y) = (dip.X - 5, dip.Y - 5);
+            var (w, h) = (Math.Max(18, dip.Width) + 10, Math.Max(18, dip.Height) + 10);
 
             Shape frame = step.Kind == OverlayAnnotationKind.Ring ? new Ellipse() : new Rectangle { RadiusX = 8, RadiusY = 8 };
             (frame.Width, frame.Height, frame.StrokeThickness, frame.Opacity) = (w, h, now ? 2.5 : 1.5, now ? 1 : 0.35);
@@ -130,6 +154,9 @@ public partial class OverlayWindow : Window
         Sheet.Children.Add(element);
     }
 
-    private (double X, double Y) Scale() =>
-        PresentationSource.FromVisual(this)?.CompositionTarget is { } target ? (target.TransformFromDevice.M11, target.TransformFromDevice.M22) : (1, 1);
+    private (double X, double Y) DpiScale()
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        return (dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0, dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0);
+    }
 }

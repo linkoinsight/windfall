@@ -453,7 +453,9 @@ public sealed partial class RiskPolicyEngine
                       (Titles.Contains(controlType) && !RiskLexicon.SpeaksForTheUser(safeLabel) && (RiskLexicon.IsLong(safeLabel) || FileName.IsMatch(safeLabel)));
         if (isTitle)
             combined = string.Empty;
-        var found = RiskLexicon.MatchLabel(safeLabel, firstWordOnly: isTitle);
+        // On an action control (or a link that speaks in the user's name), padding with extra words must not hide a risky verb in any language.
+        var anywhereWhenLong = !isTitle && (!Titles.Contains(controlType) || RiskLexicon.SpeaksForTheUser(safeLabel));
+        var found = RiskLexicon.MatchLabel(safeLabel, firstWordOnly: isTitle, anywhereWhenLong: anywhereWhenLong);
         // A button that shows only a picture is judged by its technical id.
         if (found is null && safeLabel.Length == 0)
             found = RiskLexicon.MatchLabel(RiskLexicon.SplitIdentifier(autoId));
