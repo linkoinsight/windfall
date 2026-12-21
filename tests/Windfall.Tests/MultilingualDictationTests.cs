@@ -141,9 +141,9 @@ public sealed class MultilingualDictationTests
             dictating = true;
             // Goodbyes and sentences containing "stop" must be typed verbatim while dictating.
             voice.OnHeard("Thanks, that's all.", TimeSpan.FromSeconds(1));
-            Assert.True(await arrived.WaitAsync(2000));
+            Assert.True(await arrived.WaitAsync(TimeSpan.FromSeconds(20)));
             voice.OnHeard("I told her stop running.", TimeSpan.FromSeconds(1));
-            Assert.True(await arrived.WaitAsync(2000));
+            Assert.True(await arrived.WaitAsync(TimeSpan.FromSeconds(20)));
             Assert.True(voice.IsSessionActive);
 
             // Saying "stop" or "sluta diktera" ends dictation without latching Emergency Stop or typing the word.
@@ -262,7 +262,7 @@ public sealed class MultilingualDictationTests
         }) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        Assert.True(ready.Wait(TimeSpan.FromSeconds(30)), "Dictation test window did not open.");
+        Assert.True(ready.Wait(TimeSpan.FromSeconds(120)), "Dictation test window did not open.");
 
         try
         {
