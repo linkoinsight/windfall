@@ -28,7 +28,14 @@ if (-not $Version -or $Version -notmatch '^\d+\.\d+\.\d+(?:[-.][0-9A-Za-z]+)*$')
 if (-not $Sha256) {
     if (-not $Setup) { $Setup = Join-Path $root "out\Windfall-Setup.exe" }
     if (-not (Test-Path $Setup)) { throw "Installer not found at '$Setup'. Build it first or pass -Sha256." }
-    $Sha256 = (Get-FileHash -Path $Setup -Algorithm SHA256).Hash.ToUpperInvariant()
+    # Compute SHA-256 with .NET directly so it works even when Windows PowerShell 5.1 runs with a PowerShell 7 PSModulePath.
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [System.IO.File]::OpenRead($Setup)
+        try { $Sha256 = ([System.BitConverter]::ToString($sha.ComputeHash($stream)) -replace '-', '').ToUpperInvariant() }
+        finally { $stream.Dispose() }
+    }
+    finally { $sha.Dispose() }
 }
 else {
     $Sha256 = $Sha256.Trim().ToUpperInvariant()
