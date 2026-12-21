@@ -387,12 +387,16 @@ public partial class App : Application, ISettingsHost
         _someoneWaits = true;
         try
         {
+            var restoreWake = false;
             if (_switchedOff)
             {
                 _switchedOff = false;
-                if (_config.EnableWakeWord) await _voice.SetWakeWordEnabledAsync(true);
+                restoreWake = _config.EnableWakeWord;
             }
-            await _voice.ToggleSessionAsync();
+            // Start the session first so the microphone opens at once even if the speech model is reloading from disk.
+            var session = _voice.ToggleSessionAsync();
+            if (restoreWake) await _voice.SetWakeWordEnabledAsync(true);
+            await session;
         }
         finally { _someoneWaits = false; }
         _ = Dispatcher.BeginInvoke(RefreshTray);
@@ -402,8 +406,9 @@ public partial class App : Application, ISettingsHost
     {
         _switchedOff = true;
         _tts.Stop();
-        await _voice.SetWakeWordEnabledAsync(false);
+        // End the active session before turning off the wake word so the speech model (~700 MB) is freed immediately.
         _voice.StopSession();
+        await _voice.SetWakeWordEnabledAsync(false);
         _ = Dispatcher.BeginInvoke(() =>
         {
             _overlay.Clear();
