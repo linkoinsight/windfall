@@ -101,7 +101,7 @@ public static class UiTreeFormatter
         foreach (var ch in input)
         {
             if (ch is '\r' or '\n') { sb.Append(' '); continue; }
-            // Strip invisible format/BiDi/control marks so hostile screen labels or window titles cannot hide or reverse text.
+            // Strip invisible format/BiDi/control marks so hostile screen labels cannot hide or reverse text.
             if (CharUnicodeInfo.GetUnicodeCategory(ch) is UnicodeCategory.Format or UnicodeCategory.Control)
                 continue;
             sb.Append(ch);
