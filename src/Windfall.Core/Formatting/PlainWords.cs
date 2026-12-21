@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Windfall.Core.Assistants;
+using Windfall.Core.Languages;
 using Windfall.Core.Models;
 
 namespace Windfall.Core.Formatting;
@@ -9,48 +10,78 @@ namespace Windfall.Core.Formatting;
 /// <param name="Yes">What the button that goes ahead says, which is what it does.</param>
 /// <param name="Code">A command, a file or an address, to be shown exactly as it is.</param>
 /// <param name="Page">The page in the background that it is about, with a mark around what will be pressed.</param>
-public sealed record Question(string Text, string Why, string Yes, bool IsSerious, string? Code = null, WebView? Page = null);
+/// <param name="Cancel">What the safe button says, in the language the user spoke.</param>
+/// <param name="CancelIn">Format string for the countdown when the question is about to close itself.</param>
+public sealed record Question(string Text, string Why, string Yes, bool IsSerious, string? Code = null, WebView? Page = null, string Cancel = "Cancel", string? CancelIn = null);
 
 /// <summary>Says what a step is the way a person would, for the question on the screen.</summary>
 public static partial class PlainWords
 {
-    public static Question Ask(ActionStep step, UiElementNode? element, WindowInfo? window, RiskDecision decision) =>
-        decision.Command is { Length: > 0 } command ? new("Run this command?", decision.Reason, "Run it", IsSerious: true, AsWritten(command)) :
-        new(Question(step, element, window), decision.Reason, Yes(step, element), decision.Tier == RiskTier.Destructive);
+    public static Question Ask(ActionStep step, UiElementNode? element, WindowInfo? window, RiskDecision decision, string? language = null, bool onSite = false)
+    {
+        var pack = QuestionWords.For(language);
+        var why = QuestionWords.TranslateReason(decision.Reason, pack);
+        if (decision.Command is { Length: > 0 } command)
+            return new(pack.Ask.RunCommand, why, pack.Yes.Run, IsSerious: true, AsWritten(command), Cancel: pack.Cancel, CancelIn: pack.CancelIn);
+        var yes = Yes(step, element, pack);
+        // On a background page the button itself is in the picture and its name in the question, so repeating its label on the button would be a riddle.
+        if (onSite && element is not null && yes == element.Name.Trim()) yes = pack.Yes.Press;
+        return new(Question(step, element, window, pack, onSite), why, yes, decision.Tier == RiskTier.Destructive, Cancel: pack.Cancel, CancelIn: pack.CancelIn);
+    }
 
-    private static string Yes(ActionStep step, UiElementNode? element)
+    private static string Yes(ActionStep step, UiElementNode? element, QuestionWords.Pack pack)
     {
         switch (step.Kind)
         {
-            case ActionKind.TypeText or ActionKind.SetValueOrType: return "Type it";
-            case ActionKind.KeyCombo: return "Press it";
-            case ActionKind.OpenUrl or ActionKind.LaunchApp or ActionKind.OpenOrFocusApp: return "Open it";
-            case ActionKind.Drag: return "Drop it";
-            case ActionKind.Scroll or ActionKind.FocusWindow or ActionKind.SnapWindow: return "Go ahead";
+            case ActionKind.TypeText or ActionKind.SetValueOrType: return pack.Yes.Type;
+            case ActionKind.KeyCombo: return pack.Yes.Press;
+            case ActionKind.OpenUrl or ActionKind.LaunchApp or ActionKind.OpenOrFocusApp: return pack.Yes.Open;
+            case ActionKind.Drag: return pack.Yes.Drop;
+            case ActionKind.Scroll or ActionKind.FocusWindow or ActionKind.SnapWindow: return pack.Yes.GoAhead;
         }
         var name = (element is { Name.Length: > 0 } ? element.Name : step.TargetName ?? string.Empty).Trim();
-        // Two buttons that both say "Cancel" would be a riddle.
-        return name.Length is > 1 and <= 20 && !name.Contains('\n') && !name.Equals("Cancel", StringComparison.OrdinalIgnoreCase) ? name : "Press it";
+        // Two buttons that both say "Cancel" (or its translation) would be a riddle.
+        return name.Length is > 1 and <= 20 && !name.Contains('\n') &&
+               !name.Equals("Cancel", StringComparison.OrdinalIgnoreCase) &&
+               !name.Equals(pack.Cancel, StringComparison.OrdinalIgnoreCase)
+            ? name
+            : pack.Yes.Press;
     }
 
     /// <summary>
     /// For what an assistant wants to do by itself. The command or the address is shown in full. What it does is not explained in the assistant's words: they would
     /// be those of the one who asks.
     /// </summary>
-    public static Question Ask(string assistant, OutsideStep step)
+    public static Question Ask(string assistant, OutsideStep step, string? language = null)
     {
-        var (text, why, yes) = step.Kind switch
+        var pack = QuestionWords.For(language);
+        var (text, kindKey, yes) = step.Kind switch
         {
-            "execute" => ("Run this command?", "wants to run this on your computer. Cancel if you are not sure what it does.", "Run it"),
-            "fetch" => ("Open this address?", "wants to read what is there.", "Open it"),
-            "search" => ("Search for this?", "wants to look it up.", "Search"),
-            "read" => ("Read this?", "wants to read it.", "Let it read"),
-            "edit" => ("Change this file?", "wants to change it.", "Change it"),
-            "delete" => ("Delete this?", "wants to delete it.", "Delete it"),
-            "move" => ("Move this?", "wants to move it.", "Move it"),
-            _ => ("Let it do this?", "wants to do this by itself.", "Let it")
+            "execute" => (pack.Ask.RunCommand, "execute", pack.Yes.Run),
+            "fetch" => (pack.Ask.OpenAddress, "fetch", pack.Yes.Open),
+            "search" => (pack.Ask.Search, "search", pack.Yes.Search),
+            "read" => (pack.Ask.Read, "read", pack.Yes.Read),
+            "edit" => (pack.Ask.Edit, "edit", pack.Yes.Change),
+            "delete" => (pack.Ask.Delete, "delete", pack.Yes.Delete),
+            "move" => (pack.Ask.Move, "move", pack.Yes.Move),
+            _ => (pack.Ask.Other, "other", pack.Yes.Let)
         };
-        return new Question(text, $"Your assistant {assistant} {why}", yes, step.Kind is "execute" or "delete", AsWritten(step.What));
+        var why = QuestionWords.Format(pack.OutsideWhy[kindKey], assistant);
+        return new Question(text, why, yes, step.Kind is "execute" or "delete", AsWritten(step.What), Cancel: pack.Cancel, CancelIn: pack.CancelIn);
+    }
+
+    /// <summary>Asks to open Windfall's own browser so the user can sign in to a site once.</summary>
+    public static Question AskSignIn(string host, string? language = null)
+    {
+        var pack = QuestionWords.For(language);
+        return new Question(QuestionWords.Format(pack.Ask.SignIn, host), pack.Why["signIn"], pack.Yes.OpenSignIn, IsSerious: false, Cancel: pack.Cancel, CancelIn: pack.CancelIn);
+    }
+
+    /// <summary>For a confirmation box put up by a web page in the background.</summary>
+    public static Question AskPage(string pageQuestion, string site, bool isSerious, string? language = null)
+    {
+        var pack = QuestionWords.For(language);
+        return new Question(pageQuestion, QuestionWords.Format(pack.Why["pageAsks"], site), pack.Yes.Ok, isSerious, Cancel: pack.Cancel, CancelIn: pack.CancelIn);
     }
 
     /// <summary>With the characters that cannot be seen, some of which make a text look like another one.</summary>
@@ -94,33 +125,42 @@ public static partial class PlainWords
         return told.Length > 3 ? $"{first}, and {told.Length - 3} more" : first;
     }
 
-    internal static string Question(ActionStep step, UiElementNode? element, WindowInfo? window)
+    internal static string Question(ActionStep step, UiElementNode? element, WindowInfo? window) =>
+        Question(step, element, window, QuestionWords.English, onSite: false);
+
+    private static string Question(ActionStep step, UiElementNode? element, WindowInfo? window, QuestionWords.Pack pack, bool onSite)
     {
         var name = element is { Name.Length: > 0 } ? element.Name : step.TargetName;
-        var place = Program(window) is { } program ? $" in {program}" : string.Empty;
+        var place = Program(window) is { } program ? QuestionWords.Format(onSite ? pack.OnSite : pack.InPlace, program) : string.Empty;
         return step.Kind switch
         {
-            ActionKind.TypeText or ActionKind.SetValueOrType => $"Type “{Short(step.EffectiveText, 60)}”{place}?",
-            ActionKind.KeyCombo => $"Press {step.Keys?.Replace("+", " + ")}{place}?",
-            ActionKind.OpenUrl => $"Open {Short(step.EffectiveText.Replace("https://", "", StringComparison.OrdinalIgnoreCase), 60)}?",
-            ActionKind.LaunchApp or ActionKind.OpenOrFocusApp => $"Open {Short(AppName(step), 80)}?",
-            ActionKind.DoubleClickId or ActionKind.DoubleClickXy => name is null ? $"Double-click here{place}?" : $"Double-click “{Short(name, 50)}”{place}?",
-            ActionKind.RightClickId or ActionKind.RightClickXy => name is null ? $"Right-click here{place}?" : $"Right-click “{Short(name, 50)}”{place}?",
-            ActionKind.Drag => $"Drag and drop{place}?",
-            ActionKind.HoverId or ActionKind.HoverXy => name is null ? $"Point here{place}?" : $"Point at “{Short(name, 50)}”{place}?",
-            ActionKind.Scroll => $"Scroll{place}?",
-            ActionKind.FocusWindow => "Switch to another window?",
-            ActionKind.SnapWindow => $"{(step.Snap is WindowSnapPosition.Minimize or WindowSnapPosition.Maximize or WindowSnapPosition.Restore ? step.Snap.ToString() : "Move")} a window?",
-            ActionKind.WaitMs or ActionKind.WaitUiChange => "Wait?",
-            _ => name is null ? $"Click here{place}?" : $"Press “{Short(name, 50)}”{place}?"
+            ActionKind.TypeText or ActionKind.SetValueOrType => QuestionWords.Format(pack.Ask.Type, Short(step.EffectiveText, 60), place),
+            ActionKind.KeyCombo => QuestionWords.Format(pack.Ask.PressKeys, step.Keys?.Replace("+", " + ") ?? string.Empty, place),
+            ActionKind.OpenUrl => QuestionWords.Format(pack.Ask.Open, Short(step.EffectiveText.Replace("https://", "", StringComparison.OrdinalIgnoreCase), 60)),
+            ActionKind.LaunchApp or ActionKind.OpenOrFocusApp => QuestionWords.Format(pack.Ask.Open, Short(AppName(step, pack.ThisProgram), 80)),
+            ActionKind.DoubleClickId or ActionKind.DoubleClickXy => name is null ? QuestionWords.Format(pack.Ask.DoubleClickHere, place) : QuestionWords.Format(pack.Ask.DoubleClick, Short(name, 50), place),
+            ActionKind.RightClickId or ActionKind.RightClickXy => name is null ? QuestionWords.Format(pack.Ask.RightClickHere, place) : QuestionWords.Format(pack.Ask.RightClick, Short(name, 50), place),
+            ActionKind.Drag => QuestionWords.Format(pack.Ask.Drag, place),
+            ActionKind.HoverId or ActionKind.HoverXy => name is null ? QuestionWords.Format(pack.Ask.PointHere, place) : QuestionWords.Format(pack.Ask.PointAt, Short(name, 50), place),
+            ActionKind.Scroll => QuestionWords.Format(pack.Ask.Scroll, place),
+            ActionKind.FocusWindow => pack.Ask.SwitchWindow,
+            ActionKind.SnapWindow => step.Snap switch
+            {
+                WindowSnapPosition.Minimize => pack.Ask.MinimizeWindow,
+                WindowSnapPosition.Maximize => pack.Ask.MaximizeWindow,
+                WindowSnapPosition.Restore => pack.Ask.RestoreWindow,
+                _ => pack.Ask.MoveWindow
+            },
+            ActionKind.WaitMs or ActionKind.WaitUiChange => pack.Ask.Wait,
+            _ => name is null ? QuestionWords.Format(pack.Ask.ClickHere, place) : QuestionWords.Format(pack.Ask.Press, Short(name, 50), place)
         };
     }
 
     // The name is only what the one who asks calls it. What is started is the address, so that is what has to be seen unless the two agree.
-    private static string AppName(ActionStep step)
+    private static string AppName(ActionStep step, string fallback = "this program")
     {
         const string appsFolder = @"shell:AppsFolder\";
-        if (string.IsNullOrWhiteSpace(step.AppOrTitle)) return step.TargetName ?? "this program";
+        if (string.IsNullOrWhiteSpace(step.AppOrTitle)) return step.TargetName ?? fallback;
         if (!step.AppOrTitle.StartsWith(appsFolder, StringComparison.OrdinalIgnoreCase)) return step.AppOrTitle;
         var address = step.AppOrTitle.Split('\\')[^1];
         // "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App" is how Windows writes a program from its store.

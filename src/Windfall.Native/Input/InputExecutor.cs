@@ -44,6 +44,9 @@ public sealed partial class InputExecutor
     /// <summary>Tells Windfall's own windows apart, so that no action can press the buttons on them.</summary>
     public Func<WindowInfo, bool>? IsOwnWindow { get; set; }
 
+    /// <summary>The language the user last spoke, as a two-letter code, so questions appear in that language.</summary>
+    public Func<string>? QuestionLanguage { get; set; }
+
     /// <summary>For tests that check OpenUrl post-action reading without opening the user's real browser.</summary>
     internal Func<ActionStep, CancellationToken, Task<ActionStepOutcome>>? OpenUrlRunner { get; set; }
 
@@ -235,7 +238,7 @@ public sealed partial class InputExecutor
 
                 if (decision.RequiresConfirmation)
                 {
-                    var approved = await AskUserAsync(step, decision, PlainWords.Ask(step, targetEl, window, decision), ct);
+                    var approved = await AskUserAsync(step, decision, PlainWords.Ask(step, targetEl, window, decision, QuestionLanguage?.Invoke()), ct);
 
                     if (_guard.IsEmergencyStopped)
                         return Finish(false, false, true, false, false, batchClock.ElapsedMilliseconds, "Halted by emergency stop (Esc x2).", outcomes);

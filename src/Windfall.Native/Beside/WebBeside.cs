@@ -33,6 +33,9 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
     /// <summary>Asks the user, and waits for the answer.</summary>
     public Func<Question, CancellationToken, Task<bool>>? Asks { get; set; }
 
+    /// <summary>The language the user last spoke, as a two-letter code, so questions appear in that language.</summary>
+    public Func<string>? QuestionLanguage { get; set; }
+
     public Func<bool>? IsStopped { get; set; }
 
     /// <summary>The page as it looks right now, each time it has changed.</summary>
@@ -135,7 +138,7 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
         (_browser, _hands) = (null, null);
 
         var browser = OwnBrowser.Start(Program, MadeFolder());
-        var hands = new WebHands(browser.Tools, risk, audit) { Asks = (question, stop) => Asks?.Invoke(question, stop) ?? Task.FromResult(false), IsStopped = () => IsStopped?.Invoke() == true, Now = (mode, config), Folders = (Path.Combine(folder, "windfall-fetched"), Downloads) };
+        var hands = new WebHands(browser.Tools, risk, audit) { Asks = (question, stop) => Asks?.Invoke(question, stop) ?? Task.FromResult(false), IsStopped = () => IsStopped?.Invoke() == true, QuestionLanguage = () => QuestionLanguage?.Invoke() ?? "en", Now = (mode, config), Folders = (Path.Combine(folder, "windfall-fetched"), Downloads) };
         hands.Looks = view => Looks?.Invoke(view);
         try { await hands.BeginAsync(ct); }
         catch (DevToolsProblem)
@@ -165,7 +168,7 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
             // What a site puts up to sign in is good for once, so it is the page before it that is opened, and come back to.
             var address = step.Url is { Length: > 0 } given && Place(given) != Place(there) ? given : _hands?.Wanted ?? there;
             if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) throw new Refused("Open the page that asks for the sign-in first.");
-            var question = new Question($"Sign in to {uri.Host}?", "Windfall's own browser needs it once. Close the window when you are done, and Windfall goes on.", "Open", IsSerious: false);
+            var question = PlainWords.AskSignIn(uri.Host, QuestionLanguage?.Invoke());
             if (Asks is null || !await Asks(question, ct)) throw new Refused("The user did not want to sign in now.");
             _address = address;
             await ShowNowAsync(address!, uri.Host.StartsWith("www.", StringComparison.Ordinal) ? uri.Host[4..] : uri.Host);

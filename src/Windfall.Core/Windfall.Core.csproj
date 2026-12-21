@@ -11,6 +11,7 @@
     <EmbeddedResource Include="Languages\spoken.json" LogicalName="spoken.json" />
     <EmbeddedResource Include="Languages\risky.json" LogicalName="risky.json" />
     <EmbeddedResource Include="Languages\questions.json" LogicalName="questions.json" />
+    <EmbeddedResource Include="Languages\question_cards.json" LogicalName="question_cards.json" />
     <EmbeddedResource Include="Languages\goodbyes.json" LogicalName="goodbyes.json" />
   </ItemGroup>
 </Project>

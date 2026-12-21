@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
@@ -85,6 +86,8 @@ public partial class App : Application, ISettingsHost
     private readonly DictationSession _dictation = new();
     // What the assistant said last was a question.
     private volatile bool _hasAsked;
+    // The language the user last spoke, so confirmation questions appear in that language.
+    private volatile string _spokenLanguage = SpokenLanguage.FromCulture(CultureInfo.CurrentUICulture);
     private const string VoiceStop = "Voice stop";
 
     // Told to close. Ctrl+Space brings it back.
@@ -148,6 +151,7 @@ public partial class App : Application, ISettingsHost
         _beside = new WebBeside(_riskEngine, _audit, WindfallPaths.BrowserDir)
         {
             IsStopped = () => _inputGuard.IsEmergencyStopped,
+            QuestionLanguage = () => _spokenLanguage,
             Asks = (question, ct) => AskAloneAsync(question, AgentVisualState.Acting, ct),
             Looks = view =>
             {
@@ -227,6 +231,7 @@ public partial class App : Application, ISettingsHost
     {
         _executor.VirtualCursorHandler = (target, _, _) => Dispatcher.BeginInvoke(() => _pointer.PointAt(target));
         _executor.IsOwnWindow = w => w.ProcessId == Environment.ProcessId;
+        _executor.QuestionLanguage = () => _spokenLanguage;
         _executor.ConfirmationHandler = (_, _, question, ct) => AskOnScreenAsync(question, ct);
         _executor.StateChangedHandler = (state, text) =>
         {
@@ -453,6 +458,7 @@ public partial class App : Application, ISettingsHost
     {
         var clock = Stopwatch.StartNew();
         _hasAsked = false;
+        _spokenLanguage = SpokenLanguage.Detect(evt.Transcript, _spokenLanguage);
 
         // Having said stop, the next thing the user asks for is also leave to go on. Nothing else lifts it except the button.
         if (_stoppedByVoice)
@@ -855,7 +861,7 @@ public partial class App : Application, ISettingsHost
         // Looking things up changes nothing, and the user has chosen to be asked only about what does.
         if (_safetyMode == SafetyMode.FullLive && step.Kind is "read" or "search" or "fetch") return Log(true, "not asked about in this mode");
 
-        var yes = await AskAloneAsync(PlainWords.Ask(name, step), AgentVisualState.Thinking, ct);
+        var yes = await AskAloneAsync(PlainWords.Ask(name, step, _spokenLanguage), AgentVisualState.Thinking, ct);
         return Log(yes, yes ? "the user said yes" : "no yes");
     }
 
@@ -878,7 +884,7 @@ public partial class App : Application, ISettingsHost
     {
         var answer = await Dispatcher.InvokeAsync(() => ct.IsCancellationRequested || _inputGuard.IsEmergencyStopped
             ? (Asked: false, Task: Task.FromResult(false))
-            : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page)));
+            : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page, question.Cancel, question.CancelIn)));
         if (!answer.Asked) return false;
         using var _ = ct.Register(() => Dispatcher.BeginInvoke(() => _capsule.Deny(answer.Task)));
         using var waiting = _timings.MeasureWaitingForUser();
