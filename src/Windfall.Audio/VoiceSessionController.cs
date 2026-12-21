@@ -76,9 +76,13 @@ public sealed class VoiceSessionController : IDisposable
     /// <summary>Tells whether the last thing Windfall said was a question, so that "no thanks" and "that's all" can be the answer to it.</summary>
     public Func<bool>? HasAsked { get; set; }
 
+    /// <summary>True while continuous offline voice typing is active: everything spoken is passed through verbatim until a stop phrase is heard.</summary>
+    public Func<bool>? IsDictating { get; set; }
+
     public event Action<string>? PartialTranscriptChanged;
     public event Action<VoiceUtteranceEvent>? UtteranceRecognized;
     public event Action<string>? LocalStopWordTriggered;
+    public event Action? DictationStopRequested;
     public event Action<string>? WakeWordTriggered;
     public event Action<string>? NewWakePhraseRequested;
     public event Action? HideUiRequested;
@@ -484,6 +488,19 @@ public sealed class VoiceSessionController : IDisposable
         if (!addressed) said = text;
         if (said.Length == 0) return;
 
+        if (IsDictating?.Invoke() == true)
+        {
+            // During dictation, only an explicit stop phrase ends it; ordinary goodbyes ("thanks", "goodbye") belong in the text.
+            if (SpokenCommands.IsStopDictation(said) || IsLocalStopWord(said))
+            {
+                DropHeld();
+                DictationStopRequested?.Invoke();
+                return;
+            }
+            Emit(new VoiceUtteranceEvent(said, woken || addressed, duration));
+            return;
+        }
+
         if (IsLocalStopWord(said)) { Stop(text); return; }
         if (IsHideCommand(said) || (addressed && NamedHide.Contains(Letters.Fold(Letters.Plain(said))))) { HideUiRequested?.Invoke(); return; }
         var isSleep = IsSleepCommand(said) || (addressed && NamedSleep.Contains(Letters.Fold(Letters.Plain(said))));
@@ -548,8 +565,8 @@ public sealed class VoiceSessionController : IDisposable
             return;
         }
         if (EndAfterSilence <= TimeSpan.Zero) return;
-        // Something that never answers must not keep the microphone open for ever.
-        if (_listener?.IsSpeaking == true || (IsBusy?.Invoke() == true && quietFor < TimeSpan.FromMinutes(3))) return;
+        // Something that never answers, or a user pausing between dictated sentences, must not drop the microphone immediately or keep it open for ever.
+        if (_listener?.IsSpeaking == true || ((IsBusy?.Invoke() == true || IsDictating?.Invoke() == true) && quietFor < TimeSpan.FromMinutes(3))) return;
         if (quietFor > EndAfterSilence) StopSession();
     }
 

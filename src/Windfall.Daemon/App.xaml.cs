@@ -80,6 +80,9 @@ public partial class App : Application, ISettingsHost
 
     // Stopped by voice: the next thing asked for lifts it.
     private volatile bool _stoppedByVoice;
+    // Continuous offline voice typing ("dictate until I say stop"), ended by saying stop, Esc, or Ctrl+Space.
+    private volatile bool _dictating;
+    private int _dictatedChunks;
     // What the assistant said last was a question.
     private volatile bool _hasAsked;
     private const string VoiceStop = "Voice stop";
@@ -172,7 +175,8 @@ public partial class App : Application, ISettingsHost
         {
             EndAfterSilence = TimeSpan.FromSeconds(_config.EndSessionAfterSeconds),
             IsBusy = () => _visualState is AgentVisualState.Thinking or AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode,
-            HasAsked = () => _hasAsked
+            HasAsked = () => _hasAsked,
+            IsDictating = () => _dictating
         };
         _assistant = new AssistantDesk(
             AssistantDesk.ToolsFile(AppContext.BaseDirectory), WindfallPaths.WorkDir, () => new AssistantChoice(_config.Assistant, _config.AssistantCommand, _config.AssistantModel))
@@ -237,12 +241,14 @@ public partial class App : Application, ISettingsHost
         _inputGuard.PhysicalLeftClickObserved += (x, y) => Dispatcher.BeginInvoke(() => _overlay.NotifyPhysicalClick(x, y));
         _inputGuard.SingleEscapePressed += () => Dispatcher.BeginInvoke(() =>
         {
+            if (_dictating) StopDictation("Stopped dictating");
             _capsule.Deny();
             _capsule.Dismiss();
             _overlay.Clear();
         });
         _inputGuard.EmergencyStopTriggered += reason =>
         {
+            _dictating = false;
             if (!reason.StartsWith(VoiceStop, StringComparison.Ordinal)) _stoppedByVoice = false;
             _lastInterruptReason = reason;
             _visualState = AgentVisualState.EmergencyStopped;
@@ -260,6 +266,7 @@ public partial class App : Application, ISettingsHost
         };
         _inputGuard.HumanInterruptTriggered += reason =>
         {
+            _dictating = false;
             _lastInterruptReason = reason;
             _visualState = AgentVisualState.Paused;
             Interlocked.Exchange(ref _routine, null)?.Cancel();
@@ -285,6 +292,7 @@ public partial class App : Application, ISettingsHost
         };
         _voice.SessionStateChanged += active =>
         {
+            if (!active) _dictating = false;
             // It takes a moment to start, and that moment is while the user is still talking.
             if (active) _assistant.GetReady();
             // What was asked in the conversation before this one is not what the next "no" is about.
@@ -306,6 +314,7 @@ public partial class App : Application, ISettingsHost
             if (!_inputGuard.IsEmergencyStopped) _stoppedByVoice = true;
             _inputGuard.TriggerEmergencyStop($"{VoiceStop} '{word}'");
         };
+        _voice.DictationStopRequested += () => StopDictation("Stopped dictating");
         _voice.NewWakePhraseRequested += ChangeWakePhrase;
         _voice.Thanked += () => { if (Volatile.Read(ref _work) is { } work) Say(Face.Working, work.Text); };
         _voice.HideUiRequested += () => _ = Task.Run(SwitchOffAsync);
@@ -405,6 +414,7 @@ public partial class App : Application, ISettingsHost
 
     private async Task SwitchOffAsync()
     {
+        _dictating = false;
         _switchedOff = true;
         _tts.Stop();
         // End the active session before turning off the wake word so the speech model (~700 MB) is freed immediately.
@@ -452,6 +462,27 @@ public partial class App : Application, ISettingsHost
         if (_inputGuard.IsEmergencyStopped) return;
         // A routine that is waiting for something gives way to what the user asks for now.
         Interlocked.Exchange(ref _routine, null)?.Cancel();
+
+        if (_dictating)
+        {
+            if (SpokenCommands.IsStopDictation(evt.Transcript) || VoiceSessionController.IsLocalStopWord(evt.Transcript))
+                StopDictation("Stopped dictating");
+            else
+                await DictateChunkAsync(evt.Transcript, clock);
+            return;
+        }
+
+        if (SpokenCommands.TryMatchStartDictation(evt.Transcript, out var initialText))
+        {
+            _dictating = true;
+            Interlocked.Exchange(ref _dictatedChunks, 0);
+            _voice.KeepAwake();
+            if (!string.IsNullOrWhiteSpace(initialText))
+                await DictateChunkAsync(initialText, clock);
+            if (_dictating)
+                Say(Face.Listening, "Dictating — say “stop” to finish");
+            return;
+        }
 
         if (ThoughtSwitch.TryMatch(evt.Transcript, out var gear))
         {
@@ -505,6 +536,41 @@ public partial class App : Application, ISettingsHost
 
         // 4. The assistant.
         await AskAssistantAsync(evt.Transcript, world);
+    }
+
+    private void StopDictation(string message)
+    {
+        if (!_dictating) return;
+        _dictating = false;
+        _visualState = RestingState;
+        _voice.KeepAwake();
+        Say(Face.Done, message);
+    }
+
+    private async Task DictateChunkAsync(string spoken, Stopwatch clock)
+    {
+        var isFirst = Interlocked.Increment(ref _dictatedChunks) == 1;
+        var chunk = SpokenCommands.FormatDictationChunk(spoken, isFirst);
+        if (chunk.Length == 0) return;
+
+        var result = await _executor.ExecuteBatchAsync(
+            new ActionBatchRequest([new ActionStep(ActionKind.TypeText, Text: chunk)], IntentSummary: "Dictate"),
+            _safetyMode, _config);
+        // Never write the dictated text itself to the audit log.
+        _audit.Log(new AuditEntry(
+            DateTimeOffset.UtcNow, "voice_dictation", _safetyMode.ToString(), "", "",
+            "Dictate", result.Succeeded, $"{clock.ElapsedMilliseconds}ms: {result.Summary}"));
+
+        if (!result.Succeeded || result.EmergencyStopped || result.InterruptedByHuman || result.UacBlocked || result.ConfirmationDenied)
+        {
+            _dictating = false;
+            Finish(result, "Dictated", byVoice: true);
+            return;
+        }
+
+        _visualState = RestingState;
+        _voice.KeepAwake();
+        if (_dictating) Say(Face.Listening, "Dictating — say “stop” to finish");
     }
 
     private async Task RunRoutineAsync(MacroDefinition routine, string said)

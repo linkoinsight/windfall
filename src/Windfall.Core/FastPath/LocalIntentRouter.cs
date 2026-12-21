@@ -99,6 +99,18 @@ public static partial class LocalIntentRouter
         if (string.IsNullOrWhiteSpace(rawTranscript) || SpokenCommands.AsksForBackground(rawTranscript))
             return null;
 
+        // Continuous dictation mode is handled by the voice session; do not treat "dictate until I say stop" as one-shot text.
+        if (SpokenCommands.TryMatchStartDictation(rawTranscript, out _))
+            return null;
+
+        // Explicit offline voice typing in all 26 languages ("skriv: …", "diktera …", "dictate …"), verbatim without phonetic rewrites.
+        if (SpokenCommands.LiteralDictation(rawTranscript) is { } dictated)
+        {
+            return new LocalFastPathMatch(
+                $"Type \"{Truncate(dictated, 28)}\"",
+                [new ActionStep(ActionKind.SetValueOrType, Text: dictated)]);
+        }
+
         var mem = memory ?? DefaultMemory;
         // The same commands in any of the languages Windfall hears. What is left is looked at as it was said.
         var clean = NormalizeConversationalIntent(SpokenCommands.ToEnglish(NormalizeConversationalIntent(rawTranscript)) ?? rawTranscript);

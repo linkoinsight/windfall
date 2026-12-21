@@ -12,7 +12,8 @@ public static class SpokenCommands
 
     private sealed record Language(
         string[] Polite, string[] And, string[] Unfinished, string[] Open, string[]? OpenEnd, string[] Switch, string[] Click, string[] Type, string[] Search,
-        Dictionary<string, string[]> Say, string[]? NotVerb = null, string[]? SaveAs = null, string[]? Background = null);
+        Dictionary<string, string[]> Say, string[]? NotVerb = null, string[]? SaveAs = null, string[]? Background = null,
+        string[]? Dictate = null, string[]? DictateStart = null, string[]? DictateStop = null);
 
     private static readonly IReadOnlyDictionary<string, Language> All = Load();
 
@@ -34,6 +35,9 @@ public static class SpokenCommands
     private static readonly string[][] OpenEnd = Phrases(l => l.OpenEnd ?? []);
     private static readonly string[][] NotVerbs = Phrases(l => l.NotVerb ?? []);
     private static readonly string[][] TypeVerbs = Phrases(l => l.Type);
+    private static readonly string[][] DictateVerbs = Phrases(l => l.Dictate ?? []);
+    private static readonly string[][] DictateStartPhrases = Phrases(l => l.DictateStart ?? []);
+    private static readonly HashSet<string> DictateStops = All.Values.SelectMany(l => l.DictateStop ?? []).Select(p => Letters.Fold(Letters.Plain(p))).ToHashSet(StringComparer.Ordinal);
     private static readonly string[][] PressEnter = Phrases(l => l.Say.GetValueOrDefault("press enter", []));
     private static readonly string[][] Renames = Phrases(l => l.Say.GetValueOrDefault(Rename, []));
     private static readonly string[][] SaveAs = Phrases(l => l.SaveAs ?? []);
@@ -142,6 +146,91 @@ public static class SpokenCommands
     {
         var words = Letters.Words(transcript);
         return Enumerable.Range(0, words.Count).Any(at => Background.Any(phrase => StartsWith(words, at, phrase)));
+    }
+
+    /// <summary>True for "dictate until I say stop" / "diktera tills jag säger stopp" in any spoken language, with optional initial text after a colon or comma.</summary>
+    public static bool TryMatchStartDictation(string? transcript, out string? initialText)
+    {
+        initialText = null;
+        if (string.IsNullOrWhiteSpace(transcript)) return false;
+        var words = WithoutCourtesy(Letters.Words(transcript));
+        if (words.Count == 0) return false;
+        foreach (var phrase in DictateStartPhrases)
+        {
+            if (words.Count < phrase.Length || !StartsWithFolded(words, 0, phrase)) continue;
+            if (words.Count == phrase.Length) return true;
+            var gap = transcript[words[phrase.Length - 1].End..words[phrase.Length].Start];
+            if (gap.IndexOfAny([':', ',']) >= 0)
+            {
+                var rest = TrimLiteral(transcript[words[phrase.Length].Start..]);
+                initialText = rest.Length > 0 ? rest : null;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>True for "stop dictating" / "sluta diktera" and equivalents in any spoken language.</summary>
+    public static bool IsStopDictation(string? transcript)
+    {
+        var words = WithoutCourtesy(Letters.Words(transcript));
+        if (words.Count == 0) return false;
+        return DictateStops.Contains(Letters.Fold(string.Join(' ', words.Select(w => w.Text))));
+    }
+
+    /// <summary>
+    /// Literal verbatim text to type offline without involving an assistant:
+    /// either an explicit dictate verb in any language ("diktera Hej Anna") or a colon after any type verb ("skriv: ett mejl till Anna").
+    /// Leaves ordinary requests without a colon ("skriv ett mejl till Anna") to the normal router and assistant.
+    /// </summary>
+    public static string? LiteralDictation(string? transcript)
+    {
+        if (string.IsNullOrWhiteSpace(transcript) || TryMatchStartDictation(transcript, out _)) return null;
+        var words = WithoutCourtesy(Letters.Words(transcript));
+        if (words.Count == 0) return null;
+
+        foreach (var verb in DictateVerbs)
+        {
+            if (words.Count <= verb.Length || !StartsWithFolded(words, 0, verb)) continue;
+            var text = TrimLiteral(transcript[words[verb.Length].Start..]);
+            return text.Length > 0 ? text : null;
+        }
+
+        foreach (var verb in TypeVerbs)
+        {
+            if (words.Count <= verb.Length || !StartsWithFolded(words, 0, verb)) continue;
+            var gap = transcript[words[verb.Length - 1].End..words[verb.Length].Start];
+            if (!gap.Contains(':')) continue;
+            var text = TrimLiteral(transcript[words[verb.Length].Start..]);
+            return text.Length > 0 ? text : null;
+        }
+
+        return null;
+    }
+
+    /// <summary>Joins consecutive utterances in continuous dictation with natural spacing.</summary>
+    public static string FormatDictationChunk(string spoken, bool isFirstChunk)
+    {
+        var text = spoken.Trim();
+        if (text.Length == 0) return string.Empty;
+        if (isFirstChunk) return text;
+        return text[0] is '.' or ',' or '!' or '?' or ';' or ':' or ')' or ']' ? text : " " + text;
+    }
+
+    private static string TrimLiteral(string text)
+    {
+        var s = text.Trim();
+        if (s.Length >= 2 && ((s[0] == '"' && s[^1] == '"') || (s[0] == '\'' && s[^1] == '\'')))
+            s = s[1..^1].Trim();
+        return s;
+    }
+
+    private static bool StartsWithFolded(IReadOnlyList<SpokenWord> words, int at, string[] phrase)
+    {
+        if (at < 0 || at + phrase.Length > words.Count) return false;
+        for (var i = 0; i < phrase.Length; i++)
+            if (Letters.Fold(words[at + i].Text) != Letters.Fold(phrase[i])) return false;
+        return true;
     }
 
     private static string? After(string[][] beginnings, string? transcript)
