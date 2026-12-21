@@ -20,6 +20,7 @@ namespace Windfall.Tests;
 /// Drives a small real window through the same code the app uses. No keys are sent and the mouse is not moved, but Windows
 /// brings the little window forward for a moment when its buttons are pressed.
 /// </summary>
+[Collection("RealWindow")]
 public sealed class TrustOnRealWindowTests : IDisposable
 {
     private readonly TestWindow _window = new();
