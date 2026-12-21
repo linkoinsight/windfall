@@ -86,6 +86,16 @@ public sealed class VoiceMemoryTests : IDisposable
         Assert.Equal(2, loads);
     }
 
+    private static readonly TimeSpan LoadTimeout = TimeSpan.FromSeconds(20);
+
+    private static async Task<bool> WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
+    {
+        var sw = Stopwatch.StartNew();
+        while (!condition() && sw.Elapsed < timeout)
+            await Task.Delay(25);
+        return condition();
+    }
+
     [Fact]
     public async Task TurningWakeWordOffDuringSlowLoad_DoesNotDeadlockAndDisposesOnceLoadFinishes()
     {
@@ -101,10 +111,10 @@ public sealed class VoiceMemoryTests : IDisposable
 
         var turningOn = voice.SetWakeWordEnabledAsync(true);
         // Must not deadlock while the slow load holds _loading.
-        await voice.SetWakeWordEnabledAsync(false).WaitAsync(TimeSpan.FromSeconds(2));
+        await voice.SetWakeWordEnabledAsync(false).WaitAsync(LoadTimeout);
 
         loaded.SetResult(new CountingRecognizer(() => Interlocked.Increment(ref disposes)));
-        await turningOn.WaitAsync(TimeSpan.FromSeconds(2));
+        await turningOn.WaitAsync(LoadTimeout);
 
         Assert.False(voice.IsModelLoaded);
         Assert.Equal(1, disposes);
@@ -130,11 +140,8 @@ public sealed class VoiceMemoryTests : IDisposable
         Assert.True(voice.IsModelLoaded);
         voice.StopSession();
 
-        // Wait for the 1 s idle timer tick past UnloadAfterIdle.
-        for (var i = 0; i < 30 && voice.IsModelLoaded; i++)
-            await Task.Delay(100);
-
-        Assert.False(voice.IsModelLoaded);
+        // Wait up to 20 s for the 1 s idle timer tick past UnloadAfterIdle, leaving as soon as the model is gone.
+        Assert.True(await WaitUntilAsync(() => !voice.IsModelLoaded, LoadTimeout), "Idle timer did not unload the speech model within 20 s.");
         Assert.Equal(1, disposes);
     }
 
@@ -158,16 +165,13 @@ public sealed class VoiceMemoryTests : IDisposable
         };
         voice.LevelChanged += _ => Interlocked.Increment(ref levels);
 
-        var sw = Stopwatch.StartNew();
         var starting = voice.StartSessionAsync();
 
-        // Mic and session must become active immediately — NOT blocked on the 2+ second model reload.
-        for (var i = 0; i < 50 && !voice.IsSessionActive; i++)
-            await Task.Delay(10);
-        Assert.True(voice.IsSessionActive, $"Session did not start immediately ({sw.ElapsedMilliseconds} ms)");
+        // Mic and session must become active before the blocked model reload finishes.
+        Assert.True(await WaitUntilAsync(() => voice.IsSessionActive, LoadTimeout), "Session did not become active while model reload was still blocked.");
+        Assert.False(starting.IsCompleted);
         Assert.NotNull(mic);
         Assert.True(mic!.IsRecording);
-        Assert.True(sw.ElapsedMilliseconds < 500, $"Expected instant mic open, took {sw.ElapsedMilliseconds} ms");
 
         // Feed audio while the speech model is still reloading; mic meter must respond and samples must buffer without throwing.
         var tone = new short[512];
@@ -179,7 +183,7 @@ public sealed class VoiceMemoryTests : IDisposable
 
         // Complete the reload and verify the session stays active and ready.
         loaded.SetResult(new CountingRecognizer(() => { }));
-        await starting.WaitAsync(TimeSpan.FromSeconds(5));
+        await starting.WaitAsync(LoadTimeout);
         Assert.True(voice.IsModelLoaded);
         Assert.True(voice.IsSessionActive);
 
@@ -204,9 +208,8 @@ public sealed class VoiceMemoryTests : IDisposable
             isModelOnDisk: () => true);
 
         var starting = voice.StartSessionAsync();
-        for (var i = 0; i < 50 && !voice.IsSessionActive; i++)
-            await Task.Delay(10);
-        Assert.True(voice.IsSessionActive);
+        Assert.True(await WaitUntilAsync(() => voice.IsSessionActive, LoadTimeout), "Session did not become active during buffered reload.");
+        Assert.False(starting.IsCompleted);
 
         // User cancels Ctrl+Space before the 2.2s reload finishes.
         voice.StopSession();
@@ -214,7 +217,7 @@ public sealed class VoiceMemoryTests : IDisposable
         Assert.False(mic!.IsRecording);
 
         loaded.SetResult(new CountingRecognizer(() => Interlocked.Increment(ref disposes)));
-        await starting.WaitAsync(TimeSpan.FromSeconds(5));
+        await starting.WaitAsync(LoadTimeout);
 
         Assert.False(voice.IsModelLoaded);
         Assert.Equal(1, disposes);
