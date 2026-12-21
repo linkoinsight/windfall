@@ -1008,8 +1008,8 @@ public sealed partial class InputExecutor
         if (hwnd == 0)
             return null;
 
-        var snap = await _inspector.InspectWithPageAsync(hwnd, config, maxDepth: 30, maxElements: 120, includeNonInteractiveText: false, ct);
-        return snap.TargetWindow.IsPrivacyExcluded ? null : UiTreeFormatter.FormatWindowControls(snap, maxElements: 80);
+        var snap = await _inspector.InspectWithPageAsync(hwnd, config, maxDepth: 25, maxElements: 100, includeNonInteractiveText: false, ct);
+        return snap.TargetWindow.IsPrivacyExcluded ? null : UiTreeFormatter.FormatWindowControls(snap, maxElements: 60);
     }
 
     private async Task<string?> CaptureAfterOpenUrlAsync(BeforeUi before, bool hadWaitAfterOpen, WindfallConfig config, CancellationToken ct)
@@ -1093,13 +1093,13 @@ public sealed partial class InputExecutor
         if (targetInfo is null || targetInfo.IsPrivacyExcluded || IsOwnWindow?.Invoke(targetInfo) == true)
             return null;
 
-        var snap = await _inspector.InspectWithPageAsync(detectedHwnd, config, maxDepth: 30, maxElements: 120, includeNonInteractiveText: false, ct);
-        if (snap.TargetWindow.IsPrivacyExcluded)
+        var snap = await InspectAfterTransitionAsync(detectedHwnd, includeText: false, waitIfSparse: detectedIsNewWindow, config, ct);
+        if (snap is null || snap.TargetWindow.IsPrivacyExcluded)
             return null;
 
         return detectedIsNewWindow
             ? UiTreeFormatter.FormatAppearedWindow(snap)
-            : UiTreeFormatter.FormatWindowControls(snap, maxElements: 80);
+            : UiTreeFormatter.FormatWindowControls(snap, maxElements: 60);
     }
 
     private async Task<(string? Appeared, ScreenshotResult? Screenshot)> CaptureThenLookAsync(
@@ -1167,12 +1167,61 @@ public sealed partial class InputExecutor
         }
 
         var includeText = mode == ThenLookMode.Text;
-        var snap = await _inspector.InspectWithPageAsync(hwnd, config, maxDepth: 30, maxElements: includeText ? 160 : 120, includeNonInteractiveText: includeText, ct);
-        if (snap.TargetWindow.IsPrivacyExcluded)
+        var waitIfSparse = lastOpeningStep is not null && MaySwitchWindow(lastOpeningStep);
+        var snap = await InspectAfterTransitionAsync(hwnd, includeText, waitIfSparse, config, ct);
+        if (snap is null || snap.TargetWindow.IsPrivacyExcluded)
             return (null, null);
 
-        var text = UiTreeFormatter.FormatWindowControls(snap, maxElements: includeText ? 120 : 80);
+        var text = UiTreeFormatter.FormatWindowControls(snap, maxElements: includeText ? 120 : 60);
         return (text, null);
+    }
+
+    /// <summary>
+    /// Reads controls after a navigation or window switch. UWP/WinUI frames such as Windows 11 Settings often
+    /// appear as empty shells for ~200-600 ms before populating their controls; polling briefly avoids returning
+    /// an empty tree that forces wasted recovery turns.
+    /// </summary>
+    internal async Task<UiTreeSnapshot?> InspectAfterTransitionAsync(
+        long hwnd,
+        bool includeText,
+        bool waitIfSparse,
+        WindfallConfig config,
+        CancellationToken ct)
+    {
+        var maxElements = includeText ? 160 : 100;
+        var snap = await _inspector.InspectWithPageAsync(hwnd, config, maxDepth: 25, maxElements: maxElements, includeNonInteractiveText: includeText, ct);
+        if (snap.TargetWindow.IsPrivacyExcluded)
+            return null;
+
+        if (!waitIfSparse || snap.Truncated || snap.Elements.Count >= 6)
+            return snap;
+
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < 750)
+        {
+            if (CheckInterrupted() || ct.IsCancellationRequested)
+                return null;
+
+            await Task.Delay(125, ct);
+            if (CheckInterrupted() || ct.IsCancellationRequested)
+                return null;
+
+            if (!NativeMethods.IsWindowVisible(new nint(hwnd)))
+                break;
+
+            var info = WindowEnumerator.GetWindowInfo(new nint(hwnd), config);
+            if (info is null || info.IsPrivacyExcluded || IsOwnWindow?.Invoke(info) == true)
+                return null;
+
+            // Use synchronous InspectWindow on retries so we never nest InspectWithPageAsync's 1500 ms wait inside this 750 ms loop.
+            snap = _inspector.InspectWindow(hwnd, config, maxDepth: 25, maxElements: maxElements, includeNonInteractiveText: includeText);
+            if (snap.TargetWindow.IsPrivacyExcluded)
+                return null;
+            if (snap.Truncated || snap.Elements.Count >= 6)
+                break;
+        }
+
+        return snap;
     }
 
     private async Task<string?> WhatAppearedAsync(

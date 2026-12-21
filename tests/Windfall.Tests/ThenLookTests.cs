@@ -299,6 +299,81 @@ public sealed class ThenLookTests : IDisposable
         Assert.Equal(snapBefore, _registry.LatestSnapshot!.SnapshotId);
     }
 
+    [Fact]
+    public async Task BatchSchemaAndPrompt_PreferOneBatchAndDiscourageRoutineScreenshots()
+    {
+        var server = new McpStdioServer(new WindfallPipeClient("windfall-test-unused-pipe"));
+        using var input = new StringReader("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""" + "\n");
+        using var output = new StringWriter();
+        await server.RunAsync(input, output, CancellationToken.None);
+
+        var root = JsonNode.Parse(output.ToString())!;
+        var batch = root["result"]!["tools"]!.AsArray()
+            .Single(t => t!["name"]!.GetValue<string>() == "desktop_act_batch")!;
+        var desc = batch["description"]!.GetValue<string>();
+        var thenLookDesc = batch["inputSchema"]!["properties"]!["thenLook"]!["description"]!.GetValue<string>();
+
+        Assert.Contains("ONE batch", desc);
+        Assert.Contains("avoid thenLook='screenshot' on routine steps", desc);
+        Assert.Contains("Avoid 'screenshot' on routine steps", thenLookDesc);
+        Assert.Contains("avoid thenLook=\"screenshot\" on routine steps", Windfall.Core.Assistants.AssistantPrompt.Rules);
+    }
+
+    [Fact]
+    public async Task InspectAfterTransitionAsync_PollsSparseNewWindowUntilControlsPopulate()
+    {
+        _window.OpenSparseChildWindow("Laddar vy");
+        var childHwnd = _window.ChildHandle;
+        var populator = Task.Run(async () =>
+        {
+            await Task.Delay(200);
+            _window.PopulateChildControls(8);
+        });
+
+        var snap = await _executor.InspectAfterTransitionAsync(childHwnd, includeText: false, waitIfSparse: true, new WindfallConfig(), CancellationToken.None);
+        await populator;
+
+        Assert.NotNull(snap);
+        Assert.True(snap!.Elements.Count >= 6, $"Expected >= 6 controls after sparse-window settle, got {snap.Elements.Count}.");
+    }
+
+    [Fact]
+    public async Task InspectAfterTransitionAsync_ReturnsNullWhenWindowTurnsPrivateOrCancelledMidPoll()
+    {
+        _window.OpenSparseChildWindow("Öppen flik");
+        var childHwnd = _window.ChildHandle;
+
+        // Flip to Privacy Shield mid-poll via title change.
+        var flipper = Task.Run(async () =>
+        {
+            await Task.Delay(120);
+            _window.SetChildTitle("Swedbank - Mina konton - Google Chrome");
+        });
+        var privateSnap = await _executor.InspectAfterTransitionAsync(childHwnd, includeText: false, waitIfSparse: true, new WindfallConfig(), CancellationToken.None);
+        await flipper;
+        Assert.Null(privateSnap);
+
+        // Cancel mid-poll via cancellation token.
+        _window.OpenSparseChildWindow("Stilla flik");
+        using var cts = new CancellationTokenSource(120);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            _executor.InspectAfterTransitionAsync(_window.ChildHandle, includeText: false, waitIfSparse: true, new WindfallConfig(), cts.Token));
+    }
+
+    [Fact]
+    public void FormatWindowControls_CapsAtSixtyElementsWhenRequested()
+    {
+        var window = new WindowInfo(1, "Test", "test", 10, new ScreenRect(0, 0, 800, 600), true, false, false, false);
+        var elements = Enumerable.Range(1, 90)
+            .Select(i => new UiElementNode(i, "Button", $"Knapp {i}", null, null, new ScreenRect(0, i * 20, 80, 18), true, true, false, false, 1, null, UiaCapabilities.Invoke))
+            .ToArray();
+        var snap = new UiTreeSnapshot(1, DateTimeOffset.UtcNow, window, elements, 90, false);
+
+        var formatted = Windfall.Core.Formatting.UiTreeFormatter.FormatWindowControls(snap, maxElements: 60);
+        Assert.Contains("Knapp 60", formatted);
+        Assert.DoesNotContain("Knapp 61", formatted);
+    }
+
     private sealed class LookTestWindow : IDisposable
     {
         private readonly Thread _thread;
@@ -455,6 +530,37 @@ public sealed class ThenLookTests : IDisposable
             _child.Show();
             ChildHandle = new WindowInteropHelper(_child).Handle.ToInt64();
             _child.Activate();
+        });
+
+        public void OpenSparseChildWindow(string title) => _window.Dispatcher.Invoke(() =>
+        {
+            _child?.Close();
+            _child = new Window
+            {
+                Title = title,
+                Width = 380,
+                Height = 260,
+                Left = 140,
+                Top = 140,
+                WindowStyle = WindowStyle.None,
+                ResizeMode = ResizeMode.NoResize,
+                ShowInTaskbar = false,
+                Topmost = true,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Content = new StackPanel()
+            };
+            _child.Show();
+            ChildHandle = new WindowInteropHelper(_child).Handle.ToInt64();
+            _child.Activate();
+        });
+
+        public void SetChildTitle(string title) => _window.Dispatcher.Invoke(() => { if (_child is not null) _child.Title = title; });
+
+        public void PopulateChildControls(int count) => _window.Dispatcher.Invoke(() =>
+        {
+            if (_child?.Content is not StackPanel panel) return;
+            for (var i = 1; i <= count; i++)
+                panel.Children.Add(new Button { Content = $"Laddad knapp {i}", Height = 24, Margin = new Thickness(4) });
         });
 
         public IReadOnlyList<string> PressedSoFar() { lock (_pressed) return [.. _pressed]; }
