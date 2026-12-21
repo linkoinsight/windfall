@@ -1,10 +1,17 @@
 using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
 using Windfall.Audio;
 using Windfall.Audio.Stt;
 using Windfall.Audio.Tts;
 using Windfall.Core.FastPath;
 using Windfall.Core.Languages;
 using Windfall.Core.Models;
+using Windfall.Core.Safety;
+using Windfall.Native.Input;
+using Windfall.Native.Uia;
+using Windfall.Native.Win32;
 using Xunit;
 
 namespace Windfall.Tests;
@@ -152,6 +159,140 @@ public sealed class MultilingualDictationTests
             Assert.False(dictating);
 
             Assert.Equal(["Thanks, that's all.", "I told her stop running."], emitted);
+        }
+    }
+
+    [Fact]
+    public void DictationFocusLock_StopsWithMessage_WhenWindowFieldOrPasswordChanges()
+    {
+        var session = new DictationSession();
+
+        // Refuses to start without a valid editable non-password target.
+        Assert.False(session.Start(null));
+        Assert.False(session.Start(new DictationTarget(0, "42.1", "Edit", "body", "Body")));
+        Assert.False(session.Start(new DictationTarget(100, "42.1", "Edit", "pw", "Password", IsPassword: true)));
+        Assert.False(session.IsActive);
+
+        var draftField = new DictationTarget(100, "42.100.1", "Edit", "draft", "Draft");
+        Assert.True(session.Start(draftField));
+        Assert.True(session.IsActive);
+
+        // Same window & field types cleanly with sentence spacing.
+        var first = session.NextChunk("First sentence.", draftField);
+        Assert.Equal(DictationStepKind.Type, first.Kind);
+        Assert.Equal("First sentence.", first.Text);
+
+        var second = session.NextChunk("Second sentence.", draftField);
+        Assert.Equal(DictationStepKind.Type, second.Kind);
+        Assert.Equal(" Second sentence.", second.Text);
+
+        // Switching to a different window (e.g. a chat popping up) stops immediately without typing.
+        var chatWindow = new DictationTarget(200, "42.200.1", "Edit", "chat", "Message");
+        var leftWindow = session.NextChunk("Should never enter chat", chatWindow);
+        Assert.Equal(DictationStepKind.Stopped, leftWindow.Kind);
+        Assert.Null(leftWindow.Text);
+        Assert.Equal(DictationTarget.LeftFieldMessage, leftWindow.Message);
+        Assert.False(session.IsActive);
+
+        // Switching to a different field in the SAME window also stops immediately without typing.
+        Assert.True(session.Start(draftField));
+        var otherFieldSameWindow = new DictationTarget(100, "42.100.2", "Edit", "subject", "Subject");
+        var leftField = session.NextChunk("Should never enter subject", otherFieldSameWindow);
+        Assert.Equal(DictationStepKind.Stopped, leftField.Kind);
+        Assert.Null(leftField.Text);
+        Assert.Equal(DictationTarget.LeftFieldMessage, leftField.Message);
+        Assert.False(session.IsActive);
+
+        // Focus lost (e.g. private window or desktop) stops cleanly.
+        Assert.True(session.Start(draftField));
+        var lostFocus = session.NextChunk("Should never type", null);
+        Assert.Equal(DictationStepKind.Stopped, lostFocus.Kind);
+        Assert.Null(lostFocus.Text);
+        Assert.Equal(DictationTarget.LeftFieldMessage, lostFocus.Message);
+
+        // Fallback matching when UIA omits RuntimeKey still catches field swaps by AutomationId/Name/ControlType.
+        var noKeyA = new DictationTarget(300, null, "Edit", "fieldA", "Notes");
+        var noKeyB = new DictationTarget(300, null, "Edit", "fieldB", "Search");
+        Assert.True(session.Start(noKeyA));
+        Assert.Equal(DictationStepKind.Type, session.NextChunk("Still in A.", noKeyA).Kind);
+        var swapped = session.NextChunk("Must not land in B.", noKeyB);
+        Assert.Equal(DictationStepKind.Stopped, swapped.Kind);
+        Assert.Null(swapped.Text);
+        Assert.Equal(DictationTarget.LeftFieldMessage, swapped.Message);
+    }
+
+    [Fact]
+    public void DictationFocusLock_RealWindow_DistinguishesTwoFieldsInSameWindow()
+    {
+        var ready = new ManualResetEventSlim();
+        Window form = null!;
+        long handle = 0;
+
+        var thread = new Thread(() =>
+        {
+            NativeMethods.EnablePerMonitorDpiV2();
+            var panel = new StackPanel();
+            var draft = new TextBox { Name = "DraftBox", Margin = new Thickness(4) };
+            System.Windows.Automation.AutomationProperties.SetName(draft, "Draft");
+            var chat = new TextBox { Name = "ChatBox", Margin = new Thickness(4) };
+            System.Windows.Automation.AutomationProperties.SetName(chat, "Chat");
+            panel.Children.Add(draft);
+            panel.Children.Add(chat);
+
+            form = new Window
+            {
+                Title = "Windfall dictation lock test",
+                Content = panel,
+                Width = 260,
+                Height = 160,
+                ShowActivated = false,
+                ShowInTaskbar = false,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = 40,
+                Top = 40
+            };
+            form.ContentRendered += (_, _) =>
+            {
+                handle = new WindowInteropHelper(form).Handle.ToInt64();
+                ready.Set();
+            };
+            form.Closed += (_, _) => System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+            form.Show();
+            System.Windows.Threading.Dispatcher.Run();
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(ready.Wait(TimeSpan.FromSeconds(30)), "Dictation test window did not open.");
+
+        try
+        {
+            var registry = new ElementRegistry();
+            var inspector = new UiTreeInspector(registry);
+            var snap = inspector.InspectWindow(handle, new WindfallConfig());
+            var draftNode = snap.Elements.Single(e => e.Name == "Draft");
+            var chatNode = snap.Elements.Single(e => e.Name == "Chat");
+
+            var draftHandle = registry.GetHandle(draftNode.Id)!;
+            var chatHandle = registry.GetHandle(chatNode.Id)!;
+
+            var draftTarget = DictationFocus.FromLiveElement(handle, new LiveElement(draftNode, draftHandle, new nint(handle)));
+            var chatTarget = DictationFocus.FromLiveElement(handle, new LiveElement(chatNode, chatHandle, new nint(handle)));
+
+            var session = new DictationSession();
+            Assert.True(session.Start(draftTarget));
+            Assert.Equal(DictationStepKind.Type, session.NextChunk("Hej Anna.", draftTarget).Kind);
+
+            // Moving keyboard focus to the second field in the same window must stop dictation immediately.
+            var stopped = session.NextChunk("Skicka detta i chatten", chatTarget);
+            Assert.Equal(DictationStepKind.Stopped, stopped.Kind);
+            Assert.Null(stopped.Text);
+            Assert.Equal(DictationTarget.LeftFieldMessage, stopped.Message);
+            Assert.False(session.IsActive);
+        }
+        finally
+        {
+            form.Dispatcher.Invoke(form.Close);
+            thread.Join(TimeSpan.FromSeconds(5));
         }
     }
 }
