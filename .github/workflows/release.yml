@@ -55,10 +55,44 @@ jobs:
         shell: pwsh
         run: ./scripts/try-installer.ps1
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload installer artifact
+        id: upload-setup
+        uses: actions/upload-artifact@v4
         with:
           name: Windfall-Setup
           path: out/Windfall-Setup.exe
+
+      # Opt-in SignPath Foundation code signing for tagged releases (see docs/SIGNING.md).
+      # Stays inactive until repository variable SIGNPATH_ENABLED is set to 'true' and secrets are added.
+      - name: Sign installer with SignPath
+        if: github.ref_type == 'tag' && vars.SIGNPATH_ENABLED == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORG_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'windfall' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.upload-setup.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: out/signed
+
+      - name: Use signed installer
+        if: github.ref_type == 'tag' && vars.SIGNPATH_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          $signed = Get-ChildItem out/signed -Filter *.exe -Recurse | Select-Object -First 1
+          if (-not $signed) { throw "SignPath did not return a signed installer." }
+          Copy-Item $signed.FullName out/Windfall-Setup.exe -Force
+
+      - name: Generate winget manifests
+        shell: pwsh
+        run: ./scripts/make-winget-manifests.ps1 -Setup out/Windfall-Setup.exe -Out out/winget
+
+      - name: Upload winget manifests
+        uses: actions/upload-artifact@v4
+        with:
+          name: winget-manifests
+          path: out/winget
 
       - name: Publish
         if: github.ref_type == 'tag'
