@@ -285,6 +285,38 @@ public sealed class TrustRulesTests
             Assert.True(Keys("Enter", Window("chrome", shop), El("Edit", "Min")).AllowedWithoutConfirm, shop);
     }
 
+    [Fact]
+    public void EnterOnABookingConfirmationPage_AsksFirst_WhileBrowsingStaysSmooth()
+    {
+        // Booking/reservation words live in TillPages.Buying, so they only ask alone or with "your"/"complete"/etc.
+        foreach (var bookingTill in new[]
+        {
+            "Booking.com - Complete your booking - Google Chrome",
+            "SJ - Slutför din bokning - Microsoft Edge",
+            "Your booking - Hotel",
+            "Reservation - Restaurant",
+            "Ihre Buchung bestätigen - Bahn",
+            "Votre réservation - SNCF",
+            "Confirmar reserva - Iberia",
+            "Conferma prenotazione - Trenitalia",
+            "Jouw boeking afronden - NS",
+            "Potwierdź rezerwacja - PKP",
+            "Vahvista varaus - VR"
+        })
+            Assert.True(Keys("Enter", Window("chrome", bookingTill), El("Edit", "Namn")).RequiresConfirmation, bookingTill);
+
+        // Browsing, brand names with ".com", and how-to guides stay smooth without asking on Enter.
+        foreach (var browsing in new[]
+        {
+            "Booking.com - Hotels in Stockholm - Google Chrome",
+            "Booking.com - Official site",
+            "How to cancel a booking - Help Center",
+            "Hotel booking tips for Europe - Travel Blog",
+            "Reservation policies and opening hours - Cafe"
+        })
+            Assert.True(Keys("Enter", Window("chrome", browsing), El("Edit", "Sök")).AllowedWithoutConfirm, browsing);
+    }
+
     /// <summary>The language, titles of ordinary pages and titles of pages where one pays or orders. Half of them were written by somebody who had not seen the rule. Some of theirs are asked about without need ("Commande numérique"), and are left out.</summary>
     private const string PageTitles = """
         en|Buy & sell used cars, vans and bikes ~ Order food online from local restaurants ~ In order to learn: a guide ~ Law & Order - Wikipedia ~ Word order ~ Gender pay gap ~ Alphabetical order ~ Pay less for car insurance ~ Cart racing for kids ~ Wicker baskets & woven storage - IKEA UK ~ Hotel check-out times and late departure - Hilton ~ How to pay your Self Assessment tax bill - GOV.UK ~ Order of the British Empire - Wikipedia ~ Buy used cars and vans online - Auto Trader|Checkout ~ Your order ~ Payment - Shop ~ Review your order ~ Place order ~ Order summary ~ Secure payment ~ Complete your purchase ~ Order ~ Checkout - John Lewis & Partners ~ Review and place your order - Argos ~ Complete your payment - PayPal
