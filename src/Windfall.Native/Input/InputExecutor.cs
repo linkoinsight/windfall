@@ -24,6 +24,7 @@ public sealed partial class InputExecutor
     private readonly GlobalInputGuard _guard;
     private readonly AuditLogger _audit;
     private readonly MacroStore _macros;
+    private readonly ScreenCapturer? _capturer;
 
     private const int BusyWaitMs = 15000;
     private readonly SemaphoreSlim _turn = new(1, 1);
@@ -42,13 +43,20 @@ public sealed partial class InputExecutor
     /// <summary>Tells Windfall's own windows apart, so that no action can press the buttons on them.</summary>
     public Func<WindowInfo, bool>? IsOwnWindow { get; set; }
 
+    /// <summary>For tests that check OpenUrl post-action reading without opening the user's real browser.</summary>
+    internal Func<ActionStep, CancellationToken, Task<ActionStepOutcome>>? OpenUrlRunner { get; set; }
+
+    /// <summary>For tests running on a non-interactive desktop where GDI screen capture is unavailable.</summary>
+    internal Func<ScreenshotRequest, WindfallConfig, ScreenshotResult>? ScreenshotRunner { get; set; }
+
     public InputExecutor(
         ElementRegistry registry,
         UiTreeInspector inspector,
         RiskPolicyEngine riskEngine,
         GlobalInputGuard guard,
         AuditLogger audit,
-        MacroStore macros)
+        MacroStore macros,
+        ScreenCapturer? capturer = null)
     {
         _registry = registry;
         _inspector = inspector;
@@ -56,6 +64,7 @@ public sealed partial class InputExecutor
         _guard = guard;
         _audit = audit;
         _macros = macros;
+        _capturer = capturer;
     }
 
     /// <summary>Asks about something that is done elsewhere. Nothing here moves while the question is open, and there is one question at a time.</summary>
@@ -116,11 +125,13 @@ public sealed partial class InputExecutor
         StateChangedHandler?.Invoke(AgentVisualState.Acting, request.IntentSummary ?? "Working");
         _guard.BeginAgentActionWindow();
         var isRoutine = request.PatienceMs > 0;
+        var thenLook = ParseThenLook(request.ThenLook);
         var i = 0;
         BeforeUi? beforeUi = null;
         ActionStep? lastOpeningStep = null;
         ActionStepOutcome? lastOpeningOutcome = null;
         var hadWaitAfterOpen = false;
+        var lastWindowHandle = 0L;
 
         try
         {
@@ -137,7 +148,8 @@ public sealed partial class InputExecutor
                 if (effectiveMode != SafetyMode.DryRun && await BringBackAsync(step, expectedWindow, config, ct) is { } lost)
                 {
                     outcomes.Add(Refusal(i, step, "wrong_window", lost));
-                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, lost, outcomes);
+                    var stoppedLook = !isRoutine ? await CaptureEarlyStopLookAsync(lastWindowHandle, beforeUi, config, ct) : null;
+                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, lost, outcomes, stoppedLook);
                 }
 
                 // In a routine, a place on the screen says nothing about what is there today.
@@ -172,11 +184,16 @@ public sealed partial class InputExecutor
                 {
                     outcomes.Add(Refusal(i, step, target.Status, target.Refusal, target.Element?.Bounds));
                     _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "action_refused", effectiveMode.ToString(), target.Window?.Title ?? "", target.Window?.ProcessName ?? "", PlainWords.Step(step, target.Element, target.Window), false, target.Refusal));
-                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, target.Refusal, outcomes);
+                    var stoppedLook = !isRoutine && effectiveMode != SafetyMode.DryRun && ShouldLookAfterRefusal(target.Status)
+                        ? await CaptureEarlyStopLookAsync(target.Window?.Handle ?? lastWindowHandle, beforeUi, config, ct)
+                        : null;
+                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, target.Refusal, outcomes, stoppedLook);
                 }
 
                 var targetEl = target.Element;
                 var window = target.Window;
+                if (window is { Handle: > 0 })
+                    lastWindowHandle = window.Handle;
                 if (window is not null && IsOwnWindow?.Invoke(window) == true && IsInputMutation(step.Kind))
                 {
                     const string own = "Windfall does not press its own buttons or answer its own questions.";
@@ -234,7 +251,10 @@ public sealed partial class InputExecutor
                     if (again.Refusal is not null)
                     {
                         outcomes.Add(Refusal(i, step, again.Status, again.Refusal, targetEl?.Bounds));
-                        return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, again.Refusal, outcomes);
+                        var stoppedLook = !isRoutine && ShouldLookAfterRefusal(again.Status)
+                            ? await CaptureEarlyStopLookAsync(again.Window?.Handle ?? lastWindowHandle, beforeUi, config, ct)
+                            : null;
+                        return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, again.Refusal, outcomes, stoppedLook);
                     }
                     target = again;
                 }
@@ -243,7 +263,7 @@ public sealed partial class InputExecutor
                 if (Halted() is { } last) return last;
                 var canOpenMenu = !isRoutine && CanOpenPopupOrMenu(step, target.Element);
                 var tracksWindow = !isRoutine && (canOpenMenu || MaySwitchWindow(step) || IsClick(step.Kind));
-                if (tracksWindow &&
+                if ((tracksWindow || (!isRoutine && thenLook != ThenLookMode.None)) &&
                     (beforeUi is null || (beforeUi.ElementIds is null && canOpenMenu && target.Window?.Handle == beforeUi.WindowHandle)))
                 {
                     beforeUi = CaptureBeforeUi(step, target, canOpenMenu, config);
@@ -273,13 +293,23 @@ public sealed partial class InputExecutor
                     stepOutcome.Executed && stepOutcome.Verified != false, stepOutcome.Detail));
 
                 if (!stepOutcome.Executed)
-                    return Finish(false, _guard.IsHumanInterrupted, _guard.IsEmergencyStopped, false, false, batchClock.ElapsedMilliseconds, stepOutcome.Detail ?? "Step failed.", outcomes);
+                {
+                    var stoppedLook = !isRoutine && effectiveMode != SafetyMode.DryRun &&
+                                      !_guard.IsHumanInterrupted && !_guard.IsEmergencyStopped &&
+                                      ShouldLookAfterFailure(stepOutcome)
+                        ? await CaptureEarlyStopLookAsync(lastWindowHandle, beforeUi, config, ct)
+                        : null;
+                    return Finish(false, _guard.IsHumanInterrupted, _guard.IsEmergencyStopped, false, false, batchClock.ElapsedMilliseconds, stepOutcome.Detail ?? "Step failed.", outcomes, stoppedLook);
+                }
 
                 // What follows was planned for the screen this click was meant to bring up.
                 if (stepOutcome.Verified == false && IsClick(step.Kind) && i + 1 < request.Steps.Count && GoesWhereverThingsAre(request.Steps[i + 1]))
                 {
                     var stopped = $"{stepOutcome.Detail} The steps after it were not done.";
-                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, stopped, outcomes);
+                    var stoppedLook = !isRoutine && effectiveMode != SafetyMode.DryRun
+                        ? await CaptureEarlyStopLookAsync(lastWindowHandle, beforeUi, config, ct)
+                        : null;
+                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, stopped, outcomes, stoppedLook);
                 }
 
                 executedStepsForRecorder.Add(Recordable(step, target));
@@ -288,10 +318,22 @@ public sealed partial class InputExecutor
             }
 
             string? appeared = null;
-            if (!isRoutine && effectiveMode != SafetyMode.DryRun && beforeUi is not null && lastOpeningStep is not null && !CheckInterrupted())
+            ScreenshotResult? screenshot = null;
+            if (!isRoutine && effectiveMode != SafetyMode.DryRun && !CheckInterrupted())
             {
-                // Keep the step's own outcome as it was; only report newly-appeared controls alongside it.
-                appeared = await WhatAppearedAsync(beforeUi, lastOpeningStep, lastOpeningOutcome, hadWaitAfterOpen, config, ct);
+                if (thenLook != ThenLookMode.None)
+                {
+                    (appeared, screenshot) = await CaptureThenLookAsync(thenLook, lastWindowHandle, beforeUi, lastOpeningStep, hadWaitAfterOpen, config, ct);
+                }
+                else if (beforeUi is not null && lastOpeningStep is { Kind: ActionKind.OpenUrl })
+                {
+                    appeared = await CaptureAfterOpenUrlAsync(beforeUi, hadWaitAfterOpen, config, ct);
+                }
+                else if (beforeUi is not null && lastOpeningStep is not null)
+                {
+                    // Keep the step's own outcome as it was; only report newly-appeared controls alongside it.
+                    appeared = await WhatAppearedAsync(beforeUi, lastOpeningStep, lastOpeningOutcome, hadWaitAfterOpen, config, ct);
+                }
             }
 
             var ms = batchClock.ElapsedMilliseconds;
@@ -300,7 +342,7 @@ public sealed partial class InputExecutor
                 : request.IntentSummary is not null ? $"✓ {request.IntentSummary} ({ms} ms)"
                 : $"✓ Done ({ms} ms)";
 
-            return Finish(true, false, false, false, false, ms, doneLabel, outcomes, appeared);
+            return Finish(true, false, false, false, false, ms, doneLabel, outcomes, appeared, screenshot);
         }
         catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or TimeoutException)
         {
@@ -686,7 +728,8 @@ public sealed partial class InputExecutor
         long elapsedMs,
         string summary,
         IReadOnlyList<ActionStepOutcome> outcomes,
-        string? appeared = null)
+        string? appeared = null,
+        ScreenshotResult? screenshot = null)
     {
         if (emergencyStopped)
             StateChangedHandler?.Invoke(AgentVisualState.EmergencyStopped, summary);
@@ -697,10 +740,32 @@ public sealed partial class InputExecutor
 
         return new ActionBatchResult(
             succeeded, interruptedByHuman, emergencyStopped, confirmationDenied, uacBlocked, elapsedMs, summary, outcomes,
-            outcomes.Count(o => o.Verified == false), appeared);
+            outcomes.Count(o => o.Verified == false), appeared, screenshot);
     }
 
-    private sealed record BeforeUi(nint Foreground, long WindowHandle, HashSet<int>? ElementIds, HashSet<long> OwnedDialogs);
+    private enum ThenLookMode { None, Controls, Text, Screenshot }
+
+    private static ThenLookMode ParseThenLook(string? value) => value?.Trim().ToLowerInvariant() switch
+    {
+        "controls" => ThenLookMode.Controls,
+        "text" => ThenLookMode.Text,
+        "screenshot" => ThenLookMode.Screenshot,
+        _ => ThenLookMode.None
+    };
+
+    private static bool ShouldLookAfterRefusal(string status) => status is
+        "element_not_found" or "element_gone" or "name_mismatch" or "ambiguous" or "name_needed" or "wrong_window" or "window_unknown" or "changed_while_waiting";
+
+    private static bool ShouldLookAfterFailure(ActionStepOutcome outcome) =>
+        !outcome.Blocked && outcome.Status is not ("hard_blocked" or "uac_blocked" or "confirmation_denied" or "interrupted" or "input_blocked" or "invalid_args");
+
+    private sealed record BeforeUi(
+        nint Foreground,
+        long WindowHandle,
+        HashSet<int>? ElementIds,
+        HashSet<long> OwnedDialogs,
+        string? ForegroundTitle = null,
+        Dictionary<long, string>? KnownWindows = null);
 
     /// <summary>
     /// True only when the target or key is the kind that opens a menu, popup, flyout or dialog inside the same window,
@@ -738,22 +803,31 @@ public sealed partial class InputExecutor
         return false;
     }
 
-    private static bool MaySwitchWindow(ActionStep step) =>
-        step.Kind is ActionKind.OpenOrFocusApp or ActionKind.LaunchApp or ActionKind.FocusWindow;
+    internal static bool MaySwitchWindow(ActionStep step) =>
+        step.Kind is ActionKind.OpenOrFocusApp or ActionKind.LaunchApp or ActionKind.FocusWindow or ActionKind.OpenUrl;
 
     private BeforeUi CaptureBeforeUi(ActionStep step, Target target, bool canOpenMenu, WindfallConfig config)
     {
         var fg = NativeMethods.GetForegroundWindow();
         var windowHandle = target.Window?.Handle ?? fg.ToInt64();
         var ownedDialogs = windowHandle != 0 ? ListOwnedDialogs(new nint(windowHandle)) : [];
+        // Only read foreground title and visible windows for OpenUrl so ordinary clicks pay nothing.
+        var fgTitle = step.Kind == ActionKind.OpenUrl && fg != nint.Zero ? WindowEnumerator.GetWindowTitle(fg) : null;
+        Dictionary<long, string>? knownWindows = null;
+        if (step.Kind == ActionKind.OpenUrl)
+        {
+            knownWindows = new Dictionary<long, string>();
+            foreach (var w in WindowEnumerator.ListVisibleWindows(config, includeOwnProcess: IsOwnWindow is null))
+                knownWindows[w.Handle] = w.Title;
+        }
 
         // Only read the window's controls beforehand when the target can open a menu, popup or dialog inside it.
         if (!canOpenMenu || windowHandle == 0)
-            return new BeforeUi(fg, windowHandle, null, ownedDialogs);
+            return new BeforeUi(fg, windowHandle, null, ownedDialogs, fgTitle, knownWindows);
 
         var info = WindowEnumerator.GetWindowInfo(new nint(windowHandle), config);
         if (info is null || info.IsPrivacyExcluded || IsOwnWindow?.Invoke(info) == true)
-            return new BeforeUi(fg, windowHandle, null, ownedDialogs);
+            return new BeforeUi(fg, windowHandle, null, ownedDialogs, fgTitle, knownWindows);
 
         // Reuse the snapshot that was just taken to look up this control instead of walking the tree twice.
         var latest = _registry.LatestSnapshot;
@@ -762,12 +836,227 @@ public sealed partial class InputExecutor
             latest.TargetWindow.Handle == windowHandle &&
             (DateTimeOffset.UtcNow - latest.CapturedAtUtc).TotalSeconds < 5)
         {
-            return new BeforeUi(fg, windowHandle, latest.Elements.Select(e => e.Id).ToHashSet(), ownedDialogs);
+            return new BeforeUi(fg, windowHandle, latest.Elements.Select(e => e.Id).ToHashSet(), ownedDialogs, fgTitle, knownWindows);
         }
 
         var snap = _inspector.InspectWindow(windowHandle, config, maxDepth: 25, maxElements: 220);
         var ids = snap.TargetWindow.IsPrivacyExcluded ? null : snap.Elements.Select(e => e.Id).ToHashSet();
-        return new BeforeUi(fg, windowHandle, ids, ownedDialogs);
+        return new BeforeUi(fg, windowHandle, ids, ownedDialogs, fgTitle, knownWindows);
+    }
+
+    /// <summary>
+    /// Chooses which window to read for thenLook or early-stop recovery, never touching a Privacy Shield or Windfall window.
+    /// Returns 0 when nothing safe can be read.
+    /// </summary>
+    private long ResolveLookWindow(long fallbackWindowHandle, BeforeUi? before, WindfallConfig config)
+    {
+        var fg = NativeMethods.GetForegroundWindow();
+        WindowInfo? fgInfo = null;
+        if (fg != nint.Zero && NativeMethods.IsWindowVisible(fg))
+        {
+            fgInfo = WindowEnumerator.GetWindowInfo(fg, config);
+            // If a private window is in front, never leak controls from it or peek behind it.
+            if (fgInfo is { IsPrivacyExcluded: true })
+                return 0;
+        }
+
+        var fgUsable = fgInfo is not null && IsOwnWindow?.Invoke(fgInfo) != true;
+        if (fgUsable && before is not null && fg != before.Foreground && fg.ToInt64() != before.WindowHandle)
+            return fg.ToInt64();
+
+        var baseHandle = fallbackWindowHandle != 0 ? fallbackWindowHandle : before?.WindowHandle ?? 0;
+        if (baseHandle != 0 && before is not null && FindNewOwnedDialog(new nint(baseHandle), before.OwnedDialogs) is var dlg && dlg != nint.Zero)
+        {
+            var dlgInfo = WindowEnumerator.GetWindowInfo(dlg, config);
+            if (dlgInfo is null || dlgInfo.IsPrivacyExcluded || IsOwnWindow?.Invoke(dlgInfo) == true)
+                return 0;
+            return dlg.ToInt64();
+        }
+
+        if (baseHandle != 0 && NativeMethods.IsWindowVisible(new nint(baseHandle)))
+        {
+            var baseInfo = WindowEnumerator.GetWindowInfo(new nint(baseHandle), config);
+            if (baseInfo is not null && !baseInfo.IsPrivacyExcluded && IsOwnWindow?.Invoke(baseInfo) != true)
+                return baseHandle;
+        }
+
+        return fgUsable ? fg.ToInt64() : 0;
+    }
+
+    private async Task<string?> CaptureEarlyStopLookAsync(long fallbackWindowHandle, BeforeUi? before, WindfallConfig config, CancellationToken ct)
+    {
+        if (CheckInterrupted() || ct.IsCancellationRequested)
+            return null;
+
+        var hwnd = ResolveLookWindow(fallbackWindowHandle, before, config);
+        if (hwnd == 0)
+            return null;
+
+        var snap = await _inspector.InspectWithPageAsync(hwnd, config, maxDepth: 30, maxElements: 120, includeNonInteractiveText: false, ct);
+        return snap.TargetWindow.IsPrivacyExcluded ? null : UiTreeFormatter.FormatWindowControls(snap, maxElements: 80);
+    }
+
+    private async Task<string?> CaptureAfterOpenUrlAsync(BeforeUi before, bool hadWaitAfterOpen, WindfallConfig config, CancellationToken ct)
+    {
+        var maxWaitMs = hadWaitAfterOpen ? 0 : 1200;
+        var sw = Stopwatch.StartNew();
+        long detectedHwnd = 0;
+        var detectedIsNewWindow = false;
+
+        // Give the browser or Settings page a moment to focus, appear, or switch tabs, returning immediately once it does.
+        while (true)
+        {
+            if (CheckInterrupted() || ct.IsCancellationRequested)
+                return null;
+
+            var fg = NativeMethods.GetForegroundWindow();
+            if (fg != nint.Zero && NativeMethods.IsWindowVisible(fg))
+            {
+                if (fg != before.Foreground)
+                {
+                    detectedHwnd = fg.ToInt64();
+                    detectedIsNewWindow = true;
+                    break;
+                }
+                if (before.ForegroundTitle is not null && WindowEnumerator.GetWindowTitle(fg) != before.ForegroundTitle)
+                {
+                    detectedHwnd = fg.ToInt64();
+                    detectedIsNewWindow = false;
+                    break;
+                }
+            }
+
+            // Also detect a newly opened or title-changed window when Windows holds foreground focus elsewhere.
+            if (before.KnownWindows is not null)
+            {
+                var visible = WindowEnumerator.ListVisibleWindows(config, includeOwnProcess: IsOwnWindow is null);
+                var newWin = visible.FirstOrDefault(w => !before.KnownWindows.ContainsKey(w.Handle) && IsOwnWindow?.Invoke(w) != true);
+                if (newWin is not null)
+                {
+                    // If a newly opened window is private, stop immediately and leak nothing.
+                    if (newWin.IsPrivacyExcluded)
+                        return null;
+                    detectedHwnd = newWin.Handle;
+                    detectedIsNewWindow = true;
+                    break;
+                }
+
+                var updated = visible.FirstOrDefault(w =>
+                    before.KnownWindows.TryGetValue(w.Handle, out var oldTitle) &&
+                    oldTitle != w.Title &&
+                    IsOwnWindow?.Invoke(w) != true);
+                if (updated is not null)
+                {
+                    if (updated.IsPrivacyExcluded)
+                        return null;
+                    detectedHwnd = updated.Handle;
+                    detectedIsNewWindow = false;
+                    break;
+                }
+            }
+
+            if (sw.ElapsedMilliseconds >= maxWaitMs)
+                break;
+
+            await Task.Delay(45, ct);
+        }
+
+        if (CheckInterrupted() || ct.IsCancellationRequested)
+            return null;
+
+        if (detectedHwnd == 0)
+        {
+            var fg = NativeMethods.GetForegroundWindow();
+            if (fg == nint.Zero || !NativeMethods.IsWindowVisible(fg))
+                return null;
+            detectedHwnd = fg.ToInt64();
+            detectedIsNewWindow = fg != before.Foreground;
+        }
+
+        var targetInfo = WindowEnumerator.GetWindowInfo(new nint(detectedHwnd), config);
+        if (targetInfo is null || targetInfo.IsPrivacyExcluded || IsOwnWindow?.Invoke(targetInfo) == true)
+            return null;
+
+        var snap = await _inspector.InspectWithPageAsync(detectedHwnd, config, maxDepth: 30, maxElements: 120, includeNonInteractiveText: false, ct);
+        if (snap.TargetWindow.IsPrivacyExcluded)
+            return null;
+
+        return detectedIsNewWindow
+            ? UiTreeFormatter.FormatAppearedWindow(snap)
+            : UiTreeFormatter.FormatWindowControls(snap, maxElements: 80);
+    }
+
+    private async Task<(string? Appeared, ScreenshotResult? Screenshot)> CaptureThenLookAsync(
+        ThenLookMode mode,
+        long fallbackWindowHandle,
+        BeforeUi? before,
+        ActionStep? lastOpeningStep,
+        bool hadWaitAfterOpen,
+        WindfallConfig config,
+        CancellationToken ct)
+    {
+        if (lastOpeningStep is not null && MaySwitchWindow(lastOpeningStep) && !hadWaitAfterOpen && before is not null)
+        {
+            var waitBudget = lastOpeningStep.Kind == ActionKind.OpenUrl ? 1200 : 180;
+            var sw = Stopwatch.StartNew();
+            while (sw.ElapsedMilliseconds < waitBudget)
+            {
+                if (CheckInterrupted() || ct.IsCancellationRequested)
+                    return (null, null);
+
+                var fg = NativeMethods.GetForegroundWindow();
+                if (fg != nint.Zero && NativeMethods.IsWindowVisible(fg) &&
+                    (fg != before.Foreground || (before.ForegroundTitle is not null && WindowEnumerator.GetWindowTitle(fg) != before.ForegroundTitle)))
+                {
+                    break;
+                }
+
+                await Task.Delay(45, ct);
+            }
+        }
+
+        if (CheckInterrupted() || ct.IsCancellationRequested)
+            return (null, null);
+
+        var hwnd = ResolveLookWindow(fallbackWindowHandle, before, config);
+        if (hwnd == 0)
+            return (null, null);
+
+        if (mode == ThenLookMode.Screenshot)
+        {
+            var capture = ScreenshotRunner ?? (_capturer is not null ? _capturer.Capture : null);
+            if (capture is null)
+                return (null, null);
+
+            ScreenshotResult shot;
+            try
+            {
+                shot = capture(new ScreenshotRequest(
+                    Scope: "active_window",
+                    WindowHandle: hwnd,
+                    MaxEdge: config.DefaultScreenshotMaxEdge,
+                    JpegQuality: config.DefaultJpegQuality,
+                    AnnotateSetOfMark: true,
+                    SkipIfUnchanged: false), config);
+            }
+            catch (Exception ex) when (ex is ExternalException or InvalidOperationException or ArgumentException)
+            {
+                // Non-interactive desktop or UAC transition: never fail an already-executed batch.
+                return (null, null);
+            }
+
+            if (shot.TargetWindow is { IsPrivacyExcluded: true } || (shot.TargetWindow is not null && IsOwnWindow?.Invoke(shot.TargetWindow) == true))
+                return (null, null);
+            return (null, shot);
+        }
+
+        var includeText = mode == ThenLookMode.Text;
+        var snap = await _inspector.InspectWithPageAsync(hwnd, config, maxDepth: 30, maxElements: includeText ? 160 : 120, includeNonInteractiveText: includeText, ct);
+        if (snap.TargetWindow.IsPrivacyExcluded)
+            return (null, null);
+
+        var text = UiTreeFormatter.FormatWindowControls(snap, maxElements: includeText ? 120 : 80);
+        return (text, null);
     }
 
     private async Task<string?> WhatAppearedAsync(
@@ -1568,6 +1857,9 @@ public sealed partial class InputExecutor
 
     private async Task<ActionStepOutcome> OpenUrlAsync(int index, ActionStep step, bool hasFollowUp, WindfallConfig config, CancellationToken ct)
     {
+        if (OpenUrlRunner is not null)
+            return await OpenUrlRunner(step, ct);
+
         var rawUrl = step.EffectiveText.Trim();
         if (rawUrl.Length == 0)
             return new ActionStepOutcome(index, step.Kind, false, false, false, "invalid_args", "Url or Text is required for OpenUrl.");

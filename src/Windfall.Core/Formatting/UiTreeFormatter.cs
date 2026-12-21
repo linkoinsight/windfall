@@ -43,6 +43,16 @@ public static class UiTreeFormatter
         return sb.ToString().TrimEnd();
     }
 
+    /// <summary>Compact description of the current window after an action batch (for thenLook, OpenUrl or early stop).</summary>
+    public static string FormatWindowControls(UiTreeSnapshot snapshot, int maxElements = 80, string header = "Window")
+    {
+        var sb = new StringBuilder(1536);
+        var w = snapshot.TargetWindow;
+        sb.AppendLine($"{header}: \"{Truncate(w.Title, 200)}\" | proc={Truncate(w.ProcessName, 80)} | hwnd={w.Handle} | bounds=({w.Bounds.X},{w.Bounds.Y},{w.Bounds.Width}x{w.Bounds.Height}) | elevated={w.IsElevated}");
+        AppendElements(sb, snapshot.Elements, maxElements, snapshot.Truncated);
+        return sb.ToString().TrimEnd();
+    }
+
     private static void AppendElements(StringBuilder sb, IReadOnlyList<UiElementNode> elements, int maxElements, bool truncated)
     {
         var shown = Math.Min(elements.Count, maxElements);
