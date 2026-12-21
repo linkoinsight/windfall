@@ -293,8 +293,9 @@ public static class ConfigLoader
         }
 
         if (!string.IsNullOrEmpty(title) &&
-            config.PrivacyExcludeTitlePatterns.Concat(BuiltIn.PrivacyExcludeTitlePatterns).Any(pat =>
-                title.Contains(pat, StringComparison.OrdinalIgnoreCase)))
+            (config.PrivacyExcludeTitlePatterns.Concat(BuiltIn.PrivacyExcludeTitlePatterns).Any(pat =>
+                title.Contains(pat, StringComparison.OrdinalIgnoreCase)) ||
+             BankPages.Is(title)))
         {
             return true;
         }
