@@ -28,6 +28,26 @@ public sealed class WhatIsSentTests
         Assert.Equal(Chrome, Sent(new WorldSnapshot(DateTimeOffset.UtcNow, Chrome, [Chrome], seen, null, [])).ActiveUiTree!.TargetWindow);
         Assert.Equal(Chrome, Sent(new ScreenshotResult(false, "AAAA", "image/jpeg", 10, 10, new ScreenRect(0, 0, 10, 10), 1, 1, "ab", 0, 0, Chrome)).TargetWindow);
         Assert.Contains("Booli", Chrome.ToString());
+
+        // ActionBatchResult omits "appeared" when null and preserves it intact when populated.
+        var plain = new ActionBatchResult(true, false, false, false, false, 12, "Done", []);
+        Assert.DoesNotContain("appeared", IpcSerializer.Serialize(plain));
+        Assert.Null(Sent(plain).Appeared);
+
+        var appearedText = UiTreeFormatter.FormatAppearedControls(Chrome, [link]);
+        var withAppeared = plain with { Appeared = appearedText };
+        Assert.Equal(appearedText, Sent(withAppeared).Appeared);
+        Assert.Contains("[7] Hyperlink \"Sparade sökningar\"", appearedText);
+
+        var many = Enumerable.Range(1, 50).Select(i => link with { Id = i, Name = $"Item {i}" }).ToList();
+        var capped = UiTreeFormatter.FormatAppearedWindow(seen with { Elements = many }, maxElements: 10);
+        Assert.StartsWith("New window: \"Booli - Google Chrome\"", capped);
+        Assert.Contains("+40 more controls", capped);
+
+        var secret = link with { Id = 99, ControlType = "Edit", Name = "Password", Value = "hunter2", IsPassword = true };
+        var secretText = UiTreeFormatter.FormatAppearedControls(Chrome, [secret]);
+        Assert.DoesNotContain("hunter2", secretText);
+        Assert.Contains("[REDACTED_PASSWORD]", secretText);
     }
 
     [Fact]

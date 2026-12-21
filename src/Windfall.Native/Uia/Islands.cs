@@ -29,6 +29,80 @@ internal static class Islands
         return found;
     }
 
+    /// <summary>
+    /// Open menus, dropdown lists and flyouts that Windows draws as top-level popup windows without a title bar.
+    /// They stay separate from the main window's UIA tree in Win32 (#32768), WinUI 3 (PopupHost) and Chromium context menus.
+    /// </summary>
+    public static IReadOnlyList<nint> PopupsOf(nint window, int processId)
+    {
+        var found = new List<nint>();
+        if (window == nint.Zero) return found;
+        var windowThread = NativeMethods.GetWindowThreadProcessId(window, out var windowPid);
+        var ownPid = (uint)Environment.ProcessId;
+        var cls = new System.Text.StringBuilder(128);
+
+        NativeMethods.EnumWindows((popup, _) =>
+        {
+            if (popup == window || !NativeMethods.IsWindowVisible(popup) || NativeMethods.IsIconic(popup) || !NativeMethods.IsWindowEnabled(popup))
+                return true;
+
+            // A window with a title bar is a dialog or a separate window, not a dropdown or menu.
+            if ((NativeMethods.GetWindowLong(popup, NativeMethods.GWL_STYLE) & NativeMethods.WS_CAPTION) == NativeMethods.WS_CAPTION)
+                return true;
+
+            // Shadow frames and click-through overlays cannot be pressed.
+            if ((NativeMethods.GetWindowLong(popup, NativeMethods.GWL_EXSTYLE) & NativeMethods.WS_EX_TRANSPARENT) != 0)
+                return true;
+
+            var popupThread = NativeMethods.GetWindowThreadProcessId(popup, out var popupPid);
+            // Never read Windfall's own capsule or overlay when inspecting another program.
+            if (popupPid == ownPid && windowPid != ownPid)
+                return true;
+
+            var owner = NativeMethods.GetWindow(popup, NativeMethods.GW_OWNER);
+            var rootOwner = NativeMethods.GetAncestor(popup, NativeMethods.GA_ROOTOWNER);
+            // A direct owner with a title bar is its own dialog, so a popup belonging to it must not be attributed to the window behind it.
+            // A direct owner without a title bar is a parent popup menu, so nested submenus still belong to the same root window.
+            var ownedByWindow = owner == window ||
+                (rootOwner == window && (owner == nint.Zero || (NativeMethods.GetWindowLong(owner, NativeMethods.GWL_STYLE) & NativeMethods.WS_CAPTION) == 0));
+            // If it explicitly belongs to a different window (such as an InPrivate window on the same thread), skip it.
+            var ownedByOther = !ownedByWindow && ((owner != nint.Zero && owner != popup) || (rootOwner != nint.Zero && rootOwner != popup));
+            if (ownedByOther)
+                return true;
+
+            if (!ownedByWindow)
+            {
+                var sameThread = windowThread != 0 && popupThread == windowThread;
+                if (!sameThread)
+                {
+                    if (processId <= 0 || (int)popupPid != processId)
+                        return true;
+                    cls.Clear();
+                    if (NativeMethods.GetClassName(popup, cls, cls.Capacity) <= 0 || !IsPopupClass(cls.ToString()))
+                        return true;
+                }
+            }
+
+            if (NativeMethods.DwmGetWindowAttribute(popup, NativeMethods.DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0)
+                return true;
+
+            var bounds = WindowEnumerator.GetAccurateWindowBounds(popup);
+            if (bounds.Width <= 4 || bounds.Height <= 4)
+                return true;
+
+            found.Add(popup);
+            return true;
+        }, nint.Zero);
+
+        return found;
+    }
+
+    private static bool IsPopupClass(string className) =>
+        className == "#32768" ||
+        className.Contains("Popup", StringComparison.OrdinalIgnoreCase) ||
+        className.Contains("DropDown", StringComparison.OrdinalIgnoreCase) ||
+        className.Equals("XamlExplorerHostIslandWindow", StringComparison.Ordinal);
+
     /// <summary>The innermost control at a point in this very window, or null when the window does not tell.</summary>
     /// <param name="askWindow">Whether to look in the window as a whole as well, which takes longer.</param>
     public static AutomationElement? At(nint window, int x, int y, bool askWindow)

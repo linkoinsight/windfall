@@ -30,11 +30,16 @@ public sealed class VoiceSessionController : IDisposable
 
     private readonly LocalTtsEngine _tts;
     private readonly Func<IProgress<double>?, CancellationToken, Task<ISpeechRecognizer>> _loadRecognizer;
+    private readonly Func<bool> _isModelOnDisk;
     private readonly Func<IWaveIn> _openMic;
-    private readonly object _holdGate = new(), _micGate = new();
+    private readonly object _holdGate = new(), _micGate = new(), _audioGate = new();
     private readonly SemaphoreSlim _loading = new(1, 1);
     private readonly CancellationTokenSource _closing = new();
     private readonly Timer _idle;
+
+    // 32 ms per 512-sample chunk at 16 kHz -> 937 chunks ≈ 30 s (~1.9 MB cap) while the model reloads in the background.
+    private const int MaxBufferedChunks = 937;
+    private List<float[]>? _pendingAudio;
 
     private string? _heldText;
     private TimeSpan _heldDuration;
@@ -43,8 +48,8 @@ public sealed class VoiceSessionController : IDisposable
 
     private volatile WakePhrase _wakePhrase;
     private volatile TaskCompletionSource<string?>? _hearOnce;
-    private ISpeechRecognizer? _recognizer;
-    private SpeechListener? _listener;
+    private volatile ISpeechRecognizer? _recognizer;
+    private volatile SpeechListener? _listener;
     private IWaveIn? _mic;
     private float[] _chunk = new float[512];
     private int _chunkFill;
@@ -53,10 +58,17 @@ public sealed class VoiceSessionController : IDisposable
 
     public bool IsSessionActive => _sessionActive;
     public bool IsWakeWordEnabled => _wakeWordEnabled;
+    public bool IsModelLoaded => _recognizer is not null;
     public string WakePhraseText => _wakePhrase.Text;
 
     /// <summary>How long nobody has to speak before the session ends by itself. Zero or less means never.</summary>
     public TimeSpan EndAfterSilence { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// How long the speech model (~700 MB RAM) stays loaded after voice goes idle with the wake word turned off.
+    /// Zero or less keeps it loaded until the app exits.
+    /// </summary>
+    public TimeSpan UnloadAfterIdle { get; set; } = TimeSpan.FromMinutes(3);
 
     /// <summary>Tells whether Windfall is in the middle of something, so that the session is not ended under it.</summary>
     public Func<bool>? IsBusy { get; set; }
@@ -64,9 +76,13 @@ public sealed class VoiceSessionController : IDisposable
     /// <summary>Tells whether the last thing Windfall said was a question, so that "no thanks" and "that's all" can be the answer to it.</summary>
     public Func<bool>? HasAsked { get; set; }
 
+    /// <summary>True while continuous offline voice typing is active: everything spoken is passed through verbatim until a stop phrase is heard.</summary>
+    public Func<bool>? IsDictating { get; set; }
+
     public event Action<string>? PartialTranscriptChanged;
     public event Action<VoiceUtteranceEvent>? UtteranceRecognized;
     public event Action<string>? LocalStopWordTriggered;
+    public event Action? DictationStopRequested;
     public event Action<string>? WakeWordTriggered;
     public event Action<string>? NewWakePhraseRequested;
     public event Action? HideUiRequested;
@@ -93,13 +109,15 @@ public sealed class VoiceSessionController : IDisposable
         WakePhrase? wakePhrase = null,
         bool enableWakeWord = false,
         Func<IProgress<double>?, CancellationToken, Task<ISpeechRecognizer>>? loadRecognizer = null,
-        Func<IWaveIn>? openMic = null)
+        Func<IWaveIn>? openMic = null,
+        Func<bool>? isModelOnDisk = null)
     {
         _openMic = openMic ?? (() => new WaveInEvent { WaveFormat = new WaveFormat(16000, 16, 1), BufferMilliseconds = 32 });
         _tts = tts;
         _wakePhrase = wakePhrase ?? new WakePhrase(WakePhrase.Default);
         _wakeWordEnabled = enableWakeWord;
         _loadRecognizer = loadRecognizer ?? LoadParakeetAsync;
+        _isModelOnDisk = isModelOnDisk ?? (loadRecognizer is null ? () => SpeechModel.IsHere : () => false);
         _idle = new Timer(_ => EndIfQuiet(), null, 1000, 1000);
     }
 
@@ -134,8 +152,37 @@ public sealed class VoiceSessionController : IDisposable
     {
         if (_sessionActive) return;
         _starting = true;
+
+        // When the model is already on disk but was unloaded to free ~700 MB RAM, open the microphone at once and buffer speech
+        // while Parakeet reloads (~2.2 s) so pressing Ctrl+Space never makes the user wait before speaking.
+        var bufferedEarly = false;
+        if (_listener is null && _isModelOnDisk())
+        {
+            lock (_micGate)
+            {
+                if (_starting && !_sessionActive && StartMic())
+                {
+                    lock (_audioGate)
+                    {
+                        if (_listener is null)
+                            _pendingAudio = new List<float[]>(128);
+                    }
+                    _sessionActive = true;
+                    _starting = false;
+                    bufferedEarly = true;
+                }
+            }
+            if (bufferedEarly) Wake();
+        }
+
         var asked = Environment.TickCount64;
-        var ready = await ReadyAsync();
+        var ready = await ReadyAsync(quietly: bufferedEarly);
+        if (bufferedEarly)
+        {
+            if (!ready && _sessionActive) StopSession();
+            return;
+        }
+
         bool awake;
         lock (_micGate)
         {
@@ -164,6 +211,8 @@ public sealed class VoiceSessionController : IDisposable
             if (!_sessionActive) return;
             _sessionActive = false;
         }
+        Touch();
+        lock (_audioGate) _pendingAudio = null;
         DropHeld();
         if (_listener is { } listener) listener.OnlyWakePhrase = true;
         StopMicUnlessNeeded();
@@ -173,13 +222,64 @@ public sealed class VoiceSessionController : IDisposable
     public async Task SetWakeWordEnabledAsync(bool enabled)
     {
         _wakeWordEnabled = enabled;
-        if (!enabled) { StopMicUnlessNeeded(); return; }
+        if (!enabled)
+        {
+            StopMicUnlessNeeded();
+            // Free the ~700 MB speech model right away when the wake word is switched off and no session is active.
+            TryUnloadIfIdle();
+            return;
+        }
         if (!await ReadyAsync()) return;
         // It may have been turned off again while the voice was being made ready.
-        lock (_micGate) if (_wakeWordEnabled) StartMic();
+        bool keep;
+        lock (_micGate)
+        {
+            if (_wakeWordEnabled) StartMic();
+            keep = IsVoiceNeededLocked();
+        }
+        if (!keep) TryUnloadIfIdle();
     }
 
-    private async Task<bool> ReadyAsync()
+    private bool IsVoiceNeededLocked() => _sessionActive || _starting || _wakeWordEnabled || _hearOnce is not null;
+
+    /// <summary>Unloads the speech model when nothing is using voice, without ever blocking if a load is already under way.</summary>
+    private void TryUnloadIfIdle()
+    {
+        if (_disposed || _recognizer is null) return;
+        if (!_loading.Wait(0)) return;
+        try
+        {
+            lock (_micGate)
+            {
+                if (IsVoiceNeededLocked()) return;
+            }
+            UnloadModelLocked();
+        }
+        finally { _loading.Release(); }
+    }
+
+    private void UnloadModelLocked()
+    {
+        SpeechListener? listener;
+        ISpeechRecognizer? recognizer;
+        lock (_audioGate)
+        {
+            listener = _listener;
+            recognizer = _recognizer;
+            _listener = null;
+            _recognizer = null;
+            _pendingAudio = null;
+        }
+        if (listener is not null)
+        {
+            listener.Hearing -= OnHearing;
+            listener.Heard -= OnHeard;
+            listener.Dispose();
+        }
+        recognizer?.Dispose();
+    }
+
+    private async Task<bool> ReadyAsync(bool quietly = false)
     {
         if (_listener is not null) return true;
         try
@@ -196,20 +296,49 @@ public sealed class VoiceSessionController : IDisposable
                     shown = percent;
                     Preparing?.Invoke(percent >= 100 ? null : p);
                 });
-                Preparing?.Invoke(null);
-                _recognizer = await _loadRecognizer(progress, _closing.Token);
-                var listener = new SpeechListener(_recognizer) { OnlyWakePhrase = !_sessionActive, MayWake = text => _wakePhrase.MayStillCome(text) };
+                if (!quietly) Preparing?.Invoke(null);
+                var recognizer = await _loadRecognizer(progress, _closing.Token);
+
+                // Voice may have been turned off completely while the model was loading; release it immediately instead of holding ~700 MB.
+                lock (_micGate)
+                {
+                    if (_disposed || !IsVoiceNeededLocked())
+                    {
+                        recognizer.Dispose();
+                        return false;
+                    }
+                }
+
+                var listener = new SpeechListener(recognizer) { OnlyWakePhrase = !_sessionActive, MayWake = text => _wakePhrase.MayStillCome(text) };
                 listener.Hearing += OnHearing;
                 listener.Heard += OnHeard;
-                _listener = listener;
+
+                // Attach the listener and replay any speech buffered while the model was reloading, preserving exact chunk order.
+                lock (_audioGate)
+                {
+                    _recognizer = recognizer;
+                    _listener = listener;
+                    if (_pendingAudio is { Count: > 0 } buffered)
+                    {
+                        foreach (var chunk in buffered)
+                            listener.Add(chunk, ignore: false);
+                    }
+                    _pendingAudio = null;
+                }
+                Touch();
                 Ready?.Invoke();
                 return true;
             }
             finally { _loading.Release(); }
         }
-        catch (OperationCanceledException) { return false; }
+        catch (OperationCanceledException)
+        {
+            lock (_audioGate) _pendingAudio = null;
+            return false;
+        }
         catch (Exception ex)
         {
+            lock (_audioGate) _pendingAudio = null;
             Trouble?.Invoke(ex is HttpRequestException ? "Voice could not be fetched. Check the internet connection and try again." : $"Voice could not start: {ex.Message}");
             return false;
         }
@@ -290,7 +419,6 @@ public sealed class VoiceSessionController : IDisposable
 
     private void OnSound(object? sender, WaveInEventArgs e)
     {
-        if (_listener is not { } listener) return;
         var loudest = 0;
         for (var i = 0; i + 1 < e.BytesRecorded; i += 2)
         {
@@ -298,8 +426,21 @@ public sealed class VoiceSessionController : IDisposable
             loudest = Math.Max(loudest, Math.Abs((int)sample));
             _chunk[_chunkFill++] = sample / 32768f;
             if (_chunkFill < _chunk.Length) continue;
-            listener.Add(_chunk, _tts.Enabled && _tts.IsSpeaking);
+            var piece = _chunk;
             (_chunk, _chunkFill) = (new float[512], 0);
+
+            lock (_audioGate)
+            {
+                if (_listener is { } listener)
+                {
+                    listener.Add(piece, _tts.Enabled && _tts.IsSpeaking);
+                }
+                else if (_pendingAudio is { } buffered && !(_tts.Enabled && _tts.IsSpeaking))
+                {
+                    if (buffered.Count < MaxBufferedChunks)
+                        buffered.Add(piece);
+                }
+            }
         }
         if (_sessionActive) LevelChanged?.Invoke(Math.Min(1f, MathF.Sqrt(loudest / 32768f) * 1.4f));
     }
@@ -346,6 +487,19 @@ public sealed class VoiceSessionController : IDisposable
         var addressed = _wakePhrase.TryAddressed(text, out var said);
         if (!addressed) said = text;
         if (said.Length == 0) return;
+
+        if (IsDictating?.Invoke() == true)
+        {
+            // During dictation, only an explicit stop phrase ends it; ordinary goodbyes ("thanks", "goodbye") belong in the text.
+            if (SpokenCommands.IsStopDictation(said) || IsLocalStopWord(said))
+            {
+                DropHeld();
+                DictationStopRequested?.Invoke();
+                return;
+            }
+            Emit(new VoiceUtteranceEvent(said, woken || addressed, duration));
+            return;
+        }
 
         if (IsLocalStopWord(said)) { Stop(text); return; }
         if (IsHideCommand(said) || (addressed && NamedHide.Contains(Letters.Fold(Letters.Plain(said))))) { HideUiRequested?.Invoke(); return; }
@@ -399,10 +553,20 @@ public sealed class VoiceSessionController : IDisposable
 
     private void EndIfQuiet()
     {
-        if (!_sessionActive || EndAfterSilence <= TimeSpan.Zero) return;
         var quietFor = TimeSpan.FromMilliseconds(Environment.TickCount64 - _lastActivity);
-        // Something that never answers must not keep the microphone open for ever.
-        if (_listener?.IsSpeaking == true || (IsBusy?.Invoke() == true && quietFor < TimeSpan.FromMinutes(3))) return;
+        if (!_sessionActive)
+        {
+            // When the wake word is off and nobody has spoken for a while, unload Parakeet to return ~700 MB to Windows.
+            if (UnloadAfterIdle > TimeSpan.Zero && !_wakeWordEnabled && !_starting && _hearOnce is null &&
+                _recognizer is not null && quietFor >= UnloadAfterIdle)
+            {
+                TryUnloadIfIdle();
+            }
+            return;
+        }
+        if (EndAfterSilence <= TimeSpan.Zero) return;
+        // Something that never answers, or a user pausing between dictated sentences, must not drop the microphone immediately or keep it open for ever.
+        if (_listener?.IsSpeaking == true || ((IsBusy?.Invoke() == true || IsDictating?.Invoke() == true) && quietFor < TimeSpan.FromMinutes(3))) return;
         if (quietFor > EndAfterSilence) StopSession();
     }
 

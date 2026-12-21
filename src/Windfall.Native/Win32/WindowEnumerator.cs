@@ -17,7 +17,7 @@ public static class WindowEnumerator
         return new ScreenRect(x, y, w, h);
     }
 
-    public static IReadOnlyList<WindowInfo> ListVisibleWindows(WindfallConfig config)
+    public static IReadOnlyList<WindowInfo> ListVisibleWindows(WindfallConfig config, bool includeOwnProcess = false)
     {
         var list = new List<WindowInfo>();
         var fg = NativeMethods.GetForegroundWindow();
@@ -41,7 +41,7 @@ public static class WindowEnumerator
                 return true;
 
             NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
-            if (pid == currentPid)
+            if (!includeOwnProcess && pid == currentPid)
                 return true; // Skip Windfall's own windows.
 
             var procName = GetProcessName((int)pid);
@@ -220,10 +220,24 @@ public static class WindowEnumerator
             work = GetVirtualScreenBounds();
         }
 
+        var target = ComputeSnapBounds(work, snap);
+
+        return NativeMethods.SetWindowPos(
+            hWnd,
+            nint.Zero,
+            target.X,
+            target.Y,
+            target.Width,
+            target.Height,
+            NativeMethods.SWP_NOZORDER | NativeMethods.SWP_SHOWWINDOW);
+    }
+
+    internal static ScreenRect ComputeSnapBounds(ScreenRect work, WindowSnapPosition snap)
+    {
         var halfW = work.Width / 2;
         var halfH = work.Height / 2;
 
-        var target = snap switch
+        return snap switch
         {
             WindowSnapPosition.Left => new ScreenRect(work.X, work.Y, halfW, work.Height),
             WindowSnapPosition.Right => new ScreenRect(work.X + halfW, work.Y, work.Width - halfW, work.Height),
@@ -238,15 +252,6 @@ public static class WindowEnumerator
                 (int)(work.Height * 0.80)),
             _ => work
         };
-
-        return NativeMethods.SetWindowPos(
-            hWnd,
-            nint.Zero,
-            target.X,
-            target.Y,
-            target.Width,
-            target.Height,
-            NativeMethods.SWP_NOZORDER | NativeMethods.SWP_SHOWWINDOW);
     }
 
     public static ScreenRect GetAccurateWindowBounds(nint hWnd)

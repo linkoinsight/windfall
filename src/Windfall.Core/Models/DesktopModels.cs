@@ -193,7 +193,9 @@ public sealed record ActionStep(
     bool ClearFirst = false,
     bool OpenNewTabIfRunning = false,
     // The program it was done in, for a step in a saved routine. It is done there and nowhere else.
-    string? Program = null)
+    string? Program = null,
+    // Up to 5000 ms to wait mid-batch for a named control (TargetName without ElementId) to appear before judging and acting.
+    int? WaitMs = null)
 {
     [JsonIgnore]
     public string EffectiveText => Text ?? Value ?? Url ?? string.Empty;
@@ -201,13 +203,15 @@ public sealed record ActionStep(
 
 /// <param name="ExpectedWindow">The window the user was in when they asked. Keys and text without a target go there and nowhere else.</param>
 /// <param name="PatienceMs">How long to wait for a control or a program that is not there yet. Nobody looks between the steps of a saved routine.</param>
+/// <param name="ThenLook">Optional read right after the batch finishes ("none", "controls", "text", or "screenshot") to avoid a follow-up inspect/screenshot round.</param>
 public sealed record ActionBatchRequest(
     IReadOnlyList<ActionStep> Steps,
     bool? DryRunOverride = null,
     string? IntentSummary = null,
     string? WorkspacePath = null,
     long? ExpectedWindow = null,
-    int PatienceMs = 0);
+    int PatienceMs = 0,
+    string? ThenLook = null);
 
 /// <param name="Verified">
 /// True when the result was read back and is right, false when it was looked for and not seen, null when there was nothing to check it against.
@@ -224,6 +228,8 @@ public sealed record ActionStepOutcome(
     bool? Verified = null);
 
 /// <param name="Unconfirmed">Steps that were carried out but whose effect could not be seen.</param>
+/// <param name="Appeared">Controls that came up on the screen (a menu, popup, dialog, OpenUrl page, early-stop state, or thenLook controls/text), with their [numbers], ready to use without reading the window again.</param>
+/// <param name="Screenshot">Optional post-batch screenshot returned when thenLook is "screenshot".</param>
 public sealed record ActionBatchResult(
     bool Succeeded,
     bool InterruptedByHuman,
@@ -233,7 +239,9 @@ public sealed record ActionBatchResult(
     long ElapsedMs,
     string Summary,
     IReadOnlyList<ActionStepOutcome> Outcomes,
-    int Unconfirmed = 0);
+    int Unconfirmed = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Appeared = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ScreenshotResult? Screenshot = null);
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum OverlayAnnotationKind

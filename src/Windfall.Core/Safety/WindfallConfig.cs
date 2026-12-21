@@ -128,6 +128,7 @@ public static class WindfallPaths
     public static string ModelsDir => Path.Combine(DataDir, "models");
     public static string GlobalMacrosDir => Path.Combine(DataDir, "macros");
     public static string AuditLogPath => Path.Combine(DataDir, "audit.jsonl");
+    public static string TaskTimingsPath => Path.Combine(DataDir, "task-timings.jsonl");
 
     // Where the assistant is started, so that it does not take one of the user's own folders for its project.
     public static string WorkDir => Path.Combine(DataDir, "work");

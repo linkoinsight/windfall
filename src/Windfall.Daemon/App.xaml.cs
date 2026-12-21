@@ -50,6 +50,7 @@ public partial class App : Application, ISettingsHost
     private ScreenCapturer _capturer = null!;
     private RiskPolicyEngine _riskEngine = null!;
     private AuditLogger _audit = null!;
+    private TaskTimingTracker _timings = null!;
     private string? _lastToolFailure;
     private MacroStore _macros = null!;
     private WindfallMemoryStore _memory = null!;
@@ -81,6 +82,8 @@ public partial class App : Application, ISettingsHost
 
     // Stopped by voice: the next thing asked for lifts it.
     private volatile bool _stoppedByVoice;
+    // Continuous offline voice typing ("dictate until I say stop"), locked to the window and field where it started.
+    private readonly DictationSession _dictation = new();
     // What the assistant said last was a question.
     private volatile bool _hasAsked;
     // The language the user last spoke, so confirmation questions appear in that language.
@@ -104,6 +107,7 @@ public partial class App : Application, ISettingsHost
 
     // What the assistant is working on just now. Each request has one of its own, so that one that ends late does not take away the next one's.
     private sealed record Work(string Text);
+    private sealed record RoutineRescue(MacroDefinition Routine, string Name, int RecordedBeforeRescue);
     private Work? _work;
     private CancellationTokenSource? _routine;
 
@@ -138,10 +142,11 @@ public partial class App : Application, ISettingsHost
         _capturer = new ScreenCapturer(_registry);
         _riskEngine = new RiskPolicyEngine();
         _audit = new AuditLogger();
+        _timings = new TaskTimingTracker(new TaskTimingLogger());
         _macros = new MacroStore();
         _memory = new WindfallMemoryStore();
         _inputGuard = new GlobalInputGuard(_config.DoubleEscWindowMs, _config.HumanInterruptMouseDeltaPx) { Talk = TalkKeys };
-        _executor = new InputExecutor(_registry, _inspector, _riskEngine, _inputGuard, _audit, _macros);
+        _executor = new InputExecutor(_registry, _inspector, _riskEngine, _inputGuard, _audit, _macros, _capturer);
 
         _beside = new WebBeside(_riskEngine, _audit, WindfallPaths.BrowserDir)
         {
@@ -175,7 +180,8 @@ public partial class App : Application, ISettingsHost
         {
             EndAfterSilence = TimeSpan.FromSeconds(_config.EndSessionAfterSeconds),
             IsBusy = () => _visualState is AgentVisualState.Thinking or AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode,
-            HasAsked = () => _hasAsked
+            HasAsked = () => _hasAsked,
+            IsDictating = () => _dictation.IsActive
         };
         _assistant = new AssistantDesk(
             AssistantDesk.ToolsFile(AppContext.BaseDirectory), WindfallPaths.WorkDir, () => new AssistantChoice(_config.Assistant, _config.AssistantCommand, _config.AssistantModel))
@@ -241,12 +247,14 @@ public partial class App : Application, ISettingsHost
         _inputGuard.PhysicalLeftClickObserved += (x, y) => Dispatcher.BeginInvoke(() => _overlay.NotifyPhysicalClick(x, y));
         _inputGuard.SingleEscapePressed += () => Dispatcher.BeginInvoke(() =>
         {
+            if (_dictation.IsActive) StopDictation("Stopped dictating");
             _capsule.Deny();
             _capsule.Dismiss();
             _overlay.Clear();
         });
         _inputGuard.EmergencyStopTriggered += reason =>
         {
+            _dictation.Stop();
             if (!reason.StartsWith(VoiceStop, StringComparison.Ordinal)) _stoppedByVoice = false;
             _lastInterruptReason = reason;
             _visualState = AgentVisualState.EmergencyStopped;
@@ -264,6 +272,7 @@ public partial class App : Application, ISettingsHost
         };
         _inputGuard.HumanInterruptTriggered += reason =>
         {
+            _dictation.Stop();
             _lastInterruptReason = reason;
             _visualState = AgentVisualState.Paused;
             Interlocked.Exchange(ref _routine, null)?.Cancel();
@@ -289,6 +298,7 @@ public partial class App : Application, ISettingsHost
         };
         _voice.SessionStateChanged += active =>
         {
+            if (!active) _dictation.Stop();
             // It takes a moment to start, and that moment is while the user is still talking.
             if (active) _assistant.GetReady();
             // What was asked in the conversation before this one is not what the next "no" is about.
@@ -310,6 +320,7 @@ public partial class App : Application, ISettingsHost
             if (!_inputGuard.IsEmergencyStopped) _stoppedByVoice = true;
             _inputGuard.TriggerEmergencyStop($"{VoiceStop} '{word}'");
         };
+        _voice.DictationStopRequested += () => StopDictation("Stopped dictating");
         _voice.NewWakePhraseRequested += ChangeWakePhrase;
         _voice.Thanked += () => { if (Volatile.Read(ref _work) is { } work) Say(Face.Working, work.Text); };
         _voice.HideUiRequested += () => _ = Task.Run(SwitchOffAsync);
@@ -392,12 +403,16 @@ public partial class App : Application, ISettingsHost
         _someoneWaits = true;
         try
         {
+            var restoreWake = false;
             if (_switchedOff)
             {
                 _switchedOff = false;
-                if (_config.EnableWakeWord) await _voice.SetWakeWordEnabledAsync(true);
+                restoreWake = _config.EnableWakeWord;
             }
-            await _voice.ToggleSessionAsync();
+            // Start the session first so the microphone opens at once even if the speech model is reloading from disk.
+            var session = _voice.ToggleSessionAsync();
+            if (restoreWake) await _voice.SetWakeWordEnabledAsync(true);
+            await session;
         }
         finally { _someoneWaits = false; }
         _ = Dispatcher.BeginInvoke(RefreshTray);
@@ -405,10 +420,12 @@ public partial class App : Application, ISettingsHost
 
     private async Task SwitchOffAsync()
     {
+        _dictation.Stop();
         _switchedOff = true;
         _tts.Stop();
-        await _voice.SetWakeWordEnabledAsync(false);
+        // End the active session before turning off the wake word so the speech model (~700 MB) is freed immediately.
         _voice.StopSession();
+        await _voice.SetWakeWordEnabledAsync(false);
         _ = Dispatcher.BeginInvoke(() =>
         {
             _overlay.Clear();
@@ -453,6 +470,28 @@ public partial class App : Application, ISettingsHost
         // A routine that is waiting for something gives way to what the user asks for now.
         Interlocked.Exchange(ref _routine, null)?.Cancel();
 
+        if (_dictation.IsActive)
+        {
+            await DictateChunkAsync(evt.Transcript, clock);
+            return;
+        }
+
+        if (SpokenCommands.TryMatchStartDictation(evt.Transcript, out var initialText))
+        {
+            var target = CaptureDictationTarget();
+            if (!_dictation.Start(target))
+            {
+                Say(Face.Notice, "Click in a text field first");
+                return;
+            }
+            _voice.KeepAwake();
+            if (!string.IsNullOrWhiteSpace(initialText))
+                await DictateChunkAsync(initialText, clock);
+            if (_dictation.IsActive)
+                Say(Face.Listening, "Dictating — say “stop” to finish");
+            return;
+        }
+
         if (ThoughtSwitch.TryMatch(evt.Transcript, out var gear))
         {
             Change(c => c with { DefaultBrainGear = gear }, nameof(WindfallConfig.DefaultBrainGear));
@@ -467,9 +506,14 @@ public partial class App : Application, ISettingsHost
             return;
         }
 
+        var worldRead = TimeSpan.Zero;
         var world = _worldModel.Current;
         if (world.ActiveWindow is null || (DateTimeOffset.UtcNow - world.CapturedAtUtc).TotalSeconds > 4)
+        {
+            var readClock = Stopwatch.StartNew();
             world = _worldModel.ForceRefreshNow();
+            worldRead = readClock.Elapsed;
+        }
 
         // 1. A routine: saving what was just done as one, or doing one that has been saved. A name that does not work can be followed by another one.
         if (SpokenCommands.RoutineName(evt.Transcript) is { } called)
@@ -487,7 +531,11 @@ public partial class App : Application, ISettingsHost
         // 2. Something everyday that needs no model.
         if (LocalIntentRouter.TryMatch(evt.Transcript, world.VisibleWindows, world.ActiveUiTree, _memory, _apps.Current) is { } known)
         {
-            var result = await _executor.ExecuteBatchAsync(new ActionBatchRequest(known.Steps, IntentSummary: known.Description), _safetyMode, _config);
+            using var timing = _timings.BeginTask("fastpath", hasAi: false, initialReading: worldRead);
+            ActionBatchResult result;
+            using (_timings.Measure(TaskTimeKind.WindfallActing))
+                result = await _executor.ExecuteBatchAsync(new ActionBatchRequest(known.Steps, IntentSummary: known.Description), _safetyMode, _config);
+            timing.Complete(result.Succeeded ? "done" : "failed", result.Succeeded);
             _audit.Log(new AuditEntry(
                 DateTimeOffset.UtcNow, "voice_tier1_fastpath", _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "",
                 $"{evt.Transcript} -> {known.Description}", result.Succeeded, $"{clock.ElapsedMilliseconds}ms: {result.Summary}"));
@@ -504,7 +552,62 @@ public partial class App : Application, ISettingsHost
         }
 
         // 4. The assistant.
-        await AskAssistantAsync(evt.Transcript, world);
+        await AskAssistantAsync(evt.Transcript, world, initialReading: worldRead);
+    }
+
+    private DictationTarget? CaptureDictationTarget() =>
+        DictationFocus.Capture(_config, w => w.ProcessId == Environment.ProcessId);
+
+    private void StopDictation(string message)
+    {
+        if (!_dictation.Stop()) return;
+        _visualState = RestingState;
+        _voice.KeepAwake();
+        Say(Face.Done, message);
+    }
+
+    private async Task DictateChunkAsync(string spoken, Stopwatch clock)
+    {
+        var step = _dictation.NextChunk(spoken, CaptureDictationTarget(), VoiceSessionController.IsLocalStopWord(spoken));
+        if (step.Kind == DictationStepKind.Stopped)
+        {
+            _visualState = RestingState;
+            _voice.KeepAwake();
+            Say(Face.Done, step.Message ?? "Stopped dictating");
+            return;
+        }
+        if (step.Kind != DictationStepKind.Type || string.IsNullOrEmpty(step.Text))
+            return;
+
+        var result = await _executor.ExecuteBatchAsync(
+            new ActionBatchRequest([new ActionStep(ActionKind.TypeText, Text: step.Text)], IntentSummary: "Dictate"),
+            _safetyMode, _config);
+        // Never write the dictated text itself to the audit log.
+        _audit.Log(new AuditEntry(
+            DateTimeOffset.UtcNow, "voice_dictation", _safetyMode.ToString(), "", "",
+            "Dictate", result.Succeeded, $"{clock.ElapsedMilliseconds}ms: {result.Summary}"));
+
+        if (!result.Succeeded || result.EmergencyStopped || result.InterruptedByHuman || result.UacBlocked || result.ConfirmationDenied)
+        {
+            var leftField = result.Outcomes.Any(o => o.Status == "wrong_window") ||
+                            (_dictation.LockedTarget is { } locked && !locked.Matches(CaptureDictationTarget()));
+            _dictation.Stop();
+            if (leftField && !result.EmergencyStopped && !result.InterruptedByHuman)
+            {
+                _visualState = RestingState;
+                _voice.KeepAwake();
+                Say(Face.Done, DictationTarget.LeftFieldMessage);
+            }
+            else
+            {
+                Finish(result, "Dictated", byVoice: true);
+            }
+            return;
+        }
+
+        _visualState = RestingState;
+        _voice.KeepAwake();
+        if (_dictation.IsActive) Say(Face.Listening, "Dictating — say “stop” to finish");
     }
 
     private async Task RunRoutineAsync(MacroDefinition routine, string said)
@@ -524,21 +627,36 @@ public partial class App : Application, ISettingsHost
             for (var i = 0; i < 120 && _assistant.IsBusy && !stop.IsCancellationRequested; i++) await Task.Delay(25);
             if (stop.IsCancellationRequested) return;
 
-            var came = await _executor.ExecuteBatchAsync(new ActionBatchRequest(steps, IntentSummary: name, PatienceMs: MacroStore.PatienceMs), _safetyMode, _config, stop.Token);
+            ActionBatchResult came;
+            using (var routineTiming = _timings.BeginTask("routine", hasAi: false))
+            {
+                using (_timings.Measure(TaskTimeKind.WindfallActing))
+                    came = await _executor.ExecuteBatchAsync(new ActionBatchRequest(steps, IntentSummary: name, PatienceMs: MacroStore.PatienceMs), _safetyMode, _config, stop.Token);
+                routineTiming.Complete(came.Succeeded ? "done" : "failed", came.Succeeded);
+            }
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "routine_run", _safetyMode.ToString(), "", "", name, came.Succeeded, $"{clock.ElapsedMilliseconds}ms: {came.Summary}"));
             Interlocked.CompareExchange(ref _work, null, work);
 
             var isStuck = came is { Succeeded: false, InterruptedByHuman: false, EmergencyStopped: false, ConfirmationDenied: false, UacBlocked: false, Outcomes: [.., { Status: not "hard_blocked" }] };
-            var now = isStuck && !stop.IsCancellationRequested && AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is not null ? _worldModel.ForceRefreshNow() : null;
+            var rescueRead = TimeSpan.Zero;
+            WorldSnapshot? now = null;
+            if (isStuck && !stop.IsCancellationRequested && AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is not null)
+            {
+                var readClock = Stopwatch.StartNew();
+                now = _worldModel.ForceRefreshNow();
+                rescueRead = readClock.Elapsed;
+            }
             // It has been stopped, or something else has been asked since, and the screen is for that.
             if (Interlocked.CompareExchange(ref _routine, null, stop) != stop) return;
 
             if (now is { ActiveWindow: not { IsPrivacyExcluded: true } })
             {
                 // Programs change. The assistant sees what is there now, and finds another way for the rest.
+                // Never overwrite the saved routine silently; record how many steps ran before the rescue so we can ask afterwards.
                 var well = came.Outcomes.TakeWhile(o => o.Executed).Count();
                 int? unsure = came.Outcomes[^1] is { Status: "window_gone" } or { Executed: true, Verified: false } ? came.Outcomes.Count - 1 : null;
-                await AskAssistantAsync(said, now, AssistantPrompt.Rest(name, steps, well, came.Summary, unsure));
+                var rescue = new RoutineRescue(routine, name, _macros.LastSteps(isAskedFor: false).Count);
+                await AskAssistantAsync(said, now, AssistantPrompt.Rest(name, steps, well, came.Summary, unsure), rescue, rescueRead);
             }
             else Finish(came, name, byVoice: true);
         }
@@ -587,14 +705,41 @@ public partial class App : Application, ISettingsHost
         RoutinesChanged();
     }
 
+    private void SaveHealedRoutine(MacroDefinition before, string phrase, IReadOnlyList<ActionStep> steps)
+    {
+        MacroDefinition? saved;
+        try { saved = _macros.UpdateIfUnchanged(before, steps, PlainWords.Steps(steps)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Say(Face.Trouble, "The routine could not be saved. Try again."); return; }
+        if (saved is null)
+        {
+            Say(Face.Notice, "The routine has been changed since, and is left as it is");
+            return;
+        }
+        _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "routine_updated", _safetyMode.ToString(), "", "", phrase, true));
+        _visualState = RestingState;
+        _voice.KeepAwake();
+        Say(Face.Done, $"Updated “{phrase}”. The new steps will be used next time.", ("Undo", () =>
+        {
+            try
+            {
+                if (!_macros.TakeBack(saved, before)) Say(Face.Notice, "The routine has been changed since, and is left as it is");
+                else Say(Face.Done, "The old routine is back");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Say(Face.Trouble, "That could not be undone. Try again in the settings, under Saved routines."); }
+            RoutinesChanged();
+        }));
+        RoutinesChanged();
+    }
+
     private void RoutinesChanged() => Dispatcher.BeginInvoke(() => _routinesWindow?.Refresh());
 
     /// <param name="more">What the assistant has to know besides, such as how far a routine came.</param>
-    private async Task AskAssistantAsync(string said, WorldSnapshot world, string? more = null)
+    private async Task AskAssistantAsync(string said, WorldSnapshot world, string? more = null, RoutineRescue? rescue = null, TimeSpan initialReading = default)
     {
         var clock = Stopwatch.StartNew();
         var work = new Work(PlainWords.Short(said, 60));
         var thought = ThoughtSwitch.For(said, _config.DefaultBrainGear);
+        using var timing = _timings.BeginTask("assistant", thoughtGear: thought.ToString(), hasAi: true, initialReading: initialReading);
 
         AssistantRequest Make()
         {
@@ -609,6 +754,7 @@ public partial class App : Application, ISettingsHost
             // The actions come back seconds later through the pipe. Until then, remember which window the user was talking about.
             _askedIn = world.ActiveWindow is { } asked && asked.ProcessId != Environment.ProcessId ? (asked.Handle, Environment.TickCount64) : null;
 
+            using var reading = _timings.Measure(TaskTimeKind.ReadingScreen);
             // Few controls to read means that what matters is drawn and not described. Of a private window there is nothing to see.
             var controls = world.ActiveUiTree is { Elements.Count: > 0 } tree ? UiTreeFormatter.ToCompactText(tree) : null;
             var picture = world.ActiveWindow is { IsPrivacyExcluded: false } && (Questions.IsAboutLooks(said) || world.ActiveUiTree is not { Elements.Count: >= 6 }) ? Photograph() : null;
@@ -621,13 +767,15 @@ public partial class App : Application, ISettingsHost
         try
         {
             var (name, reply) = await _assistant.AskAsync(Make);
+            timing.Complete("answered", true, assistant: name);
             Log("assistant_answered", true, $"{name}, {thought}{(reply.Acted ? ", acted" : "")}");
             // Something else has been asked since, and that is what the screen is for now.
             if (Interlocked.CompareExchange(ref _work, null, work) != work) return;
-            Show(name, said, reply);
+            Show(name, said, reply, rescue);
         }
         catch (OperationCanceledException)
         {
+            timing.Complete("stopped", false);
             // Whoever stopped it, or asked for something else instead, is already on the screen.
             Log("assistant_stopped", true, "stopped");
             if (Interlocked.CompareExchange(ref _work, null, work) != work || _inputGuard.IsEmergencyStopped || _inputGuard.IsHumanInterrupted) return;
@@ -636,6 +784,7 @@ public partial class App : Application, ISettingsHost
         }
         catch (AssistantProblem ex)
         {
+            timing.Complete("failed", false);
             Log("assistant_failed", false, ex.Message);
             // Without an assistant the work was never begun.
             if (Interlocked.CompareExchange(ref _work, null, work) is { } other && other != work) return;
@@ -652,7 +801,7 @@ public partial class App : Application, ISettingsHost
     }
 
     /// <summary>What came of a request: a tick when something was done, and words when there is something to read.</summary>
-    private void Show(string name, string said, AssistantReply reply)
+    private void Show(string name, string said, AssistantReply reply, RoutineRescue? rescue = null)
     {
         var guiding = _visualState == AgentVisualState.GuideMode;
         // Known before Windfall counts as ready for the answer to it.
@@ -665,6 +814,16 @@ public partial class App : Application, ISettingsHost
         if (guiding || reply.ShowedAnswer) return;
 
         var last = _lastDone;
+        if (rescue is not null && !_saidNo && !_hasAsked && last is { Well: true } &&
+            MacroStore.TryBuildUpdatedSteps(rescue.Routine, _macros.LastSteps(isAskedFor: false), rescue.RecordedBeforeRescue) is { } updated)
+        {
+            // Show the new steps plainly and let the user opt in, never rewriting a saved routine on its own.
+            var headline = $"Finished “{rescue.Name}” another way";
+            var summary = PlainWords.Steps(updated);
+            var body = text.Length > 0 && text.Length <= 140 && !text.Contains('\n') ? $"{text.TrimEnd('.')}. {summary}" : summary;
+            Say(Face.Done, $"{headline}. {body}", ("Save the new way?", () => SaveHealedRoutine(rescue.Routine, rescue.Name, updated)));
+            return;
+        }
         var isShort = text.Length <= 70 && !text.Contains('\n');
         if (text.Length == 0)
         {
@@ -728,6 +887,7 @@ public partial class App : Application, ISettingsHost
             : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page, question.Cancel, question.CancelIn)));
         if (!answer.Asked) return false;
         using var _ = ct.Register(() => Dispatcher.BeginInvoke(() => _capsule.Deny(answer.Task)));
+        using var waiting = _timings.MeasureWaitingForUser();
         return await answer.Task;
     }
 
@@ -946,6 +1106,7 @@ public partial class App : Application, ISettingsHost
 
     private async Task<IpcResponse> HandleIpcRequestAsync(IpcRequest req, CancellationToken ct)
     {
+        using var ipcTiming = _timings.TrackIpc(req.Method);
         try
         {
             switch (req.Method)
@@ -1205,6 +1366,7 @@ public partial class App : Application, ISettingsHost
         _updates?.Dispose();
         _assistant?.Dispose();
         _pipeServer?.Dispose();
+        _timings?.Dispose();
         // It goes when Windfall goes in any case. Given a moment, it saves what the user has signed in to.
         if (_beside is not null) Task.Run(async () => await _beside.DisposeAsync()).Wait(TimeSpan.FromSeconds(3));
         _worldModel?.Dispose();

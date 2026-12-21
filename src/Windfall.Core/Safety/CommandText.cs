@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Windfall.Core.Safety;
@@ -26,12 +28,24 @@ public static class CommandText
     {
         if (string.IsNullOrWhiteSpace(text))
             return null;
-        // cmd.exe drops ^ and PowerShell drops ` inside a word; read the line the way they do as well.
-        var plain = text.Replace("^", "").Replace("`", "");
+        // cmd.exe drops ^, PowerShell drops `, and invisible format/full-width characters can disguise commands in screen text.
+        var plain = StripDisguise(text);
         if (DownloadsAndRuns.IsMatch(text) || DownloadsAndRuns.IsMatch(plain))
             return "The text is a command that downloads something and runs it.";
         if (Destroys.IsMatch(text) || Destroys.IsMatch(plain))
             return "The text is a command that can destroy data.";
         return null;
+    }
+
+    private static string StripDisguise(string text)
+    {
+        var sb = new StringBuilder(text.Length);
+        foreach (var ch in text.Normalize(NormalizationForm.FormKC))
+        {
+            if (ch is '^' or '`' || CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.Format)
+                continue;
+            sb.Append(ch);
+        }
+        return sb.ToString();
     }
 }

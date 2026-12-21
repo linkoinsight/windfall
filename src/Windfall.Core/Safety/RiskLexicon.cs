@@ -117,14 +117,15 @@ public static class RiskLexicon
     ], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The risk of pressing something with this label, or null when nothing in it looks risky.</summary>
-    public static (RiskTier Tier, string Word)? MatchLabel(string? label, bool firstWordOnly = false)
+    /// <param name="anywhereWhenLong">True for action controls (buttons, menu items) where padding a label with extra words must never hide a risky verb.</param>
+    public static (RiskTier Tier, string Word)? MatchLabel(string? label, bool firstWordOnly = false, bool anywhereWhenLong = false)
     {
         var text = WithoutHarmless(Normalize(label));
         if (text.Length == 0)
             return null;
 
-        // A long label is a headline or a file name ("How to delete a page - Wiki"); there the verb counts only when it comes first.
-        var isShort = !firstWordOnly && !IsLong(text);
+        // A long label on a link or list item is often a headline or a file name ("How to delete a page - Wiki"); there the verb counts only when it comes first.
+        var isShort = !firstWordOnly && (anywhereWhenLong || !IsLong(text));
 
         var match = DestructiveStart.Match(text);
         if (!match.Success && isShort) match = DestructiveAnywhere.Match(text);
@@ -186,8 +187,23 @@ public static class RiskLexicon
     // What Google, Microsoft and others write when another site wants to know who the user is, or get at what they have there.
     private static readonly Regex Access = new(
         @"(?:wants?|would like|requests?|requesting|asking) (?:to |for )?access|allow \S.{0,60} to access|access (?:to )?your .{0,20}account|will share your|(?:delar|dela) ditt namn|(?:vill|begär|önskar) (?:ha |få |komma )?åt(?:komst)?(?![\p{L}])|åtkomst till ditt .{0,20}konto|" +
-        @"(?:vil|ønsker) (?:ha|have|at få) (?:tilgang|adgang)|deler navnet|haluaa käyttää|möchte (?:auf .{0,60} zugreifen|zugriff)|zugriff auf (?:ihr|dein)|souhaite accéder|accéder à votre compte|partagera votre|quiere acceder|acceder a tu cuenta|compartirá tu|" +
-        @"vuole accedere|accedere al tuo account|condividerà il tuo|wil toegang|toegang tot (?:uw|je) account|chce uzyskać dostęp|dostęp do (?:twojego )?konta|(?:quer|pretende|deseja) (?:acessar|aceder)|(?:compartilhará|partilhará) (?:seu|o seu)",
+        @"(?:vil|ønsker) (?:ha|have|(?:at|å) få) (?:tilgang|adgang)|deler navnet|haluaa käyttää|möchte (?:auf .{0,60} zugreifen|zugriff)|zugriff auf (?:ihr|dein)|souhaite accéder|accéder à votre compte|partagera votre|quiere acceder|acceder a tu cuenta|compartirá tu|" +
+        @"vuole accedere|accedere al tuo account|condividerà il tuo|wil toegang|toegang tot (?:uw|je) account|chce uzyskać dostęp|dostęp do (?:twojego )?konta|(?:quer|pretende|deseja) (?:acessar|aceder)|(?:compartilhará|partilhará) (?:seu|o seu)|" +
+        // Central, Eastern, Baltic, Balkan, Greek, Cyrillic & Maltese OAuth/account-access notices
+        @"(?:dorește|solicită|vrea) (?:să acceseze|acces la)|acces(?:ul)? la contul|" +
+        @"(?:chce|žádá|požaduje) (?:získat )?přístup|přístup k (?:vašemu|tvému) účtu|" +
+        @"(?:chce|žiada|požaduje) (?:získať )?prístup|prístup k (?:vášmu|tvojmu) účtu|" +
+        @"hozzáférést kér|hozzáférés(?:t)? a fiókjához|" +
+        @"(?:želi|traži) pristup(?:iti)?|pristup (?:vašem |tvom )?računu|" +
+        @"(?:želi|zahteva) dostop(?:ati)?|dostop do (?:vašega |tvojega )?računa|" +
+        @"(?:иска|заявява) достъп|достъп до (?:вашия |твоя )?(?:акаунт|профил)|" +
+        @"(?:ζητά|ζητα|θέλει|θελει) πρόσβαση|πρόσβαση στ(?:ον|ο) λογαριασμό|προσβαση στ(?:ον|ο) λογαριασμο|" +
+        @"(?:soovib|taotleb) juurdepääsu|juurdepääs(?:u)? (?:teie |sinu )?kontole|" +
+        @"(?:vēlas|pieprasa) piekļ(?:ūt|uvi)|piekļ(?:ūt|uve|uvi) (?:jūsu |tavam )?kontam|" +
+        @"(?:nori|prašo) prieigos|prieig(?:a|ą) prie (?:jūsų |tavo )?paskyros|" +
+        @"(?:запрашивает|хочет получить) доступ|доступ к (?:вашему|твоему) (?:аккаунту|профилю|учётной записи|учетной записи)|" +
+        @"(?:запитує|хоче отримати) доступ|доступ до (?:вашого|твого) (?:облікового запису|акаунту|профілю)|" +
+        @"(?:jrid|jitlob) aċċess|aċċess għall-kont tiegħek",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     /// <summary>True when the text is about letting somebody in to an account of the user's.</summary>
