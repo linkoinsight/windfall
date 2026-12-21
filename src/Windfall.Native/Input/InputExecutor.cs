@@ -27,6 +27,7 @@ public sealed partial class InputExecutor
     private readonly ScreenCapturer? _capturer;
 
     private const int BusyWaitMs = 15000;
+    internal const int MaxControlWaitMs = 5000;
     private readonly SemaphoreSlim _turn = new(1, 1);
     private volatile bool _awaitingApproval;
 
@@ -161,7 +162,12 @@ public sealed partial class InputExecutor
                 }
 
                 var program = effectiveMode != SafetyMode.DryRun && step.Program is { Length: > 0 } its ? its : null;
+                var stepPatienceMs = isRoutine ? request.PatienceMs : StepControlWaitMs(step, effectiveMode);
+                // While waiting in a window that is still being built, match the name exactly
+                // so a near match that paints first ("Save as…") is never pressed instead of "Save".
+                var matchExactly = isRoutine || stepPatienceMs > 0;
                 var waited = Stopwatch.StartNew();
+                var pollAttempt = 0;
                 Target target;
                 while (true)
                 {
@@ -172,11 +178,12 @@ public sealed partial class InputExecutor
                         outcomes.Add(Refusal(i, step, "wrong_window", elsewhere));
                         return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, elsewhere, outcomes);
                     }
-                    target = ResolveTarget(step, config, isRoutine);
+                    target = ResolveTarget(step, config, matchExactly, forceRefresh: pollAttempt > 0);
                     if (program is not null && target.Refusal is null && !program.Equals(target.Window?.ProcessName, StringComparison.OrdinalIgnoreCase))
                         target = Target.Refuse("element_not_found", $"Nothing done: {program} is no longer in front.", target.Element, target.Window);
-                    if (target.Status is not ("element_not_found" or "element_gone") || waited.ElapsedMilliseconds >= request.PatienceMs) break;
-                    await Task.Delay(150, ct);
+                    if (target.Status is not ("element_not_found" or "element_gone") || waited.ElapsedMilliseconds >= stepPatienceMs) break;
+                    pollAttempt++;
+                    await Task.Delay(120, ct);
                     if (Halted() is { } meanwhile) return meanwhile;
                 }
                 if (Halted() is { } byNow) return byNow;
@@ -244,7 +251,7 @@ public sealed partial class InputExecutor
                     _guard.BeginAgentActionWindow();
 
                     // The yes was for what was on the screen when the question came up. Anything else needs a new question.
-                    var again = await SameTargetAfterWaitAsync(step, target, config, isRoutine, ct);
+                    var again = await SameTargetAfterWaitAsync(step, target, config, matchExactly, ct);
                     if (again.Refusal is null && _riskEngine.Evaluate(step, again.Element, again.Window, effectiveMode, config, again.Context) is var afterwards &&
                         (afterwards.HardBlocked || afterwards.Tier != decision.Tier || afterwards.Reason != decision.Reason || afterwards.Command != decision.Command))
                         again = Target.Refuse("changed_while_waiting", "Nothing done: what the question was about changed while it was open. Look at the window again.", targetEl, window);
@@ -435,22 +442,33 @@ public sealed partial class InputExecutor
             new(element, window, new ActionContext(), status, why);
     }
 
-    /// <param name="exactly">For a step nobody has looked at since it was saved: the control has to be called just that, and "Send feedback" is not "Send".</param>
-    private Target ResolveTarget(ActionStep step, WindfallConfig config, bool exactly = false)
+    /// <summary>Bounded wait budget for a live step that waits mid-batch for a named control to appear.</summary>
+    internal static int StepControlWaitMs(ActionStep step, SafetyMode effectiveMode)
     {
-        var target = FindTarget(step, config, exactly);
+        if (effectiveMode == SafetyMode.DryRun || step.WaitMs is not > 0)
+            return 0;
+        if (!TakesElement(step.Kind) || step.ElementId is not null || string.IsNullOrWhiteSpace(step.TargetName))
+            return 0;
+        return Math.Clamp(step.WaitMs.Value, 0, MaxControlWaitMs);
+    }
+
+    /// <param name="exactly">For a step nobody has looked at since it was saved: the control has to be called just that, and "Send feedback" is not "Send".</param>
+    /// <param name="forceRefresh">True on subsequent poll ticks while waiting mid-batch so UIA is read fresh once instead of re-checking a stale snapshot.</param>
+    private Target ResolveTarget(ActionStep step, WindfallConfig config, bool exactly = false, bool forceRefresh = false)
+    {
+        var target = FindTarget(step, config, exactly, forceRefresh);
         return target is { Refusal: null, Window: { } window } && (IsClick(step.Kind) || RiskPolicyEngine.UsesKeyboard(step)) && RunBox.Read(new nint(window.Handle)) is { } box
             ? target with { Context = target.Context with { RunBox = box } }
             : target;
     }
 
-    private Target FindTarget(ActionStep step, WindfallConfig config, bool exactly)
+    private Target FindTarget(ActionStep step, WindfallConfig config, bool exactly, bool forceRefresh)
     {
         if (TakesElement(step.Kind) && step.ElementId is int id)
             return ResolveNumber(step, id, config);
 
         if (TakesElement(step.Kind) && !string.IsNullOrWhiteSpace(step.TargetName))
-            return ResolveName(step.TargetName, step.ControlType, step.WindowHandle, config, exactly);
+            return ResolveName(step.TargetName, step.ControlType, step.WindowHandle, config, exactly, forceRefresh);
 
         if (step.Kind is ActionKind.ClickId or ActionKind.InvokeOrClickId or ActionKind.ClickSemantic or ActionKind.DoubleClickId or ActionKind.RightClickId or ActionKind.HoverId)
             return Target.Refuse("invalid_args", "Nothing done: the step does not say which control to use. Give its number or its name.");
@@ -564,35 +582,99 @@ public sealed partial class InputExecutor
             shown, found.Window);
     }
 
-    private Target ResolveName(string name, string? controlType, long? windowHandle, WindfallConfig config, bool exactly = false)
+    private Target ResolveName(string name, string? controlType, long? windowHandle, WindfallConfig config, bool exactly = false, bool forceRefresh = false)
     {
         var snapshot = _registry.LatestSnapshot;
         var wanted = windowHandle is > 0 ? windowHandle.Value : NativeMethods.GetForegroundWindow().ToInt64();
-        if (windowHandle is not > 0 && WindowEnumerator.GetWindowInfo(new nint(wanted), config) is { } front && IsOwnWindow?.Invoke(front) == true)
-            wanted = snapshot?.TargetWindow.Handle ?? wanted;
-
-        for (var attempt = 0; attempt < 2; attempt++)
+        if (windowHandle is not > 0)
         {
-            if (attempt > 0 || snapshot is null || snapshot.TargetWindow.Handle != wanted)
+            if (wanted == 0 && snapshot is not null && NativeMethods.IsWindowVisible(new nint(snapshot.TargetWindow.Handle)))
+                wanted = snapshot.TargetWindow.Handle;
+            else if (wanted != 0 && WindowEnumerator.GetWindowInfo(new nint(wanted), config) is { } front && IsOwnWindow?.Invoke(front) == true)
+                wanted = snapshot?.TargetWindow.Handle ?? wanted;
+        }
+
+        // Stop immediately on a Privacy Shield window without polling or leaking its title.
+        if (wanted != 0 && WindowEnumerator.GetWindowInfo(new nint(wanted), config) is { IsPrivacyExcluded: true } priv)
+            return Target.Refuse("hard_blocked", "Nothing done: this window is protected by Privacy Shield.", window: priv);
+
+        var maxAttempts = forceRefresh ? 1 : 2;
+        for (var attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            if (forceRefresh || attempt > 0 || snapshot is null || snapshot.TargetWindow.Handle != wanted)
                 snapshot = _inspector.InspectWindow(wanted, config, maxDepth: 20, maxElements: 220);
 
-            var matches = LocalIntentRouter.FindBestMatches(name, snapshot, controlType)
-                .Where(m => !exactly || ((m.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || m.AutomationId == name) && (controlType is null || m.ControlType.Equals(controlType, StringComparison.OrdinalIgnoreCase))))
-                .Select(m => _registry.Check(m.Id))
-                .Where(c => c.State == ElementState.Present)
-                .ToArray();
+            if (snapshot.TargetWindow.IsPrivacyExcluded)
+                return Target.Refuse("hard_blocked", "Nothing done: this window is protected by Privacy Shield.", window: snapshot.TargetWindow);
 
-            if (matches.Length == 1)
-                return OnElement(matches[0].Now!.Id, matches[0].Now!, matches[0].Window, config);
+            var found = MatchInSnapshot(name, controlType, snapshot, config, exactly, isFresh: forceRefresh || attempt > 0);
+            if (found is not null)
+                return found;
+        }
 
-            if (matches.Length > 1 && attempt > 0)
+        // When no specific window was pinned, also check any visible dialog owned by the target window (e.g. modeless or delayed dialog).
+        if (windowHandle is not > 0 && wanted != 0)
+        {
+            foreach (var dlg in ListOwnedDialogs(new nint(wanted)))
             {
-                var list = string.Join(", ", matches.Take(6).Select(m => $"[{m.Now!.Id}] {m.Now.ControlType} '{m.Now.Name}' at ({m.Now.Bounds.CenterX},{m.Now.Bounds.CenterY})"));
-                return Target.Refuse("ambiguous", $"Nothing done: {matches.Length} controls are called '{name}': {list}. Say which one by its number.", window: matches[0].Window);
+                var dlgInfo = WindowEnumerator.GetWindowInfo(new nint(dlg), config);
+                if (dlgInfo is null || IsOwnWindow?.Invoke(dlgInfo) == true)
+                    continue;
+                if (dlgInfo.IsPrivacyExcluded)
+                    return Target.Refuse("hard_blocked", "Nothing done: this window is protected by Privacy Shield.", window: dlgInfo);
+
+                var dlgSnap = _inspector.InspectWindow(dlg, config, maxDepth: 20, maxElements: 120);
+                if (dlgSnap.TargetWindow.IsPrivacyExcluded)
+                    return Target.Refuse("hard_blocked", "Nothing done: this window is protected by Privacy Shield.", window: dlgSnap.TargetWindow);
+
+                var found = MatchInSnapshot(name, controlType, dlgSnap, config, exactly, isFresh: true);
+                if (found is not null)
+                    return found;
             }
         }
 
         return Target.Refuse("element_not_found", $"Nothing done: no control called '{name}' in '{snapshot?.TargetWindow.Title}'.", window: snapshot?.TargetWindow);
+    }
+
+    private Target? MatchInSnapshot(string name, string? controlType, UiTreeSnapshot snapshot, WindfallConfig config, bool exactly, bool isFresh)
+    {
+        var wantedName = name.Trim();
+        var matches = LocalIntentRouter.FindBestMatches(name, snapshot, controlType)
+            .Where(m => !exactly || ((m.Name.Equals(wantedName, StringComparison.OrdinalIgnoreCase) || m.AutomationId == wantedName) && (controlType is null || m.ControlType.Equals(controlType, StringComparison.OrdinalIgnoreCase))))
+            .Select(m => _registry.Check(m.Id))
+            .Where(c => c.State == ElementState.Present)
+            .ToArray();
+
+        if (matches.Length == 1)
+        {
+            var matched = matches[0];
+            var handle = _registry.GetHandle(matched.Now!.Id);
+            // An owned child dialog (such as an InPrivate dialog) can appear inside its parent's UIA subtree;
+            // always judge the found control against its actual hosting top-level window.
+            var hostingHwnd = handle is not null ? LiveElementReader.TopWindowOf(handle) : nint.Zero;
+            var hostingWindow = hostingHwnd != nint.Zero ? WindowEnumerator.GetWindowInfo(hostingHwnd, config) : null;
+            if (hostingWindow is { IsPrivacyExcluded: true })
+                return Target.Refuse("hard_blocked", "Nothing done: this window is protected by Privacy Shield.", window: hostingWindow);
+
+            return OnElement(matched.Now.Id, matched.Now, hostingWindow ?? matched.Window, config);
+        }
+
+        if (matches.Length > 1 && isFresh)
+        {
+            var list = string.Join(", ", matches.Take(6).Select(m => $"[{m.Now!.Id}] {m.Now.ControlType} '{m.Now.Name}' at ({m.Now.Bounds.CenterX},{m.Now.Bounds.CenterY})"));
+            return Target.Refuse("ambiguous", $"Nothing done: {matches.Length} controls are called '{name}': {list}. Say which one by its number.", window: matches[0].Window);
+        }
+
+        // LocalIntentRouter skips password controls; if the requested name explicitly matches a named password field, hard-block immediately instead of timing out.
+        var secret = snapshot.Elements.FirstOrDefault(el =>
+            el.IsPassword &&
+            !el.Bounds.IsEmpty &&
+            ((el.Name.Length > 0 && el.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase)) ||
+             (!string.IsNullOrEmpty(el.AutomationId) && el.AutomationId.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase))));
+        if (secret is not null)
+            return Target.Refuse("hard_blocked", "Nothing done: password and secret fields are protected. Fill it in yourself.", secret, snapshot.TargetWindow);
+
+        return null;
     }
 
     private Target OnElement(int id, UiElementNode node, WindowInfo? window, WindfallConfig config)
@@ -717,7 +799,7 @@ public sealed partial class InputExecutor
     private static string Label(UiElementNode el) => el.Name.Length > 0 ? el.Name : el.AutomationId ?? el.ControlType;
 
     private static ActionStepOutcome Refusal(int index, ActionStep step, string status, string why, ScreenRect? bounds = null) =>
-        new(index, step.Kind, false, false, false, status, why, bounds);
+        new(index, step.Kind, false, false, status == "hard_blocked", status, why, bounds);
 
     private ActionBatchResult Finish(
         bool succeeded,

@@ -193,7 +193,9 @@ public sealed record ActionStep(
     bool ClearFirst = false,
     bool OpenNewTabIfRunning = false,
     // The program it was done in, for a step in a saved routine. It is done there and nowhere else.
-    string? Program = null)
+    string? Program = null,
+    // Up to 5000 ms to wait mid-batch for a named control (TargetName without ElementId) to appear before judging and acting.
+    int? WaitMs = null)
 {
     [JsonIgnore]
     public string EffectiveText => Text ?? Value ?? Url ?? string.Empty;
