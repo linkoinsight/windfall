@@ -811,7 +811,22 @@ public sealed partial class InputExecutor
 
                     var added = snap.Elements.Where(e => !before.ElementIds.Contains(e.Id)).ToList();
                     if (added.Count > 0)
+                    {
+                        // A dialog owned by this window may have finished opening during the parent tree walk.
+                        // Report it as its own window (and drop it if private) rather than attributing its controls to the parent.
+                        if (FindNewOwnedDialog(new nint(before.WindowHandle), before.OwnedDialogs) is var appearedDlg && appearedDlg != nint.Zero)
+                        {
+                            var dlgInfo = WindowEnumerator.GetWindowInfo(appearedDlg, config);
+                            if (dlgInfo is null || dlgInfo.IsPrivacyExcluded || IsOwnWindow?.Invoke(dlgInfo) == true)
+                                return null;
+                            var dlgSnap = _inspector.InspectWindow(appearedDlg.ToInt64(), config, maxDepth: 25, maxElements: 120);
+                            if (dlgSnap.TargetWindow.IsPrivacyExcluded)
+                                return null;
+                            if (dlgSnap.Elements.Count > 0)
+                                return UiTreeFormatter.FormatAppearedWindow(dlgSnap);
+                        }
                         return UiTreeFormatter.FormatAppearedControls(snap.TargetWindow, added);
+                    }
                 }
             }
 
