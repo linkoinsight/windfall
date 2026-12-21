@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Windfall.Tests;
 
-/// <summary>Verifies winget manifest generation and SignPath release-signing preparation stay in sync with the repo.</summary>
+/// <summary>Verifies winget manifest generation and Velopack in-pack code-signing wiring stay in sync with the repo.</summary>
 public sealed class PackagingTests
 {
     private static string RepoRoot()
@@ -90,17 +90,69 @@ public sealed class PackagingTests
     }
 
     [Fact]
-    public void ReleaseWorkflowAndSigningDocs_GateSignPathBehindOptInVariable()
+    public void ReleaseWorkflowPackScriptAndDocs_PerformSigningInsideVpkPackAndGateBehindOptInVariables()
     {
         var root = RepoRoot();
+        var packPs1 = File.ReadAllText(Path.Combine(root, "scripts", "pack.ps1"));
+        var signHelper = Path.Combine(root, "scripts", "sign-file-signpath.ps1");
         var releaseYml = File.ReadAllText(Path.Combine(root, ".github", "workflows", "release.yml"));
         var signingDoc = File.ReadAllText(Path.Combine(root, "docs", "SIGNING.md"));
 
+        Assert.True(File.Exists(signHelper));
+
+        // Velopack in-pack signing options wired straight into `vpk pack`.
+        Assert.Contains("--signTemplate", packPs1);
+        Assert.Contains("--signParams", packPs1);
+        Assert.Contains("--azureTrustedSignFile", packPs1);
+        Assert.Contains("--signExclude", packPs1);
+        Assert.Contains("--signParallel", packPs1);
+
+        // Signing runs inside `pack.ps1` (gated behind opt-in vars), NEVER post-signing Setup.exe after packing.
         Assert.Contains("vars.SIGNPATH_ENABLED == 'true'", releaseYml);
-        Assert.Contains("signpath/github-action-submit-signing-request@v3", releaseYml);
+        Assert.Contains("vars.AZURE_SIGNING_ENABLED == 'true'", releaseYml);
+        Assert.Contains("sign-file-signpath.ps1", releaseYml);
+        Assert.Contains("{{file}}", releaseYml);
+        Assert.Contains("AzureTrustedSignFile", releaseYml);
         Assert.Contains("make-winget-manifests.ps1", releaseYml);
+        Assert.DoesNotContain("github-action-submit-signing-request", releaseYml);
+        Assert.DoesNotContain("out/signed", releaseYml);
+
+        // Official Velopack documentation cited and both opt-in paths documented.
+        Assert.Contains("https://docs.velopack.io/packaging/signing", signingDoc);
         Assert.Contains("SIGNPATH_ENABLED", signingDoc);
-        Assert.Contains("SIGNPATH_API_TOKEN", signingDoc);
-        Assert.Contains("SIGNPATH_ORG_ID", signingDoc);
+        Assert.Contains("AZURE_SIGNING_ENABLED", signingDoc);
+    }
+
+    [Fact]
+    public void PackScript_RejectsConflictingSigningOptions_AndSignPathHelperRejectsMissingFile()
+    {
+        var root = RepoRoot();
+        var packScript = Path.Combine(root, "scripts", "pack.ps1");
+        var signHelper = Path.Combine(root, "scripts", "sign-file-signpath.ps1");
+
+        var (packCode, packErr) = RunPowerShell($"-NoProfile -ExecutionPolicy Bypass -File \"{packScript}\" -SignTemplate \"echo {{{{file}}}}\" -SignParams \"/fd sha256\"");
+        Assert.NotEqual(0, packCode);
+        Assert.Contains("at most one", packErr, StringComparison.OrdinalIgnoreCase);
+
+        var missing = Path.Combine(Path.GetTempPath(), $"windfall-missing-{Guid.NewGuid():N}.exe");
+        var (signCode, signErr) = RunPowerShell($"-NoProfile -ExecutionPolicy Bypass -File \"{signHelper}\" -File \"{missing}\"");
+        Assert.NotEqual(0, signCode);
+        Assert.Contains("does not exist", signErr, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static (int ExitCode, string Output) RunPowerShell(string arguments)
+    {
+        var psi = new ProcessStartInfo("powershell.exe", arguments)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        using var proc = Process.Start(psi)!;
+        var stdout = proc.StandardOutput.ReadToEnd();
+        var stderr = proc.StandardError.ReadToEnd();
+        Assert.True(proc.WaitForExit(30_000), "PowerShell validation script timed out.");
+        return (proc.ExitCode, stdout + "\n" + stderr);
     }
 }

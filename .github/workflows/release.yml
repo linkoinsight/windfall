@@ -44,45 +44,64 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # Opt-in in-pack code signing (see docs/SIGNING.md and https://docs.velopack.io/packaging/signing).
+      # Signing is performed by `vpk pack` itself so Windfall.exe, Windfall.Mcp.exe, Update.exe, and Setup.exe are all signed while packing.
+      - name: Install SignPath PowerShell module
+        if: github.ref_type == 'tag' && vars.SIGNPATH_ENABLED == 'true'
+        shell: pwsh
+        run: Install-Module -Name SignPath -MinimumVersion 4.0.0 -MaximumVersion 4.999.999 -Scope CurrentUser -Force
+
+      - name: Prepare Azure Artifact Signing metadata
+        if: github.ref_type == 'tag' && vars.AZURE_SIGNING_ENABLED == 'true'
+        shell: pwsh
+        env:
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          @{
+            Endpoint               = $env:AZURE_SIGNING_ENDPOINT
+            CodeSigningAccountName = $env:AZURE_SIGNING_ACCOUNT
+            CertificateProfileName = $env:AZURE_SIGNING_PROFILE
+          } | ConvertTo-Json | Set-Content -Path out/azure-signing-metadata.json -Encoding utf8NoBOM
+
       # The key is only there for the steps that need it: what a test that hangs was doing is kept where anybody can read it.
       - name: Make the installer
         env:
           VPK_TOKEN: ${{ github.token }}
+          SIGNPATH_ENABLED: ${{ github.ref_type == 'tag' && vars.SIGNPATH_ENABLED == 'true' }}
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORG_ID: ${{ secrets.SIGNPATH_ORG_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG || 'windfall' }}
+          SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          SIGNPATH_ARTIFACT_CONFIG_SLUG: ${{ vars.SIGNPATH_ARTIFACT_CONFIG_SLUG || '' }}
+          AZURE_SIGNING_ENABLED: ${{ github.ref_type == 'tag' && vars.AZURE_SIGNING_ENABLED == 'true' }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
         shell: pwsh
-        run: ./scripts/pack.ps1 -Since "https://github.com/$env:GITHUB_REPOSITORY"
+        run: |
+          $packArgs = @{ Since = "https://github.com/$env:GITHUB_REPOSITORY" }
+          if ($env:SIGNPATH_ENABLED -eq 'true') {
+            $signer = (Resolve-Path scripts/sign-file-signpath.ps1).Path
+            $packArgs.SignTemplate = "pwsh -NoProfile -ExecutionPolicy Bypass -File `"$signer`" -File {{file}}"
+            $packArgs.SignParallel = 1
+          }
+          elseif ($env:AZURE_SIGNING_ENABLED -eq 'true') {
+            $packArgs.AzureTrustedSignFile = (Resolve-Path out/azure-signing-metadata.json).Path
+          }
+          ./scripts/pack.ps1 @packArgs
 
       - name: Install it and take it away again
         shell: pwsh
         run: ./scripts/try-installer.ps1
 
       - name: Upload installer artifact
-        id: upload-setup
         uses: actions/upload-artifact@v4
         with:
           name: Windfall-Setup
           path: out/Windfall-Setup.exe
-
-      # Opt-in SignPath Foundation code signing for tagged releases (see docs/SIGNING.md).
-      # Stays inactive until repository variable SIGNPATH_ENABLED is set to 'true' and secrets are added.
-      - name: Sign installer with SignPath
-        if: github.ref_type == 'tag' && vars.SIGNPATH_ENABLED == 'true'
-        uses: signpath/github-action-submit-signing-request@v3
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ secrets.SIGNPATH_ORG_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'windfall' }}
-          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
-          github-artifact-id: ${{ steps.upload-setup.outputs.artifact-id }}
-          wait-for-completion: true
-          output-artifact-directory: out/signed
-
-      - name: Use signed installer
-        if: github.ref_type == 'tag' && vars.SIGNPATH_ENABLED == 'true'
-        shell: pwsh
-        run: |
-          $signed = Get-ChildItem out/signed -Filter *.exe -Recurse | Select-Object -First 1
-          if (-not $signed) { throw "SignPath did not return a signed installer." }
-          Copy-Item $signed.FullName out/Windfall-Setup.exe -Force
 
       - name: Generate winget manifests
         shell: pwsh
