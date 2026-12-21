@@ -25,6 +25,7 @@ public static class IpcMethods
     public const string ResetEmergencyStop = "reset_emergency_stop";
     public const string Speak = "speak";
     public const string VoiceToggle = "voice_toggle";
+    public const string SessionControl = "session_control";
     public const string MacroList = "macro_list";
     public const string MacroRun = "macro_run";
     public const string MacroSaveLast = "macro_save_last";

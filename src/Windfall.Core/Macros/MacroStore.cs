@@ -179,7 +179,7 @@ public sealed class MacroStore
 
         var candidate = recordedForRequest.Select(Portable).ToArray();
         // A routine refuses nameless screen coordinates on replay, so do not offer steps that would fail next time.
-        if (candidate.Any(s => s.X is not null && s.Kind is not (ActionKind.Scroll or ActionKind.HoverXy))) return null;
+        if (candidate.Any(s => (s.X is not null || s.Kind == ActionKind.DrawPath) && s.Kind is not (ActionKind.Scroll or ActionKind.HoverXy))) return null;
 
         var previous = original.Steps.Select(Portable).ToArray();
         if (candidate.Length == previous.Length && candidate.SequenceEqual(previous)) return null;

@@ -476,6 +476,37 @@ public sealed partial class InputExecutor
         if (step.Kind is ActionKind.ClickId or ActionKind.InvokeOrClickId or ActionKind.ClickSemantic or ActionKind.DoubleClickId or ActionKind.RightClickId or ActionKind.HoverId)
             return Target.Refuse("invalid_args", "Nothing done: the step does not say which control to use. Give its number or its name.");
 
+        if (step.Kind == ActionKind.DrawPath)
+        {
+            if (step.Points is not { Count: >= 2 and <= 64 } pts)
+                return Target.Refuse("invalid_args", "DrawPath requires between 2 and 64 points.");
+
+            var firstUnder = LiveElementReader.FromPoint(pts[0].X, pts[0].Y);
+            var firstTop = firstUnder?.TopWindow ?? LiveElementReader.RootWindowAt(pts[0].X, pts[0].Y);
+            var from = WindowEnumerator.GetWindowInfo(firstTop, config) ?? WindowEnumerator.GetForegroundWindowInfo(config);
+            var cache = new Dictionary<nint, WindowInfo?>();
+            var refusal = CheckPathSafety(
+                pts,
+                (px, py) =>
+                {
+                    var h = LiveElementReader.RootWindowAt(px, py);
+                    if (h == nint.Zero) return null;
+                    if (!cache.TryGetValue(h, out var cached))
+                        cache[h] = cached = WindowEnumerator.GetWindowInfo(h, config);
+                    return cached;
+                },
+                IsOwnWindow,
+                blockElevated: !IsCurrentProcessElevated());
+            if (refusal is not null)
+                return Target.Refuse("hard_blocked", refusal, firstUnder?.Node, from);
+
+            var lastUnder = LiveElementReader.FromPoint(pts[^1].X, pts[^1].Y);
+            if (lastUnder is not null && RiskPolicyEngine.IsPasswordTarget(lastUnder.Node))
+                return Target.Refuse("hard_blocked", $"Hard-blocked: '{lastUnder.Node.Name}' is a password or secret field.", lastUnder.Node, from);
+
+            return new Target(firstUnder?.Node, from, new ActionContext(DropTarget: lastUnder?.Node));
+        }
+
         if (step.X is int x && step.Y is int y && step.Kind is not (ActionKind.Scroll or ActionKind.KeyCombo))
         {
             var under = LiveElementReader.FromPoint(x, y);
@@ -764,7 +795,7 @@ public sealed partial class InputExecutor
     {
         // "Press Send" is something else in another program.
         if (IsInputMutation(step.Kind) && target.Window is { IsPrivacyExcluded: false, ProcessName.Length: > 0 } window) step = step with { Program = window.ProcessName };
-        if (target.Element is { } el && (el.Name.Length > 0 || el.AutomationId is not null) && step.Kind is not ActionKind.Drag)
+        if (target.Element is { } el && (el.Name.Length > 0 || el.AutomationId is not null) && step.Kind is not (ActionKind.Drag or ActionKind.DrawPath))
         {
             var kind = step.Kind switch
             {
@@ -1453,15 +1484,64 @@ public sealed partial class InputExecutor
                     return InputBlocked(index, step.Kind);
                 try
                 {
-                    await Task.Delay(30, ct);
-                    MoveMouseAbsolute(step.ToX.Value, step.ToY.Value);
-                    await Task.Delay(30, ct);
+                    await Task.Delay(16, ct);
+                    const int dragSteps = 7;
+                    for (var s = 1; s <= dragSteps; s++)
+                    {
+                        if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
+                        var ix = step.X.Value + (int)Math.Round((step.ToX.Value - step.X.Value) * (s / (double)dragSteps));
+                        var iy = step.Y.Value + (int)Math.Round((step.ToY.Value - step.Y.Value) * (s / (double)dragSteps));
+                        if (!MoveMouseAbsolute(ix, iy))
+                            return InputBlocked(index, step.Kind);
+                        await Task.Delay(7, ct);
+                    }
+                    await Task.Delay(16, ct);
                 }
                 finally
                 {
                     SendMouseButton(NativeMethods.MOUSEEVENTF_LEFTUP);
                 }
                 return new ActionStepOutcome(index, step.Kind, true, false, false, "ok");
+            }
+
+            case ActionKind.DrawPath:
+            {
+                if (step.Points is not { Count: >= 2 and <= 64 } pts)
+                    return new ActionStepOutcome(index, step.Kind, false, false, false, "invalid_args", "DrawPath requires between 2 and 64 points.");
+
+                if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
+                if (target.Window is not null && LiveElementReader.RootWindowAt(pts[0].X, pts[0].Y) is var startWin && startWin != nint.Zero && startWin.ToInt64() != target.Window.Handle)
+                    return new ActionStepOutcome(index, step.Kind, false, false, false, "covered", $"Nothing drawn: another window came in front of '{target.Window.Title}'.");
+
+                if (!MoveMouseAbsolute(pts[0].X, pts[0].Y) || !SendMouseButton(NativeMethods.MOUSEEVENTF_LEFTDOWN))
+                    return InputBlocked(index, step.Kind);
+                try
+                {
+                    await Task.Delay(16, ct);
+                    var stepIndex = 0;
+                    foreach (var pt in InterpolatePath(pts).Skip(1))
+                    {
+                        if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
+                        var midWin = LiveElementReader.RootWindowAt(pt.X, pt.Y);
+                        if (target.Window is not null && midWin != nint.Zero && midWin.ToInt64() != target.Window.Handle)
+                        {
+                            var other = WindowEnumerator.GetWindowInfo(midWin, config);
+                            if (other is { IsPrivacyExcluded: true } or { IsElevated: true } || (other is not null && IsOwnWindow?.Invoke(other) == true))
+                                return new ActionStepOutcome(index, step.Kind, false, false, true, "hard_blocked", $"Stopped drawing: '{other.Title}' is a window Windfall keeps its hands off.");
+                            return new ActionStepOutcome(index, step.Kind, false, false, false, "covered", $"Stopped drawing: another window came in front of '{target.Window.Title}'.");
+                        }
+                        if (!MoveMouseAbsolute(pt.X, pt.Y))
+                            return InputBlocked(index, step.Kind);
+                        if (++stepIndex % 2 == 0)
+                            await Task.Delay(1, ct);
+                    }
+                    await Task.Delay(16, ct);
+                }
+                finally
+                {
+                    SendMouseButton(NativeMethods.MOUSEEVENTF_LEFTUP);
+                }
+                return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Drew path through {pts.Count} points.");
             }
 
             case ActionKind.FocusWindow:
@@ -2349,6 +2429,42 @@ public sealed partial class InputExecutor
                 return p + ".exe";
         }
 
+        return null;
+    }
+
+    internal static IEnumerable<ScreenPoint> InterpolatePath(IReadOnlyList<ScreenPoint> pts)
+    {
+        if (pts.Count == 0) yield break;
+        yield return pts[0];
+        for (var p = 1; p < pts.Count; p++)
+        {
+            var fromPt = pts[p - 1];
+            var toPt = pts[p];
+            var dist = Math.Sqrt(Math.Pow(toPt.X - fromPt.X, 2) + Math.Pow(toPt.Y - fromPt.Y, 2));
+            var subSteps = Math.Clamp((int)Math.Ceiling(dist / 12.0), 1, 8);
+            for (var s = 1; s <= subSteps; s++)
+            {
+                var ix = fromPt.X + (int)Math.Round((toPt.X - fromPt.X) * (s / (double)subSteps));
+                var iy = fromPt.Y + (int)Math.Round((toPt.Y - fromPt.Y) * (s / (double)subSteps));
+                yield return new ScreenPoint(ix, iy);
+            }
+        }
+    }
+
+    internal static string? CheckPathSafety(
+        IReadOnlyList<ScreenPoint> pts,
+        Func<int, int, WindowInfo?> windowAt,
+        Func<WindowInfo, bool>? isOwnWindow,
+        bool blockElevated = true)
+    {
+        var checkedHandles = new HashSet<long>();
+        foreach (var p in InterpolatePath(pts))
+        {
+            var win = windowAt(p.X, p.Y);
+            if (win is null || !checkedHandles.Add(win.Handle)) continue;
+            if (win.IsPrivacyExcluded || (blockElevated && win.IsElevated) || isOwnWindow?.Invoke(win) == true)
+                return $"Nothing drawn: '{win.Title}' is a window Windfall keeps its hands off.";
+        }
         return null;
     }
 

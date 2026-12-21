@@ -37,6 +37,7 @@ public static partial class PlainWords
             case ActionKind.KeyCombo: return pack.Yes.Press;
             case ActionKind.OpenUrl or ActionKind.LaunchApp or ActionKind.OpenOrFocusApp: return pack.Yes.Open;
             case ActionKind.Drag: return pack.Yes.Drop;
+            case ActionKind.DrawPath: return pack.Yes.GoAhead;
             case ActionKind.Scroll or ActionKind.FocusWindow or ActionKind.SnapWindow: return pack.Yes.GoAhead;
         }
         var name = (element is { Name.Length: > 0 } ? element.Name : step.TargetName ?? string.Empty).Trim();
@@ -140,7 +141,7 @@ public static partial class PlainWords
             ActionKind.LaunchApp or ActionKind.OpenOrFocusApp => QuestionWords.Format(pack.Ask.Open, Short(AppName(step, pack.ThisProgram), 80)),
             ActionKind.DoubleClickId or ActionKind.DoubleClickXy => name is null ? QuestionWords.Format(pack.Ask.DoubleClickHere, place) : QuestionWords.Format(pack.Ask.DoubleClick, Short(name, 50), place),
             ActionKind.RightClickId or ActionKind.RightClickXy => name is null ? QuestionWords.Format(pack.Ask.RightClickHere, place) : QuestionWords.Format(pack.Ask.RightClick, Short(name, 50), place),
-            ActionKind.Drag => QuestionWords.Format(pack.Ask.Drag, place),
+            ActionKind.Drag or ActionKind.DrawPath => QuestionWords.Format(pack.Ask.Drag, place),
             ActionKind.HoverId or ActionKind.HoverXy => name is null ? QuestionWords.Format(pack.Ask.PointHere, place) : QuestionWords.Format(pack.Ask.PointAt, Short(name, 50), place),
             ActionKind.Scroll => QuestionWords.Format(pack.Ask.Scroll, place),
             ActionKind.FocusWindow => pack.Ask.SwitchWindow,

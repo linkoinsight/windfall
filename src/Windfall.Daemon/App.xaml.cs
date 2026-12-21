@@ -1271,6 +1271,23 @@ public partial class App : Application, ISettingsHost
                     return new IpcResponse(req.Id, true, new JsonObject { ["voiceSessionActive"] = _voice.IsSessionActive });
                 }
 
+                case IpcMethods.SessionControl:
+                    return await RunSessionControlAsync(
+                        req.Id,
+                        req.Params,
+                        isVoiceActive: () => _voice.IsSessionActive,
+                        startVoiceAsync: () => _voice.StartSessionAsync(),
+                        stopVoice: () => _voice.StopSession(),
+                        keepVoiceAwake: () => _voice.KeepAwake(),
+                        captureTarget: CaptureDictationTarget,
+                        startDictation: _dictation.Start,
+                        stopDictation: () => _dictation.Stop(),
+                        isDictating: () => _dictation.IsActive,
+                        dictateInitialAsync: text => DictateChunkAsync(text, Stopwatch.StartNew()),
+                        resetUi: () => { _visualState = RestingState; Say(Face.Rest); },
+                        showDictationStopped: () => StopDictation("Stopped dictating"),
+                        showDictating: () => Say(Face.Listening, "Dictating — say “stop” to finish"));
+
                 case IpcMethods.MacroList:
                 {
                     return new IpcResponse(req.Id, true, new JsonArray([.. _macros.ListAll().Select(ToTell)]));
@@ -1357,6 +1374,84 @@ public partial class App : Application, ISettingsHost
             if (ex is not OperationCanceledException && Interlocked.Exchange(ref _lastToolFailure, failure) != failure)
                 _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "tool_failed", _safetyMode.ToString(), "", "", req.Method, false, ex.GetType().Name));
             return new IpcResponse(req.Id, false, null, ex.Message);
+        }
+    }
+
+    internal static async Task<IpcResponse> RunSessionControlAsync(
+        string id,
+        JsonNode? @params,
+        Func<bool> isVoiceActive,
+        Func<Task> startVoiceAsync,
+        Action stopVoice,
+        Action keepVoiceAwake,
+        Func<DictationTarget?> captureTarget,
+        Func<DictationTarget?, bool> startDictation,
+        Func<bool> stopDictation,
+        Func<bool> isDictating,
+        Func<string, Task> dictateInitialAsync,
+        Action resetUi,
+        Action showDictationStopped,
+        Action showDictating)
+    {
+        var action = @params?["action"]?.GetValue<string>()?.Trim().ToLowerInvariant();
+        switch (action)
+        {
+            case "stop_listening":
+            case "sleep":
+            {
+                var wasDictating = stopDictation();
+                var wasActive = isVoiceActive();
+                stopVoice();
+                if (wasDictating && !wasActive) resetUi();
+                return new IpcResponse(id, true, new JsonObject
+                {
+                    ["action"] = action,
+                    ["voiceSessionActive"] = isVoiceActive(),
+                    ["dictating"] = false
+                });
+            }
+
+            case "stop_dictation":
+                showDictationStopped();
+                return new IpcResponse(id, true, new JsonObject
+                {
+                    ["action"] = "stop_dictation",
+                    ["voiceSessionActive"] = isVoiceActive(),
+                    ["dictating"] = false
+                });
+
+            case "start_dictation":
+            {
+                var target = captureTarget();
+                if (!startDictation(target))
+                    return new IpcResponse(id, false, null, "No editable text field is focused (or the target is protected by Privacy Shield). Focus an editable field first.");
+
+                if (!isVoiceActive())
+                    await startVoiceAsync();
+
+                if (!isVoiceActive())
+                {
+                    stopDictation();
+                    return new IpcResponse(id, false, null, "Could not start the microphone. Try pressing Ctrl+Space or checking microphone permissions.");
+                }
+
+                keepVoiceAwake();
+                if (@params?["initialText"]?.GetValue<string>() is { Length: > 0 } initial && !string.IsNullOrWhiteSpace(initial))
+                    await dictateInitialAsync(initial);
+                if (isDictating())
+                    showDictating();
+
+                return new IpcResponse(id, true, new JsonObject
+                {
+                    ["action"] = "start_dictation",
+                    ["voiceSessionActive"] = isVoiceActive(),
+                    ["dictating"] = isDictating(),
+                    ["targetName"] = target?.Name ?? ""
+                });
+            }
+
+            default:
+                return new IpcResponse(id, false, null, $"Unknown session action '{action}'.");
         }
     }
 

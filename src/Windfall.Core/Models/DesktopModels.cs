@@ -2,6 +2,8 @@ using System.Text.Json.Serialization;
 
 namespace Windfall.Core.Models;
 
+public readonly record struct ScreenPoint(int X, int Y);
+
 public readonly record struct ScreenRect(int X, int Y, int Width, int Height)
 {
     public int Right => X + Width;
@@ -163,6 +165,7 @@ public enum ActionKind
     KeyCombo,
     Scroll,
     Drag,
+    DrawPath,
     FocusWindow,
     OpenOrFocusApp,
     OpenUrl,
@@ -195,7 +198,9 @@ public sealed record ActionStep(
     // The program it was done in, for a step in a saved routine. It is done there and nowhere else.
     string? Program = null,
     // Up to 5000 ms to wait mid-batch for a named control (TargetName without ElementId) to appear before judging and acting.
-    int? WaitMs = null)
+    int? WaitMs = null,
+    // 2 to 64 screen coordinates for DrawPath (smooth multi-point stroke or shape).
+    IReadOnlyList<ScreenPoint>? Points = null)
 {
     [JsonIgnore]
     public string EffectiveText => Text ?? Value ?? Url ?? string.Empty;
