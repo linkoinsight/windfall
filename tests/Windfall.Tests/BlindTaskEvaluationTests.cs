@@ -400,7 +400,7 @@ public sealed class BlindTaskEvaluationTests
                     ShowActivated = false,
                     ShowInTaskbar = false,
                     WindowStartupLocation = WindowStartupLocation.Manual,
-                    Left = 60,
+                    Left = 640,
                     Top = 60
                 };
                 _window.ContentRendered += (_, _) =>
