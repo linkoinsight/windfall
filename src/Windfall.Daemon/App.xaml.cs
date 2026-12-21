@@ -101,6 +101,7 @@ public partial class App : Application, ISettingsHost
 
     // What the assistant is working on just now. Each request has one of its own, so that one that ends late does not take away the next one's.
     private sealed record Work(string Text);
+    private sealed record RoutineRescue(MacroDefinition Routine, string Name, int RecordedBeforeRescue);
     private Work? _work;
     private CancellationTokenSource? _routine;
 
@@ -530,9 +531,11 @@ public partial class App : Application, ISettingsHost
             if (now is { ActiveWindow: not { IsPrivacyExcluded: true } })
             {
                 // Programs change. The assistant sees what is there now, and finds another way for the rest.
+                // Never overwrite the saved routine silently; record how many steps ran before the rescue so we can ask afterwards.
                 var well = came.Outcomes.TakeWhile(o => o.Executed).Count();
                 int? unsure = came.Outcomes[^1] is { Status: "window_gone" } or { Executed: true, Verified: false } ? came.Outcomes.Count - 1 : null;
-                await AskAssistantAsync(said, now, AssistantPrompt.Rest(name, steps, well, came.Summary, unsure));
+                var rescue = new RoutineRescue(routine, name, _macros.LastSteps(isAskedFor: false).Count);
+                await AskAssistantAsync(said, now, AssistantPrompt.Rest(name, steps, well, came.Summary, unsure), rescue);
             }
             else Finish(came, name, byVoice: true);
         }
@@ -581,10 +584,36 @@ public partial class App : Application, ISettingsHost
         RoutinesChanged();
     }
 
+    private void SaveHealedRoutine(MacroDefinition before, string phrase, IReadOnlyList<ActionStep> steps)
+    {
+        MacroDefinition? saved;
+        try { saved = _macros.UpdateIfUnchanged(before, steps, PlainWords.Steps(steps)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Say(Face.Trouble, "The routine could not be saved. Try again."); return; }
+        if (saved is null)
+        {
+            Say(Face.Notice, "The routine has been changed since, and is left as it is");
+            return;
+        }
+        _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "routine_updated", _safetyMode.ToString(), "", "", phrase, true));
+        _visualState = RestingState;
+        _voice.KeepAwake();
+        Say(Face.Done, $"Updated “{phrase}”. The new steps will be used next time.", ("Undo", () =>
+        {
+            try
+            {
+                if (!_macros.TakeBack(saved, before)) Say(Face.Notice, "The routine has been changed since, and is left as it is");
+                else Say(Face.Done, "The old routine is back");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Say(Face.Trouble, "That could not be undone. Try again in the settings, under Saved routines."); }
+            RoutinesChanged();
+        }));
+        RoutinesChanged();
+    }
+
     private void RoutinesChanged() => Dispatcher.BeginInvoke(() => _routinesWindow?.Refresh());
 
     /// <param name="more">What the assistant has to know besides, such as how far a routine came.</param>
-    private async Task AskAssistantAsync(string said, WorldSnapshot world, string? more = null)
+    private async Task AskAssistantAsync(string said, WorldSnapshot world, string? more = null, RoutineRescue? rescue = null)
     {
         var clock = Stopwatch.StartNew();
         var work = new Work(PlainWords.Short(said, 60));
@@ -618,7 +647,7 @@ public partial class App : Application, ISettingsHost
             Log("assistant_answered", true, $"{name}, {thought}{(reply.Acted ? ", acted" : "")}");
             // Something else has been asked since, and that is what the screen is for now.
             if (Interlocked.CompareExchange(ref _work, null, work) != work) return;
-            Show(name, said, reply);
+            Show(name, said, reply, rescue);
         }
         catch (OperationCanceledException)
         {
@@ -646,7 +675,7 @@ public partial class App : Application, ISettingsHost
     }
 
     /// <summary>What came of a request: a tick when something was done, and words when there is something to read.</summary>
-    private void Show(string name, string said, AssistantReply reply)
+    private void Show(string name, string said, AssistantReply reply, RoutineRescue? rescue = null)
     {
         var guiding = _visualState == AgentVisualState.GuideMode;
         // Known before Windfall counts as ready for the answer to it.
@@ -659,6 +688,16 @@ public partial class App : Application, ISettingsHost
         if (guiding || reply.ShowedAnswer) return;
 
         var last = _lastDone;
+        if (rescue is not null && !_saidNo && !_hasAsked && last is { Well: true } &&
+            MacroStore.TryBuildUpdatedSteps(rescue.Routine, _macros.LastSteps(isAskedFor: false), rescue.RecordedBeforeRescue) is { } updated)
+        {
+            // Show the new steps plainly and let the user opt in, never rewriting a saved routine on its own.
+            var headline = $"Finished “{rescue.Name}” another way";
+            var summary = PlainWords.Steps(updated);
+            var body = text.Length > 0 && text.Length <= 140 && !text.Contains('\n') ? $"{text.TrimEnd('.')}. {summary}" : summary;
+            Say(Face.Done, $"{headline}. {body}", ("Save the new way?", () => SaveHealedRoutine(rescue.Routine, rescue.Name, updated)));
+            return;
+        }
         var isShort = text.Length <= 70 && !text.Contains('\n');
         if (text.Length == 0)
         {

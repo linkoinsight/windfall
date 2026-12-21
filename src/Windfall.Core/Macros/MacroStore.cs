@@ -164,6 +164,49 @@ public sealed class MacroStore
         return routine;
     }
 
+    /// <summary>
+    /// Builds an updated step list when an assistant had to finish a stuck routine another way, or null when there is nothing safe and new to offer.
+    /// Never writes to disk: the user decides whether to save the new way.
+    /// </summary>
+    public static IReadOnlyList<ActionStep>? TryBuildUpdatedSteps(
+        MacroDefinition original,
+        IReadOnlyList<ActionStep> recordedForRequest,
+        int recordedBeforeRescue)
+    {
+        // A parameterized routine holds {{placeholders}} that concrete rescue steps would erase.
+        if (original.Parameters.Count > 0) return null;
+        if (recordedBeforeRescue < 0 || recordedForRequest.Count <= recordedBeforeRescue) return null;
+
+        var candidate = recordedForRequest.Select(Portable).ToArray();
+        // A routine refuses nameless screen coordinates on replay, so do not offer steps that would fail next time.
+        if (candidate.Any(s => s.X is not null && s.Kind is not (ActionKind.Scroll or ActionKind.HoverXy))) return null;
+
+        var previous = original.Steps.Select(Portable).ToArray();
+        if (candidate.Length == previous.Length && candidate.SequenceEqual(previous)) return null;
+        return candidate;
+    }
+
+    /// <summary>
+    /// Replaces a routine's steps only if it has not been changed or removed since it ran, and only when the user explicitly chose to save the new way.
+    /// </summary>
+    public MacroDefinition? UpdateIfUnchanged(MacroDefinition original, IReadOnlyList<ActionStep> newSteps, string newDescription)
+    {
+        if (newSteps.Count == 0) return null;
+        lock (_files)
+        {
+            if (ListAll().FirstOrDefault(m => m.Name.Equals(original.Name, StringComparison.OrdinalIgnoreCase)) is not { } now || now.CreatedAtUtc != original.CreatedAtUtc)
+                return null;
+            var updated = now with
+            {
+                Description = newDescription,
+                Steps = [.. newSteps.Select(Portable)],
+                CreatedAtUtc = DateTimeOffset.UtcNow
+            };
+            Write(updated);
+            return updated;
+        }
+    }
+
     private string PathOf(string name) => Path.Combine(_folder, $"{name}.json");
 
     private void Write(MacroDefinition routine)
