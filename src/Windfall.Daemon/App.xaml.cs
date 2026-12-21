@@ -49,6 +49,7 @@ public partial class App : Application, ISettingsHost
     private ScreenCapturer _capturer = null!;
     private RiskPolicyEngine _riskEngine = null!;
     private AuditLogger _audit = null!;
+    private TaskTimingTracker _timings = null!;
     private string? _lastToolFailure;
     private MacroStore _macros = null!;
     private WindfallMemoryStore _memory = null!;
@@ -138,6 +139,7 @@ public partial class App : Application, ISettingsHost
         _capturer = new ScreenCapturer(_registry);
         _riskEngine = new RiskPolicyEngine();
         _audit = new AuditLogger();
+        _timings = new TaskTimingTracker(new TaskTimingLogger());
         _macros = new MacroStore();
         _memory = new WindfallMemoryStore();
         _inputGuard = new GlobalInputGuard(_config.DoubleEscWindowMs, _config.HumanInterruptMouseDeltaPx) { Talk = TalkKeys };
@@ -498,9 +500,14 @@ public partial class App : Application, ISettingsHost
             return;
         }
 
+        var worldRead = TimeSpan.Zero;
         var world = _worldModel.Current;
         if (world.ActiveWindow is null || (DateTimeOffset.UtcNow - world.CapturedAtUtc).TotalSeconds > 4)
+        {
+            var readClock = Stopwatch.StartNew();
             world = _worldModel.ForceRefreshNow();
+            worldRead = readClock.Elapsed;
+        }
 
         // 1. A routine: saving what was just done as one, or doing one that has been saved. A name that does not work can be followed by another one.
         if (SpokenCommands.RoutineName(evt.Transcript) is { } called)
@@ -518,7 +525,11 @@ public partial class App : Application, ISettingsHost
         // 2. Something everyday that needs no model.
         if (LocalIntentRouter.TryMatch(evt.Transcript, world.VisibleWindows, world.ActiveUiTree, _memory, _apps.Current) is { } known)
         {
-            var result = await _executor.ExecuteBatchAsync(new ActionBatchRequest(known.Steps, IntentSummary: known.Description), _safetyMode, _config);
+            using var timing = _timings.BeginTask("fastpath", hasAi: false, initialReading: worldRead);
+            ActionBatchResult result;
+            using (_timings.Measure(TaskTimeKind.WindfallActing))
+                result = await _executor.ExecuteBatchAsync(new ActionBatchRequest(known.Steps, IntentSummary: known.Description), _safetyMode, _config);
+            timing.Complete(result.Succeeded ? "done" : "failed", result.Succeeded);
             _audit.Log(new AuditEntry(
                 DateTimeOffset.UtcNow, "voice_tier1_fastpath", _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "",
                 $"{evt.Transcript} -> {known.Description}", result.Succeeded, $"{clock.ElapsedMilliseconds}ms: {result.Summary}"));
@@ -535,7 +546,7 @@ public partial class App : Application, ISettingsHost
         }
 
         // 4. The assistant.
-        await AskAssistantAsync(evt.Transcript, world);
+        await AskAssistantAsync(evt.Transcript, world, initialReading: worldRead);
     }
 
     private DictationTarget? CaptureDictationTarget() =>
@@ -610,12 +621,25 @@ public partial class App : Application, ISettingsHost
             for (var i = 0; i < 120 && _assistant.IsBusy && !stop.IsCancellationRequested; i++) await Task.Delay(25);
             if (stop.IsCancellationRequested) return;
 
-            var came = await _executor.ExecuteBatchAsync(new ActionBatchRequest(steps, IntentSummary: name, PatienceMs: MacroStore.PatienceMs), _safetyMode, _config, stop.Token);
+            ActionBatchResult came;
+            using (var routineTiming = _timings.BeginTask("routine", hasAi: false))
+            {
+                using (_timings.Measure(TaskTimeKind.WindfallActing))
+                    came = await _executor.ExecuteBatchAsync(new ActionBatchRequest(steps, IntentSummary: name, PatienceMs: MacroStore.PatienceMs), _safetyMode, _config, stop.Token);
+                routineTiming.Complete(came.Succeeded ? "done" : "failed", came.Succeeded);
+            }
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "routine_run", _safetyMode.ToString(), "", "", name, came.Succeeded, $"{clock.ElapsedMilliseconds}ms: {came.Summary}"));
             Interlocked.CompareExchange(ref _work, null, work);
 
             var isStuck = came is { Succeeded: false, InterruptedByHuman: false, EmergencyStopped: false, ConfirmationDenied: false, UacBlocked: false, Outcomes: [.., { Status: not "hard_blocked" }] };
-            var now = isStuck && !stop.IsCancellationRequested && AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is not null ? _worldModel.ForceRefreshNow() : null;
+            var rescueRead = TimeSpan.Zero;
+            WorldSnapshot? now = null;
+            if (isStuck && !stop.IsCancellationRequested && AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is not null)
+            {
+                var readClock = Stopwatch.StartNew();
+                now = _worldModel.ForceRefreshNow();
+                rescueRead = readClock.Elapsed;
+            }
             // It has been stopped, or something else has been asked since, and the screen is for that.
             if (Interlocked.CompareExchange(ref _routine, null, stop) != stop) return;
 
@@ -626,7 +650,7 @@ public partial class App : Application, ISettingsHost
                 var well = came.Outcomes.TakeWhile(o => o.Executed).Count();
                 int? unsure = came.Outcomes[^1] is { Status: "window_gone" } or { Executed: true, Verified: false } ? came.Outcomes.Count - 1 : null;
                 var rescue = new RoutineRescue(routine, name, _macros.LastSteps(isAskedFor: false).Count);
-                await AskAssistantAsync(said, now, AssistantPrompt.Rest(name, steps, well, came.Summary, unsure), rescue);
+                await AskAssistantAsync(said, now, AssistantPrompt.Rest(name, steps, well, came.Summary, unsure), rescue, rescueRead);
             }
             else Finish(came, name, byVoice: true);
         }
@@ -704,11 +728,12 @@ public partial class App : Application, ISettingsHost
     private void RoutinesChanged() => Dispatcher.BeginInvoke(() => _routinesWindow?.Refresh());
 
     /// <param name="more">What the assistant has to know besides, such as how far a routine came.</param>
-    private async Task AskAssistantAsync(string said, WorldSnapshot world, string? more = null, RoutineRescue? rescue = null)
+    private async Task AskAssistantAsync(string said, WorldSnapshot world, string? more = null, RoutineRescue? rescue = null, TimeSpan initialReading = default)
     {
         var clock = Stopwatch.StartNew();
         var work = new Work(PlainWords.Short(said, 60));
         var thought = ThoughtSwitch.For(said, _config.DefaultBrainGear);
+        using var timing = _timings.BeginTask("assistant", thoughtGear: thought.ToString(), hasAi: true, initialReading: initialReading);
 
         AssistantRequest Make()
         {
@@ -723,6 +748,7 @@ public partial class App : Application, ISettingsHost
             // The actions come back seconds later through the pipe. Until then, remember which window the user was talking about.
             _askedIn = world.ActiveWindow is { } asked && asked.ProcessId != Environment.ProcessId ? (asked.Handle, Environment.TickCount64) : null;
 
+            using var reading = _timings.Measure(TaskTimeKind.ReadingScreen);
             // Few controls to read means that what matters is drawn and not described. Of a private window there is nothing to see.
             var controls = world.ActiveUiTree is { Elements.Count: > 0 } tree ? UiTreeFormatter.ToCompactText(tree) : null;
             var picture = world.ActiveWindow is { IsPrivacyExcluded: false } && (Questions.IsAboutLooks(said) || world.ActiveUiTree is not { Elements.Count: >= 6 }) ? Photograph() : null;
@@ -735,6 +761,7 @@ public partial class App : Application, ISettingsHost
         try
         {
             var (name, reply) = await _assistant.AskAsync(Make);
+            timing.Complete("answered", true, assistant: name);
             Log("assistant_answered", true, $"{name}, {thought}{(reply.Acted ? ", acted" : "")}");
             // Something else has been asked since, and that is what the screen is for now.
             if (Interlocked.CompareExchange(ref _work, null, work) != work) return;
@@ -742,6 +769,7 @@ public partial class App : Application, ISettingsHost
         }
         catch (OperationCanceledException)
         {
+            timing.Complete("stopped", false);
             // Whoever stopped it, or asked for something else instead, is already on the screen.
             Log("assistant_stopped", true, "stopped");
             if (Interlocked.CompareExchange(ref _work, null, work) != work || _inputGuard.IsEmergencyStopped || _inputGuard.IsHumanInterrupted) return;
@@ -750,6 +778,7 @@ public partial class App : Application, ISettingsHost
         }
         catch (AssistantProblem ex)
         {
+            timing.Complete("failed", false);
             Log("assistant_failed", false, ex.Message);
             // Without an assistant the work was never begun.
             if (Interlocked.CompareExchange(ref _work, null, work) is { } other && other != work) return;
@@ -852,6 +881,7 @@ public partial class App : Application, ISettingsHost
             : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page)));
         if (!answer.Asked) return false;
         using var _ = ct.Register(() => Dispatcher.BeginInvoke(() => _capsule.Deny(answer.Task)));
+        using var waiting = _timings.MeasureWaitingForUser();
         return await answer.Task;
     }
 
@@ -1070,6 +1100,7 @@ public partial class App : Application, ISettingsHost
 
     private async Task<IpcResponse> HandleIpcRequestAsync(IpcRequest req, CancellationToken ct)
     {
+        using var ipcTiming = _timings.TrackIpc(req.Method);
         try
         {
             switch (req.Method)
@@ -1329,6 +1360,7 @@ public partial class App : Application, ISettingsHost
         _updates?.Dispose();
         _assistant?.Dispose();
         _pipeServer?.Dispose();
+        _timings?.Dispose();
         // It goes when Windfall goes in any case. Given a moment, it saves what the user has signed in to.
         if (_beside is not null) Task.Run(async () => await _beside.DisposeAsync()).Wait(TimeSpan.FromSeconds(3));
         _worldModel?.Dispose();
