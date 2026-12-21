@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using Windfall.Core.Audit;
 using Windfall.Core.Ipc;
 using Windfall.Core.Macros;
@@ -14,6 +16,7 @@ using Windfall.Native.Capture;
 using Windfall.Native.Hooks;
 using Windfall.Native.Input;
 using Windfall.Native.Uia;
+using Windfall.Native.Win32;
 using Xunit;
 
 namespace Windfall.Tests;
@@ -189,12 +192,13 @@ public sealed class ThenLookTests : IDisposable
     [Fact]
     public async Task EarlyStopOnNoVisibleChangeHaltingFollowUp_AutomaticallyReturnsControls()
     {
+        Assert.True(await _window.BringToFrontAsync(waitForStillFrame: true), "LookTestWindow did not become foreground and visually settled.");
         var inertId = Find(Look(), "Händer inget").Id;
 
-        // Step 1 is an inert button (ClickWatch sees no visible change); Step 2 is blind typing, so batch stops early.
+        // Step 1 is an inert button (ClickWatch sees no visible change); Step 2 is a blind key press, so batch stops early.
         var res = await Do(null,
             new ActionStep(ActionKind.InvokeOrClickId, ElementId: inertId, TargetName: "Händer inget"),
-            new ActionStep(ActionKind.TypeText, Text: "skall inte skrivas"));
+            new ActionStep(ActionKind.KeyCombo, Keys: "F13"));
 
         Assert.False(res.Succeeded);
         Assert.Single(res.Outcomes);
@@ -206,7 +210,7 @@ public sealed class ThenLookTests : IDisposable
     [Fact]
     public async Task OpenUrl_AutomaticallyReturnsControlsWhenSameWindowUpdatesTitle()
     {
-        _window.BringToFront();
+        Assert.True(await _window.BringToFrontAsync(), "LookTestWindow did not become foreground and unobstructed.");
         _executor.OpenUrlRunner = (_, _) =>
         {
             _window.SimulateNavigation("Exempelsida — Öppnad", showSecondView: true);
@@ -217,6 +221,7 @@ public sealed class ThenLookTests : IDisposable
 
         Assert.True(res.Succeeded, res.Summary);
         Assert.NotNull(res.Appeared);
+        Assert.False(res.Appeared!.StartsWith("New window:", StringComparison.Ordinal));
         Assert.Contains("Exempelsida — Öppnad", res.Appeared);
         Assert.Contains("Slutför steg", res.Appeared);
 
@@ -228,7 +233,7 @@ public sealed class ThenLookTests : IDisposable
     [Fact]
     public async Task OpenUrl_AutomaticallyReturnsNewWindowControlsWhenAnotherWindowComesInFront()
     {
-        _window.BringToFront();
+        Assert.True(await _window.BringToFrontAsync(), "LookTestWindow did not become foreground and unobstructed.");
         _executor.OpenUrlRunner = (_, _) =>
         {
             _window.OpenBrowserLikeWindow("Sökresultat — Webb");
@@ -246,7 +251,7 @@ public sealed class ThenLookTests : IDisposable
     [Fact]
     public async Task PrivacyShieldWindow_NeverLeaksViaThenLookOrOpenUrlOrEarlyStop()
     {
-        _window.BringToFront();
+        Assert.True(await _window.BringToFrontAsync(), "LookTestWindow did not become foreground and unobstructed.");
         _executor.OpenUrlRunner = (_, _) =>
         {
             _window.OpenBrowserLikeWindow("InPrivate — Hemlig bank");
@@ -313,6 +318,7 @@ public sealed class ThenLookTests : IDisposable
         {
             _thread = new Thread(() =>
             {
+                NativeMethods.EnablePerMonitorDpiV2();
                 _window = new Window
                 {
                     Title = "Windfall ThenLook Test",
@@ -320,6 +326,9 @@ public sealed class ThenLookTests : IDisposable
                     Height = 360,
                     Left = 100,
                     Top = 100,
+                    ShowActivated = false,
+                    ShowInTaskbar = false,
+                    Topmost = true,
                     WindowStartupLocation = WindowStartupLocation.Manual
                 };
 
@@ -369,7 +378,6 @@ public sealed class ThenLookTests : IDisposable
                 _window.ContentRendered += (_, _) =>
                 {
                     Handle = new WindowInteropHelper(_window).Handle.ToInt64();
-                    _window.Activate();
                     _ready.Set();
                 };
                 _window.Show();
@@ -381,7 +389,41 @@ public sealed class ThenLookTests : IDisposable
             Assert.True(_ready.Wait(TimeSpan.FromSeconds(10)), "LookTestWindow did not open in time.");
         }
 
-        public void BringToFront() => _window.Dispatcher.Invoke(() => { _window.Activate(); _window.Focus(); });
+        public async Task<bool> BringToFrontAsync(bool waitForStillFrame = false)
+        {
+            var hWnd = new nint(Handle);
+            WindowEnumerator.FocusWindow(hWnd);
+            _window.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+
+            var sw = Stopwatch.StartNew();
+            var config = new WindfallConfig();
+            ScreenFrame? lastFrame = null;
+            while (sw.Elapsed < TimeSpan.FromSeconds(2))
+            {
+                if (NativeMethods.GetForegroundWindow().ToInt64() == Handle &&
+                    WindowEnumerator.GetWindowInfo(hWnd, config)?.Bounds is { IsEmpty: false } bounds &&
+                    LiveElementReader.RootWindowAt(bounds.CenterX, bounds.CenterY).ToInt64() == Handle)
+                {
+                    if (!waitForStillFrame)
+                    {
+                        _window.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+                        return true;
+                    }
+
+                    var visible = bounds.Intersect(WindowEnumerator.GetVirtualScreenBounds());
+                    var current = ClickWatch.TryCapture(visible);
+                    if (current is not null && lastFrame is not null && !current.DiffersFrom(lastFrame))
+                        return true;
+                    lastFrame = current;
+                }
+                else
+                {
+                    lastFrame = null;
+                }
+                await Task.Delay(50);
+            }
+            return false;
+        }
 
         public void SimulateNavigation(string newTitle, bool showSecondView) => _window.Dispatcher.Invoke(() =>
         {
@@ -405,6 +447,8 @@ public sealed class ThenLookTests : IDisposable
                 Height = 240,
                 Left = 140,
                 Top = 140,
+                ShowInTaskbar = false,
+                Topmost = true,
                 WindowStartupLocation = WindowStartupLocation.Manual,
                 Content = new StackPanel { Children = { btn } }
             };
