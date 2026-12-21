@@ -14,7 +14,7 @@ public static class UiTreeFormatter
     {
         var sb = new StringBuilder(2048);
         var w = snapshot.TargetWindow;
-        sb.AppendLine($"Window: \"{w.Title}\" | proc={w.ProcessName} | hwnd={w.Handle} | bounds=({w.Bounds.X},{w.Bounds.Y},{w.Bounds.Width}x{w.Bounds.Height}) | elevated={w.IsElevated}");
+        sb.AppendLine($"Window: \"{Truncate(w.Title, 200)}\" | proc={Truncate(w.ProcessName, 80)} | hwnd={w.Handle} | bounds=({w.Bounds.X},{w.Bounds.Y},{w.Bounds.Width}x{w.Bounds.Height}) | elevated={w.IsElevated}");
         sb.AppendLine($"Snapshot: #{snapshot.SnapshotId} | elements={snapshot.Elements.Count} (visited={snapshot.TotalVisited}, truncated={snapshot.Truncated})");
         sb.AppendLine("---");
 

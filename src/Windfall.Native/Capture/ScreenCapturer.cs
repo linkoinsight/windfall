@@ -141,9 +141,13 @@ public sealed class ScreenCapturer
         return bmp;
     }
 
-    private static int ApplyPrivacyShield(Bitmap bitmap, ScreenRect captureBounds, WindfallConfig config)
+    private static int ApplyPrivacyShield(Bitmap bitmap, ScreenRect captureBounds, WindfallConfig config) =>
+        RedactRectangles(bitmap, captureBounds, WindowEnumerator.ListPrivatePlaces(config));
+
+    /// <summary>Blacks out every private rectangle overlapping <paramref name="captureBounds"/> in bitmap-local coordinates (supporting negative-origin monitors).</summary>
+    internal static int RedactRectangles(Bitmap bitmap, ScreenRect captureBounds, IReadOnlyList<ScreenRect> privatePlaces)
     {
-        var places = WindowEnumerator.ListPrivatePlaces(config).Where(p => p.Intersects(captureBounds)).ToArray();
+        var places = privatePlaces.Where(p => p.Intersects(captureBounds)).ToArray();
 
         if (places.Length == 0)
             return 0;

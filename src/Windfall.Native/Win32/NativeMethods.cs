@@ -385,6 +385,9 @@ public static class NativeMethods
     public static extern uint GetDpiForSystem();
 
     [DllImport("user32.dll")]
+    public static extern uint GetDpiForWindow(nint hwnd);
+
+    [DllImport("user32.dll")]
     public static extern bool GetCursorPos(out POINT lpPoint);
 
     [DllImport("user32.dll")]

@@ -1710,11 +1710,18 @@ public sealed partial class InputExecutor
     private static ActionStepOutcome InterruptedOutcome(int index, ActionKind kind) =>
         new(index, kind, false, false, false, "interrupted", "Interrupted before execution.");
 
+    /// <summary>Maps a physical desktop pixel (including negative secondary-monitor coordinates) into Win32 VIRTUALDESK [0..65535] coordinates.</summary>
+    internal static (int NormX, int NormY) NormalizeVirtualMouse(int physicalX, int physicalY, ScreenRect virtualScreen)
+    {
+        var normX = (int)Math.Round((physicalX - virtualScreen.X) * 65535.0 / Math.Max(1, virtualScreen.Width - 1));
+        var normY = (int)Math.Round((physicalY - virtualScreen.Y) * 65535.0 / Math.Max(1, virtualScreen.Height - 1));
+        return (Math.Clamp(normX, 0, 65535), Math.Clamp(normY, 0, 65535));
+    }
+
     private bool MoveMouseAbsolute(int physicalX, int physicalY)
     {
         var virt = WindowEnumerator.GetVirtualScreenBounds();
-        var normX = (int)Math.Round((physicalX - virt.X) * 65535.0 / Math.Max(1, virt.Width - 1));
-        var normY = (int)Math.Round((physicalY - virt.Y) * 65535.0 / Math.Max(1, virt.Height - 1));
+        var (normX, normY) = NormalizeVirtualMouse(physicalX, physicalY, virt);
 
         _guard.UpdateSyntheticMouseAnchor(physicalX, physicalY);
 

@@ -183,8 +183,11 @@ public static class LiveElementReader
         var current = element;
         string? found = null;
         var width = 0.0;
-        // Sizes are in the pixels of the screen, and a dialog has more of those where everything is shown larger.
-        var scale = Math.Max(1, NativeMethods.GetDpiForSystem() / 96.0);
+        // Sizes are in the pixels of the screen the dialog is actually on (e.g. 150% on one monitor, 100% on another).
+        var topWindow = TopWindowOf(element);
+        var dpi = topWindow != nint.Zero ? NativeMethods.GetDpiForWindow(topWindow) : 0;
+        if (dpi == 0) dpi = NativeMethods.GetDpiForSystem();
+        var maxDialogWidth = DialogWidthLimit(dpi);
         for (var i = 0; i < 8; i++)
         {
             var parent = TreeWalker.ControlViewWalker.GetParent(current);
@@ -196,7 +199,7 @@ public static class LiveElementReader
             var bounds = current.Current.BoundingRectangle;
             // "Don't ask again" stands in the same row as the button, and the question itself above them. What is much wider than that
             // row, and wider than dialogs are, is the page behind it.
-            if (found is not null && !isDialog && (type == ControlType.Document || bounds.IsEmpty || bounds.Width > Math.Max(width * 1.35 + 40, WidestDialog * scale))) return found;
+            if (found is not null && !isDialog && (type == ControlType.Document || bounds.IsEmpty || bounds.Width > Math.Max(width * 1.35 + 40, maxDialogWidth))) return found;
 
             var (text, length) = WordsIn(current);
             if (length >= 12 || isDialog)
@@ -208,6 +211,8 @@ public static class LiveElementReader
         }
         return found;
     }, 1500, out inTime);
+
+    internal static double DialogWidthLimit(uint dpi) => WidestDialog * Math.Max(1.0, (dpi == 0 ? 96u : dpi) / 96.0);
 
     private const double WidestDialog = 760;
 
