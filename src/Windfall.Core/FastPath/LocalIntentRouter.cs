@@ -19,6 +19,7 @@ public sealed record LocalFastPathMatch(
 /// </summary>
 public static partial class LocalIntentRouter
 {
+    // Only what people call a program that the Start menu calls something else, and the browsers an address can be opened in. All other programs are found in the Start menu.
     private static readonly Dictionary<string, (string Exec, string ProcessHint, string Display)> AppAliases = new(StringComparer.OrdinalIgnoreCase)
     {
         ["notepad"] = ("notepad.exe", "notepad", "Notepad"),
@@ -35,19 +36,14 @@ public static partial class LocalIntentRouter
         ["utforskaren"] = ("explorer.exe", "explorer", "File Explorer"),
         ["settings"] = ("ms-settings:", "systemsettings", "Settings"),
         ["inställningar"] = ("ms-settings:", "systemsettings", "Settings"),
-        ["paint"] = ("mspaint.exe", "mspaint", "Paint"),
         ["chrome"] = ("chrome.exe", "chrome", "Chrome"),
         ["google chrome"] = ("chrome.exe", "chrome", "Chrome"),
         ["edge"] = ("msedge.exe", "msedge", "Edge"),
         ["microsoft edge"] = ("msedge.exe", "msedge", "Edge"),
         ["browser"] = ("msedge.exe", "msedge", "Edge"),
         ["firefox"] = ("firefox.exe", "firefox", "Firefox"),
-        ["spotify"] = ("spotify.exe", "spotify", "Spotify"),
         ["vscode"] = ("code", "code", "VS Code"),
-        ["vs code"] = ("code", "code", "VS Code"),
-        ["visual studio code"] = ("code", "code", "VS Code"),
-        ["snipping tool"] = ("snippingtool.exe", "snippingtool", "Snipping Tool"),
-        ["task manager"] = ("taskmgr.exe", "taskmgr", "Task Manager")
+        ["vs code"] = ("code", "code", "VS Code")
     };
 
     // Bilingual English <-> Swedish UIA control synonyms for instant zero-token on-screen clicking.
@@ -143,7 +139,8 @@ public static partial class LocalIntentRouter
             if (mem.TryResolveSiteOrUrl(siteRaw, out var resolvedUrl))
             {
                 string? browserExe = null;
-                if (!string.IsNullOrEmpty(browserKey) && AppAliases.TryGetValue(browserKey, out var bAlias))
+                // "The browser" is the one the person uses, whichever that is.
+                if (browserKey is not "" && !browserKey.Equals("browser", StringComparison.OrdinalIgnoreCase) && AppAliases.TryGetValue(browserKey, out var bAlias))
                     browserExe = bAlias.Exec;
 
                 return new LocalFastPathMatch(

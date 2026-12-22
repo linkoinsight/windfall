@@ -60,6 +60,16 @@ public sealed class SpokenLanguageTests
         Assert.Equal(what, LocalIntentRouter.TryMatch(said, [], null, null, Apps)?.Description);
 
     [Theory]
+    [InlineData("Open my browser and go to example.com", null)]      // the one the person uses, whichever that is
+    [InlineData("Open Firefox and go to example.com", "firefox.exe")]
+    [InlineData("Open a new tab and go to example.com", null)]
+    public void AnAddress_OpensInTheBrowserThatWasNamed_AndElseInTheOneInUse(string said, string? browser)
+    {
+        var step = Assert.Single(LocalIntentRouter.TryMatch(said, [], null, null, Apps)!.Steps);
+        Assert.Equal((ActionKind.OpenUrl, browser), (step.Kind, step.AppOrTitle));
+    }
+
+    [Theory]
     [InlineData("öppna Visual Studio")]                        // two of them
     [InlineData("öppna fakturan från november")]
     [InlineData("skriv ett mejl till Anna om mötet")]
