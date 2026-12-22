@@ -238,6 +238,8 @@ public partial class App : Application, ISettingsHost
     {
         _executor.VirtualCursorHandler = (target, _, _) => Dispatcher.BeginInvoke(() => _pointer.PointAt(target));
         _executor.IsOwnWindow = w => w.ProcessId == Environment.ProcessId;
+        LiveElementReader.StandAside = _capsule.StandAside;
+        _executor.StandBack = _capsule.StandBack;
         _executor.QuestionLanguage = () => _spokenLanguage;
         _executor.ConfirmationHandler = (_, _, question, ct) => AskOnScreenAsync(question, ct);
         _executor.StateChangedHandler = (state, text) =>

@@ -58,7 +58,8 @@ public partial class CapsuleWindow : Window
     private Size _becomes;
     private bool _isLooking;
 
-    // The page that is used in the background.
+    private nint _handle;
+    private volatile bool _isAside;
     // The page in the background as it is now, and the one that the question is about.
     private WebView? _live, _about;
     private WebView? _page;
@@ -71,6 +72,7 @@ public partial class CapsuleWindow : Window
         InitializeComponent();
         Look.Dress(this);
         Look.StayOutOfTheWay(this);
+        SourceInitialized += (_, _) => _handle = new WindowInteropHelper(this).Handle;
         _later.Tick += (_, _) => { if (!_pointerOver) { _later.Stop(); Settle(); } };
         _asking.Tick += (_, _) => OnAsking();
         _looking.Tick += (_, _) => LookThrough();
@@ -86,6 +88,32 @@ public partial class CapsuleWindow : Window
     }
 
     public Face Face { get; private set; } = Face.Rest;
+
+    /// <summary>Lets the mouse through to what the capsule covers, for as long as it takes Windfall to press it. Never while the user is asked something.</summary>
+    /// <returns>True when it was in the way and no longer is.</returns>
+    public bool StandAside(nint inTheWay)
+    {
+        if (inTheWay != _handle || _isAside || _question is not null) return false;
+        _isAside = true;
+        LetThrough(true);
+        // A question can have come up meanwhile, and its buttons are for the user.
+        if (_question is null) return true;
+        StandBack();
+        return false;
+    }
+
+    public void StandBack()
+    {
+        if (!_isAside) return;
+        LetThrough(false);
+        _isAside = false;
+    }
+
+    private void LetThrough(bool on)
+    {
+        var style = NativeMethods.GetWindowLong(_handle, NativeMethods.GWL_EXSTYLE);
+        NativeMethods.SetWindowLong(_handle, NativeMethods.GWL_EXSTYLE, on ? style | NativeMethods.WS_EX_TRANSPARENT : style & ~NativeMethods.WS_EX_TRANSPARENT);
+    }
 
     /// <summary>Shows a red accent/border cue while in Full Live mode so users can distinguish it at a glance from Ask mode.</summary>
     public bool IsFullLive
@@ -177,6 +205,7 @@ public partial class CapsuleWindow : Window
         _unread = unread;
         _behind = (Face is Face.Answer or Face.Guide ? Face.Rest : Face, TextNow);
         _question = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        StandBack();
         (_reason, _yes, _cancel, _cancelIn, _serious, _code, _about) = (reason, yes, string.IsNullOrWhiteSpace(cancel) ? "Cancel" : cancel, string.IsNullOrWhiteSpace(cancelIn) ? "Cancels itself in {0} s" : cancelIn, serious, code, about);
         _ending = null;
         _askedAt = _opened = DateTime.UtcNow;

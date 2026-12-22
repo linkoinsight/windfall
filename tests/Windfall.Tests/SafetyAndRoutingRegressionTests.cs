@@ -38,6 +38,17 @@ public sealed class SafetyAndRoutingRegressionTests
     // ---- 1. European checkout, non-checkout and privacy-shield windows --------------------------------------------------------
 
     [Theory]
+    [InlineData("shell:Personal", false)]
+    [InlineData(" shell:downloads", false)]
+    [InlineData("shell:Startup", true)]
+    [InlineData("shell:Personal\\evil.lnk", true)]
+    public void OnesOwnFolders_AreShownWithoutAQuestion(string address, bool asks)
+    {
+        foreach (var step in new[] { new ActionStep(ActionKind.OpenUrl, Url: address), new ActionStep(ActionKind.LaunchApp, AppOrTitle: address) })
+            Assert.Equal(asks, new RiskPolicyEngine().Evaluate(step, null, null, SafetyMode.TieredLive, new WindfallConfig()).RequiresConfirmation);
+    }
+
+    [Theory]
     [InlineData("SJ - Betalning - Microsoft Edge", "msedge")]
     [InlineData("Apotea - Kassan - Google Chrome", "chrome")]
     [InlineData("Klarna - Slutför köp - Microsoft Edge", "msedge")]

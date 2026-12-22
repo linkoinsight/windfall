@@ -114,8 +114,11 @@ public sealed class ScreenCapturer
         // Numbers belong on a picture only when they were read from the window in it.
         if (request.AnnotateSetOfMark && Known(targetWindow, config) is { } snap)
         {
-            annotatedCount = DrawSetOfMark(finalBitmap, sourceBounds, scaleX, scaleY, snap.Elements);
-            numbers = UiTreeFormatter.NumbersInPicture(snap.Elements.Where(e => !e.Bounds.IsEmpty && e.Bounds.Intersects(sourceBounds)));
+            // A number on something that is covered would stand on whatever covers it.
+            var covered = WindowEnumerator.ListCovered(new nint(snap.TargetWindow.Handle));
+            var seen = snap.Elements.Where(e => !e.Bounds.IsEmpty && e.Bounds.Intersects(sourceBounds) && (e.IsOnTop || !covered.Any(c => c.Contains(e.Bounds.CenterX, e.Bounds.CenterY)))).ToArray();
+            annotatedCount = DrawSetOfMark(finalBitmap, sourceBounds, scaleX, scaleY, seen);
+            numbers = UiTreeFormatter.NumbersInPicture(seen);
         }
 
         var jpegBytes = EncodeJpeg(finalBitmap, Math.Clamp(request.JpegQuality, 40, 95));
@@ -144,7 +147,7 @@ public sealed class ScreenCapturer
         var wanted = window?.Handle ?? NativeMethods.GetForegroundWindow().ToInt64();
         var isIt = last is not null && last.TargetWindow.Handle == wanted;
         if (Reader is null) return isIt || window is null ? last : null;
-        if (isIt && DateTimeOffset.UtcNow - last!.CapturedAtUtc < TimeSpan.FromMilliseconds(StillTrueMs)) return last;
+        if (isIt && DateTimeOffset.UtcNow - last!.CapturedAtUtc < TimeSpan.FromMilliseconds(StillTrueMs) && (last.Elements.Any(e => e.IsOnTop) || Islands.MenusOver(new nint(wanted), last.TargetWindow.ProcessId).Count == 0)) return last;
         if (wanted == 0 || WindowEnumerator.GetWindowInfo(new nint(wanted), config) is not { IsPrivacyExcluded: false, IsMinimized: false }) return null;
         // A picture is waited for as it is, so a slow program gets no longer than it gets in the background.
         // Somebody else can have needed the program just then. What was known before is mostly still true, and it is drawn where it is.

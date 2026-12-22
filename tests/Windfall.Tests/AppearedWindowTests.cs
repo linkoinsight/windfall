@@ -83,6 +83,67 @@ public sealed class AppearedWindowTests : IDisposable
     }
 
     [Fact]
+    public void AnOpenMenu_IsToldAboutInsteadOfTheWindowUnderIt()
+    {
+        Assert.False(Look().IsMenuOpen);
+        _window.OpenMenu("Byt namn", "Ta bort");
+        var tree = Look();
+        Assert.True(tree.IsMenuOpen);
+        Assert.False(tree.RanOutOfTime);
+        Assert.Equal("Byt namn", tree.Elements.First(e => e.ControlType == "MenuItem").Name);
+        Assert.DoesNotContain(tree.Elements, e => e.Name == "Stilla");
+        var told = Windfall.Core.Formatting.UiTreeFormatter.FormatWindowControls(tree);
+        Assert.Contains("open on top of the window", told, StringComparison.Ordinal);
+        Assert.Contains("press Escape", told, StringComparison.Ordinal);
+
+        // Who asks for the window under it gets both, and the menu first.
+        var both = _inspector.InspectWindow(_window.Handle, new WindfallConfig(), underMenu: true);
+        Assert.False(both.IsMenuOpen);
+        var names = both.Elements.Select(e => e.Name).ToList();
+        Assert.InRange(names.IndexOf("Ta bort"), 0, names.IndexOf("Stilla") - 1);
+        Assert.Single(names, "Ta bort");
+        Assert.Contains("the window under it", Windfall.Core.Formatting.UiTreeFormatter.FormatWindowControls(both), StringComparison.Ordinal);
+
+        _window.CloseMenu();
+        Assert.Contains(Look().Elements, e => e.Name == "Stilla");
+    }
+
+    [Fact]
+    public async Task WhatIsNamed_IsPressedInTheOpenMenu_AndOtherwiseInTheWindow()
+    {
+        // The window was read before the menu came.
+        Assert.Single(Look().Elements, e => e.Name == "Stilla");
+        _window.OpenMenu("Byt namn", "Stilla");
+        var inMenu = await Do(new ActionStep(ActionKind.ClickSemantic, TargetName: "Stilla", WindowHandle: _window.Handle));
+        // Windows chooses in its own menus with the mouse, which there is none of on a hidden desktop. Where it was going to be chosen says what was meant.
+        Assert.True(inMenu.Succeeded, inMenu.Summary);
+        Assert.InRange(inMenu.Outcomes[0].TargetBounds!.Value.CenterX, 420, 700);
+        Assert.InRange(inMenu.Outcomes[0].TargetBounds!.Value.CenterY, 200, 300);
+        Assert.DoesNotContain("Stilla", _window.PressedSoFar());
+        _window.CloseMenu();
+
+        var inWindow = await Do(new ActionStep(ActionKind.ClickSemantic, TargetName: "Stilla", WindowHandle: _window.Handle));
+        Assert.True(inWindow.Succeeded, inWindow.Summary);
+        Assert.Contains("Stilla", _window.PressedSoFar());
+    }
+
+    [Theory]
+    [InlineData("Popup", true, false, true)]
+    [InlineData("Popup", false, false, false)]
+    [InlineData("Panel", true, false, false)]
+    [InlineData("Panel", true, true, true)]
+    public void WhatAMenuIsWrappedIn_IsLookedInto(string className, bool isEmpty, bool isOnTop, bool expected) =>
+        Assert.Equal(expected, UiTreeInspector.IsWrapping(className, isEmpty ? default : new ScreenRect(1, 1, 50, 50), isOnTop));
+
+    [Theory]
+    [InlineData(ActionKind.RightClickXy, null, true)]
+    [InlineData(ActionKind.KeyCombo, "Shift+F10", true)]
+    [InlineData(ActionKind.KeyCombo, "F10", false)]
+    [InlineData(ActionKind.ClickXy, null, false)]
+    public void AMenuIsWaitedFor_AfterWhatIsThereToOpenOne(ActionKind kind, string? keys, bool expected) =>
+        Assert.Equal(expected, InputExecutor.OpensMenu(new ActionStep(kind, Keys: keys)));
+
+    [Fact]
     public async Task AClickThatOpensATopLevelBorderlessPopup_IsReadAndReadyToPress()
     {
         var flyoutBtn = Find(Look(), "Snabbmeny…").Id;
@@ -246,6 +307,37 @@ public sealed class AppearedWindowTests : IDisposable
         private Window _form = null!;
         private readonly List<string> _pressed = [];
         public long Handle { get; private set; }
+
+        private volatile string? _chosen;
+
+        /// <summary>One of Windows' own menus. It has the thread of the window until something is chosen or it is closed.</summary>
+        public void OpenMenu(params string[] items)
+        {
+            _chosen = null;
+            _form.Dispatcher.BeginInvoke(() =>
+            {
+                var menu = CreatePopupMenu();
+                for (var i = 0; i < items.Length; i++) AppendMenu(menu, 0, i + 1, items[i]);
+                const uint returnsWhatWasChosen = 0x0100;
+                var chosen = TrackPopupMenuEx(menu, returnsWhatWasChosen, 420, 200, new nint(Handle), nint.Zero);
+                DestroyMenu(menu);
+                _chosen = chosen == 0 ? "" : items[chosen - 1];
+            });
+            Assert.True(SpinWait.SpinUntil(() => Islands.MenusOver(new nint(Handle), Environment.ProcessId).Any(Islands.IsMenuWindow), 4000));
+        }
+
+        public void CloseMenu()
+        {
+            const uint cancelMode = 0x001F;
+            SendMessage(new nint(Handle), cancelMode, 0, 0);
+            Assert.True(SpinWait.SpinUntil(() => _chosen is not null, 4000));
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern nint CreatePopupMenu();
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool DestroyMenu(nint menu);
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] private static extern bool AppendMenu(nint menu, uint flags, nint id, string text);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int TrackPopupMenuEx(nint menu, uint flags, int x, int y, nint window, nint around);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern nint SendMessage(nint window, uint message, nint w, nint l);
 
         public MenuTestWindow()
         {

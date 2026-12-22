@@ -104,6 +104,9 @@ public sealed partial class RiskPolicyEngine
 
     private static readonly HashSet<string> OwnFolders = new(StringComparer.OrdinalIgnoreCase) { "shell:Downloads", "shell:Personal", "shell:My Pictures", "shell:My Music", "shell:My Video", "shell:Desktop" };
 
+    /// <summary>Documents, Pictures and the others that everybody has, by what Windows calls them.</summary>
+    public static bool IsOwnFolder(string? address) => address is not null && OwnFolders.Contains(address.Trim());
+
     private static readonly string[] KnownBrowsers = ["chrome", "msedge", "edge", "firefox", "brave", "opera", "vivaldi", "arc"];
 
     private static readonly HashSet<string> ProgramExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -589,7 +592,7 @@ public sealed partial class RiskPolicyEngine
 
     private static (RiskTier Tier, string Reason) ClassifyLaunch(string app, string? called = null)
     {
-        if (OwnFolders.Contains(app))
+        if (IsOwnFolder(app))
             return (RiskTier.Benign, "Shows one of the user's own folders.");
         if (InnerPages.IsWindowsSettings(app))
             return (RiskTier.Benign, "Shows a page in Settings.");
@@ -637,6 +640,8 @@ public sealed partial class RiskPolicyEngine
 
         if (InnerPages.IsWindowsSettings(url))
             return (RiskTier.Benign, "Shows a page in Settings.");
+        if (IsOwnFolder(url))
+            return (RiskTier.Benign, "Shows one of the user's own folders.");
         if (InnerPages.BrowserOf(url) is not null)
             return InnerPages.IsBrowserPage(url) ? (RiskTier.Benign, "Shows one of the browser's own pages.") : (RiskTier.Elevated, "This is a page for those who make the browser. It can do more than show something.");
 

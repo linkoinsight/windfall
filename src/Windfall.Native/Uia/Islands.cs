@@ -108,6 +108,35 @@ internal static class Islands
         return found;
     }
 
+    /// <summary>The kinds of window that Windows shows menus in. As long as one is open, a click beside it only closes it.</summary>
+    public static bool IsMenuWindow(nint popup)
+    {
+        var name = new System.Text.StringBuilder(128);
+        return NativeMethods.GetClassName(popup, name, name.Capacity) > 0 && name.ToString() is "#32768" or "Microsoft.UI.Content.PopupWindowSiteBridge" or "Xaml_WindowedPopupClass";
+    }
+
+    /// <summary>The popups of a window that are large enough to be a menu or a list. A mark for a key or a short hint is lower.</summary>
+    public static IReadOnlyList<nint> MenusOver(nint window, int processId) => [.. PopupsOf(window, processId).Where(IsMenuSized)];
+
+    /// <summary>Everything a program has open that can be a menu, whichever of its windows it says it belongs to. The menu of the desktop belongs to a window nobody sees.</summary>
+    public static IReadOnlyList<nint> MenusOf(int processId)
+    {
+        var found = new List<nint>();
+        NativeMethods.EnumWindows((popup, _) =>
+        {
+            NativeMethods.GetWindowThreadProcessId(popup, out var pid);
+            if ((int)pid != processId || !NativeMethods.IsWindowVisible(popup) ||
+                (NativeMethods.GetWindowLong(popup, NativeMethods.GWL_STYLE) & NativeMethods.WS_CAPTION) == NativeMethods.WS_CAPTION ||
+                (NativeMethods.GetWindowLong(popup, NativeMethods.GWL_EXSTYLE) & NativeMethods.WS_EX_TRANSPARENT) != 0 ||
+                (NativeMethods.DwmGetWindowAttribute(popup, NativeMethods.DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0)) return true;
+            if (IsMenuSized(popup)) found.Add(popup);
+            return true;
+        }, nint.Zero);
+        return found;
+    }
+
+    private static bool IsMenuSized(nint popup) => WindowEnumerator.GetAccurateWindowBounds(popup) is { Width: >= 60, Height: >= 50 };
+
     private static bool IsPopupClass(string className) =>
         className == "#32768" ||
         className.Contains("Popup", StringComparison.OrdinalIgnoreCase) ||

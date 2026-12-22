@@ -90,10 +90,22 @@ public static class LiveElementReader
         return new LiveElement(node.Name.Length > 0 ? node : node with { Name = innermost.Name }, current, top);
     });
 
+    /// <summary>
+    /// Asks a window of Windfall's own to let the mouse through to what lies under it, and says whether it did. The capsule lies over other programs and is in no picture, so
+    /// whoever aims at what it covers can not know that it is there.
+    /// </summary>
+    public static Func<nint, bool>? StandAside { get; set; }
+
     public static nint RootWindowAt(int x, int y)
     {
-        var hWnd = NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = x, Y = y });
-        return hWnd == nint.Zero ? nint.Zero : NativeMethods.GetAncestor(hWnd, NativeMethods.GA_ROOT);
+        var top = At();
+        return top != nint.Zero && StandAside?.Invoke(top) == true ? At() : top;
+
+        nint At()
+        {
+            var hWnd = NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = x, Y = y });
+            return hWnd == nint.Zero ? nint.Zero : NativeMethods.GetAncestor(hWnd, NativeMethods.GA_ROOT);
+        }
     }
 
     /// <summary>The address bar of Edge, Chrome and the browsers built like them, and not a field on the page or in a question.</summary>

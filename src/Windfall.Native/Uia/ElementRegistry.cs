@@ -86,7 +86,8 @@ public sealed class ElementRegistry
         IReadOnlyDictionary<int, string> runtimeKeys,
         bool ranOutOfTime = false,
         IReadOnlyList<OutOfSight>? outOfSight = null,
-        int outOfSightCount = 0)
+        int outOfSightCount = 0,
+        bool isMenuOpen = false)
     {
         lock (_gate)
         {
@@ -132,7 +133,8 @@ public sealed class ElementRegistry
                 Truncated: truncated,
                 RanOutOfTime: ranOutOfTime,
                 OutOfSight: outOfSight,
-                OutOfSightCount: outOfSightCount);
+                OutOfSightCount: outOfSightCount,
+                IsMenuOpen: isMenuOpen);
             _latestSnapshot = snap;
             return snap;
         }

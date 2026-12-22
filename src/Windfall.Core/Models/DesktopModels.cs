@@ -66,6 +66,7 @@ public sealed record WindowInfo(
 }
 
 /// <param name="State">How it is set, where the program says so: on, off, selected, open.</param>
+/// <param name="IsOnTop">It is in a menu, a list or a small window that has come down over the rest of the window.</param>
 public sealed record UiElementNode(
     int Id,
     string ControlType,
@@ -80,7 +81,8 @@ public sealed record UiElementNode(
     int Depth,
     int? ParentId,
     UiaCapabilities Capabilities = UiaCapabilities.None,
-    string? State = null);
+    string? State = null,
+    bool IsOnTop = false);
 
 /// <summary>Something in the window that has to be scrolled to before it can be seen.</summary>
 public sealed record OutOfSight(string ControlType, string Name);
@@ -88,6 +90,7 @@ public sealed record OutOfSight(string ControlType, string Name);
 /// <param name="OutOfSight">The first of what can be scrolled to in the window, in the order it comes there.</param>
 /// <param name="OutOfSightCount">How many there are in all.</param>
 /// <param name="RanOutOfTime">The program was so slow to tell about its controls that only some of them are here.</param>
+/// <param name="IsMenuOpen">A menu is open, and only what is in it is here. The window under it can not be used before the menu is closed.</param>
 public sealed record UiTreeSnapshot(
     long SnapshotId,
     DateTimeOffset CapturedAtUtc,
@@ -97,7 +100,8 @@ public sealed record UiTreeSnapshot(
     bool Truncated,
     bool RanOutOfTime = false,
     IReadOnlyList<OutOfSight>? OutOfSight = null,
-    int OutOfSightCount = 0);
+    int OutOfSightCount = 0,
+    bool IsMenuOpen = false);
 
 public sealed record FocusedInputInfo(
     string ControlType,

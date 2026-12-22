@@ -34,6 +34,7 @@ public static class UiTreeFormatter
         var w = snapshot.TargetWindow;
         sb.AppendLine($"New window: \"{Truncate(w.Title, 200)}\" | proc={Truncate(w.ProcessName, 80)} | hwnd={w.Handle} | bounds=({w.Bounds.X},{w.Bounds.Y},{w.Bounds.Width}x{w.Bounds.Height}) | elevated={w.IsElevated}");
         AppendElements(sb, snapshot.Elements, maxElements, snapshot.Truncated, snapshot.RanOutOfTime);
+        if (snapshot.IsMenuOpen) sb.AppendLine(MenuIsOpen);
         AppendOutOfSight(sb, snapshot, 15);
         return sb.ToString().TrimEnd();
     }
@@ -54,6 +55,7 @@ public static class UiTreeFormatter
         var w = snapshot.TargetWindow;
         sb.AppendLine($"{header}: \"{Truncate(w.Title, 200)}\" | proc={Truncate(w.ProcessName, 80)} | hwnd={w.Handle} | bounds=({w.Bounds.X},{w.Bounds.Y},{w.Bounds.Width}x{w.Bounds.Height}) | elevated={w.IsElevated}");
         AppendElements(sb, snapshot.Elements, maxElements, snapshot.Truncated, snapshot.RanOutOfTime);
+        if (snapshot.IsMenuOpen) sb.AppendLine(MenuIsOpen);
         AppendOutOfSight(sb, snapshot, 15);
         return sb.ToString().TrimEnd();
     }
@@ -66,6 +68,10 @@ public static class UiTreeFormatter
         sb.AppendLine($"out of sight (ClickSemantic with the name scrolls to it): {string.Join(", ", hidden.Take(max).Select(h => $"{h.ControlType} \"{Truncate(h.Name, 60)}\""))}{(more > 0 ? $", and at least {more} more" : "")}");
     }
 
+    internal const string OnTop = "-- open on top of the window (a menu, a list or a small window) --";
+    internal const string MenuIsOpen = "-- the menu is open: choose in it, or press Escape to go back to the window under it --";
+    internal const string Under = "-- the window under it --";
+
     internal const string TooSlow = "... (this program is slow to tell about its controls, so only some of them are here. Look at a picture for the rest, and click by x and y with targetName.)";
 
     private static void AppendElements(StringBuilder sb, IReadOnlyList<UiElementNode> elements, int maxElements, bool truncated, bool ranOutOfTime = false)
@@ -73,7 +79,11 @@ public static class UiTreeFormatter
         var shown = Math.Min(elements.Count, maxElements);
         var twins = Twins(elements);
         for (var i = 0; i < shown; i++)
+        {
+            if (i == 0 && elements[i].IsOnTop) sb.AppendLine(OnTop);
+            else if (i > 0 && elements[i - 1].IsOnTop && !elements[i].IsOnTop) sb.AppendLine(Under);
             AppendElement(sb, elements[i], twins);
+        }
 
         var omitted = elements.Count - shown;
         if (ranOutOfTime)

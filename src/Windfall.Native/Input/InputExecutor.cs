@@ -45,6 +45,9 @@ public sealed partial class InputExecutor
     /// <summary>Tells Windfall's own windows apart, so that no action can press the buttons on them.</summary>
     public Func<WindowInfo, bool>? IsOwnWindow { get; set; }
 
+    /// <summary>Has the window of Windfall's own that stood aside for a press (<see cref="LiveElementReader.StandAside"/>) take the mouse again.</summary>
+    public Action? StandBack { get; set; }
+
     /// <summary>The language the user last spoke, as a two-letter code, so questions appear in that language.</summary>
     public Func<string>? QuestionLanguage { get; set; }
 
@@ -173,6 +176,7 @@ public sealed partial class InputExecutor
         if (request.Steps.Any(s => s.InPicture))
         {
             var (placed, problem) = FromPicture(request.Steps, (LastPicture ?? (() => _capturer?.Last))(), config);
+            StandBack?.Invoke();
             if (problem is not null) return new ActionBatchResult(false, false, false, false, false, 0, problem, []);
             request = request with { Steps = placed };
         }
@@ -348,7 +352,10 @@ public sealed partial class InputExecutor
                     beforeUi = CaptureBeforeUi(step, target, canOpenMenu, config);
                 }
 
+                var menusBefore = OpensMenu(step) && target.Window is { Handle: > 0 } over ? Islands.MenusOf(over.ProcessId) : null;
                 var stepOutcome = await ExecuteSingleStepAsync(i, step, target, i + 1 < request.Steps.Count, outcomes.LastOrDefault(), config, ct);
+                if (menusBefore is not null && stepOutcome.Executed) stepOutcome = await WithMenuAsync(stepOutcome, target.Window!, menusBefore, ct);
+                StandBack?.Invoke();
                 outcomes.Add(stepOutcome);
 
                 if (beforeUi is not null && stepOutcome.Executed)
@@ -439,6 +446,7 @@ public sealed partial class InputExecutor
             // Also when it did not come all the way: what was done was done, and the rest comes in the next round.
             if (executedStepsForRecorder.Count > 0) _macros.RecordSuccessfulSteps(executedStepsForRecorder);
             _guard.EndAgentActionWindow();
+            StandBack?.Invoke();
             GlobalInputGuard.ReleaseAllModifierKeys();
         }
 
@@ -492,6 +500,7 @@ public sealed partial class InputExecutor
     private async Task<bool> AskUserAsync(ActionStep step, RiskDecision decision, Question question, CancellationToken ct)
     {
         _guard.EndAgentActionWindow();
+        StandBack?.Invoke();
         StateChangedHandler?.Invoke(AgentVisualState.AwaitingConfirmation, decision.Reason);
         if (ConfirmationHandler is null)
             return false;
@@ -736,8 +745,9 @@ public sealed partial class InputExecutor
         var maxAttempts = forceRefresh ? 1 : 2;
         for (var attempt = 0; attempt < maxAttempts; attempt++)
         {
-            if (forceRefresh || attempt > 0 || snapshot is null || snapshot.TargetWindow.Handle != wanted)
-                snapshot = _inspector.InspectWindow(wanted, config, maxDepth: 20, maxElements: 220);
+            if (forceRefresh || attempt > 0 || snapshot is null || snapshot.TargetWindow.Handle != wanted || (!snapshot.IsMenuOpen && Islands.MenusOver(new nint(wanted), snapshot.TargetWindow.ProcessId).Any(Islands.IsMenuWindow)))
+                // What is not in the menu that is open can still be in the window under it.
+                snapshot = _inspector.InspectWindow(wanted, config, maxDepth: 20, maxElements: 220, underMenu: attempt > 0 || forceRefresh);
 
             if (snapshot.TargetWindow.IsPrivacyExcluded)
                 return Target.Refuse("hard_blocked", "Nothing done: this window is protected by Privacy Shield.", window: snapshot.TargetWindow);
@@ -847,6 +857,8 @@ public sealed partial class InputExecutor
         var now = ResolveTarget(step, config, exactly);
         if (now.Refusal is not null)
             return now;
+        // What is opened is the same whatever window is in front, and that can be one that was just closing.
+        if (step.Kind is ActionKind.OpenUrl or ActionKind.LaunchApp) return now;
 
         var same = now.Window?.Handle == before.Window?.Handle && SameTitle(now.Window?.Title, before.Window?.Title) &&
                    now.Element?.Name == before.Element?.Name && now.Element?.ControlType == before.Element?.ControlType &&
@@ -1054,6 +1066,27 @@ public sealed partial class InputExecutor
 
         return false;
     }
+
+    /// <summary>Whether the step is there to bring up a menu.</summary>
+    internal static bool OpensMenu(ActionStep step) =>
+        step.Kind is ActionKind.RightClickId or ActionKind.RightClickXy ||
+        (step.Kind == ActionKind.KeyCombo && RiskPolicyEngine.NormalizeKeyCombo(step.Keys ?? "") is "shift+f10" or "apps" or "contextmenu");
+
+    /// <summary>
+    /// A menu can take more than a second to come, and most of all the first. Until then the old window is what there is to see, and the next key goes there.
+    /// </summary>
+    private async Task<ActionStepOutcome> WithMenuAsync(ActionStepOutcome outcome, WindowInfo window, IReadOnlyList<nint> before, CancellationToken ct)
+    {
+        // A page can draw a menu of its own, and that is no window.
+        var hasOwn = UiTreeInspector.IsChromiumOrElectronWindow(new nint(window.Handle), window.ProcessName);
+        if (!await WaitForAsync(() => CheckInterrupted() || Islands.MenusOf(window.ProcessId).Except(before).Any(), hasOwn ? 600 : MenuMs, ct) || CheckInterrupted())
+            return hasOwn || outcome.Verified == false ? outcome : outcome with { Detail = $"{outcome.Detail} No menu has come up." };
+        // It is there before what is in it.
+        await Task.Delay(120, ct);
+        return outcome with { Status = outcome.Verified == false ? "ok" : outcome.Status, Verified = true, Detail = outcome.Kind == ActionKind.KeyCombo ? $"{outcome.Detail} A menu is open." : "A menu is open." };
+    }
+
+    private const int MenuMs = 2500;
 
     internal static bool MaySwitchWindow(ActionStep step) =>
         step.Kind is ActionKind.OpenOrFocusApp or ActionKind.LaunchApp or ActionKind.FocusWindow or ActionKind.OpenUrl;
@@ -1652,9 +1685,9 @@ public sealed partial class InputExecutor
 
                 if (!SendKeyCombo(step.Keys)) return InputBlocked(index, step.Kind);
 
-                // Explorer takes a moment to open the box for a new name. A key that comes before it goes to the list of files instead.
-                if (RiskPolicyEngine.NormalizeKeyCombo(step.Keys) == "f2" && "explorer".Equals(target.Window?.ProcessName, StringComparison.OrdinalIgnoreCase))
-                    await WaitForAsync(() => LiveElementReader.Focused(250)?.Node.ControlType == "Edit", 800, ct);
+                // Explorer takes a moment to open the box for a new name, or to go to the one for where it is. A key that comes before it goes to the list of files instead.
+                if (RiskPolicyEngine.NormalizeKeyCombo(step.Keys) is "f2" or "f3" or "f4" or "ctrl+l" or "alt+d" or "ctrl+f" or "ctrl+e" && "explorer".Equals(target.Window?.ProcessName, StringComparison.OrdinalIgnoreCase))
+                    await WaitForAsync(() => LiveElementReader.Focused(250)?.Node.ControlType == "Edit", 1500, ct);
                 return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Sent {step.Keys} to '{target.Window?.Title}'.");
             }
 
@@ -2391,7 +2424,7 @@ public sealed partial class InputExecutor
 
         // A page in Settings and a new mail are opened by Windows, also when a browser is in front. No browser knows a page in Settings, whatever the step says.
         bool Is(string scheme) => rawUrl.StartsWith(scheme, StringComparison.OrdinalIgnoreCase);
-        if (Is(SettingsPage)) return await LaunchAsync(index, step with { AppOrTitle = rawUrl, TargetName = null }, hasFollowUp, config, ct);
+        if (Is(SettingsPage) || RiskPolicyEngine.IsOwnFolder(rawUrl)) return await LaunchAsync(index, step with { AppOrTitle = rawUrl, TargetName = null }, hasFollowUp, config, ct);
         var browserExe = Is("mailto:") && string.IsNullOrWhiteSpace(step.AppOrTitle) ? null : ResolveBrowserExecutable(step.AppOrTitle, config);
         var before = NativeMethods.GetForegroundWindow();
         var title = WindowEnumerator.GetWindowTitle(before);

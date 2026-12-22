@@ -5,6 +5,7 @@ using Windfall.Core.Formatting;
 using Windfall.Core.Models;
 using Windfall.Daemon.UI;
 using Windfall.Native.Hooks;
+using Windfall.Native.Uia;
 using Windfall.Native.Win32;
 using Xunit;
 
@@ -159,6 +160,37 @@ public sealed class CapsuleOnRealWindowTests
         Assert.True(IsSeen(capsule));
         Click(Find(capsule, "Second"));
         Assert.True(await answer);
+    });
+
+    [Fact]
+    public Task WhatTheCapsuleCovers_CanBePressedByWindfallAndAQuestionIsForTheUser() => OnScreen(async capsule =>
+    {
+        capsule.Say(Face.Working, "Looking for trains");
+        Assert.True(await Until(() => IsSeen(capsule)));
+        var surface = (FrameworkElement)capsule.FindName("Surface");
+        var middle = surface.PointToScreen(new Point(surface.ActualWidth / 2, surface.ActualHeight / 2));
+        var own = new System.Windows.Interop.WindowInteropHelper(capsule).Handle;
+        nint There() => LiveElementReader.RootWindowAt((int)middle.X, (int)middle.Y);
+        Assert.True(await Until(() => There() == own));
+
+        // Another window in the way is not the capsule's to move.
+        Assert.False(capsule.StandAside(own + 1));
+        Assert.Equal(own, There());
+
+        Assert.True(capsule.StandAside(own));
+        Assert.NotEqual(own, There());
+        Assert.False(capsule.StandAside(own));
+        capsule.StandBack();
+        Assert.Equal(own, There());
+
+        // A question takes the mouse at once, and keeps it.
+        Assert.True(capsule.StandAside(own));
+        var answer = capsule.AskAsync("Press “Send” in Outlook?", "It may send something.");
+        Assert.Equal(own, There());
+        Assert.False(capsule.StandAside(own));
+        Assert.Equal(own, There());
+        capsule.Deny();
+        Assert.False(await answer);
     });
 
     [Fact]

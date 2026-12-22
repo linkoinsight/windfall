@@ -65,11 +65,13 @@ public sealed class UiTreeInspector
     private const int LastAnswerMs = 250;
     // An ordinary answer takes less than one, and a few on a slow computer.
     private const int SlowAnswerMs = 40;
+    private const int VerySlowMs = 160;
     private static readonly ConcurrentDictionary<string, int> TooSlow = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<nint, (Task Asking, Reading Reading)> StillAsking = new();
 
     // How long it took the last time a program told all of it. One that needs two seconds and then has said everything is worth them.
     private static readonly ConcurrentDictionary<string, int> LastWhole = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<nint, bool> Steady = new();
 
     internal static int PatienceMs(int timesTooSlow, bool isLookedFor = false, int? lastWholeMs = null) =>
         isLookedFor ? LookingMs : Math.Max(timesTooSlow switch { 0 => ReadingMs, 1 => 900, _ => 400 }, Math.Min((lastWholeMs ?? 0) * 3 / 2, LookingMs));
@@ -118,7 +120,7 @@ public sealed class UiTreeInspector
         /// <param name="isLookedFor">Whether the one who gets it waits for it, whoever began it.</param>
         public Reading AsFarAsItCame(bool isLookedFor)
         {
-            var copy = new Reading(Window, Until, isLookedFor) { RanOut = true, Order = Order };
+            var copy = new Reading(Window, Until, isLookedFor) { RanOut = true, Order = Order, IsMenuOpen = IsMenuOpen };
             lock (Elements)
             {
                 copy.Elements.AddRange(Elements);
@@ -131,6 +133,12 @@ public sealed class UiTreeInspector
         }
         /// <summary>The windows within the window that have been come across.</summary>
         public readonly HashSet<nint> Parts = [];
+        /// <summary>What lay open over the window, and was read before it.</summary>
+        public readonly HashSet<nint> ReadBefore = [];
+        public bool IsOnTop;
+        public bool GoesUnderMenu;
+        /// <summary>Only the open menu was read.</summary>
+        public volatile bool IsMenuOpen;
         /// <summary>What is there and has to be scrolled to.</summary>
         public readonly List<OutOfSight> OutOfSight = [];
         public int OutOfSightCount;
@@ -149,6 +157,10 @@ public sealed class UiTreeInspector
         public ScreenRect? Page;
         /// <summary>So many answers in a row that came at once.</summary>
         public int QuickInARow;
+        /// <summary>The window has been read whole before, and no answer took much longer than the others.</summary>
+        public bool IsSteady;
+        /// <summary>An answer took so long that one about many controls may never come.</summary>
+        public bool IsUneven;
         public int Visited, NextId = 1;
         /// <summary>There was room for no more.</summary>
         public bool IsFull;
@@ -161,8 +173,9 @@ public sealed class UiTreeInspector
     private (long Window, long AtMs) _waitedFor = (0, long.MinValue / 2);
 
     /// <param name="inBackground">Nobody waits for the answer, and a program that is slow is not to be kept busy with it.</param>
-    public UiTreeSnapshot InspectWindow(long? windowHandle, WindfallConfig config, int maxDepth = 20, int maxElements = 220, bool includeNonInteractiveText = false, bool inBackground = false) =>
-        Keep(Read(WindowOf(windowHandle), config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor: !inBackground));
+    /// <param name="underMenu">Reads the window also while a menu is open over it.</param>
+    public UiTreeSnapshot InspectWindow(long? windowHandle, WindfallConfig config, int maxDepth = 20, int maxElements = 220, bool includeNonInteractiveText = false, bool inBackground = false, bool underMenu = false) =>
+        Keep(Read(WindowOf(windowHandle), config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor: !inBackground, underMenu));
 
     /// <summary>
     /// For an assistant, who looks once and believes what it sees. A browser nobody has read for a while tells what is on the page only about a second after it was
@@ -186,7 +199,7 @@ public sealed class UiTreeInspector
     }
 
     private static bool IsPageMissing(Reading reading, nint window) =>
-        reading is { HasPage: false, IsFull: false, GoesDeeper: false, RanOut: false, Window: { IsPrivacyExcluded: false, IsMinimized: false } } && IsChromiumOrElectronWindow(window, reading.Window.ProcessName);
+        reading is { HasPage: false, IsMenuOpen: false, IsFull: false, GoesDeeper: false, RanOut: false, Window: { IsPrivacyExcluded: false, IsMinimized: false } } && IsChromiumOrElectronWindow(window, reading.Window.ProcessName);
 
     private static nint WindowOf(long? handle) => handle is > 0 ? new nint(handle.Value) : NativeMethods.GetForegroundWindow();
 
@@ -205,7 +218,7 @@ public sealed class UiTreeInspector
             // One that nobody waited for can have been finished before a later one began, and still come here after it.
             if (!reading.IsLookedFor && reading.Order < _lastKept) return Nothing(reading);
             _lastKept = Math.Max(_lastKept, reading.Order);
-            return _registry.RegisterSnapshot(reading.Window, elements, live, reading.Visited, reading.IsFull || reading.GoesDeeper || reading.RanOut, keys, reading.RanOut, reading.OutOfSight, reading.OutOfSightCount);
+            return _registry.RegisterSnapshot(reading.Window, elements, live, reading.Visited, reading.IsFull || reading.GoesDeeper || reading.RanOut, keys, reading.RanOut, reading.OutOfSight, reading.OutOfSightCount, reading.IsMenuOpen);
         }
     }
 
@@ -214,7 +227,7 @@ public sealed class UiTreeInspector
 
     private static UiTreeSnapshot Nothing(Reading reading) => new(0, DateTimeOffset.UtcNow, reading.Window, [], reading.Visited, true, RanOutOfTime: true);
 
-    private static Reading Read(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, bool isLookedFor = false)
+    private static Reading Read(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, bool isLookedFor = false, bool underMenu = false)
     {
         var winInfo = WindowEnumerator.GetWindowInfo(hWnd, config)
             ?? new WindowInfo(hWnd.ToInt64(), "Desktop", "explorer", 0, WindowEnumerator.GetVirtualScreenBounds(), true, false, false, false);
@@ -228,7 +241,7 @@ public sealed class UiTreeInspector
         Task asking;
         while (true)
         {
-            var mine = fresh = new Reading(winInfo, Environment.TickCount64 + patience, isLookedFor);
+            var mine = fresh = new Reading(winInfo, Environment.TickCount64 + patience, isLookedFor) { IsSteady = Steady.ContainsKey(hWnd), GoesUnderMenu = underMenu };
             asking = new Task(() => ReadInto(mine, hWnd, config, maxDepth, maxElements, includeNonInteractiveText));
             if (StillAsking.TryAdd(hWnd, (asking, mine))) break;
             // Somebody else is asking it. Two at once only make the line longer, so that one is let finish first, and when it does not answer, what it told by then is what there is.
@@ -270,11 +283,14 @@ public sealed class UiTreeInspector
             TooSlow[winInfo.ProcessName] = slow + 1;
             // It had more than the time it once took. What it needs now is not known.
             LastWhole.TryRemove(winInfo.ProcessName, out _);
+            Steady.TryRemove(hWnd, out _);
         }
-        else
+        else if (!reading.IsMenuOpen)
         {
             var took = Environment.TickCount64 - began;
             LastWhole[winInfo.ProcessName] = (int)took;
+            if (Steady.Count > 200) Steady.Clear();
+            if (fresh.IsUneven) Steady.TryRemove(hWnd, out _); else Steady[hWnd] = true;
             if (took < ReadingMs) TooSlow.TryRemove(winInfo.ProcessName, out _);
         }
         return reading;
@@ -308,9 +324,14 @@ public sealed class UiTreeInspector
                 ? AutomationElement.FromHandle(hWnd)
                 : AutomationElement.RootElement;
 
+            // An open menu is what everybody looks at, and nothing under it can be pressed before it is closed. Last in a long list, or when the time was up, it was never told about.
+            var onTop = OnTopOf(hWnd, config, reading);
+            ReadParts(onTop, maxDepth, maxElements, includeNonInteractiveText, reading, isOnTop: true);
+            reading.IsMenuOpen = !reading.GoesUnderMenu && onTop.Any(Islands.IsMenuWindow) && reading.Elements.Any(e => e.ControlType == "MenuItem");
+            if (reading.IsMenuOpen) return;
             if (root is not null)
                 Walk(root.GetUpdatedCache(InOneCall), 0, null, maxDepth, maxElements, includeNonInteractiveText, reading);
-            ReadWhatWasLeftOut(hWnd, config, maxDepth, maxElements, includeNonInteractiveText, reading);
+            ReadParts(Islands.In(hWnd), maxDepth, maxElements, includeNonInteractiveText, reading);
             TellWhatIsOutOfSight(reading, maxDepth);
         }
         catch
@@ -319,23 +340,28 @@ public sealed class UiTreeInspector
         }
     }
 
-    /// <summary>
-    /// Reads parts that the main window tree leaves out: XAML InputSite islands (taskbar, Quick Settings, WinUI 3)
-    /// and open top-level popup menus or dropdowns belonging to this window.
-    /// </summary>
-    private static void ReadWhatWasLeftOut(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, Reading reading)
+    /// <summary>The menus, lists and small windows that lie open over a window, and the parts they are drawn through.</summary>
+    private static List<nint> OnTopOf(nint hWnd, WindfallConfig config, Reading reading)
     {
-        var extras = new List<nint>(Islands.In(hWnd));
+        var onTop = new List<nint>();
         foreach (var popup in Islands.PopupsOf(hWnd, reading.Window.ProcessId))
         {
             // Never read a popup that belongs to a private window.
             if (WindowEnumerator.GetWindowInfo(popup, config) is { IsPrivacyExcluded: true })
                 continue;
-            extras.Add(popup);
-            extras.AddRange(Islands.In(popup));
+            onTop.Add(popup);
+            onTop.AddRange(Islands.In(popup));
         }
+        return onTop;
+    }
 
-        foreach (var part in extras)
+    /// <summary>
+    /// Reads parts that the main window tree leaves out: XAML InputSite islands (taskbar, Quick Settings, WinUI 3)
+    /// and open top-level popup menus or dropdowns belonging to this window.
+    /// </summary>
+    private static void ReadParts(IReadOnlyList<nint> parts, int maxDepth, int maxElements, bool includeNonInteractiveText, Reading reading, bool isOnTop = false)
+    {
+        foreach (var part in parts)
         {
             if (reading.IsFull) return;
             if (reading.IsTimeUp) { reading.RanOut = true; return; }
@@ -353,9 +379,11 @@ public sealed class UiTreeInspector
                 if (first.RanOut) { reading.RanOut = true; return; }
                 if (first.Elements.Count == 0 || first.Elements.All(e => Same(reading, e) is not null)) continue;
             }
-            var more = new Reading(reading.Window, reading.Until, partOf: reading) { NextId = reading.NextId };
+            var more = new Reading(reading.Window, reading.Until, partOf: reading) { NextId = reading.NextId, IsOnTop = isOnTop, IsSteady = reading.IsSteady };
             Walk(root, 0, null, maxDepth, maxElements - reading.Elements.Count, includeNonInteractiveText, more);
             Add(more, reading);
+            // The window itself can tell about it once more.
+            if (isOnTop && more.Elements.Count > 0) reading.ReadBefore.Add(part);
         }
     }
 
@@ -380,6 +408,7 @@ public sealed class UiTreeInspector
             reading.GoesDeeper |= more.GoesDeeper;
             reading.HasPage |= more.HasPage;
             reading.RanOut |= more.RanOut;
+            reading.IsUneven |= more.IsUneven;
         }
     }
 
@@ -632,7 +661,7 @@ public sealed class UiTreeInspector
         {
             if (depth > 0 && told.NativeWindowHandle is not 0 and var nativeHwnd)
             {
-                if (!Islands.IsShown(new nint(nativeHwnd))) return;
+                if (!Islands.IsShown(new nint(nativeHwnd)) || reading.ReadBefore.Contains(new nint(nativeHwnd))) return;
                 reading.Parts.Add(new nint(nativeHwnd));
             }
 
@@ -642,7 +671,8 @@ public sealed class UiTreeInspector
             {
                 // The lines under an open line in a tree are in it, and can be in view when it has been scrolled past.
                 var isOpenLine = told.ControlType == ControlType.TreeItem && element.GetCachedPropertyValue(ExpandCollapsePattern.ExpandCollapseStateProperty) is ExpandCollapseState.Expanded;
-                var isLargerInside = reading.Page is { } around && CanHoldMoreThanItsSize(NormalizeControlType(told.ControlType), ToScreenRect(told.BoundingRectangle), around) && GoesOnBelow(element, around);
+                var isLargerInside = (reading.Page is { } around && CanHoldMoreThanItsSize(NormalizeControlType(told.ControlType), ToScreenRect(told.BoundingRectangle), around) && GoesOnBelow(element, around)) ||
+                    IsWrapping(told.ClassName, ToScreenRect(told.BoundingRectangle), reading.IsOnTop);
                 if (!isLargerInside && !reading.Window.IsMinimized) reading.LeftForLater.Add((element, depth));
                 if (!isOpenLine && !isLargerInside) return;
                 foreach (var line in WhatIsIn(element, told.ControlType, reading))
@@ -694,7 +724,8 @@ public sealed class UiTreeInspector
                     Depth: depth,
                     ParentId: parentId,
                     Capabilities: caps,
-                    State: isPassword ? null : StateOf(element));
+                    State: isPassword ? null : StateOf(element),
+                    IsOnTop: reading.IsOnTop);
                 // Asked before the lock is taken: whoever has waited long enough must be able to take what there is.
                 var key = LiveElementReader.ToldKey(element);
                 lock (reading.Elements)
@@ -748,6 +779,11 @@ public sealed class UiTreeInspector
     }
 
     /// <summary>
+    /// The newer menus of Windows lie in something called a popup, which has no size and says that it is out of sight, while the menu in it is there for everybody to see.
+    /// </summary>
+    internal static bool IsWrapping(string? className, ScreenRect box, bool isOnTop) => box.IsEmpty && (isOnTop || className == "Popup");
+
+    /// <summary>
     /// In a web page a box need not be as large as what is in it. Many pages lie whole in one that is as high as the window or has no height at all. When the page is
     /// scrolled that box is soon out of sight, and all that is in it is not.
     /// </summary>
@@ -766,7 +802,8 @@ public sealed class UiTreeInspector
     /// <summary>
     /// What is directly in a control. The first and the last are asked for by themselves, which shows how quick the program is. When it is quick all of it comes in one
     /// answer, before anything of it is looked into. From a slow one, and from a list, which can have a hundred thousand rows, they come one at a time, so that there is
-    /// something to tell when the time is up.
+    /// something to tell when the time is up. A window that has been read whole before, at an even pace, is asked for all of it at once: what takes a program time is the way
+    /// from one control to the next, and the way to the first and the last would be gone twice.
     /// </summary>
     private static IEnumerable<AutomationElement> WhatIsIn(AutomationElement element, ControlType kind, Reading reading)
     {
@@ -774,10 +811,10 @@ public sealed class UiTreeInspector
         var isList = kind == ControlType.List || kind == ControlType.DataGrid || kind == ControlType.Table || kind == ControlType.Tree;
         var canBeLong = isList && reading.Page is null;
         AutomationElementCollection? all = null;
-        if (reading.Page is { } page && reading.QuickInARow >= SurelyQuick)
+        if (reading.IsSteady ? !canBeLong && !reading.IsTimeUp : reading.Page is not null && reading.QuickInARow >= SurelyQuick)
         {
             // Of thousands of rows only those in view are asked for.
-            all = isList && element.Cached.BoundingRectangle.Height > page.Height * 6 ? InViewIn(element) : AllIn(element, reading);
+            all = isList && reading.Page is { } page && element.Cached.BoundingRectangle.Height > page.Height * 6 ? InViewIn(element) : AllIn(element, reading);
             if (all is not null)
             {
                 foreach (AutomationElement one in all) yield return one;
@@ -790,7 +827,9 @@ public sealed class UiTreeInspector
         var first = walker.GetFirstChild(element, InOneCall);
         if (first is null) yield break;
         var last = walker.GetLastChild(element, InOneCall);
-        var isQuick = Stopwatch.GetElapsedTime(asked).TotalMilliseconds < SlowAnswerMs;
+        var took = Stopwatch.GetElapsedTime(asked).TotalMilliseconds;
+        var isQuick = took < SlowAnswerMs;
+        if (took > VerySlowMs) reading.IsUneven = true;
         reading.QuickInARow = isQuick ? reading.QuickInARow + 1 : 0;
         if (last is null || Automation.Compare(first, last))
         {
@@ -820,7 +859,9 @@ public sealed class UiTreeInspector
         AutomationElementCollection? all = null;
         try { all = element.GetUpdatedCache(WithWhatIsInIt).CachedChildren; }
         catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or InvalidOperationException) { }
-        if (Stopwatch.GetElapsedTime(asked).TotalMilliseconds > SlowAnswerMs + (2 * (all?.Count ?? 0))) reading.QuickInARow = 0;
+        var took = Stopwatch.GetElapsedTime(asked).TotalMilliseconds;
+        if (took > SlowAnswerMs + (2 * (all?.Count ?? 0))) reading.QuickInARow = 0;
+        if (took > VerySlowMs + (SlowAnswerMs * (all?.Count ?? 0))) (reading.IsUneven, reading.IsSteady) = (true, false);
         return all;
     }
 
@@ -1102,7 +1143,7 @@ public sealed class UiTreeInspector
         return dot >= 0 ? prog[(dot + 1)..] : prog;
     }
 
-    private static bool IsChromiumOrElectronWindow(nint topHwnd, string proc)
+    internal static bool IsChromiumOrElectronWindow(nint topHwnd, string proc)
     {
         if (topHwnd != nint.Zero)
         {

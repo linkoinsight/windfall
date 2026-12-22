@@ -118,6 +118,16 @@ public static class WindowEnumerator
         return over;
     }
 
+    /// <summary>Where a window is covered by something that can be seen and pressed. Windfall's own is in no picture, and clicks go through shadows.</summary>
+    public static IReadOnlyList<ScreenRect> ListCovered(nint window) =>
+        [.. ListOver(window).Where(o => !IsSeenThrough(new nint(o.Window))).Select(o => o.At)];
+
+    private static bool IsSeenThrough(nint hWnd)
+    {
+        NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
+        return pid == Environment.ProcessId || (NativeMethods.GetWindowLong(hWnd, NativeMethods.GWL_EXSTYLE) & NativeMethods.WS_EX_TRANSPARENT) != 0;
+    }
+
     /// <summary>Where on the screen there is something private, also in windows without a title and in the menus and messages that belong to a private window.</summary>
     public static IReadOnlyList<ScreenRect> ListPrivatePlaces(WindfallConfig config)
     {

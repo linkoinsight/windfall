@@ -39,9 +39,21 @@ internal static class RunBox
     {
         if (Field(window) is not { } field || !field.TryGetCurrentPattern(ValuePattern.Pattern, out var value)) return null;
         ((ValuePattern)value).SetValue(command);
+        TellThatItWasWritten(window);
         field.SetFocus();
         return SpinWait.SpinUntil(() => field.Current.HasKeyboardFocus && ((ValuePattern)value).Current.Value == command, 400) ? "written" : null;
     }) is not null;
+
+    /// <summary>
+    /// Where nobody has run anything before, the box comes up empty with its OK switched off, and only what is typed switches it on. Then Enter does nothing, whatever stands there.
+    /// </summary>
+    private static void TellThatItWasWritten(nint window)
+    {
+        const uint command = 0x0111;
+        const int textChanged = 5;
+        if (NativeMethods.GetDlgItem(window, Contents) is var list && list != nint.Zero)
+            NativeMethods.SendMessageTimeout(window, command, (textChanged << 16) | Contents, list, NativeMethods.SMTO_ABORTIFHUNG, 400, out _);
+    }
 
     private static AutomationElement? Field(nint window) =>
         AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
