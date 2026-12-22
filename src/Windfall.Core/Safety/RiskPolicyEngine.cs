@@ -15,7 +15,9 @@ public sealed record ActionContext(
     bool FocusUnknown = false,
     bool NearbyUnknown = false,
     bool IsEnterKnown = false,
-    RunBoxText? RunBox = null);
+    RunBoxText? RunBox = null,
+    IReadOnlyList<string>? SelectedNames = null,
+    int SelectedCount = 0);
 
 /// <summary>What is written in the box that Win+R opens.</summary>
 /// <param name="Text">Null when it cannot be read.</param>
@@ -325,7 +327,7 @@ public sealed partial class RiskPolicyEngine
         element.ControlType.Equals("Document", StringComparison.OrdinalIgnoreCase) &&
         string.Equals(element.AutomationId, "RootWebArea", StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsTextField(UiElementNode? element) => element is not null && TextControls.Contains(element.ControlType) && !IsWebPage(element);
+    public static bool IsTextField(UiElementNode? element) => element is not null && TextControls.Contains(element.ControlType) && !IsWebPage(element);
 
     /// <summary>True when the step sends keys to whatever has the keyboard.</summary>
     public static bool UsesKeyboard(ActionStep step) =>
@@ -486,6 +488,30 @@ public sealed partial class RiskPolicyEngine
         return null;
     }
 
+    internal static string? FormatSelectedForDelete(UiElementNode? focused, IReadOnlyList<string>? selectedNames, int selectedCount)
+    {
+        var names = selectedNames is null
+            ? []
+            : selectedNames
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Select(n => n.Trim())
+                .ToList();
+        var count = Math.Max(selectedCount, names.Count);
+
+        if (count >= 2 && names.Count >= 2)
+            return count <= 3 && names.Count == count
+                ? $"{string.Join(", ", names)} ({count})"
+                : $"{names[0]}, {names[1]}, +{count - 2} ({count})";
+        if (count >= 2 && names.Count == 1)
+            return $"{names[0]}, +{count - 1} ({count})";
+        if (count >= 2)
+            return string.IsNullOrWhiteSpace(focused?.Name) ? $"{count} items" : $"{focused.Name.Trim()}, +{count - 1} ({count})";
+        if (names.Count == 1)
+            return names[0];
+
+        return string.IsNullOrWhiteSpace(focused?.Name) ? null : focused.Name.Trim();
+    }
+
     private static (RiskTier Tier, string Reason)? ClassifyKeys(string keys, WindowInfo? window, ActionContext context)
     {
         var norm = NormalizeKeyCombo(keys);
@@ -505,9 +531,10 @@ public sealed partial class RiskPolicyEngine
         {
             case "delete" when !inTextField:
             case "ctrl+d" when process.Equals("explorer", StringComparison.OrdinalIgnoreCase) && !inTextField:
-                return (RiskTier.Destructive, focused is null
+                var selected = FormatSelectedForDelete(focused, context.SelectedNames, context.SelectedCount);
+                return (RiskTier.Destructive, selected is null
                     ? "Delete removes whatever is selected."
-                    : $"Delete removes what is selected: “{focused.Name}”.");
+                    : $"Delete removes what is selected: “{selected}”.");
 
             case "alt+s" when MailProcesses.Contains(process):
                 return (RiskTier.Elevated, "Alt+S sends the message in this mail program.");

@@ -22,6 +22,47 @@ public static class LiveElementReader
         return el is null ? null : new LiveElement(ReadNode(el), el, TopWindowOf(el));
     }, timeoutMs);
 
+    private sealed record SelectionRead(IReadOnlyList<string> Names, int TotalCount);
+
+    /// <summary>Reads up to the first 3 selected item names and total selection count from the nearest SelectionPattern ancestor.</summary>
+    public static (IReadOnlyList<string> Names, int TotalCount) SelectedItems(AutomationElement? focused, int timeoutMs = 400)
+    {
+        if (focused is null) return (Array.Empty<string>(), 0);
+        var read = Bounded(() =>
+        {
+            var current = focused;
+            for (var i = 0; i < 5 && current is not null; i++)
+            {
+                if (current.TryGetCurrentPattern(SelectionPattern.Pattern, out var pat) && pat is SelectionPattern sp)
+                {
+                    var selected = sp.Current.GetSelection();
+                    if (selected is null || selected.Length == 0)
+                        return new SelectionRead(Array.Empty<string>(), 0);
+
+                    var names = new List<string>(Math.Min(3, selected.Length));
+                    foreach (var item in selected.Take(3))
+                    {
+                        try
+                        {
+                            var info = item.Current;
+                            if (info.IsPassword) continue;
+                            var name = (info.Name ?? string.Empty).Trim();
+                            if (name.Length > 0) names.Add(name);
+                        }
+                        catch
+                        {
+                            // Skip items that disappeared or denied reading.
+                        }
+                    }
+                    return new SelectionRead(names, selected.Length);
+                }
+                current = TreeWalker.ControlViewWalker.GetParent(current);
+            }
+            return new SelectionRead(Array.Empty<string>(), 0);
+        }, timeoutMs);
+        return read is null ? (Array.Empty<string>(), 0) : (read.Names, read.TotalCount);
+    }
+
     /// <summary>The control a click at this point would press: the button itself rather than the text or picture on it.</summary>
     public static LiveElement? FromPoint(int x, int y) => Bounded(() =>
     {

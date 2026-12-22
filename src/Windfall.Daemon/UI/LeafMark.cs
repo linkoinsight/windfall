@@ -33,6 +33,19 @@ public sealed class LeafMark : Viewbox
     private Sign? _sign;
     private long _heardAt;
     private bool _waits;
+    private bool _fullLive;
+
+    /// <summary>Switches active listening/working/leaf accents between green (Ask) and red (Full Live).</summary>
+    public bool IsFullLive
+    {
+        get => _fullLive;
+        set
+        {
+            if (_fullLive == value) return;
+            _fullLive = value;
+            ApplyAccent();
+        }
+    }
 
     public LeafMark()
     {
@@ -74,9 +87,7 @@ public sealed class LeafMark : Viewbox
         _plate.Visibility = _glyph.Visibility = If(sign is Sign.Careful or Sign.Serious or Sign.Wrong);
         _block.Visibility = If(sign == Sign.Paused);
 
-        var leaf = sign == Sign.QuietLeaf ? "Soft" : "Leaf";
-        _blade.SetResourceReference(Shape.FillProperty, leaf);
-        _stem.SetResourceReference(Shape.StrokeProperty, leaf);
+        ApplyAccent();
 
         // A triangle for care, a shield for what cannot be taken back, a disc for what went wrong.
         (_plate.Data, _glyph.Data) = sign switch
@@ -91,6 +102,18 @@ public sealed class LeafMark : Viewbox
         _turn.BeginAnimation(RotateTransform.AngleProperty, sign == Sign.Working && Look.Moves
             ? new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(900)) { RepeatBehavior = RepeatBehavior.Forever } : null);
         Wait(sign == Sign.Listening);
+    }
+
+    private void ApplyAccent()
+    {
+        var accent = _fullLive ? "FullLive" : "Leaf";
+        foreach (var child in _bars.Children)
+            if (child is Rectangle bar) bar.SetResourceReference(Shape.FillProperty, accent);
+        _track.SetResourceReference(Shape.StrokeProperty, accent);
+        _ring.SetResourceReference(Shape.StrokeProperty, accent);
+        var leaf = _sign == Sign.QuietLeaf ? "Soft" : accent;
+        _blade.SetResourceReference(Shape.FillProperty, leaf);
+        _stem.SetResourceReference(Shape.StrokeProperty, leaf);
     }
 
     /// <summary>How loud the voice is, from 0 to 1.</summary>

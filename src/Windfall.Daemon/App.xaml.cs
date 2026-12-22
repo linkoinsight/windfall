@@ -199,7 +199,8 @@ public partial class App : Application, ISettingsHost
             WorkingOn = () => Volatile.Read(ref _work)?.Text,
             StaysOnScreen = _config.KeepLeafOnScreen,
             IsPageFolded = _config.FoldBackgroundPage,
-            Spot = _config.CapsuleAt is [var x, var y] ? new Point(x, y) : null
+            Spot = _config.CapsuleAt is [var x, var y] ? new Point(x, y) : null,
+            IsFullLive = _safetyMode == SafetyMode.FullLive
         };
 
         SetUpTray();
@@ -896,6 +897,8 @@ public partial class App : Application, ISettingsHost
         .SelectMany(root => new[] { "", @"\NonPackaged" }.Select(part => $@"{root}Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone{part}"))
         .Any(key => Registry.GetValue(key, "Value", null) is "Deny");
 
+    private void SyncModeLook() => Dispatcher.BeginInvoke(() => _capsule.IsFullLive = _safetyMode == SafetyMode.FullLive);
+
     // As things are now, which an assistant may have made more careful and the user may have switched off.
     WindfallConfig ISettingsHost.Config => _config with { DefaultSafetyMode = _safetyMode, EnableWakeWord = _config.EnableWakeWord && !_switchedOff };
 
@@ -1025,6 +1028,7 @@ public partial class App : Application, ISettingsHost
         }
 
         _safetyMode = names.Contains(nameof(WindfallConfig.DefaultSafetyMode)) ? _config.DefaultSafetyMode : _safetyMode;
+        SyncModeLook();
         _tts.Enabled = _config.EnableLocalTts;
         if (before.Hotkey != _config.Hotkey && !_shortcutPaused) _inputGuard.Talk = TalkKeys;
         _voice.EndAfterSilence = TimeSpan.FromSeconds(_config.EndSessionAfterSeconds);
@@ -1237,6 +1241,7 @@ public partial class App : Application, ISettingsHost
                     if (newMode > _safetyMode)
                         return new IpcResponse(req.Id, false, null, "Only the user can loosen the safety mode, in Windfall's settings.");
                     _safetyMode = newMode;
+                    SyncModeLook();
                     return new IpcResponse(req.Id, true, new JsonObject { ["mode"] = _safetyMode.ToString() });
                 }
 

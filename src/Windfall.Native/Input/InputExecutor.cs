@@ -555,7 +555,22 @@ public sealed partial class InputExecutor
             Thread.Sleep(80);
             focused = LiveElementReader.Focused();
         }
-        return new Target(null, fg, WithQuestion(new ActionContext(focused?.Node, FocusUnknown: focused is null), focused?.Node, focused?.Handle));
+        var context = new ActionContext(focused?.Node, FocusUnknown: focused is null);
+        if (step.Kind == ActionKind.KeyCombo &&
+            focused is not null &&
+            fg is not { IsPrivacyExcluded: true } &&
+            !RiskPolicyEngine.IsPasswordTarget(focused.Node) &&
+            !RiskPolicyEngine.IsTextField(focused.Node))
+        {
+            var keyNorm = RiskPolicyEngine.NormalizeKeyCombo(step.Keys ?? string.Empty);
+            if (keyNorm == "delete" || (keyNorm == "ctrl+d" && fg?.ProcessName.Equals("explorer", StringComparison.OrdinalIgnoreCase) == true))
+            {
+                var (selectedNames, selectedCount) = LiveElementReader.SelectedItems(focused.Handle);
+                if (selectedCount > 0)
+                    context = context with { SelectedNames = selectedNames, SelectedCount = selectedCount };
+            }
+        }
+        return new Target(null, fg, WithQuestion(context, focused?.Node, focused?.Handle));
     }
 
     private const string NoWindow = "Nothing typed: no window is in front, so nobody can tell where it would end up. Open or focus a window first.";
@@ -748,7 +763,9 @@ public sealed partial class InputExecutor
         var same = now.Window?.Handle == before.Window?.Handle && SameTitle(now.Window?.Title, before.Window?.Title) &&
                    now.Element?.Name == before.Element?.Name && now.Element?.ControlType == before.Element?.ControlType &&
                    now.Context.Focused?.Name == before.Context.Focused?.Name && now.Context.Focused?.ControlType == before.Context.Focused?.ControlType &&
-                   now.Context.DropTarget?.Name == before.Context.DropTarget?.Name && SameTitle(now.Context.NearbyText, before.Context.NearbyText);
+                   now.Context.DropTarget?.Name == before.Context.DropTarget?.Name && SameTitle(now.Context.NearbyText, before.Context.NearbyText) &&
+                   now.Context.SelectedCount == before.Context.SelectedCount &&
+                   (before.Context.SelectedNames ?? []).SequenceEqual(now.Context.SelectedNames ?? [], StringComparer.Ordinal);
         return same ? now : Target.Refuse("changed_while_waiting", "Nothing done: the window changed while the question was open. Ask again.", before.Element, before.Window);
     }
 

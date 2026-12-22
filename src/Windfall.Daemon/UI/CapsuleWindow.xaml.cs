@@ -87,6 +87,20 @@ public partial class CapsuleWindow : Window
 
     public Face Face { get; private set; } = Face.Rest;
 
+    /// <summary>Shows a red accent/border cue while in Full Live mode so users can distinguish it at a glance from Ask mode.</summary>
+    public bool IsFullLive
+    {
+        get => Mark.IsFullLive;
+        set
+        {
+            if (Mark.IsFullLive == value) return;
+            Mark.IsFullLive = value;
+            ApplyModeBorder();
+        }
+    }
+
+    private void ApplyModeBorder() => Surface.SetResourceReference(Border.BorderBrushProperty, Mark.IsFullLive ? "FullLiveEdge" : "Edge");
+
     /// <summary>Whether Windfall is listening, so that the capsule knows what to go back to.</summary>
     public Func<bool>? IsAwake { get; set; }
 
@@ -410,6 +424,7 @@ public partial class CapsuleWindow : Window
         Second.IsEnabled = true;
         Place(face, isCard);
         PlacePage();
+        ApplyModeBorder();
 
         if (appearing) Appear();
     }
