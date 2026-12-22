@@ -274,7 +274,13 @@ public sealed class UiTreeInspector
             else
             {
                 if (isLookedFor) other.Reading.GiveUntil(came + patience);
-                if (!IsDone(other.Asking, other.Reading)) return other.Reading.AsFarAsItCame(isLookedFor);
+                if (!IsDone(other.Asking, other.Reading))
+                {
+                    // It has had its time and is still busy with its last question. Once that is answered the window can be asked anew, which is worth waiting for, and most of
+                    // all when nothing has been told at all.
+                    var soFar = other.Reading.AsFarAsItCame(isLookedFor);
+                    if (!isLookedFor || !other.Asking.Wait((int)Math.Clamp(came + patience - Environment.TickCount64, 0, soFar.Elements.Count > 0 ? AtLeastMs : LookingMs))) return soFar;
+                }
             }
             StillAsking.TryRemove(KeyValuePair.Create(hWnd, other));
             // It can have begun before what was just done, so the window is asked again, in what is left of the time.
