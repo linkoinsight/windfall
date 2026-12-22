@@ -134,7 +134,11 @@ public sealed class DesktopWorldModel : IDisposable
             }
 
             // It was given up half-way, because somebody asked.
-            if (tree is { RanOutOfTime: true } && MakesWay(inBackground)) return true;
+            if (tree is { RanOutOfTime: true } && (MakesWay(inBackground) || tree.SnapshotId == 0))
+            {
+                ScheduleDebouncedRefresh(300);
+                return true;
+            }
 
             // A program that is still busy with the last question is not asked two more.
             var isBusy = !isRead || tree is { RanOutOfTime: true };

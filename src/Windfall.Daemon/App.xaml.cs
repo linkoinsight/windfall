@@ -140,7 +140,7 @@ public partial class App : Application, ISettingsHost
 
         _registry = new ElementRegistry();
         _inspector = new UiTreeInspector(_registry);
-        _worldModel = new DesktopWorldModel(_inspector, () => _config) { IsListening = () => !_voiceWaits };
+        _worldModel = new DesktopWorldModel(_inspector, () => _config) { IsListening = () => _voice.IsSessionActive || (_config.EnableWakeWord && !_switchedOff && !_voiceWaits) };
         _capturer = new ScreenCapturer(_registry) { Reader = _inspector };
         _riskEngine = new RiskPolicyEngine();
         _audit = new AuditLogger();
@@ -209,6 +209,8 @@ public partial class App : Application, ISettingsHost
         SetUpTray();
         WireEvents();
 
+        // An assistant that starts Windfall wants its hands and not its voice. The 650 MB that the voice takes are fetched when the user opens Windfall or talks to it.
+        _voiceWaits = _switchedOff = _config.EnableWakeWord && e.Args.Contains(Program.Quietly) && !SpeechModel.IsBegun;
         _inputGuard.Start();
         _worldModel.Start();
         _pipeServer = new WindfallPipeServer(HandleIpcRequestAsync);
@@ -216,8 +218,6 @@ public partial class App : Application, ISettingsHost
         // For the assistants that start it themselves.
         _ = ToolsProgram.ReadyAsync(AssistantDesk.ToolsFile(AppContext.BaseDirectory));
 
-        // An assistant that starts Windfall wants its hands and not its voice. The 650 MB that the voice takes are fetched when the user opens Windfall or talks to it.
-        _voiceWaits = _switchedOff = _config.EnableWakeWord && e.Args.Contains(Program.Quietly) && !SpeechModel.IsBegun;
         if (_voiceWaits) RefreshTray();
         else if (_config.EnableWakeWord) _ = Task.Run(() => _voice.SetWakeWordEnabledAsync(true));
         else if (!_config.Introduced) Introduce();
@@ -1128,7 +1128,7 @@ public partial class App : Application, ISettingsHost
     private async Task<IpcResponse> HandleIpcRequestAsync(IpcRequest req, CancellationToken ct)
     {
         using var ipcTiming = _timings.TrackIpc(req.Method);
-        using var inUse = req.Method is IpcMethods.ActBatch or IpcMethods.Inspect or IpcMethods.Screenshot ? _worldModel.InUse() : null;
+        using var inUse = req.Method is IpcMethods.ActBatch or IpcMethods.Inspect or IpcMethods.Screenshot or IpcMethods.MacroRun ? _worldModel.InUse() : null;
         try
         {
             switch (req.Method)
@@ -1139,6 +1139,7 @@ public partial class App : Application, ISettingsHost
                 case IpcMethods.GetWorld:
                 {
                     var world = _worldModel.Fresh(req.Params?["forceRefresh"]?.GetValue<bool>() ?? false);
+                    _executor.WindowsWereTold(world.VisibleWindows);
                     return new IpcResponse(req.Id, true, IpcSerializer.ToNode(world));
                 }
 
@@ -1147,6 +1148,7 @@ public partial class App : Application, ISettingsHost
                     var ws = req.Params?["workspacePath"]?.GetValue<string>();
                     var cfg = ConfigLoader.LoadEffective(ws);
                     var windows = WindowEnumerator.ListVisibleWindows(cfg);
+                    _executor.WindowsWereTold(windows);
                     return new IpcResponse(req.Id, true, IpcSerializer.ToNode(windows));
                 }
 

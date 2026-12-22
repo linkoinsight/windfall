@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
+using Windfall.Core.Formatting;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
 using Windfall.Native.Uia;
@@ -23,7 +24,7 @@ public sealed class ScreenCapturer
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, PictureTaken> _sent = new();
 
     /// <summary>The picture that was asked for last, also when it was the same as the one before.</summary>
-    public PictureTaken? Last { get; private set; }
+    public PictureTaken? Last { get; internal set; }
 
     /// <summary>Reads the window again when what is known of it is from before. Numbers from before a page was scrolled would lie beside what they belong to.</summary>
     public UiTreeInspector? Reader { get; init; }
@@ -101,14 +102,18 @@ public sealed class ScreenCapturer
             ? (Bitmap)rawBitmap.Clone()
             : ResizeBitmap(rawBitmap, targetW, targetH);
 
-        Last = _sent[cacheKey] = new PictureTaken(sourceBounds, targetW, targetH, targetWindow?.Handle);
+        var taken = _sent[cacheKey] = new PictureTaken(sourceBounds, targetW, targetH, targetWindow?.Handle, targetWindow is null ? null : WindowEnumerator.ListOver(new nint(targetWindow.Handle)));
+        // Of a private window there is nothing to point at.
+        if (targetWindow is not { IsPrivacyExcluded: true }) Last = taken;
 
         // 4. Optional Set-of-Mark (SoM) numeric overlay tags painted in memory.
         var annotatedCount = 0;
+        string? numbers = null;
         // Numbers belong on a picture only when they were read from the window in it.
         if (request.AnnotateSetOfMark && Known(targetWindow, config) is { } snap)
         {
             annotatedCount = DrawSetOfMark(finalBitmap, sourceBounds, scaleX, scaleY, snap.Elements);
+            numbers = UiTreeFormatter.NumbersInPicture(snap.Elements.Where(e => !e.Bounds.IsEmpty && e.Bounds.Intersects(sourceBounds)));
         }
 
         var jpegBytes = EncodeJpeg(finalBitmap, Math.Clamp(request.JpegQuality, 40, 95));
@@ -125,7 +130,8 @@ public sealed class ScreenCapturer
             HashHex: hashHex,
             RedactedWindowCount: redactedCount,
             AnnotatedElementCount: annotatedCount,
-            TargetWindow: targetWindow);
+            TargetWindow: targetWindow,
+            Numbers: numbers);
     }
 
     private const int StillTrueMs = 400;

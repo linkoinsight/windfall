@@ -102,8 +102,30 @@ public sealed partial class InputExecutor
                 []);
         }
 
-        try { return await RunBatchAsync(request, activeMode, config, ct); }
+        try
+        {
+            _toldWindows ??= [.. WindowEnumerator.ListVisibleWindows(config).Select(w => w.Handle)];
+            var result = await RunBatchAsync(request, activeMode, config, ct);
+            return result with { AlsoOpened = AlsoOpened(WindowEnumerator.ListVisibleWindows(config)) };
+        }
         finally { _turn.Release(); }
+    }
+
+    private HashSet<long>? _toldWindows;
+
+    /// <summary>The assistant has been told which windows there are. Only those that come after are news.</summary>
+    public void WindowsWereTold(IEnumerable<WindowInfo> windows) => _toldWindows = [.. windows.Select(w => w.Handle)];
+
+    /// <summary>
+    /// Windows that have opened since the assistant last heard, and are not in front. Some programs open theirs behind or a second too late, and then the picture shows
+    /// the old window and it looks as if nothing had happened.
+    /// </summary>
+    internal string? AlsoOpened(IReadOnlyList<WindowInfo> now)
+    {
+        var known = _toldWindows ?? [];
+        var came = now.Where(w => !known.Contains(w.Handle) && w is { IsForeground: false, IsMinimized: false, IsPrivacyExcluded: false } && !string.IsNullOrWhiteSpace(w.Title) && w.Title != "PopupHost" && IsOwnWindow?.Invoke(w) != true).Take(4).ToArray();
+        WindowsWereTold(now);
+        return came.Length == 0 ? null : string.Join("; ", came.Select(w => $"\"{PlainWords.Short(w.Title, 80)}\" (windowHandle {w.Handle}), not in front"));
     }
 
     /// <summary>The picture an assistant looks at. Only a test has another one than the last that was taken.</summary>
@@ -113,10 +135,11 @@ public sealed partial class InputExecutor
     /// A picture shows one window, and mostly made smaller. Where something in it is on the screen takes a sum that assistants now and then get wrong, and then they press
     /// something else. Windfall knows what the picture showed.
     /// </summary>
-    internal static (IReadOnlyList<ActionStep> Steps, string? Problem) FromPicture(IReadOnlyList<ActionStep> steps, PictureTaken? picture, WindfallConfig config, Func<long, ScreenRect?>? whereIs = null)
+    internal static (IReadOnlyList<ActionStep> Steps, string? Problem) FromPicture(IReadOnlyList<ActionStep> steps, PictureTaken? picture, WindfallConfig config, Func<long, ScreenRect?>? whereIs = null, Func<ScreenPoint, long>? topAt = null)
     {
         if (picture is null) return (steps, "Nothing done: there is no picture yet for inPicture to go by. Take one with desktop_screenshot.");
         whereIs ??= window => WindowEnumerator.GetWindowInfo(new nint(window), config)?.Bounds;
+        topAt ??= place => LiveElementReader.RootWindowAt(place.X, place.Y).ToInt64();
         if (picture.Window is { } of && whereIs(of) != picture.Of) return (steps, "Nothing done: the window in the latest picture has been moved, made larger or closed since. Take a new picture.");
         var placed = new List<ActionStep>(steps.Count);
         foreach (var step in steps)
@@ -128,6 +151,9 @@ public sealed partial class InputExecutor
             places.AddRange((step.Points ?? []).Select(p => (p.X, p.Y)));
             if (places.Where(p => !picture.Holds(p.X, p.Y)).Take(1).ToArray() is [var beside])
                 return (steps, $"Nothing done: ({beside.X},{beside.Y}) lies outside the latest picture, which is {picture.Width} wide and {picture.Height} high. Give the place as it is in the picture, or leave inPicture out for a place on the screen.");
+            // Something that has come up since is not in the picture, and nobody has looked at it.
+            if (picture is { Window: { } shown, Over: { } over } && places.Select(p => topAt(picture.OnScreen(p.X, p.Y))).Any(top => top != 0 && top != shown && !over.Contains(top)))
+                return (steps, "Nothing done: another window has come up over that place since the latest picture. Take a new picture.");
             var from = step is { X: { } fx, Y: { } fy } ? picture.OnScreen(fx, fy) : (ScreenPoint?)null;
             var to = step is { ToX: { } tx, ToY: { } ty } ? picture.OnScreen(tx, ty) : (ScreenPoint?)null;
             placed.Add(step with { X = from?.X ?? step.X, Y = from?.Y ?? step.Y, ToX = to?.X ?? step.ToX, ToY = to?.Y ?? step.ToY, Points = step.Points?.Select(p => picture.OnScreen(p.X, p.Y)).ToArray(), InPicture = false });
@@ -501,6 +527,8 @@ public sealed partial class InputExecutor
     private (bool InView, int Many) ScrolledTo(ActionStep step, WindowInfo? window, WindfallConfig config, bool exactly)
     {
         if (window is null || step.ElementId is not null || !TakesElement(step.Kind) || step.TargetName is not { Length: > 0 } name) return (false, 0);
+        // In a window that is not to be touched nothing is scrolled either.
+        if (window.IsPrivacyExcluded || (window.IsElevated && !IsCurrentProcessElevated()) || IsOwnWindow?.Invoke(window) == true) return (false, 0);
         var (at, many) = _inspector.BringIntoView(new nint(window.Handle), name, step.ControlType, config, exactly);
         return (at is not null, many);
     }
@@ -586,6 +614,9 @@ public sealed partial class InputExecutor
                 return Target.Refuse("hard_blocked", $"Nothing moved: '{into.Title}' is a window Windfall keeps its hands off.", under?.Node, from);
             return new Target(under?.Node, from, new ActionContext(DropTarget: over?.Node));
         }
+
+        if (step is { Kind: ActionKind.Scroll, WindowHandle: > 0 and var asked })
+            return WindowEnumerator.GetWindowInfo(new nint(asked), config) is { } which ? new Target(null, which, new ActionContext()) : Target.Refuse("window_unknown", $"Nothing scrolled: there is no window with the handle {asked}.");
 
         var fg = WindowEnumerator.GetForegroundWindowInfo(config);
         if (!RiskPolicyEngine.UsesKeyboard(step))
@@ -1250,6 +1281,7 @@ public sealed partial class InputExecutor
 
         ScreenshotResult? TakePicture()
         {
+            var shownBefore = _capturer?.Last;
             var capture = ScreenshotRunner ?? (_capturer is not null ? _capturer.Capture : null);
             if (capture is null)
                 return null;
@@ -1271,7 +1303,10 @@ public sealed partial class InputExecutor
                 return null;
             }
 
-            return shot.TargetWindow is { IsPrivacyExcluded: true } || (shot.TargetWindow is not null && IsOwnWindow?.Invoke(shot.TargetWindow) == true) ? null : shot;
+            if (shot.TargetWindow is not ({ IsPrivacyExcluded: true }) && (shot.TargetWindow is null || IsOwnWindow?.Invoke(shot.TargetWindow) != true)) return shot;
+            // Nobody gets to see this one, so places are still given in the one before.
+            if (_capturer is not null) _capturer.Last = shownBefore;
+            return null;
         }
     }
 
@@ -1623,22 +1658,28 @@ public sealed partial class InputExecutor
                 if (step.X is null && step.TargetName is { Length: > 0 } wanted && target.Window is { } inside)
                 {
                     var isSeen = ResolveName(wanted, step.ControlType, step.WindowHandle, config, exactly: false, forceRefresh: true);
-                    // How far was said: then it is the list or the box to scroll in.
-                    if (step.ScrollDelta is not null && isSeen is { Refusal: null, Element: { } list }) over = list.Bounds;
-                    else
-                    {
-                        // Asked for by name only, it is scrolled to, however far away it is. A heading is no control, and is found by what it says.
-                        var there = isSeen is { Refusal: null, Element: { } already } ? already.Bounds : _inspector.BringIntoView(new nint(inside.Handle), wanted, step.ControlType, config, anything: true).At;
-                        var isWritten = false;
-                        if (there is null) (there, isWritten) = _inspector.BringTextIntoView(new nint(inside.Handle), wanted, config);
-                        if (there is not null || isWritten) return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"'{wanted}' is in view.", there, true);
-                        if (step.ScrollDelta is null) return new ActionStepOutcome(index, step.Kind, false, false, false, "element_not_found", $"Nothing scrolled: there is no '{wanted}' in '{inside.Title}'.");
-                        said = $" There is no '{wanted}' in '{inside.Title}', so it was scrolled where the pointer is.";
-                    }
+                    if (isSeen.Status == "hard_blocked") return Refusal(index, step, isSeen.Status, isSeen.Refusal!);
+                    // It is scrolled to, however far away it is. A heading is no control, and is found by what it says. Of several in view there is nothing to scroll to.
+                    var there = isSeen is { Refusal: null, Element: { } already } ? already.Bounds : (ScreenRect?)null;
+                    var isInView = there is not null || isSeen.Status == "ambiguous";
+                    if (!isInView) there = _inspector.BringIntoView(new nint(inside.Handle), wanted, step.ControlType, config, anything: true).At;
+                    if (!isInView && there is null && step.ControlType is null) (there, isInView) = _inspector.BringTextIntoView(new nint(inside.Handle), wanted, config);
+                    if (step.ScrollDelta is null)
+                        return there is not null || isInView ? new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"'{wanted}' is in view.", there, true)
+                            : new ActionStepOutcome(index, step.Kind, false, false, false, "element_not_found", $"Nothing scrolled: there is no '{wanted}' in '{inside.Title}'.");
+                    // How far was said as well: then it is the list or the box to scroll in, or the place to scroll on from.
+                    over = there;
+                    if (there is null) said = isInView ? $" There are several '{wanted}' in '{inside.Title}', so it was scrolled where the pointer is." : $" There is no '{wanted}' in '{inside.Title}', so it was scrolled where the pointer is.";
                 }
 
                 // The wheel turns whatever lies under the pointer. After a yes on a question that is a toolbar, and nothing would move.
                 var (sx, sy) = step.X is int atX && step.Y is int atY ? (atX, atY) : over is { IsEmpty: false } box ? (box.CenterX, box.CenterY) : ScrollPlace(target.Window);
+                if (step.WindowHandle is > 0 && target.Window is { } its && its.Handle != LiveElementReader.RootWindowAt(sx ?? its.Bounds.CenterX, sy ?? its.Bounds.CenterY).ToInt64())
+                {
+                    WindowEnumerator.FocusWindow(new nint(its.Handle));
+                    if (!await WaitForAsync(() => LiveElementReader.RootWindowAt(sx ?? its.Bounds.CenterX, sy ?? its.Bounds.CenterY).ToInt64() == its.Handle, 400, ct))
+                        return new ActionStepOutcome(index, step.Kind, false, false, false, "covered", $"Nothing scrolled: '{its.Title}' is covered by another window.");
+                }
                 if (sx is int px && sy is int py)
                     MoveMouseAbsolute(px, py);
                 var delta = step.ScrollDelta ?? -360;
@@ -1811,6 +1852,9 @@ public sealed partial class InputExecutor
 
         var handle = _registry.GetHandle(el.Id);
         if (el.IsOffscreen && handle is not null && UiTreeInspector.ScrollTo(handle) is { } nowAt) el = el with { Bounds = nowAt, IsOffscreen = false };
+        // Beside its window there is something else, and that would get the click.
+        if (el.IsOffscreen && handle is not null && LiveElementReader.TopWindowOf(handle) is var its && its != nint.Zero && !WindowEnumerator.GetAccurateWindowBounds(its).Contains(el.Bounds.CenterX, el.Bounds.CenterY))
+            return new ActionStepOutcome(index, kind, false, false, false, "out_of_sight", $"Nothing clicked: '{Label(el)}' is out of sight, and could not be scrolled to.", el.Bounds);
         if (await ExposeAsync(el, handle, window, ct) is { } covered)
             return new ActionStepOutcome(index, kind, false, false, false, "covered", covered, el.Bounds);
 
@@ -1830,7 +1874,7 @@ public sealed partial class InputExecutor
     /// The box of a line in a tree lies beside its name. In some trees a click on the name sets it, and in others that only marks the line. The space bar sets it in both.
     /// A line that is one of several to choose from says that it is selected only when it is the one chosen, and any other line as soon as it has been clicked.
     /// </summary>
-    private static async Task<ActionStepOutcome> SetInTreeAsync(int index, ActionKind kind, UiElementNode el, AutomationElement handle, WindowInfo? window, CancellationToken ct)
+    private async Task<ActionStepOutcome> SetInTreeAsync(int index, ActionKind kind, UiElementNode el, AutomationElement handle, WindowInfo? window, CancellationToken ct)
     {
         var hasBox = el.Capabilities.HasFlag(UiaCapabilities.Toggle);
         var before = hasBox ? el.State?.Split(',')[0] : "not selected";
@@ -1840,8 +1884,11 @@ public sealed partial class InputExecutor
         bool IsStillHere() => window is null || NativeMethods.GetForegroundWindow().ToInt64() == window.Handle;
 
         var changed = await WaitForAsync(Changed, 350, ct);
-        if (!changed && IsStillHere() && LiveElementReader.Focused(250) is { } focused && (LiveElementReader.IsSameOrInside(focused.Handle, handle) || LiveElementReader.IsSameOrInside(handle, focused.Handle)) && SendKeyCombo("space"))
-            changed = await WaitForAsync(Changed, 500, ct);
+        if (!changed && IsStillHere() && LiveElementReader.Focused(250) is { } focused && (LiveElementReader.IsSameOrInside(focused.Handle, handle) || LiveElementReader.IsSameOrInside(handle, focused.Handle)))
+        {
+            if (CheckInterrupted()) return InterruptedOutcome(index, kind);
+            if (SendKeyCombo("space")) changed = await WaitForAsync(Changed, 500, ct);
+        }
         return changed ? new ActionStepOutcome(index, kind, true, false, false, "ok_sendinput", $"'{Label(el)}' is now {now}.", el.Bounds, true)
             : IsStillHere() ? new ActionStepOutcome(index, kind, true, false, false, "not_confirmed", $"Clicked '{Label(el)}', but it is still {now ?? before}.", el.Bounds, false)
             : new ActionStepOutcome(index, kind, true, false, false, "ok_sendinput", $"Clicked '{Label(el)}', and another window came up.", el.Bounds);
@@ -1850,8 +1897,15 @@ public sealed partial class InputExecutor
     private string HowItIs(string? pattern, UiElementNode el) => pattern switch
     {
         "SelectionItemPattern" => "selected",
-        _ => _registry.GetHandle(el.Id) is { } handle && LiveElementReader.ReadNode(handle).State is { } state ? state : pattern == "ExpandCollapsePattern" ? "closed" : "changed"
+        _ => State(_registry.GetHandle(el.Id)) ?? (pattern == "ExpandCollapsePattern" ? "closed" : "changed")
     };
+
+    // What was pressed can have gone away with it.
+    private static string? State(AutomationElement? handle)
+    {
+        try { return handle is null ? null : LiveElementReader.ReadNode(handle).State; }
+        catch (Exception ex) when (ex is ElementNotAvailableException or ExternalException or InvalidOperationException) { return null; }
+    }
 
     /// <summary>Makes sure a mouse click at the control lands in the window that actually holds it (including an open popup or menu) and not in one lying on top.</summary>
     private static async Task<string?> ExposeAsync(UiElementNode el, AutomationElement? handle, WindowInfo? window, CancellationToken ct)
@@ -1907,6 +1961,13 @@ public sealed partial class InputExecutor
     private async Task<ActionStepOutcome> TypeAsync(int index, ActionStep step, Target target, WindfallConfig config, CancellationToken ct)
     {
         if (target is { Context.RunBox: { } box, Window: { } window }) return WriteInRunBox(index, step, box, new nint(window.Handle));
+        // Text has no place in a slider, and a click to put the cursor there would move it.
+        if (target.Element is { Id: > 0, ControlType: "Slider" } slider)
+        {
+            var (stands, say) = _registry.SetSlider(slider.Id, step.EffectiveText.Trim()) ?? (null, "cannot be set to a number. Select it and use the arrow keys, or drag it.");
+            if (stands is not null) VirtualCursorHandler?.Invoke(slider.Bounds, $"Set '{slider.Name}'", true);
+            return new ActionStepOutcome(index, step.Kind, stands is not null, false, false, stands switch { null => "invalid_args", true => "ok_direct_uia", _ => "not_confirmed" }, $"{(stands is null ? "Nothing done: " : "")}'{Label(slider)}' {say}", slider.Bounds, stands);
+        }
         if (TwiceEnded(step.EffectiveText, target.Window?.ProcessName) is not { } about) return await TypeAndEnterAsync(index, step, target, config, ct);
 
         var meant = step.EffectiveText.Trim();
@@ -2017,17 +2078,10 @@ public sealed partial class InputExecutor
         var targetEl = target.Element;
         var handle = targetEl is { Id: > 0 } ? _registry.GetHandle(targetEl.Id) : null;
 
-        // Text has no place in a slider, and a click to put the cursor there would move it.
-        if (targetEl is { ControlType: "Slider" } && _registry.SetSlider(targetEl.Id, text) is var (stands, say))
-        {
-            VirtualCursorHandler?.Invoke(targetEl.Bounds, $"Set '{targetEl.Name}'", true);
-            return new ActionStepOutcome(index, step.Kind, stands is not null, false, false, stands switch { null => "invalid_args", true => "ok_direct_uia", _ => "not_confirmed" }, $"{(stands is null ? "Nothing done: " : "")}'{Label(targetEl)}' {say}", targetEl.Bounds, stands);
-        }
-
         // Setting the value directly replaces all of it, so it is used only for an empty field. A web page's own editor is written
-        // to with real keys, since the page is not told when its value is set from outside.
+        // to with real keys, since the page is not told when its value is set from outside. Some fields of Windows do not tell their program either.
         if (step.Kind == ActionKind.SetValueOrType && !thenEnter && targetEl is not null && handle is not null && !step.ClearFirst &&
-            !LiveElementReader.IsWebRichEditor(handle) &&
+            !LiveElementReader.IsWebRichEditor(handle) && !LiveElementReader.IsSetInSilence(handle) &&
             string.IsNullOrEmpty(LiveElementReader.ReadText(handle, 64, out _)) &&
             _registry.TrySetValueDirect(targetEl.Id, text) &&
             await WaitForAsync(() => SameText(LiveElementReader.ReadText(handle, text.Length + 64, out _), text), 300, ct))
@@ -2338,6 +2392,9 @@ public sealed partial class InputExecutor
             var fg = NativeMethods.GetForegroundWindow();
             return fg != nint.Zero && (fg != before || WindowEnumerator.GetWindowTitle(fg) != title);
         }, hasFollowUp ? 3000 : 60, ct);
+        // Windows can ask which program is to open it, and then nothing is open yet.
+        if (shown && WindowEnumerator.GetForegroundWindowInfo(config) is { ProcessName: "OpenWith" or "PickerHost" })
+            return new ActionStepOutcome(index, step.Kind, true, false, false, "question_open", $"{finalUrl} is not open yet: Windows asks which program to open it with. Answer that, or press Esc and name the browser in appOrTitle.", null, false);
         return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Opened {finalUrl}", null, shown ? true : null);
     }
 

@@ -43,7 +43,7 @@ public sealed class UiTreeInspector
         foreach (var property in new[]
         {
             AutomationElement.RuntimeIdProperty, AutomationElement.NativeWindowHandleProperty, AutomationElement.IsOffscreenProperty, AutomationElement.BoundingRectangleProperty,
-            AutomationElement.ControlTypeProperty, AutomationElement.NameProperty, AutomationElement.AutomationIdProperty, AutomationElement.IsEnabledProperty,
+            AutomationElement.ControlTypeProperty, AutomationElement.LocalizedControlTypeProperty, AutomationElement.NameProperty, AutomationElement.AutomationIdProperty, AutomationElement.IsEnabledProperty,
             AutomationElement.IsKeyboardFocusableProperty, AutomationElement.IsPasswordProperty, AutomationElement.IsInvokePatternAvailableProperty,
             AutomationElement.IsValuePatternAvailableProperty, AutomationElement.IsSelectionItemPatternAvailableProperty, AutomationElement.IsTogglePatternAvailableProperty,
             AutomationElement.IsExpandCollapsePatternAvailableProperty, AutomationElement.IsRangeValuePatternAvailableProperty, AutomationElement.IsScrollItemPatternAvailableProperty,
@@ -66,7 +66,11 @@ public sealed class UiTreeInspector
     private static readonly ConcurrentDictionary<string, int> TooSlow = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<nint, (Task Asking, Reading Reading)> StillAsking = new();
 
-    internal static int PatienceMs(int timesTooSlow, bool isLookedFor = false) => isLookedFor ? LookingMs : timesTooSlow switch { 0 => ReadingMs, 1 => 900, _ => 400 };
+    // How long it took the last time a program told all of it. One that needs two seconds and then has said everything is worth them.
+    private static readonly ConcurrentDictionary<string, int> LastWhole = new(StringComparer.OrdinalIgnoreCase);
+
+    internal static int PatienceMs(int timesTooSlow, bool isLookedFor = false, int? lastWholeMs = null) =>
+        isLookedFor ? LookingMs : Math.Max(timesTooSlow switch { 0 => ReadingMs, 1 => 900, _ => 400 }, Math.Min((lastWholeMs ?? 0) * 3 / 2, LookingMs));
 
     /// <summary>What one walk through a window has come across.</summary>
     private sealed class Reading(WindowInfo window, long until, bool isLookedFor = true)
@@ -108,6 +112,15 @@ public sealed class UiTreeInspector
         public int OutOfSightCount;
         /// <summary>Parts that are out of sight, to look into when everything in view has been read.</summary>
         public readonly List<(AutomationElement Part, int Depth)> LeftForLater = [];
+        private readonly Dictionary<string, int> _emptyTexts = [];
+        /// <summary>So many texts of one kind had nothing in them that the next has nothing either.</summary>
+        public bool IsMereWords(string? kind) => _emptyTexts.GetValueOrDefault(kind ?? "") >= SurelyQuick;
+        public void Held(string? kind, int parts)
+        {
+            // Of a kind that has held something once, every one is looked into.
+            var before = _emptyTexts.GetValueOrDefault(kind ?? "");
+            _emptyTexts[kind ?? ""] = parts > 0 || before < 0 ? -1 : before + 1;
+        }
         /// <summary>Where the web page is that is being read.</summary>
         public ScreenRect? Page;
         /// <summary>So many answers in a row that came at once.</summary>
@@ -157,11 +170,13 @@ public sealed class UiTreeInspector
     private UiTreeSnapshot Keep(Reading reading)
     {
         if (reading.Window.IsPrivacyExcluded) return _registry.RegisterSnapshot(reading.Window, [], null, 0, false);
+        // Somebody else has asked since, and what they were told is what counts.
+        if (reading.IsGivenUp) return new UiTreeSnapshot(0, DateTimeOffset.UtcNow, reading.Window, [], reading.Visited, true, RanOutOfTime: true);
         var (elements, live) = PruneOccludedBackgroundWebAreas(reading.Window, reading.Elements, reading.Live);
         var keys = new Dictionary<int, string>(elements.Count);
         foreach (var (id, control) in live ?? new Dictionary<int, AutomationElement>())
             if (reading.Keys.TryGetValue(control, out var key)) keys[id] = key;
-        return _registry.RegisterSnapshot(reading.Window, elements, live, reading.Visited, reading.IsFull || reading.GoesDeeper || reading.RanOut, keys, reading.RanOut) with { OutOfSight = reading.OutOfSight, OutOfSightCount = reading.OutOfSightCount };
+        return _registry.RegisterSnapshot(reading.Window, elements, live, reading.Visited, reading.IsFull || reading.GoesDeeper || reading.RanOut, keys, reading.RanOut, reading.OutOfSight, reading.OutOfSightCount);
     }
 
     private static Reading Read(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, bool isLookedFor = false)
@@ -169,7 +184,7 @@ public sealed class UiTreeInspector
         var winInfo = WindowEnumerator.GetWindowInfo(hWnd, config)
             ?? new WindowInfo(hWnd.ToInt64(), "Desktop", "explorer", 0, WindowEnumerator.GetVirtualScreenBounds(), true, false, false, false);
         var slow = TooSlow.GetValueOrDefault(winInfo.ProcessName);
-        var patience = PatienceMs(slow, isLookedFor);
+        var patience = PatienceMs(slow, isLookedFor, LastWhole.TryGetValue(winInfo.ProcessName, out var whole) ? whole : null);
         var came = Environment.TickCount64;
         var reading = new Reading(winInfo, came + patience);
         if (winInfo.IsPrivacyExcluded) return reading;
@@ -183,9 +198,17 @@ public sealed class UiTreeInspector
             if (StillAsking.TryAdd(hWnd, (asking, mine))) break;
             // Somebody else is asking it. Two at once only make the line longer, so that one is let finish first, and when it does not answer, what it told by then is what there is.
             if (!StillAsking.TryGetValue(hWnd, out var other)) continue;
-            if (isLookedFor && !other.Reading.IsLookedFor) other.Reading.IsGivenUp = other.Reading.RanOut = true;
-            else if (isLookedFor) other.Reading.GiveUntil(came + patience);
-            if (!other.Asking.Wait((int)Math.Clamp(other.Reading.Until + LastAnswerMs - Environment.TickCount64, 0, LookingMs + LastAnswerMs))) return other.Reading.AsFarAsItCame();
+            if (isLookedFor && !other.Reading.IsLookedFor)
+            {
+                // It stops at the next answer. A program that does not even give that in all this time has nothing more to say.
+                other.Reading.IsGivenUp = other.Reading.RanOut = true;
+                if (!other.Asking.Wait((int)Math.Clamp(came + patience - Environment.TickCount64, LastAnswerMs, LookingMs))) return other.Reading.AsFarAsItCame();
+            }
+            else
+            {
+                if (isLookedFor) other.Reading.GiveUntil(came + patience);
+                if (!IsDone(other.Asking, other.Reading)) return other.Reading.AsFarAsItCame();
+            }
             StillAsking.TryRemove(KeyValuePair.Create(hWnd, other));
             // It can have begun before what was just done, so the window is asked again, in what is left of the time.
             patience = Math.Max(Math.Min(AtLeastMs, patience), patience - (int)(Environment.TickCount64 - came));
@@ -196,15 +219,32 @@ public sealed class UiTreeInspector
         asking.Start(TaskScheduler.Default);
         // When it does answer in the end, or its window goes away, nothing of it is kept.
         asking.ContinueWith(_ => StillAsking.TryRemove(KeyValuePair.Create(hWnd, entry)), TaskScheduler.Default);
-        if (!asking.Wait(patience + LastAnswerMs))
+        if (!IsDone(asking, fresh))
         {
             fresh.RanOut = true;
             reading = fresh.AsFarAsItCame();
         }
         if (fresh.IsGivenUp) return reading;
-        if (reading.RanOut) TooSlow[winInfo.ProcessName] = slow + 1;
-        else if (Environment.TickCount64 - began < ReadingMs) TooSlow.TryRemove(winInfo.ProcessName, out _);
+        if (reading.RanOut)
+        {
+            TooSlow[winInfo.ProcessName] = slow + 1;
+            if (isLookedFor) LastWhole.TryRemove(winInfo.ProcessName, out _);
+        }
+        else
+        {
+            var took = Environment.TickCount64 - began;
+            LastWhole[winInfo.ProcessName] = (int)took;
+            if (took < ReadingMs) TooSlow.TryRemove(winInfo.ProcessName, out _);
+        }
         return reading;
+    }
+
+    /// <summary>Waits as long as the reading has, also when somebody has come meanwhile and given it more.</summary>
+    private static bool IsDone(Task asking, Reading reading)
+    {
+        while (reading.Until + LastAnswerMs - Environment.TickCount64 is > 0 and var left)
+            if (asking.Wait((int)Math.Min(left, LookingMs))) return true;
+        return asking.IsCompleted;
     }
 
     private static void ReadInto(Reading reading, nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText)
@@ -543,11 +583,12 @@ public sealed class UiTreeInspector
         {
             if (depth > 0 && told.NativeWindowHandle is not 0 and var nativeHwnd)
             {
-                if (!NativeMethods.IsWindowVisible(new nint(nativeHwnd))) return;
+                if (!Islands.IsShown(new nint(nativeHwnd))) return;
                 reading.Parts.Add(new nint(nativeHwnd));
             }
 
-            var isOffscreen = told.IsOffscreen;
+            // The window the newer parts are drawn through says that it is out of sight as well.
+            var isOffscreen = told.IsOffscreen && !(told.NativeWindowHandle is not 0 and var site && Islands.IsSite(new nint(site)));
             if (isOffscreen && depth > 0)
             {
                 // The lines under an open line in a tree are in it, and can be in view when it has been scrolled past.
@@ -584,7 +625,9 @@ public sealed class UiTreeInspector
                 // Where a link leads costs a question for every link in a page, and more words than all the rest of it. What it is called says enough.
                 else if ((typeName != "Hyperlink" || name.Length == 0) && (caps.HasFlag(UiaCapabilities.Value) || typeName is "Edit" or "Slider" or "Spinner"))
                 {
-                    value = TryReadValueSafe(element, typeName, caps.HasFlag(UiaCapabilities.Value)) ?? (typeName is "Slider" or "Spinner" ? RangeOf(element) : null);
+                    value = TryReadValueSafe(element, typeName, caps.HasFlag(UiaCapabilities.Value));
+                    // What it can be set to is what whoever sets it needs to know.
+                    if (typeName is "Slider" or "Spinner" && RangeOf(element) is { } range) value = value is null || range.StartsWith(value + " ", StringComparison.Ordinal) ? range : $"{value}, {range}";
                 }
 
                 var id = reading.NextId++;
@@ -630,8 +673,12 @@ public sealed class UiTreeInspector
         }
 
         // A third of all the questions about a web page went to its words and links, to hear that there is nothing in them. A tall link is a card, and can have buttons in it.
-        if (reading.Page is not null && (told.ControlType == ControlType.Text || (told.ControlType == ControlType.Hyperlink && told.BoundingRectangle.Height < 48))) return;
+        // A heading and a label are texts too, and hold links and boxes. What the page calls them tells them from mere words.
+        var isText = reading.Page is not null && told.ControlType == ControlType.Text;
+        if (reading.Page is not null && told.ControlType == ControlType.Hyperlink && told.BoundingRectangle.Height < 48) return;
+        if (isText && reading.IsMereWords(told.LocalizedControlType)) return;
 
+        var held = 0;
         var pageAround = reading.Page;
         if (isPage) reading.Page = ToScreenRect(told.BoundingRectangle);
         try
@@ -639,9 +686,11 @@ public sealed class UiTreeInspector
             foreach (var child in WhatIsIn(element, told.ControlType, reading))
             {
                 if (isPage) reading.HasPage = true;
+                held++;
                 Walk(child, depth + 1, currentNodeId, maxDepth, maxElements, includeNonInteractiveText, reading);
                 if (reading.IsFull || reading.RanOut) break;
             }
+            if (isText) reading.Held(told.LocalizedControlType, held);
         }
         catch { }
         finally { reading.Page = pageAround; }
@@ -656,8 +705,12 @@ public sealed class UiTreeInspector
         (box.IsEmpty || (box.Bottom <= page.Y && box.Width >= page.Width / 3 && box.Height >= page.Height / 3));
 
     /// <summary>A long chapter that has been scrolled past ends above what is in view. What a box is too small for ends further down.</summary>
-    private static bool GoesOnBelow(AutomationElement box, ScreenRect page) =>
-        TreeWalker.ControlViewWalker.GetLastChild(box, InOneCall) is { } last && ToScreenRect(last.Cached.BoundingRectangle) is var end && (end.IsEmpty || end.Bottom > page.Y);
+    private static bool GoesOnBelow(AutomationElement box, ScreenRect page)
+    {
+        bool Ends(AutomationElement? part) => part is not null && ToScreenRect(part.Cached.BoundingRectangle) is var at && (at.IsEmpty || at.Bottom > page.Y);
+        // Beside a long column there can be a short one that comes last.
+        return Ends(TreeWalker.ControlViewWalker.GetLastChild(box, InOneCall)) || Ends(TreeWalker.ControlViewWalker.GetFirstChild(box, InOneCall));
+    }
 
     /// <summary>
     /// What is directly in a control. The first and the last are asked for by themselves, which shows how quick the program is. When it is quick all of it comes in one
@@ -667,11 +720,13 @@ public sealed class UiTreeInspector
     private static IEnumerable<AutomationElement> WhatIsIn(AutomationElement element, ControlType kind, Reading reading)
     {
         // A program's own list can have a hundred thousand rows. A web page has what it was sent, and one at a time a few hundred of them take longer than all at once.
-        var canBeLong = reading.Page is null && (kind == ControlType.List || kind == ControlType.DataGrid || kind == ControlType.Table || kind == ControlType.Tree);
+        var isList = kind == ControlType.List || kind == ControlType.DataGrid || kind == ControlType.Table || kind == ControlType.Tree;
+        var canBeLong = isList && reading.Page is null;
         AutomationElementCollection? all = null;
-        if (!canBeLong && reading.QuickInARow >= SurelyQuick)
+        if (reading.Page is { } page && reading.QuickInARow >= SurelyQuick)
         {
-            all = AllIn(element, reading);
+            // Of thousands of rows only those in view are asked for.
+            all = isList && element.Cached.BoundingRectangle.Height > page.Height * 6 ? InViewIn(element) : AllIn(element, reading);
             if (all is not null)
             {
                 foreach (AutomationElement one in all) yield return one;
@@ -718,11 +773,19 @@ public sealed class UiTreeInspector
         return all;
     }
 
+    private static readonly System.Windows.Automation.Condition InView = new AndCondition(Automation.ControlViewCondition, new PropertyCondition(AutomationElement.IsOffscreenProperty, false));
+
+    private static AutomationElementCollection? InViewIn(AutomationElement list)
+    {
+        try { using (InOneCall.Activate()) return list.FindAll(TreeScope.Children, InView); }
+        catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or InvalidOperationException) { return null; }
+    }
+
     // More names than this are never told, and of what has been scrolled past only a few: whoever reads a window mostly wants to go on in it.
     private const int MaxOutOfSight = 40;
     private const int MaxAbove = 10;
-    // What is in view is what is waited for. The rest is told if that is quickly done.
-    private const int LookFurtherMs = 250;
+    // What is in view is what is waited for. The rest is told if that is quickly done. Only a test, on a computer that is busy with others, gives it more.
+    internal static int LookFurtherMs { get; set; } = 250;
 
     /// <summary>Says by name what the window has to be scrolled to for: first what comes further on, then a little of what has been passed.</summary>
     private static void TellWhatIsOutOfSight(Reading reading, int maxDepth)
@@ -735,12 +798,16 @@ public sealed class UiTreeInspector
         foreach (var (part, depth) in passed[true]) LookOutOfSight(part, depth, maxDepth, reading, Math.Min(MaxOutOfSight, reading.OutOfSight.Count + MaxAbove), until);
     }
 
+    /// <summary>A field for a key or a code can be one Windows does not know to be secret. Such a one is not named, not searched and not scrolled to.</summary>
+    private static bool IsSecret(AutomationElement told, string kind) =>
+        told.Cached.IsPassword || RiskPolicyEngine.IsPasswordTarget(new UiElementNode(0, kind, told.Cached.Name ?? "", told.Cached.AutomationId, null, default, true, true, false, true, 0, null));
+
     /// <summary>Notes what is called what in a part of the window that has to be scrolled to.</summary>
     private static void LookOutOfSight(AutomationElement element, int depth, int maxDepth, Reading reading, int most, long until)
     {
         var told = element.Cached;
         var kind = NormalizeControlType(told.ControlType);
-        if (told.IsPassword || !told.IsOffscreen) return;
+        if (reading.RanOut || told.IsPassword || !told.IsOffscreen || IsSecret(element, kind)) return;
         // In a web page a line of text in a list, and a cell in a table, are of the same kind as those that can be pressed.
         if (LiveElementReader.IsPressable(kind) && !string.IsNullOrWhiteSpace(told.Name) && (kind is not ("ListItem" or "DataItem") || CapabilitiesOf(element) != UiaCapabilities.None))
         {
@@ -777,18 +844,26 @@ public sealed class UiTreeInspector
     {
         if (hWnd == nint.Zero || string.IsNullOrWhiteSpace(name) || WindowEnumerator.GetWindowInfo(hWnd, config) is not { IsPrivacyExcluded: false, IsMinimized: false }) return (null, 0);
         var wanted = name.Trim();
-        var found = Hidden(hWnd, wanted, controlType, anything);
+        var found = Hidden(hWnd, wanted, controlType, anything, config);
         if (found.Count == 0 && !exactly && _registry.LatestSnapshot is { OutOfSight: { } hidden } last && last.TargetWindow.Handle == hWnd.ToInt64() &&
             hidden.Where(h => h.Name.Contains(wanted, StringComparison.OrdinalIgnoreCase)).Select(h => h.Name).Distinct().ToArray() is [var whole])
-            found = Hidden(hWnd, whole, controlType, anything);
+            found = Hidden(hWnd, whole, controlType, anything, config);
         return found.Count == 1 || (anything && found.Count > 0) ? (ScrollTo(found[0]), 1) : (null, found.Count);
     }
 
-    private static IReadOnlyList<AutomationElement> Hidden(nint hWnd, string name, string? controlType, bool anything) => LiveElementReader.Bounded(() =>
+    private static IReadOnlyList<AutomationElement> Hidden(nint hWnd, string name, string? controlType, bool anything, WindfallConfig config) => LiveElementReader.Bounded(() =>
     {
         // Only the name is asked of everything. Whether it is out of sight takes a program much longer to say.
         var called = AutomationElement.FromHandle(hWnd).FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name, PropertyConditionFlags.IgnoreCase)).Cast<AutomationElement>().Take(60)
-            .Select(e => e.GetUpdatedCache(InOneCall)).Where(e => e.Cached is { IsOffscreen: true, IsPassword: false }).ToList();
+            .Select(Told).OfType<AutomationElement>().Where(e => e.Cached.IsOffscreen && e.GetCachedPropertyValue(AutomationElement.IsScrollItemPatternAvailableProperty) is true && !IsSecret(e, NormalizeControlType(e.Cached.ControlType)))
+            // A private window can lie inside the one it belongs to.
+            .Where(e => LiveElementReader.TopWindowOf(e) is var top && (top == hWnd || top == nint.Zero || WindowEnumerator.GetWindowInfo(top, config) is not { IsPrivacyExcluded: true })).ToList();
+        // One of them can have gone away meanwhile.
+        static AutomationElement? Told(AutomationElement e)
+        {
+            try { return e.GetUpdatedCache(InOneCall); }
+            catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or InvalidOperationException) { return null; }
+        }
         bool IsKind(AutomationElement e) => NormalizeControlType(e.Cached.ControlType) is var kind && (controlType is null ? LiveElementReader.IsPressable(kind) : kind.Equals(controlType, StringComparison.OrdinalIgnoreCase));
         var all = called.Where(IsKind).Take(20).ToList();
         if (anything && all.Count == 0) return called;
@@ -802,13 +877,14 @@ public sealed class UiTreeInspector
     public (ScreenRect? At, bool IsInView) BringTextIntoView(nint hWnd, string text, WindfallConfig config)
     {
         if (hWnd == nint.Zero || string.IsNullOrWhiteSpace(text) || WindowEnumerator.GetWindowInfo(hWnd, config) is not { IsPrivacyExcluded: false, IsMinimized: false } window) return (null, false);
-        var isInView = false;
-        var at = LiveElementReader.Bounded<object>(() =>
+        // A dialog of the window can have been read since.
+        if (_registry.LatestSnapshot is not { } last || last.TargetWindow.Handle != hWnd.ToInt64()) last = InspectWindow(hWnd.ToInt64(), config);
+        return ((ScreenRect?, bool)?)LiveElementReader.Bounded<object>(() =>
         {
+            var isInView = false;
             // The biggest one that was read: a page, and not the line with its address.
-            if (_registry.LatestSnapshot is not { } last || last.TargetWindow.Handle != hWnd.ToInt64()) return null;
-            var written = last.Elements.Where(e => e is { ControlType: "Document" or "Edit", IsPassword: false }).OrderByDescending(e => e.ControlType == "Document").ThenByDescending(e => (long)e.Bounds.Width * e.Bounds.Height);
-            if (written.Select(e => _registry.GetHandle(e.Id)?.TryGetCurrentPattern(TextPattern.Pattern, out var pattern) == true ? (Text: (TextPattern)pattern, e.Bounds) : default).FirstOrDefault(d => d.Text is not null) is not { Text: { } document } place) return null;
+            var written = last.Elements.Where(e => e.ControlType is "Document" or "Edit" && !RiskPolicyEngine.IsPasswordTarget(e)).OrderByDescending(e => e.ControlType == "Document").ThenByDescending(e => (long)e.Bounds.Width * e.Bounds.Height);
+            if (written.Select(e => _registry.GetHandle(e.Id)?.TryGetCurrentPattern(TextPattern.Pattern, out var pattern) == true ? (Text: (TextPattern)pattern, e.Bounds) : default).FirstOrDefault(d => d.Text is not null) is not { Text: { } document } place) return (default(ScreenRect?), false);
             var inside = place.Bounds.Intersect(window.Bounds);
             var rest = document.DocumentRange;
             ScreenRect? Shown(System.Windows.Automation.Text.TextPatternRange words) => words.GetBoundingRectangles() is [var first, ..] && ToScreenRect(first) is { IsEmpty: false } r && inside.Contains(r.CenterX, r.CenterY) ? r : null;
@@ -816,12 +892,14 @@ public sealed class UiTreeInspector
             {
                 if (Shown(found) is null)
                 {
+                    // What was in view need not be there after this.
+                    isInView = false;
                     found.ScrollIntoView(true);
                     ScreenRect? before = null;
                     for (var until = Environment.TickCount64 + 900; Environment.TickCount64 < until; Thread.Sleep(50))
                     {
                         var now = Shown(found);
-                        if (now is not null && now == before) return now;
+                        if (now is not null && now == before) return (now, true);
                         before = now;
                     }
                 }
@@ -829,9 +907,8 @@ public sealed class UiTreeInspector
                 rest = rest.Clone();
                 rest.MoveEndpointByRange(System.Windows.Automation.Text.TextPatternRangeEndpoint.Start, found, System.Windows.Automation.Text.TextPatternRangeEndpoint.End);
             }
-            return null;
-        }, 4000) as ScreenRect?;
-        return (at, isInView || at is not null);
+            return (default(ScreenRect?), isInView);
+        }, 4000) ?? (null, false);
     }
 
     /// <returns>Where it is now, or null when it did not come into view.</returns>
@@ -841,16 +918,20 @@ public sealed class UiTreeInspector
         {
             var scrolling = Task.Run(() =>
             {
-                if (control.TryGetCurrentPattern(ScrollItemPattern.Pattern, out var pattern)) ((ScrollItemPattern)pattern).ScrollIntoView();
-                else control.SetFocus();
+                // Nothing gets the keyboard by being looked for.
+                if (!control.TryGetCurrentPattern(ScrollItemPattern.Pattern, out var pattern)) return false;
+                ((ScrollItemPattern)pattern).ScrollIntoView();
+                return true;
             });
-            if (!scrolling.Wait(1000)) return null;
+            if (!scrolling.Wait(1000) || !scrolling.Result) return null;
+            var top = LiveElementReader.TopWindowOf(control);
+            var inside = top == nint.Zero ? default : WindowEnumerator.GetAccurateWindowBounds(top);
             // Many programs glide there. It is there when it stands still.
             ScreenRect? before = null;
             for (var until = Environment.TickCount64 + 900; Environment.TickCount64 < until; Thread.Sleep(50))
             {
                 var now = control.Current.IsOffscreen ? default : ToScreenRect(control.Current.BoundingRectangle);
-                if (!now.IsEmpty && now == before) return now;
+                if (!now.IsEmpty && now == before && (inside.IsEmpty || now.Intersects(inside))) return now;
                 before = now;
             }
         }

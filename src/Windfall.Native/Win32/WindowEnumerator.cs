@@ -101,6 +101,21 @@ public static class WindowEnumerator
             IsPrivacyExcluded: excluded).ToDiscreet();
     }
 
+    /// <summary>The windows that lie over a window, menus and messages among them.</summary>
+    public static IReadOnlyList<long> ListOver(nint window)
+    {
+        var over = new List<long>();
+        var place = GetAccurateWindowBounds(window);
+        // Windows names them from the top down.
+        NativeMethods.EnumWindows((hWnd, _) =>
+        {
+            if (hWnd == window) return false;
+            if (NativeMethods.IsWindowVisible(hWnd) && !NativeMethods.IsIconic(hWnd) && GetAccurateWindowBounds(hWnd) is { IsEmpty: false } at && at.Intersects(place)) over.Add(hWnd.ToInt64());
+            return true;
+        }, nint.Zero);
+        return over;
+    }
+
     /// <summary>Where on the screen there is something private, also in windows without a title and in the menus and messages that belong to a private window.</summary>
     public static IReadOnlyList<ScreenRect> ListPrivatePlaces(WindfallConfig config)
     {

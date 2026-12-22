@@ -134,15 +134,17 @@ public sealed record ScreenshotResult(
     string HashHex,
     int RedactedWindowCount,
     int AnnotatedElementCount,
-    WindowInfo? TargetWindow);
+    WindowInfo? TargetWindow,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Numbers = null);
 
 /// <summary>What part of the screen a picture showed, and how large. With that a place in the picture is a place on the screen.</summary>
-public sealed record PictureTaken(ScreenRect Of, int Width, int Height, long? Window)
+/// <param name="Over">Windows that lay over the pictured one, and are in the picture too.</param>
+public sealed record PictureTaken(ScreenRect Of, int Width, int Height, long? Window, IReadOnlyList<long>? Over = null)
 {
-    public bool Holds(int x, int y) => x >= 0 && y >= 0 && x <= Width && y <= Height;
+    public bool Holds(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height;
 
     public ScreenPoint OnScreen(int x, int y) =>
-        new(Of.X + (int)Math.Round(x * (double)Of.Width / Math.Max(1, Width)), Of.Y + (int)Math.Round(y * (double)Of.Height / Math.Max(1, Height)));
+        new(Of.X + Math.Min(Of.Width - 1, (int)Math.Round(x * (double)Of.Width / Math.Max(1, Width))), Of.Y + Math.Min(Of.Height - 1, (int)Math.Round(y * (double)Of.Height / Math.Max(1, Height))));
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -288,7 +290,8 @@ public sealed record ActionBatchResult(
     IReadOnlyList<ActionStepOutcome> Outcomes,
     int Unconfirmed = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Appeared = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ScreenshotResult? Screenshot = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ScreenshotResult? Screenshot = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AlsoOpened = null);
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum OverlayAnnotationKind

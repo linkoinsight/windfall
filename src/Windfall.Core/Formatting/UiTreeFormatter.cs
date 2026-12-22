@@ -18,8 +18,9 @@ public static class UiTreeFormatter
         sb.AppendLine($"Snapshot: #{snapshot.SnapshotId} | elements={snapshot.Elements.Count} (visited={snapshot.TotalVisited}, truncated={snapshot.Truncated})");
         sb.AppendLine("---");
 
+        var twins = Twins(snapshot.Elements);
         foreach (var el in snapshot.Elements)
-            AppendElement(sb, el);
+            AppendElement(sb, el, twins);
         AppendOutOfSight(sb, snapshot, 30);
         if (snapshot.RanOutOfTime) sb.AppendLine(TooSlow);
 
@@ -70,8 +71,9 @@ public static class UiTreeFormatter
     private static void AppendElements(StringBuilder sb, IReadOnlyList<UiElementNode> elements, int maxElements, bool truncated, bool ranOutOfTime = false)
     {
         var shown = Math.Min(elements.Count, maxElements);
+        var twins = Twins(elements);
         for (var i = 0; i < shown; i++)
-            AppendElement(sb, elements[i]);
+            AppendElement(sb, elements[i], twins);
 
         var omitted = elements.Count - shown;
         if (ranOutOfTime)
@@ -82,7 +84,29 @@ public static class UiTreeFormatter
             sb.AppendLine("... (more controls exist; call desktop_inspect to read all)");
     }
 
-    private static void AppendElement(StringBuilder sb, UiElementNode el)
+    /// <summary>What the numbers drawn in a picture stand for. Without it whoever looks at the picture has to guess which of the small boxes is which.</summary>
+    public static string? NumbersInPicture(IEnumerable<UiElementNode> shown, int most = 1400)
+    {
+        var sb = new StringBuilder(most + 60);
+        var left = 0;
+        foreach (var el in shown)
+        {
+            var name = Truncate(el.Name, 40);
+            if (name.Length == 0 || el.ControlType is "Document" or "Window" or "Pane" or "Group" or "Text" or "Image") continue;
+            var one = $"{el.Id} {el.ControlType} \"{name}\"{(el.State is null ? "" : $" [{el.State}]")}{(el.IsEnabled ? "" : " [disabled]")}";
+            if (sb.Length + one.Length > most) { left++; continue; }
+            if (sb.Length > 0) sb.Append("; ");
+            sb.Append(one);
+        }
+        if (left > 0) sb.Append($"; and {left} more, which desktop_inspect names");
+        return sb.Length == 0 ? null : sb.ToString();
+    }
+
+    /// <summary>Controls of the same kind and name. Only those need the name the program itself has for them to be told apart.</summary>
+    private static HashSet<(string, string)> Twins(IReadOnlyList<UiElementNode> elements) =>
+        [.. elements.Where(e => !string.IsNullOrWhiteSpace(e.Name)).GroupBy(e => (e.ControlType, e.Name)).Where(g => g.Skip(1).Any()).Select(g => g.Key)];
+
+    private static void AppendElement(StringBuilder sb, UiElementNode el, HashSet<(string, string)> twins)
     {
         var indent = new string(' ', Math.Min(el.Depth, 6));
         sb.Append(indent);
@@ -97,7 +121,7 @@ public static class UiTreeFormatter
             sb.Append($" val=\"{safeVal}\"");
         }
 
-        if (!string.IsNullOrWhiteSpace(el.AutomationId))
+        if (!string.IsNullOrWhiteSpace(el.AutomationId) && (string.IsNullOrWhiteSpace(el.Name) || twins.Contains((el.ControlType, el.Name))))
             sb.Append($" aid={Truncate(el.AutomationId, 32)}");
 
         sb.Append($" @({el.Bounds.CenterX},{el.Bounds.CenterY} {el.Bounds.Width}x{el.Bounds.Height})");

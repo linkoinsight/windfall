@@ -18,15 +18,26 @@ internal static class Islands
     {
         var found = new List<nint>();
         if (window == nint.Zero) return found;
-        var name = new System.Text.StringBuilder(128);
         NativeMethods.EnumChildWindows(window, (child, _) =>
         {
-            name.Clear();
-            if (NativeMethods.IsWindowVisible(child) && NativeMethods.GetClassName(child, name, name.Capacity) > 0 && name.ToString().Contains("InputSite", StringComparison.Ordinal))
-                found.Add(child);
+            if (IsSite(child) && IsShown(child)) found.Add(child);
             return true;
         }, nint.Zero);
         return found;
+    }
+
+    /// <summary>
+    /// Whether a part of a window is to be seen. The window that such a part is drawn through can say that it is hidden and has no size, while the toolbar and the files
+    /// in it are there for everybody to see. Then it is the window it lies in that knows.
+    /// </summary>
+    public static bool IsShown(nint part) =>
+        NativeMethods.IsWindowVisible(part) || (IsSite(part) && NativeMethods.GetAncestor(part, NativeMethods.GA_PARENT) is var around && around != nint.Zero && NativeMethods.IsWindowVisible(around));
+
+    /// <summary>The window that the newer parts of Windows are drawn through.</summary>
+    public static bool IsSite(nint window)
+    {
+        var name = new System.Text.StringBuilder(128);
+        return NativeMethods.GetClassName(window, name, name.Capacity) > 0 && name.ToString().Contains("InputSite", StringComparison.Ordinal);
     }
 
     /// <summary>

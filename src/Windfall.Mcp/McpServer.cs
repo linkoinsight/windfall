@@ -238,19 +238,7 @@ public sealed class McpStdioServer
             }, JsonOut));
         }
 
-        var meta = JsonSerializer.Serialize(new
-        {
-            unchanged = false,
-            imageWidth = result.ImageWidth,
-            imageHeight = result.ImageHeight,
-            sourceBounds = result.SourceBounds,
-            scaleX = result.ScaleX,
-            scaleY = result.ScaleY,
-            annotatedElementCount = result.AnnotatedElementCount,
-            redactedWindowCount = result.RedactedWindowCount,
-            window = result.TargetWindow?.Title,
-            toClick = "elementId with the number, or x and y as seen in this picture with inPicture=true"
-        }, JsonOut);
+        var meta = AboutPicture(result).ToJsonString(JsonOut);
 
         return new JsonObject
         {
@@ -264,6 +252,23 @@ public sealed class McpStdioServer
                 }),
             ["isError"] = false
         };
+    }
+
+    private static JsonObject AboutPicture(ScreenshotResult picture)
+    {
+        var at = picture.SourceBounds;
+        var about = new JsonObject
+        {
+            ["window"] = picture.TargetWindow?.Title,
+            ["windowHandle"] = picture.TargetWindow?.Handle,
+            ["imageWidth"] = picture.ImageWidth,
+            ["imageHeight"] = picture.ImageHeight,
+            ["onScreen"] = new JsonObject { ["x"] = at.X, ["y"] = at.Y, ["width"] = at.Width, ["height"] = at.Height },
+            ["toClick"] = "elementId with the number, or x and y as seen in this picture with inPicture=true"
+        };
+        if (picture.RedactedWindowCount > 0) about["redactedWindowCount"] = picture.RedactedWindowCount;
+        if (picture.Numbers is { Length: > 0 }) about["numbers"] = picture.Numbers;
+        return about;
     }
 
     private async Task<JsonObject> HandleBesideAsync(JsonObject args, CancellationToken ct)
@@ -292,8 +297,8 @@ public sealed class McpStdioServer
         {
             var mimeType = shot["mimeType"]?.GetValue<string>() ?? "image/jpeg";
             var slim = (JsonObject)resultObj.DeepClone();
-            if (slim["screenshot"] is JsonObject slimShot)
-                slimShot.Remove("imageBase64");
+            if (IpcSerializer.FromNode<ScreenshotResult>(shot) is { } picture)
+                slim["screenshot"] = AboutPicture(picture);
 
             return new JsonObject
             {

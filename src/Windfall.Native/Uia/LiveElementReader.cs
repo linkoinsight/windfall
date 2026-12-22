@@ -210,6 +210,28 @@ public static class LiveElementReader
     }
 
     /// <summary>
+    /// Fields of Windows that hold a text set from outside without telling their program: the ones that go with a list to choose from, and the ones with several lines.
+    /// The program then goes on as if nothing had been written, and a button that waits for a text stays switched off.
+    /// </summary>
+    public static bool IsSetInSilence(AutomationElement element)
+    {
+        try
+        {
+            var field = new nint(element.Current.NativeWindowHandle);
+            if (field == nint.Zero) return false;
+            static bool Is(nint window, string kind)
+            {
+                var name = new System.Text.StringBuilder(128);
+                return window != nint.Zero && NativeMethods.GetClassName(window, name, name.Capacity) > 0 && name.ToString().Contains(kind, StringComparison.OrdinalIgnoreCase);
+            }
+            if (Is(field, "ComboBox")) return NativeMethods.FindWindowEx(field, nint.Zero, "Edit", null) != nint.Zero;
+            return Is(field, "Edit") && !Is(field, "RichEdit") &&
+                ((NativeMethods.GetWindowLong(field, NativeMethods.GWL_STYLE) & NativeMethods.ES_MULTILINE) != 0 || Is(NativeMethods.GetAncestor(field, NativeMethods.GA_PARENT), "ComboBox"));
+        }
+        catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or InvalidOperationException) { return false; }
+    }
+
+    /// <summary>
     /// A web page's own editor (a div one can write in) rather than a plain input box. Setting the value of such an editor shows the text
     /// without telling the page, so the page would send or save the old contents.
     /// </summary>

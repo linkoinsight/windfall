@@ -84,7 +84,9 @@ public sealed class ElementRegistry
         int totalVisited,
         bool truncated,
         IReadOnlyDictionary<int, string> runtimeKeys,
-        bool ranOutOfTime = false)
+        bool ranOutOfTime = false,
+        IReadOnlyList<OutOfSight>? outOfSight = null,
+        int outOfSightCount = 0)
     {
         lock (_gate)
         {
@@ -128,7 +130,9 @@ public sealed class ElementRegistry
                 Elements: result,
                 TotalVisited: totalVisited,
                 Truncated: truncated,
-                RanOutOfTime: ranOutOfTime);
+                RanOutOfTime: ranOutOfTime,
+                OutOfSight: outOfSight,
+                OutOfSightCount: outOfSightCount);
             _latestSnapshot = snap;
             return snap;
         }
@@ -257,15 +261,25 @@ public sealed class ElementRegistry
             if (scale.Maximum <= scale.Minimum) return null;
             if (scale.IsReadOnly || !live.Current.IsEnabled) return (null, "is switched off, and cannot be moved.");
             static string Number(double d) => d.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-            if (!double.TryParse(text.Trim().TrimEnd('%').Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wanted) || wanted < scale.Minimum || wanted > scale.Maximum)
+            if (NumberIn(text, scale.Maximum) is not { } wanted || wanted < scale.Minimum || wanted > scale.Maximum)
                 return (null, $"goes from {Number(scale.Minimum)} to {Number(scale.Maximum)}. Give a number between them.");
-            var near = Math.Max(Math.Abs(scale.SmallChange), (scale.Maximum - scale.Minimum) / 100);
-            // Read back also when the program took so long to answer that nobody waited for it.
-            Carefully("RangeValuePattern", () => range.SetValue(wanted), () => null);
+            // Some programs do not say how far one step goes.
+            var near = Math.Max(double.IsFinite(scale.SmallChange) ? Math.Abs(scale.SmallChange) : 0, (scale.Maximum - scale.Minimum) / 100);
+            var said = Carefully("RangeValuePattern", () => range.SetValue(wanted), () => null);
+            if (said.Outcome == InvokeOutcome.Refused) return (null, $"could not be moved. {said.Detail}");
+            // A slow program can have moved it without having answered, so where it stands is read in any case.
             var at = LiveElementReader.Bounded(() => { WaitFor(() => Math.Abs(range.Current.Value - wanted) <= near); return Number(range.Current.Value); });
             return at is null ? (false, "was moved, but the program does not say where it stands.") : (Math.Abs(double.Parse(at, System.Globalization.CultureInfo.InvariantCulture) - wanted) <= near + 0.01, $"stands at {at}.");
         }
         catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or InvalidOperationException) { return null; }
+    }
+
+    /// <summary>"12,5", "12.5 %" and, where there are thousands to choose from, "1,000".</summary>
+    internal static double? NumberIn(string text, double most)
+    {
+        var number = text.Trim().TrimEnd('%').Trim();
+        number = most >= 1000 && System.Text.RegularExpressions.Regex.IsMatch(number, @"^-?\d{1,3}([ ,]\d{3})+$") ? number.Replace(",", "").Replace(" ", "") : number.Replace(',', '.');
+        return double.TryParse(number, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wanted) && double.IsFinite(wanted) ? wanted : null;
     }
 
     public bool TrySetValueDirect(int id, string text)

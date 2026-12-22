@@ -24,6 +24,8 @@ namespace Windfall.Tests;
 [Collection("RealWindow")]
 public sealed class HowControlsAreSetTests
 {
+    static HowControlsAreSetTests() => UiTreeInspector.LookFurtherMs = 5000;
+
     [Fact]
     public void WhetherSomethingIsOn_IsToldInWords()
     {
@@ -63,6 +65,8 @@ public sealed class HowControlsAreSetTests
     [InlineData(" 12,5 % ", 12.5, true)]
     [InlineData("300", 40, null)]
     [InlineData("högre", 40, null)]
+    // Enter after it has nothing to set going, and no key is pressed.
+    [InlineData("150\n", 150, true)]
     public async Task ASlider_GoesToTheNumber_AndNowhereElse(string text, double stands, bool? verified)
     {
         using var window = new TestWindow(() => { var s = new Slider { Minimum = 0, Maximum = 200, Value = 40, Width = 200 }; AutomationProperties.SetName(s, "Volym"); return Stack(s); });
@@ -101,6 +105,31 @@ public sealed class HowControlsAreSetTests
             Assert.True(result.Succeeded, result.Summary);
             Assert.Equal(60, window.Read(c => ((ListBox)c).SelectedIndex));
             Assert.Contains(inspector.InspectWindow(window.Handle, new WindfallConfig()).Elements, e => e.Name == "Rad 60");
+        }
+        finally { File.Delete(audit); }
+    }
+
+    [Theory]
+    [InlineData("12,5", 100, 12.5)]
+    [InlineData("80 %", 100, 80.0)]
+    [InlineData("1,000", 5000, 1000.0)]
+    [InlineData("1,000", 100, 1.0)]
+    [InlineData("NaN", 100, null)]
+    [InlineData("∞", 100, null)]
+    public void ANumberForASlider_IsReadAsItWasMeant(string text, double most, double? number) => Assert.Equal(number, ElementRegistry.NumberIn(text, most));
+
+    [Fact]
+    public async Task APartOfAName_IsEnough_WhenOnlyOneOutOfSightHasIt()
+    {
+        using var window = new TestWindow(() => Rows(80, i => i == 40 ? "Skicka synpunkter till oss" : $"Rad {i}"));
+        var (executor, inspector, audit) = Hands();
+        try
+        {
+            // What is out of sight is known from the reading before.
+            inspector.InspectWindow(window.Handle, new WindfallConfig());
+            var result = await executor.ExecuteBatchAsync(new ActionBatchRequest([new ActionStep(ActionKind.ClickSemantic, TargetName: "synpunkter", WindowHandle: window.Handle)]), SafetyMode.TieredLive, new WindfallConfig());
+            Assert.True(result.Succeeded, result.Summary);
+            Assert.Equal(40, window.Read(c => ((ListBox)c).SelectedIndex));
         }
         finally { File.Delete(audit); }
     }
@@ -144,12 +173,34 @@ public sealed class HowControlsAreSetTests
         // A program that has been slow twice gets less than half a second in the background, and this one needs about two.
         var config = new WindfallConfig();
         for (var i = 0; i < 3; i++) new UiTreeInspector(new ElementRegistry()).InspectWindow(window.Handle, config, inBackground: true);
-        var behind = Task.Run(() => new UiTreeInspector(new ElementRegistry()).InspectWindow(window.Handle, config, inBackground: true));
+        var registry = new ElementRegistry();
+        var inspector = new UiTreeInspector(registry);
+        var behind = Task.Run(() => inspector.InspectWindow(window.Handle, config, inBackground: true));
         await Task.Delay(100);
-        var asked = new UiTreeInspector(new ElementRegistry()).InspectWindow(window.Handle, config);
+        var asked = inspector.InspectWindow(window.Handle, config);
         Assert.False(asked.RanOutOfTime);
         Assert.Equal(6, asked.Elements.Count(e => e.Name.StartsWith("Trög", StringComparison.Ordinal)));
+        // What was given up gets no numbers, and does not take the place of the whole answer.
         await behind;
+        Assert.Equal(asked.SnapshotId, registry.LatestSnapshot!.SnapshotId);
+    }
+
+    [Theory]
+    [InlineData(0, false, null, 1500)]
+    [InlineData(2, false, null, 400)]
+    [InlineData(2, false, 1400, 2100)]   // It needs so long, and then has told everything.
+    [InlineData(0, false, 9000, 2500)]
+    [InlineData(2, true, null, 2500)]
+    public void HowLongAProgramGets_FollowsHowLongItTookTheLastTime(int timesTooSlow, bool isLookedFor, int? lastWhole, int expected) =>
+        Assert.Equal(expected, UiTreeInspector.PatienceMs(timesTooSlow, isLookedFor, lastWhole));
+
+    [Fact]
+    public void SomeQuickPartsBeforeSlowOnes_DoNotCostTheRest()
+    {
+        using var window = new TestWindow(() => Stack([.. Enumerable.Range(0, 8).Select(i => (UIElement)Stack(new Button { Content = $"Snabb {i}", Height = 8 })), .. Enumerable.Range(0, 20).Select(i => Stack(new SlowBox(300) { Content = $"Trög {i}", Height = 8 }))]));
+        var tree = new UiTreeInspector(new ElementRegistry()).InspectWindow(window.Handle, new WindfallConfig());
+        Assert.Equal(8, tree.Elements.Count(e => e.Name.StartsWith("Snabb", StringComparison.Ordinal)));
+        Assert.InRange(tree.Elements.Count(e => e.Name.StartsWith("Trög", StringComparison.Ordinal)), 2, 19);
     }
 
     [Fact]
@@ -172,8 +223,8 @@ public sealed class HowControlsAreSetTests
         var click = Place(new ActionStep(ActionKind.ClickXy, X: 50, Y: 20, InPicture: true), picture.Of);
         Assert.Null(click.Problem);
         Assert.Equal((300, 140, false), (click.Steps[0].X, click.Steps[0].Y, click.Steps[0].InPicture));
-        var drag = Place(new ActionStep(ActionKind.Drag, X: 0, Y: 0, ToX: 400, ToY: 300, InPicture: true), picture.Of).Steps[0];
-        Assert.Equal((200, 100, 1000, 700), (drag.X, drag.Y, drag.ToX, drag.ToY));
+        var drag = Place(new ActionStep(ActionKind.Drag, X: 0, Y: 0, ToX: 399, ToY: 299, InPicture: true), picture.Of).Steps[0];
+        Assert.Equal((200, 100, 998, 698), (drag.X, drag.Y, drag.ToX, drag.ToY));
         Assert.Equal(new ScreenPoint(220, 120), Place(new ActionStep(ActionKind.DrawPath, Points: [new(10, 10), new(20, 20)], InPicture: true), picture.Of).Steps[0].Points![0]);
         // What is given as a place on the screen stays what it is.
         Assert.Equal(50, Place(new ActionStep(ActionKind.ClickXy, X: 50, Y: 20), picture.Of).Steps[0].X);
@@ -181,6 +232,11 @@ public sealed class HowControlsAreSetTests
         Assert.Contains("outside the latest picture", Place(new ActionStep(ActionKind.ClickXy, X: 500, Y: 20, InPicture: true), picture.Of).Problem, StringComparison.Ordinal);
         Assert.Contains("moved", Place(new ActionStep(ActionKind.ClickXy, X: 50, Y: 20, InPicture: true), picture.Of with { X = 210 }).Problem, StringComparison.Ordinal);
         Assert.Contains("moved", Place(new ActionStep(ActionKind.ClickXy, X: 50, Y: 20, InPicture: true), null).Problem, StringComparison.Ordinal);
+        // Another window over the place was either in the picture or is not known to whoever looked at it.
+        string? Under(long top) => InputExecutor.FromPicture([new ActionStep(ActionKind.ClickXy, X: 50, Y: 20, InPicture: true)], picture with { Over = [8] }, new WindfallConfig(), _ => picture.Of, _ => top).Problem;
+        Assert.Null(Under(7));
+        Assert.Null(Under(8));
+        Assert.Contains("come up over", Under(9), StringComparison.Ordinal);
         Assert.Contains("no picture yet", InputExecutor.FromPicture([new ActionStep(ActionKind.ClickXy, X: 1, Y: 1, InPicture: true)], null, new WindfallConfig()).Problem, StringComparison.Ordinal);
     }
 
@@ -193,6 +249,55 @@ public sealed class HowControlsAreSetTests
         Assert.Contains("no kind", ActionBatchRequest.Problem(JsonNode.Parse("""{"steps":[{"x":1}]}""")), StringComparison.Ordinal);
         Assert.NotNull(ActionBatchRequest.Problem(JsonNode.Parse("""{"steps":[{"kind":"3"}]}""")));
         Assert.Null(ActionBatchRequest.Problem(JsonNode.Parse("""{"steps":[{"kind":"keycombo","keys":"Enter"}]}""")));
+    }
+
+    [Fact]
+    public void WhatIsTold_IsWhatIsNeededToChoose()
+    {
+        UiElementNode Node(int id, string kind, string name, string? own = null, string? state = null, bool isOn = true) => new(id, kind, name, own, null, new ScreenRect(id, 10, 20, 10), isOn, false, false, false, 0, null) { State = state };
+        UiElementNode[] shown = [Node(1, "Button", "Lägg till", "btnAdd"), Node(2, "Edit", "Namn", "a1"), Node(3, "Edit", "Namn", "b2"), Node(4, "TabItem", "Detaljer", state: "selected"), Node(5, "Text", "Bara text"), Node(6, "Button", "", "17"), Node(7, "Button", "Spara", isOn: false)];
+
+        Assert.Equal("1 Button \"Lägg till\"; 2 Edit \"Namn\"; 3 Edit \"Namn\"; 4 TabItem \"Detaljer\" [selected]; 7 Button \"Spara\" [disabled]", UiTreeFormatter.NumbersInPicture(shown));
+        Assert.EndsWith("; and 4 more, which desktop_inspect names", UiTreeFormatter.NumbersInPicture(shown, 25), StringComparison.Ordinal);
+        Assert.Null(UiTreeFormatter.NumbersInPicture([shown[4]]));
+
+        // The name a program has for its control inside says something only where there are two called the same, or it has no other.
+        var window = new WindowInfo(5, "Prov", "prov", 1, default, true, false, false, false);
+        var told = UiTreeFormatter.ToCompactText(new UiTreeSnapshot(1, DateTimeOffset.UtcNow, window, shown, 7, false));
+        Assert.DoesNotContain("btnAdd", told, StringComparison.Ordinal);
+        Assert.Contains("aid=a1", told, StringComparison.Ordinal);
+        Assert.Contains("aid=b2", told, StringComparison.Ordinal);
+        Assert.Contains("aid=17", told, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWindowThatOpensBehind_IsToldOnce()
+    {
+        var (executor, _, audit) = Hands();
+        File.Delete(audit);
+        WindowInfo Window(long handle, string title, bool isInFront = false, bool isPrivate = false) => new(handle, title, "prov", 1, new ScreenRect(0, 0, 100, 100), isInFront, false, false, isPrivate);
+        executor.WindowsWereTold([Window(1, "Mapp", true)]);
+        WindowInfo[] now = [Window(1, "Mapp", true), Window(2, "Egenskaper"), Window(3, "Valv", isPrivate: true), Window(4, "")];
+
+        var told = executor.AlsoOpened(now);
+        Assert.Contains("\"Egenskaper\" (windowHandle 2)", told, StringComparison.Ordinal);
+        Assert.DoesNotContain("Valv", told, StringComparison.Ordinal);
+        Assert.Null(executor.AlsoOpened(now));
+        // One that came in front is told about as the window in front.
+        Assert.Null(executor.AlsoOpened([Window(1, "Mapp"), Window(5, "Fråga", true)]));
+    }
+
+    /// <summary>A program is not told when Windows' own field in a list is written in from outside, and its button stays switched off.</summary>
+    [Theory]
+    [InlineData("ComboBox", 0x50000002, "Edit", true)]      // One to write in as well.
+    [InlineData("ComboBox", 0x50000003, null, false)]       // One to choose from only.
+    [InlineData("Edit", 0x50000000, null, false)]
+    [InlineData("Edit", 0x50000004, null, true)]            // With several lines.
+    public void AFieldThatDoesNotTellItsProgram_IsWrittenInWithKeys(string kind, int style, string? part, bool expected)
+    {
+        using var old = new OldTree("Rad", (kind, (uint)style));
+        Assert.Equal(expected, LiveElementReader.IsSetInSilence(AutomationElement.FromHandle(old.Field)));
+        if (part is not null) Assert.True(LiveElementReader.IsSetInSilence(AutomationElement.FromHandle(Windfall.Native.Win32.NativeMethods.FindWindowEx(old.Field, 0, part, null))));
     }
 
     private static string Row(string told, string name) => told.Split('\n').Single(r => r.Contains($"\"{name}\"", StringComparison.Ordinal)).TrimEnd();
@@ -240,8 +345,9 @@ public sealed class HowControlsAreSetTests
         var read = new UiTreeInspector(new ElementRegistry()).InspectWindow(window.Handle, new WindfallConfig());
         var told = UiTreeFormatter.ToCompactText(read);
 
-        Assert.Equal("Officiell webbplats", Assert.Single(read.Elements, e => e.ControlType == "Hyperlink").Name);
-        // What comes further on is told first.
+        // A heading is a text, and often the link is in it.
+        Assert.Equal(["Officiell webbplats", "Länk i en rubrik"], read.Elements.Where(e => e.ControlType == "Hyperlink").Select(e => e.Name));
+        // What comes further on is told first. That there is a field for a password further down is not told.
         Assert.Equal(["Längre ned", "Inne i ett gammalt kapitel"], read.OutOfSight!.Select(o => o.Name));
         Assert.DoesNotContain("[17]", told, StringComparison.Ordinal);
         // Where a link leads is not told, only what it is called.
@@ -258,7 +364,9 @@ public sealed class HowControlsAreSetTests
                 new Part(this, AutomationControlType.Group, "Gammalt kapitel", new Rect(0, -2000, 300, 900), "", new Part(this, AutomationControlType.Hyperlink, "Inne i ett gammalt kapitel", new Rect(0, -1900, 200, 20), "")),
                 new Part(this, AutomationControlType.Group, "", new Rect(0, 20, 300, 700), "",
                     new Part(this, AutomationControlType.Hyperlink, "Officiell webbplats", new Rect(10, 40, 200, 20), ""),
+                    new Part(this, AutomationControlType.Text, "Rubrik", new Rect(10, 80, 200, 20), "", new Part(this, AutomationControlType.Hyperlink, "Länk i en rubrik", new Rect(10, 80, 200, 20), "")),
                     new Part(this, AutomationControlType.Hyperlink, "[17]", new Rect(10, 640, 30, 20), ""),
+                    new Part(this, AutomationControlType.Edit, "API key", new Rect(10, 660, 200, 20), ""),
                     new Part(this, AutomationControlType.Hyperlink, "Längre ned", new Rect(10, 680, 200, 20), ""))));
 
         private sealed class Part(Page page, AutomationControlType kind, string name, Rect at, string id, params AutomationPeer[] parts) : FrameworkElementAutomationPeer(page), IValueProvider, IScrollItemProvider
@@ -330,8 +438,9 @@ public sealed class HowControlsAreSetTests
         private readonly Thread _thread;
         private Dispatcher _loop = null!;
         public long Handle { get; private set; }
+        public nint Field { get; private set; }
 
-        public OldTree(string line)
+        public OldTree(string line, (string Kind, uint Style)? field = null)
         {
             using var ready = new ManualResetEventSlim();
             _thread = new Thread(() =>
@@ -343,6 +452,7 @@ public sealed class HowControlsAreSetTests
                 var tree = CreateWindowEx(0, "SysTreeView32", "", 0x50000100, 5, 5, 260, 160, frame, 0, 0, 0);
                 var item = new Item { After = -0xFFFE, What = new ItemText { Mask = 1, Text = line, Max = line.Length } };
                 SendMessage(tree, 0x1132, 0, ref item);
+                if (field is { } also) Field = CreateWindowEx(0, also.Kind, "", also.Style, 5, 170, 200, 60, frame, 0, 0, 0);
                 Handle = frame;
                 ready.Set();
                 Dispatcher.Run();

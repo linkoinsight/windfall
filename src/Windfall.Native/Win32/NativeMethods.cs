@@ -25,6 +25,7 @@ public static class NativeMethods
     // Extended window styles for click-through overlays
     public const int GWL_STYLE = -16;
     public const int GWL_EXSTYLE = -20;
+    public const int ES_MULTILINE = 0x0004;
     public const int WS_CAPTION = 0x00C00000;
     public const int WS_EX_TRANSPARENT = 0x00000020;
     public const int WS_EX_TOOLWINDOW = 0x00000080;
@@ -246,6 +247,9 @@ public static class NativeMethods
 
     [DllImport("user32.dll")]
     public static extern bool EnumChildWindows(nint hWndParent, EnumWindowsProc lpEnumFunc, nint lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern nint FindWindowEx(nint hWndParent, nint hWndChildAfter, string? lpszClass, string? lpszWindow);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int GetClassName(nint hWnd, StringBuilder lpClassName, int nMaxCount);
