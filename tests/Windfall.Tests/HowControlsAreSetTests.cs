@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -219,6 +220,62 @@ public sealed class HowControlsAreSetTests
         var audit = Path.Combine(Path.GetTempPath(), $"windfall-set-{Guid.NewGuid():N}.jsonl");
         File.WriteAllText(audit, "");
         return (new InputExecutor(registry, inspector, new RiskPolicyEngine(), new GlobalInputGuard(), new AuditLogger(audit), new MacroStore()) { ConfirmationHandler = (_, _, _, _) => Task.FromResult(true) }, inspector, audit);
+    }
+
+    [Theory]
+    [InlineData("Group", 0, -600, 1000, 600, true)]    // As high as the window, and scrolled past.
+    [InlineData("Group", 0, 300, 0, 0, true)]          // Without a size of its own.
+    [InlineData("Group", 0, -100, 1000, 40, false)]    // A line of text.
+    [InlineData("Group", 0, 900, 1000, 600, false)]    // Further down.
+    [InlineData("Group", 0, -600, 200, 600, false)]    // A narrow column.
+    [InlineData("Document", 0, -600, 1000, 600, false)]
+    public void WhichBoxesAreLookedInto_ThoughTheySayTheyAreOutOfSight(string kind, int x, int y, int width, int height, bool expected) =>
+        Assert.Equal(expected, UiTreeInspector.CanHoldMoreThanItsSize(kind, new ScreenRect(x, y, width, height), new ScreenRect(0, 100, 1000, 600)));
+
+    /// <summary>Many web pages lie whole in a box as high as the window. Scrolled a little, the box is gone and all that is in it is still there.</summary>
+    [Fact]
+    public void APageInABoxThatWasScrolledPast_IsStillRead()
+    {
+        using var window = new TestWindow(() => new Page());
+        var read = new UiTreeInspector(new ElementRegistry()).InspectWindow(window.Handle, new WindfallConfig());
+        var told = UiTreeFormatter.ToCompactText(read);
+
+        Assert.Equal("Officiell webbplats", Assert.Single(read.Elements, e => e.ControlType == "Hyperlink").Name);
+        // What comes further on is told first.
+        Assert.Equal(["Längre ned", "Inne i ett gammalt kapitel"], read.OutOfSight!.Select(o => o.Name));
+        Assert.DoesNotContain("[17]", told, StringComparison.Ordinal);
+        // Where a link leads is not told, only what it is called.
+        Assert.DoesNotContain("example.test", told, StringComparison.Ordinal);
+    }
+
+    /// <summary>A web page as a browser tells about it: a box that has been scrolled past, with a chapter that ended long ago and a link that is in view.</summary>
+    private sealed class Page : Border
+    {
+        public Page() { Width = 300; Height = 400; Background = System.Windows.Media.Brushes.White; }
+
+        protected override AutomationPeer OnCreateAutomationPeer() => new Part(this, AutomationControlType.Document, "Sidan", new Rect(0, 0, 300, 400), "RootWebArea",
+            new Part(this, AutomationControlType.Group, "", new Rect(0, -2000, 300, 400), "",
+                new Part(this, AutomationControlType.Group, "Gammalt kapitel", new Rect(0, -2000, 300, 900), "", new Part(this, AutomationControlType.Hyperlink, "Inne i ett gammalt kapitel", new Rect(0, -1900, 200, 20), "")),
+                new Part(this, AutomationControlType.Group, "", new Rect(0, 20, 300, 700), "",
+                    new Part(this, AutomationControlType.Hyperlink, "Officiell webbplats", new Rect(10, 40, 200, 20), ""),
+                    new Part(this, AutomationControlType.Hyperlink, "[17]", new Rect(10, 640, 30, 20), ""),
+                    new Part(this, AutomationControlType.Hyperlink, "Längre ned", new Rect(10, 680, 200, 20), ""))));
+
+        private sealed class Part(Page page, AutomationControlType kind, string name, Rect at, string id, params AutomationPeer[] parts) : FrameworkElementAutomationPeer(page), IValueProvider, IScrollItemProvider
+        {
+            protected override AutomationControlType GetAutomationControlTypeCore() => kind;
+            protected override string GetNameCore() => name;
+            protected override string GetAutomationIdCore() => id;
+            protected override List<AutomationPeer> GetChildrenCore() => [.. parts];
+            protected override bool IsOffscreenCore() => at.Bottom <= 0 || at.Top >= 400;
+            protected override bool IsControlElementCore() => true;
+            protected override Rect GetBoundingRectangleCore() => new(page.PointToScreen(at.TopLeft), at.Size);
+            public override object? GetPattern(PatternInterface pattern) => kind == AutomationControlType.Hyperlink && pattern is PatternInterface.Value or PatternInterface.ScrollItem ? this : null;
+            public bool IsReadOnly => true;
+            public string Value => "https://example.test/";
+            public void SetValue(string value) { }
+            public void ScrollIntoView() { }
+        }
     }
 
     private sealed class SlowBox(int answerMs) : Button

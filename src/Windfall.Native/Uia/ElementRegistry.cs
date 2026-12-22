@@ -238,7 +238,8 @@ public sealed class ElementRegistry
         catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or InvalidOperationException) { return false; }
     }
 
-    private static bool IsOfWindows(AutomationElement item)
+    /// <summary>Made by Windows itself, and not by the program with controls of its own.</summary>
+    internal static bool IsOfWindows(AutomationElement item)
     {
         try { return item.Current.FrameworkId is "Win32" or "WinForm"; }
         catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or InvalidOperationException) { return false; }
@@ -253,7 +254,8 @@ public sealed class ElementRegistry
         try
         {
             var scale = range.Current;
-            if (scale.IsReadOnly || scale.Maximum <= scale.Minimum) return null;
+            if (scale.Maximum <= scale.Minimum) return null;
+            if (scale.IsReadOnly || !live.Current.IsEnabled) return (null, "is switched off, and cannot be moved.");
             static string Number(double d) => d.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
             if (!double.TryParse(text.Trim().TrimEnd('%').Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wanted) || wanted < scale.Minimum || wanted > scale.Maximum)
                 return (null, $"goes from {Number(scale.Minimum)} to {Number(scale.Maximum)}. Give a number between them.");

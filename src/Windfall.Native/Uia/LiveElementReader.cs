@@ -158,6 +158,9 @@ public static class LiveElementReader
             State: UiTreeInspector.StateOf(told));
     }
 
+    internal static bool IsPicked(AutomationElement element) => Bounded(() =>
+        element.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var pattern) && ((SelectionItemPattern)pattern).Current.IsSelected ? "selected" : null, 400) is not null;
+
     /// <summary>Whether it is ticked, or null when it does not say.</summary>
     internal static string? TickOf(AutomationElement element) => Bounded(() =>
         element.TryGetCurrentPattern(TogglePattern.Pattern, out var pattern) ? UiTreeInspector.TickWord(((TogglePattern)pattern).Current.ToggleState) : null, 400);

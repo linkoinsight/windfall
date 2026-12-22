@@ -29,6 +29,33 @@ public sealed class DesktopWorldModel : IDisposable
     private bool _disposed;
 
     public WorldSnapshot Current => _current;
+    /// <summary>Whether somebody may speak at any moment. Only then is the window in front read before anyone has asked about it.</summary>
+    public Func<bool>? IsListening { get; set; }
+    private int _users;
+
+    /// <summary>For as long as an assistant works in a window, nobody else asks that window anything: it answers one at a time.</summary>
+    public IDisposable InUse()
+    {
+        Interlocked.Increment(ref _users);
+        return new Use(this);
+    }
+
+    private sealed class Use(DesktopWorldModel world) : IDisposable
+    {
+        private int _isOver;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _isOver, 1) == 0) Interlocked.Decrement(ref world._users);
+        }
+    }
+
+    private bool MakesWay(bool inBackground)
+    {
+        if (!inBackground || Volatile.Read(ref _users) == 0) return false;
+        ScheduleDebouncedRefresh(300);
+        return true;
+    }
+
     public event Action<WorldSnapshot>? WorldUpdated;
 
     public DesktopWorldModel(UiTreeInspector inspector, Func<WindfallConfig> configProvider)
@@ -73,7 +100,7 @@ public sealed class DesktopWorldModel : IDisposable
         // One that is being made already is as fresh as one that is begun now.
         for (var i = 0; i < 150 && Volatile.Read(ref _refreshRunning) == 1; i++) Thread.Sleep(20);
         var now = _current;
-        return now.ActiveWindow is null || DateTimeOffset.UtcNow - now.CapturedAtUtc > TimeSpan.FromSeconds(1) ? ForceRefreshNow() : now;
+        return now.ActiveWindow is null || (now.ActiveUiTree is null && !now.ActiveWindow.IsPrivacyExcluded) || DateTimeOffset.UtcNow - now.CapturedAtUtc > TimeSpan.FromSeconds(1) ? ForceRefreshNow() : now;
     }
 
     private void ScheduleDebouncedRefresh(int delayMs = 85)
@@ -89,7 +116,7 @@ public sealed class DesktopWorldModel : IDisposable
     /// <returns>False when one was being made already.</returns>
     private bool RefreshSnapshotSafe(bool inBackground = true)
     {
-        if (_disposed) return true;
+        if (_disposed || MakesWay(inBackground)) return true;
         if (Interlocked.Exchange(ref _refreshRunning, 1) == 1) return false;
 
         try
@@ -100,13 +127,17 @@ public sealed class DesktopWorldModel : IDisposable
                          ?? visible.FirstOrDefault(w => w.IsForeground);
 
             UiTreeSnapshot? tree = null;
-            if (active is { IsPrivacyExcluded: false })
+            var isRead = !inBackground || IsListening?.Invoke() != false;
+            if (isRead && active is { IsPrivacyExcluded: false })
             {
                 tree = _inspector.InspectWindow(active.Handle, cfg, maxDepth: 20, maxElements: 220, inBackground: inBackground);
             }
 
+            // It was given up half-way, because somebody asked.
+            if (tree is { RanOutOfTime: true } && MakesWay(inBackground)) return true;
+
             // A program that is still busy with the last question is not asked two more.
-            var isBusy = tree is { RanOutOfTime: true };
+            var isBusy = !isRead || tree is { RanOutOfTime: true };
             var selected = isBusy ? null : UiTreeInspector.TryReadSelectedTextSafe(cfg);
             var focusedInput = isBusy ? null : UiTreeInspector.TryReadFocusedInputSafe(cfg);
             var hotwords = BuildDynamicHotwords(visible, tree);

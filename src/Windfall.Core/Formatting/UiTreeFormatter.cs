@@ -62,7 +62,7 @@ public static class UiTreeFormatter
     {
         if (snapshot.OutOfSight is not { Count: > 0 } hidden) return;
         var more = Math.Max(snapshot.OutOfSightCount, hidden.Count) - Math.Min(hidden.Count, max);
-        sb.AppendLine($"out of sight (ClickSemantic with the name scrolls to it): {string.Join(", ", hidden.Take(max).Select(h => $"{h.ControlType} \"{Truncate(h.Name, 60)}\""))}{(more > 0 ? $", and {more} more" : "")}");
+        sb.AppendLine($"out of sight (ClickSemantic with the name scrolls to it): {string.Join(", ", hidden.Take(max).Select(h => $"{h.ControlType} \"{Truncate(h.Name, 60)}\""))}{(more > 0 ? $", and at least {more} more" : "")}");
     }
 
     internal const string TooSlow = "... (this program is slow to tell about its controls, so only some of them are here. Look at a picture for the rest, and click by x and y with targetName.)";

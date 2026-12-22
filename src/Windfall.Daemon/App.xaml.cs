@@ -140,7 +140,7 @@ public partial class App : Application, ISettingsHost
 
         _registry = new ElementRegistry();
         _inspector = new UiTreeInspector(_registry);
-        _worldModel = new DesktopWorldModel(_inspector, () => _config);
+        _worldModel = new DesktopWorldModel(_inspector, () => _config) { IsListening = () => !_voiceWaits };
         _capturer = new ScreenCapturer(_registry) { Reader = _inspector };
         _riskEngine = new RiskPolicyEngine();
         _audit = new AuditLogger();
@@ -512,7 +512,7 @@ public partial class App : Application, ISettingsHost
 
         var worldRead = TimeSpan.Zero;
         var world = _worldModel.Current;
-        if (world.ActiveWindow is null || (DateTimeOffset.UtcNow - world.CapturedAtUtc).TotalSeconds > 4)
+        if (world.ActiveWindow is null || world.ActiveUiTree is null || (DateTimeOffset.UtcNow - world.CapturedAtUtc).TotalSeconds > 4)
         {
             var readClock = Stopwatch.StartNew();
             world = _worldModel.ForceRefreshNow();
@@ -1128,6 +1128,7 @@ public partial class App : Application, ISettingsHost
     private async Task<IpcResponse> HandleIpcRequestAsync(IpcRequest req, CancellationToken ct)
     {
         using var ipcTiming = _timings.TrackIpc(req.Method);
+        using var inUse = req.Method is IpcMethods.ActBatch or IpcMethods.Inspect or IpcMethods.Screenshot ? _worldModel.InUse() : null;
         try
         {
             switch (req.Method)

@@ -1618,18 +1618,32 @@ public sealed partial class InputExecutor
 
             case ActionKind.Scroll:
             {
-                // Asked for by name, it is scrolled to, however far away it is.
-                if (step.X is null && step.TargetName is { Length: > 0 } wanted && target.Window is { } inside &&
-                    _inspector.BringIntoView(new nint(inside.Handle), wanted, step.ControlType, config).At is { } there)
-                    return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"'{wanted}' is in view.", there, true);
+                ScreenRect? over = null;
+                var said = "";
+                if (step.X is null && step.TargetName is { Length: > 0 } wanted && target.Window is { } inside)
+                {
+                    var isSeen = ResolveName(wanted, step.ControlType, step.WindowHandle, config, exactly: false, forceRefresh: true);
+                    // How far was said: then it is the list or the box to scroll in.
+                    if (step.ScrollDelta is not null && isSeen is { Refusal: null, Element: { } list }) over = list.Bounds;
+                    else
+                    {
+                        // Asked for by name only, it is scrolled to, however far away it is. A heading is no control, and is found by what it says.
+                        var there = isSeen is { Refusal: null, Element: { } already } ? already.Bounds : _inspector.BringIntoView(new nint(inside.Handle), wanted, step.ControlType, config, anything: true).At;
+                        var isWritten = false;
+                        if (there is null) (there, isWritten) = _inspector.BringTextIntoView(new nint(inside.Handle), wanted, config);
+                        if (there is not null || isWritten) return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"'{wanted}' is in view.", there, true);
+                        if (step.ScrollDelta is null) return new ActionStepOutcome(index, step.Kind, false, false, false, "element_not_found", $"Nothing scrolled: there is no '{wanted}' in '{inside.Title}'.");
+                        said = $" There is no '{wanted}' in '{inside.Title}', so it was scrolled where the pointer is.";
+                    }
+                }
 
                 // The wheel turns whatever lies under the pointer. After a yes on a question that is a toolbar, and nothing would move.
-                var (sx, sy) = step.X is int atX && step.Y is int atY ? (atX, atY) : ScrollPlace(target.Window);
+                var (sx, sy) = step.X is int atX && step.Y is int atY ? (atX, atY) : over is { IsEmpty: false } box ? (box.CenterX, box.CenterY) : ScrollPlace(target.Window);
                 if (sx is int px && sy is int py)
                     MoveMouseAbsolute(px, py);
                 var delta = step.ScrollDelta ?? -360;
                 return SendMouseWheel(delta)
-                    ? new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Scrolled {delta}.")
+                    ? new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Scrolled {delta}.{said}")
                     : InputBlocked(index, step.Kind);
             }
 
@@ -1806,19 +1820,22 @@ public sealed partial class InputExecutor
             return new ActionStepOutcome(index, kind, false, false, false, "covered", inTheWay, el.Bounds);
         if (!SendMouseClick(right, twice))
             return InputBlocked(index, kind);
-        return !right && !twice && handle is not null && el.ControlType == "TreeItem" && el.Capabilities.HasFlag(UiaCapabilities.Toggle)
-            ? await TickAsync(index, kind, el, handle, window, ct)
+        return !right && !twice && handle is not null && el.ControlType == "TreeItem" && ElementRegistry.IsOfWindows(handle) &&
+            (el.Capabilities.HasFlag(UiaCapabilities.Toggle) || (el.Capabilities.HasFlag(UiaCapabilities.SelectionItem) && el.State?.Contains("selected") != true))
+            ? await SetInTreeAsync(index, kind, el, handle, window, ct)
             : await DescribeClickAsync(index, kind, el, watch, "ok_sendinput", null, ct);
     }
 
     /// <summary>
     /// The box of a line in a tree lies beside its name. In some trees a click on the name sets it, and in others that only marks the line. The space bar sets it in both.
+    /// A line that is one of several to choose from says that it is selected only when it is the one chosen, and any other line as soon as it has been clicked.
     /// </summary>
-    private static async Task<ActionStepOutcome> TickAsync(int index, ActionKind kind, UiElementNode el, AutomationElement handle, WindowInfo? window, CancellationToken ct)
+    private static async Task<ActionStepOutcome> SetInTreeAsync(int index, ActionKind kind, UiElementNode el, AutomationElement handle, WindowInfo? window, CancellationToken ct)
     {
-        var before = el.State?.Split(',')[0];
+        var hasBox = el.Capabilities.HasFlag(UiaCapabilities.Toggle);
+        var before = hasBox ? el.State?.Split(',')[0] : "not selected";
         string? now = null;
-        bool Changed() => (now = LiveElementReader.TickOf(handle)) is not null && now != before;
+        bool Changed() => (now = hasBox ? LiveElementReader.TickOf(handle) : LiveElementReader.IsPicked(handle) ? "selected" : before) is not null && now != before;
         // A question can come up first. Then it is the user's turn, and no key is pressed.
         bool IsStillHere() => window is null || NativeMethods.GetForegroundWindow().ToInt64() == window.Handle;
 
@@ -1826,7 +1843,7 @@ public sealed partial class InputExecutor
         if (!changed && IsStillHere() && LiveElementReader.Focused(250) is { } focused && (LiveElementReader.IsSameOrInside(focused.Handle, handle) || LiveElementReader.IsSameOrInside(handle, focused.Handle)) && SendKeyCombo("space"))
             changed = await WaitForAsync(Changed, 500, ct);
         return changed ? new ActionStepOutcome(index, kind, true, false, false, "ok_sendinput", $"'{Label(el)}' is now {now}.", el.Bounds, true)
-            : IsStillHere() ? new ActionStepOutcome(index, kind, true, false, false, "not_confirmed", $"Clicked '{Label(el)}', but its box is still {now ?? before}.", el.Bounds, false)
+            : IsStillHere() ? new ActionStepOutcome(index, kind, true, false, false, "not_confirmed", $"Clicked '{Label(el)}', but it is still {now ?? before}.", el.Bounds, false)
             : new ActionStepOutcome(index, kind, true, false, false, "ok_sendinput", $"Clicked '{Label(el)}', and another window came up.", el.Bounds);
     }
 
