@@ -31,11 +31,18 @@ public sealed class VoiceSessionController : IDisposable
     private readonly LocalTtsEngine _tts;
     private readonly Func<IProgress<double>?, CancellationToken, Task<ISpeechRecognizer>> _loadRecognizer;
     private readonly Func<bool> _isModelOnDisk;
+    private readonly Func<IProgress<double>?, CancellationToken, Task> _fetchModel;
     private readonly Func<IWaveIn> _openMic;
     private readonly object _holdGate = new(), _micGate = new(), _audioGate = new();
     private readonly SemaphoreSlim _loading = new(1, 1);
     private readonly CancellationTokenSource _closing = new();
     private readonly Timer _idle;
+
+    // What is being fetched or started just now, to be given up when another model is chosen or nobody wants the voice any more.
+    private volatile CancellationTokenSource? _taking;
+    private volatile SpeechModel? _loaded;
+    private int _changes;
+    private bool _hasTidied;
 
     // 32 ms per 512-sample chunk at 16 kHz -> 937 chunks ≈ 30 s (~1.9 MB cap) while the model reloads in the background.
     private const int MaxBufferedChunks = 937;
@@ -112,7 +119,8 @@ public sealed class VoiceSessionController : IDisposable
         bool enableWakeWord = false,
         Func<IProgress<double>?, CancellationToken, Task<ISpeechRecognizer>>? loadRecognizer = null,
         Func<IWaveIn>? openMic = null,
-        Func<bool>? isModelOnDisk = null)
+        Func<bool>? isModelOnDisk = null,
+        Func<IProgress<double>?, CancellationToken, Task>? fetchModel = null)
     {
         _openMic = openMic ?? (() => new WaveInEvent { WaveFormat = new WaveFormat(16000, 16, 1), BufferMilliseconds = 32 });
         _tts = tts;
@@ -120,6 +128,7 @@ public sealed class VoiceSessionController : IDisposable
         _wakeWordEnabled = enableWakeWord;
         _loadRecognizer = loadRecognizer ?? LoadParakeetAsync;
         _isModelOnDisk = isModelOnDisk ?? (loadRecognizer is null ? () => Model().IsHere : () => false);
+        _fetchModel = fetchModel ?? (loadRecognizer is null ? (progress, ct) => Model().FetchAsync(progress, ct) : (_, _) => Task.CompletedTask);
         _idle = new Timer(_ => EndIfQuiet(), null, 1000, 1000);
     }
 
@@ -128,17 +137,65 @@ public sealed class VoiceSessionController : IDisposable
 
     public void SetWakePhrase(WakePhrase phrase) => _wakePhrase = phrase;
 
-    /// <summary>Another speech model has been chosen. The one in use is let go, and the new one is made ready if the voice is on.</summary>
+    /// <summary>Another speech model has been chosen. The one in use goes on hearing until the new one has been fetched, and also when it could not be.</summary>
     public async Task ChangeModelAsync()
     {
+        var change = Interlocked.Increment(ref _changes);
+        GiveUpTaking();
         try { await _loading.WaitAsync(_closing.Token); }
         catch (OperationCanceledException) { return; }
-        try { UnloadModelLocked(); }
+        try
+        {
+            // Whoever changes their mind has a later choice waiting behind this one.
+            if (change != Volatile.Read(ref _changes) || (_recognizer is not null && _loaded == Model())) return;
+            if (_recognizer is not null && IsVoiceNeeded() && !_isModelOnDisk() && !await TakeAsync(async ct => { await _fetchModel(ShowProgress(), ct); return true; })) return;
+            UnloadModelLocked();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            TellTrouble(ex);
+            return;
+        }
         finally { _loading.Release(); }
-        bool isNeeded;
-        lock (_micGate) isNeeded = IsVoiceNeededLocked();
-        if (isNeeded) await ReadyAsync();
+
+        if (!IsVoiceNeeded()) return;
+        if (await ReadyAsync()) StartMicIfNeeded();
+        // Nobody is to think that they are heard.
+        else if (_recognizer is null && change == Volatile.Read(ref _changes)) StopSession();
     }
+
+    private void GiveUpTaking()
+    {
+        try { _taking?.Cancel(); }
+        catch (ObjectDisposedException) { /* It has just been finished. */ }
+    }
+
+    /// <returns>Nothing when it was given up.</returns>
+    private async Task<T?> TakeAsync<T>(Func<CancellationToken, Task<T>> take)
+    {
+        using var taking = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
+        _taking = taking;
+        try { return await take(taking.Token); }
+        catch (OperationCanceledException) when (taking.IsCancellationRequested) { return default; }
+        finally { _taking = null; }
+    }
+
+    private bool IsVoiceNeeded() { lock (_micGate) return IsVoiceNeededLocked(); }
+
+    private Progress<double> ShowProgress()
+    {
+        var shown = -1;
+        return new Progress<double>(p =>
+        {
+            var percent = (int)(p * 100);
+            if (percent == shown || _taking is null) return;
+            shown = percent;
+            Preparing?.Invoke(percent >= 100 ? null : p);
+        });
+    }
+
+    private void TellTrouble(Exception ex) =>
+        Trouble?.Invoke(ex is HttpRequestException or TimeoutException ? "Voice could not be fetched. Check the internet connection and try again." : $"Voice could not start: {ex.Message}");
 
     /// <summary>The next thing said, as the recogniser spelled it and without acting on it. Null when the time is up.</summary>
     public async Task<string?> HearOnceAsync(CancellationToken ct)
@@ -244,14 +301,19 @@ public sealed class VoiceSessionController : IDisposable
             StopMicUnlessNeeded();
             // Free the ~700 MB speech model right away when the wake word is switched off and no session is active.
             TryUnloadIfIdle();
+            if (!IsVoiceNeeded()) GiveUpTaking();
             return;
         }
-        if (!await ReadyAsync()) return;
-        // It may have been turned off again while the voice was being made ready.
+        if (await ReadyAsync()) StartMicIfNeeded();
+    }
+
+    /// <summary>The voice may have been turned off again while it was being made ready.</summary>
+    private void StartMicIfNeeded()
+    {
         bool keep;
         lock (_micGate)
         {
-            if (_wakeWordEnabled) StartMic();
+            if (_wakeWordEnabled || _sessionActive) StartMic();
             keep = IsVoiceNeededLocked();
         }
         if (!keep) TryUnloadIfIdle();
@@ -305,16 +367,13 @@ public sealed class VoiceSessionController : IDisposable
             try
             {
                 if (_listener is not null) return true;
-                var shown = -1;
-                var progress = new Progress<double>(p =>
-                {
-                    var percent = (int)(p * 100);
-                    if (percent == shown || _listener is not null) return;
-                    shown = percent;
-                    Preparing?.Invoke(percent >= 100 ? null : p);
-                });
                 if (!quietly) Preparing?.Invoke(null);
-                var recognizer = await _loadRecognizer(progress, _closing.Token);
+                _loaded = Model();
+                if (await TakeAsync(ct => _loadRecognizer(ShowProgress(), ct)) is not { } recognizer)
+                {
+                    lock (_audioGate) _pendingAudio = null;
+                    return false;
+                }
 
                 // Voice may have been turned off completely while the model was loading; release it immediately instead of holding ~700 MB.
                 lock (_micGate)
@@ -326,7 +385,7 @@ public sealed class VoiceSessionController : IDisposable
                     }
                 }
 
-                var listener = new SpeechListener(recognizer) { OnlyWakePhrase = !_sessionActive, MayWake = text => _wakePhrase.MayStillCome(text) };
+                var listener = new SpeechListener(recognizer) { OnlyWakePhrase = !_sessionActive && _hearOnce is null, MayWake = text => _wakePhrase.MayStillCome(text) };
                 listener.Hearing += OnHearing;
                 listener.Heard += OnHeard;
 
@@ -356,17 +415,23 @@ public sealed class VoiceSessionController : IDisposable
         catch (Exception ex)
         {
             lock (_audioGate) _pendingAudio = null;
-            Trouble?.Invoke(ex is HttpRequestException ? "Voice could not be fetched. Check the internet connection and try again." : $"Voice could not start: {ex.Message}");
+            TellTrouble(ex);
             return false;
         }
     }
 
     private async Task<ISpeechRecognizer> LoadParakeetAsync(IProgress<double>? progress, CancellationToken ct)
     {
-        var model = Model();
+        var model = _loaded ??= Model();
         if (!model.IsHere) await model.FetchAsync(progress, ct);
         var recognizer = await Task.Run(() => new ParakeetRecognizer(model.Folder), ct);
-        SpeechModel.RemoveEarlierModels();
+        // Only the first time after a start: whoever has just chosen another one may still change their mind.
+        if (!_hasTidied && model == Model())
+        {
+            _hasTidied = true;
+            SpeechModel.RemoveEarlierModels();
+            SpeechModel.RemoveOthers(model);
+        }
         return recognizer;
     }
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -36,16 +37,30 @@ public sealed class SpeechModel
 
     private SpeechModel(string name, string source, Part[] parts) => (_name, _source, _parts) = (name, source, parts);
 
-    /// <param name="languages">The languages the person has in Windows, such as "sv-SE" and "en-US".</param>
-    public static SpeechModel For(SpokenLanguages chosen, IReadOnlyCollection<string> languages) => For(chosen, languages, Many.IsHere);
+    // What the larger one hears besides English.
+    private static readonly HashSet<string> More = new(StringComparer.OrdinalIgnoreCase)
+        { "bg", "hr", "cs", "da", "nl", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk" };
 
-    internal static SpeechModel For(SpokenLanguages chosen, IReadOnlyCollection<string> languages, bool hasMany) => chosen switch
+    // Where English is what most people speak, whatever else is spoken there too.
+    private static readonly HashSet<string> EnglishCountries = new(StringComparer.OrdinalIgnoreCase) { "US", "GB", "IE", "CA", "AU", "NZ" };
+
+    public static SpeechModel For(SpokenLanguages chosen, LanguagesInUse person) => For(chosen, person, Many.IsHere);
+
+    internal static SpeechModel For(SpokenLanguages chosen, LanguagesInUse person, bool hasMany) => chosen switch
     {
         SpokenLanguages.English => English,
         SpokenLanguages.Many => Many,
         // What is here already hears English as well.
-        _ => !hasMany && languages.Count > 0 && languages.All(l => l.Equals("en", StringComparison.OrdinalIgnoreCase) || l.StartsWith("en-", StringComparison.OrdinalIgnoreCase)) ? English : Many
+        _ => hasMany || person.Languages.Count == 0 || SpeaksMore(person) ? Many : English
     };
+
+    /// <summary>Many who speak Swedish have Windows in English. The keyboard and the country tell.</summary>
+    private static bool SpeaksMore(LanguagesInUse person)
+    {
+        var countries = person.Countries.Concat(person.Languages.Select(l => l[(l.LastIndexOf('-') + 1)..])).Where(c => c.Length == 2 && !EnglishCountries.Contains(c)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return person.Languages.Any(l => More.Contains(l.Split('-')[0])) ||
+            CultureInfo.GetCultures(CultureTypes.SpecificCultures).Any(c => More.Contains(c.TwoLetterISOLanguageName) && countries.Contains(c.Name[(c.Name.LastIndexOf('-') + 1)..]));
+    }
 
     /// <summary>How much of it there is to fetch, in millions of bytes.</summary>
     public int Megabytes => (int)(_parts.Sum(p => p.Bytes) / 1_000_000);
@@ -57,10 +72,11 @@ public sealed class SpeechModel
     /// <summary>All of it is here, or somebody has wanted it and it is on its way.</summary>
     public bool IsBegun => _parts.Any(p => SizeOf(p.Name) > 0 || SizeOf(p.Name + ".part") > 0);
 
-    /// <summary>Takes it off the disk.</summary>
-    public void Remove()
+    /// <summary>Takes the one that is not used off the disk, or what had been fetched of it.</summary>
+    public static void RemoveOthers(SpeechModel used)
     {
-        try { if (Directory.Exists(Folder)) Directory.Delete(Folder, recursive: true); }
+        var other = used == Many ? English : Many;
+        try { if (Directory.Exists(other.Folder)) Directory.Delete(other.Folder, recursive: true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Still in use, and gone the next time. */ }
     }
 
@@ -71,7 +87,7 @@ public sealed class SpeechModel
         Directory.CreateDirectory(Folder);
 
         var missing = _parts.Sum(p => p.Bytes - Math.Min(p.Bytes, SizeOf(p.Name) + SizeOf(p.Name + ".part")));
-        if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Folder))!).AvailableFreeSpace < missing + 200_000_000)
+        if (FreeSpace(Folder) < missing + 200_000_000)
             throw new IOException($"Voice needs {missing / 1_000_000 + 200} MB of free disk space.");
 
         using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
@@ -89,6 +105,14 @@ public sealed class SpeechModel
     }
 
     private static readonly TimeSpan Quiet = TimeSpan.FromSeconds(30);
+    private const int DiskFull = unchecked((int)0x80070070);
+
+    private static long FreeSpace(string folder)
+    {
+        try { return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder))!).AvailableFreeSpace; }
+        // A folder on another computer does not say.
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { return long.MaxValue; }
+    }
 
     private long SizeOf(string name) => new FileInfo(Path.Combine(Folder, name)) is { Exists: true } f ? f.Length : 0;
 
@@ -96,6 +120,7 @@ public sealed class SpeechModel
     {
         var target = Path.Combine(Folder, part.Name);
         var partial = target + ".part";
+        var had = SizeOf(part.Name + ".part");
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -103,8 +128,8 @@ public sealed class SpeechModel
                 await DownloadAsync(http, part, partial, progress, ct);
                 break;
             }
-            // The network going away for a moment is no reason to begin all of it again.
-            catch (Exception ex) when (attempt < 8 && !ct.IsCancellationRequested && ex is HttpRequestException or IOException or TimeoutException or OperationCanceledException)
+            // The network going away for a moment is no reason to begin all of it again. When there is none, whoever waits is told soon.
+            catch (Exception ex) when (ex is HttpRequestException or IOException or TimeoutException && ex.HResult != DiskFull && !ct.IsCancellationRequested && attempt < (SizeOf(part.Name + ".part") > had ? 8 : 3))
             {
                 await Task.Delay(TimeSpan.FromSeconds(Math.Min(30, 1 << attempt)), ct);
             }
@@ -124,6 +149,12 @@ public sealed class SpeechModel
     }
 
     private async Task DownloadAsync(HttpClient http, Part part, string partial, Action<long> progress, CancellationToken ct)
+    {
+        try { await DownloadUntilQuietAsync(http, part, partial, progress, ct); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new TimeoutException("The connection has gone quiet."); }
+    }
+
+    private async Task DownloadUntilQuietAsync(HttpClient http, Part part, string partial, Action<long> progress, CancellationToken ct)
     {
         var have = new FileInfo(partial) is { Exists: true } f ? f.Length : 0;
         if (have > part.Bytes) { File.Delete(partial); have = 0; }

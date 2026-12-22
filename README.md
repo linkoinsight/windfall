@@ -18,7 +18,7 @@ Windows 11, open source, MIT.
 
 1. Download **[Windfall-Setup.exe](https://github.com/linkoinsight/windfall/releases/latest/download/Windfall-Setup.exe)** and open it. Nothing else is needed, and it does not ask for an administrator.
 2. The file is not signed yet, so Windows may say that it protected your PC. Choose **More info**, then **Run anyway**.
-3. Say *"Hey Windfall"*. The first time, it fetches the speech model: about 140 MB for English, or 670 MB for English and 24 other European languages. It goes by the languages you have in Windows, and you can change it in the settings.
+3. Say *"Hey Windfall"*. The first time, it fetches the speech model: about 140 MB for English, or 670 MB for English and 24 other European languages. It goes by the languages, keyboard and country you have in Windows, and you can change it in the settings.
 
 Windfall starts with Windows and keeps itself up to date: once a day it looks here on GitHub for a newer version, which takes over the next time it starts. Both can be switched off in the settings. Remove it like any other program, under *Installed apps* in Windows.
 
@@ -40,7 +40,7 @@ Windfall starts with Windows and keeps itself up to date: once a day it looks he
 
 Drag the capsule to where you want it. It never takes the keyboard from you, and it is not in screenshots or recordings. The leaf by the clock opens the settings, and its menu ends the program. *Recent activity*, at the bottom of the settings, shows what has been done, in plain words.
 
-**Languages:** English, Swedish, Danish, Finnish, German, Dutch, French, Spanish, Portuguese, Italian, Romanian, Polish, Czech, Slovak, Hungarian, Croatian, Slovenian, Bulgarian, Greek, Estonian, Latvian, Lithuanian, Maltese, Russian and Ukrainian. You do not choose one: just speak.
+**Languages:** English, Swedish, Danish, Finnish, German, Dutch, French, Spanish, Portuguese, Italian, Romanian, Polish, Czech, Slovak, Hungarian, Croatian, Slovenian, Bulgarian, Greek, Estonian, Latvian, Lithuanian, Maltese, Russian and Ukrainian. You do not choose one: just speak. If Windows says that you only use English, Windfall starts with a smaller model that hears nothing else. *Languages you speak* in the settings changes that.
 
 **Wake phrase:** any words in any of the languages work. One with an uncommon name in it is safest: a word you use every day, such as "computer", will sometimes wake it by itself.
 

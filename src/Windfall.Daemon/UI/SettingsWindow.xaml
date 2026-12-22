@@ -51,7 +51,7 @@
                     <CheckBox x:Name="Wakes" Style="{StaticResource OnOff}" AutomationProperties.Name="Wake phrase" Click="OnWakes"/>
                     <StackPanel Style="{StaticResource Text}">
                         <TextBlock Text="Wake phrase"/>
-                        <TextBlock Style="{StaticResource Why}" Text="Say it and Windfall listens. Any words, in any language."/>
+                        <TextBlock Style="{StaticResource Why}" Text="Say it and Windfall listens. Any words you like."/>
                     </StackPanel>
                 </DockPanel>
                 <DockPanel Margin="0,0,0,12">
@@ -68,6 +68,14 @@
                     <StackPanel Style="{StaticResource Text}">
                         <TextBlock Text="Shortcut"/>
                         <TextBlock x:Name="KeysNote" Style="{StaticResource Why}" Text="Starts and ends listening."/>
+                    </StackPanel>
+                </DockPanel>
+                <Rectangle Style="{StaticResource Between}"/>
+                <DockPanel Style="{StaticResource Row}">
+                    <ComboBox x:Name="Speech" Style="{StaticResource Choice}" AutomationProperties.Name="Languages you speak" SelectionChanged="OnSpeech"/>
+                    <StackPanel Style="{StaticResource Text}">
+                        <TextBlock Text="Languages you speak"/>
+                        <TextBlock x:Name="SpeechNote" Style="{StaticResource Why}"/>
                     </StackPanel>
                 </DockPanel>
             </StackPanel>
@@ -124,14 +132,6 @@
                         <StackPanel Style="{StaticResource Text}">
                             <TextBlock Text="AI model"/>
                             <TextBlock x:Name="ModelNote" Style="{StaticResource Why}"/>
-                        </StackPanel>
-                    </DockPanel>
-                    <Rectangle Style="{StaticResource Between}"/>
-                    <DockPanel Style="{StaticResource Row}">
-                        <ComboBox x:Name="Speech" Style="{StaticResource Choice}" AutomationProperties.Name="Languages you speak" SelectionChanged="OnSpeech"/>
-                        <StackPanel Style="{StaticResource Text}">
-                            <TextBlock Text="Languages you speak"/>
-                            <TextBlock x:Name="SpeechNote" Style="{StaticResource Why}"/>
                         </StackPanel>
                     </DockPanel>
                     <Rectangle Style="{StaticResource Between}"/>

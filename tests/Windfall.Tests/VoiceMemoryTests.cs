@@ -1,3 +1,4 @@
+using System.IO;
 using System.Diagnostics;
 using NAudio.Wave;
 using Windfall.Audio;
@@ -122,38 +123,119 @@ public sealed class VoiceMemoryTests : IDisposable
     }
 
     [Theory]
-    [InlineData(SpokenLanguages.Automatic, "en-US", false, true)]
-    [InlineData(SpokenLanguages.Automatic, "en-GB,en", false, true)]
-    [InlineData(SpokenLanguages.Automatic, "en-US", true, false)]        // The larger one is here already, and hears English too.
-    [InlineData(SpokenLanguages.Automatic, "en-US,sv-SE", false, false)]
-    [InlineData(SpokenLanguages.Automatic, "", false, false)]            // Nothing is known, so nothing is left out.
-    [InlineData(SpokenLanguages.English, "sv-SE", true, true)]
-    [InlineData(SpokenLanguages.Many, "en-US", false, false)]
-    public void WhoOnlySpeaksEnglish_GetsTheSmallModel(SpokenLanguages chosen, string languages, bool hasMany, bool isSmall) =>
-        Assert.Equal(isSmall ? SpeechModel.English : SpeechModel.Many, SpeechModel.For(chosen, languages.Split(',', StringSplitOptions.RemoveEmptyEntries), hasMany));
+    [InlineData(SpokenLanguages.Automatic, "en-US", "US", false, true)]
+    [InlineData(SpokenLanguages.Automatic, "en-GB,en", "", false, true)]
+    [InlineData(SpokenLanguages.Automatic, "en-US", "US", true, false)]        // The larger one is here already, and hears English too.
+    [InlineData(SpokenLanguages.Automatic, "en-US,sv-SE", "US", false, false)] // A Swedish keyboard, or Swedish as another language.
+    [InlineData(SpokenLanguages.Automatic, "en-US", "SE", false, false)]
+    [InlineData(SpokenLanguages.Automatic, "en-US,en-SE", "", false, false)]   // English words, Swedish dates.
+    [InlineData(SpokenLanguages.Automatic, "en-US,ja-JP", "JP", false, true)]  // Neither of them hears Japanese.
+    [InlineData(SpokenLanguages.Automatic, "", "", false, false)]              // Nothing is known, so nothing is left out.
+    [InlineData(SpokenLanguages.English, "sv-SE", "SE", true, true)]
+    [InlineData(SpokenLanguages.Many, "en-US", "US", false, false)]
+    public void WhoOnlySpeaksEnglish_GetsTheSmallModel(SpokenLanguages chosen, string languages, string country, bool hasMany, bool isSmall) =>
+        Assert.Equal(isSmall ? SpeechModel.English : SpeechModel.Many,
+            SpeechModel.For(chosen, new LanguagesInUse(languages.Split(',', StringSplitOptions.RemoveEmptyEntries), country.Split(',', StringSplitOptions.RemoveEmptyEntries)), hasMany));
+
+    [Theory]
+    [InlineData("0409:0000041D", "sv-SE")]
+    [InlineData("0409:00020409", "en-US")]
+    [InlineData("0411:{03B5835F-F03C-411B-9CE2-AA23E1171E36}", "")]
+    [InlineData("CachedLanguageName", "")]
+    public void AKeyboard_TellsItsLanguage(string value, string expected) => Assert.Equal(expected, Windfall.Daemon.UserLanguages.LanguageOfKeyboard(value));
 
     [Fact]
     public async Task AnotherSpeechModel_TakesTheOldOnesPlace_WhileTheVoiceIsOn()
     {
         if (_tts is null) return;
         var (loads, disposes) = (0, 0);
+        var model = SpeechModel.Many;
         using var voice = new VoiceSessionController(
             _tts,
             new WakePhrase("Hey Windfall"),
             enableWakeWord: true,
             loadRecognizer: (_, _) => { Interlocked.Increment(ref loads); return Task.FromResult<ISpeechRecognizer>(new CountingRecognizer(() => Interlocked.Increment(ref disposes))); },
-            openMic: () => new FeedingMic());
+            openMic: () => new FeedingMic()) { Model = () => model };
 
         await voice.SetWakeWordEnabledAsync(true);
+        // The same one under another name is no change.
+        await voice.ChangeModelAsync();
+        Assert.Equal((1, 0), (loads, disposes));
+
+        model = SpeechModel.English;
         await voice.ChangeModelAsync();
         Assert.True(voice.IsModelLoaded);
         Assert.Equal((2, 1), (loads, disposes));
 
         // With the voice off there is nothing to make ready.
         await voice.SetWakeWordEnabledAsync(false);
+        model = SpeechModel.Many;
         await voice.ChangeModelAsync();
         Assert.False(voice.IsModelLoaded);
         Assert.Equal((2, 2), (loads, disposes));
+    }
+
+    [Fact]
+    public async Task WhileAnotherSpeechModelIsFetched_TheOldOneGoesOnHearing_AndAChangeOfMindStopsIt()
+    {
+        if (_tts is null) return;
+        var (loads, fetches, stopped) = (0, 0, 0);
+        var model = SpeechModel.English;
+        var trouble = new List<string>();
+        Func<CancellationToken, Task> fetch = async ct =>
+        {
+            try { await Task.Delay(Timeout.Infinite, ct); }
+            finally { Interlocked.Increment(ref stopped); }
+        };
+        using var voice = new VoiceSessionController(
+            _tts,
+            new WakePhrase("Hey Windfall"),
+            enableWakeWord: true,
+            loadRecognizer: (_, _) => { Interlocked.Increment(ref loads); return Task.FromResult<ISpeechRecognizer>(new CountingRecognizer(() => { })); },
+            openMic: () => new FeedingMic(),
+            isModelOnDisk: () => model == SpeechModel.English,
+            fetchModel: (_, ct) => { Interlocked.Increment(ref fetches); return fetch(ct); }) { Model = () => model };
+        voice.Trouble += trouble.Add;
+        await voice.SetWakeWordEnabledAsync(true);
+
+        model = SpeechModel.Many;
+        var change = voice.ChangeModelAsync();
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref fetches) == 1, 4000));
+        Assert.True(voice.IsModelLoaded && voice.IsHearing);
+
+        // Back to the one that is here: nobody waits for the other.
+        model = SpeechModel.English;
+        await voice.ChangeModelAsync().WaitAsync(TimeSpan.FromSeconds(4));
+        await change.WaitAsync(TimeSpan.FromSeconds(4));
+        Assert.True(voice.IsModelLoaded && voice.IsHearing);
+        Assert.Equal((1, 1), (loads, stopped));
+        Assert.Empty(trouble);
+
+        // Without a network the old one stays, and the user is told.
+        model = SpeechModel.Many;
+        fetch = _ => Task.FromException(new TimeoutException());
+        await voice.ChangeModelAsync().WaitAsync(TimeSpan.FromSeconds(4));
+        Assert.True(voice.IsModelLoaded && voice.IsHearing);
+        Assert.Contains("internet", Assert.Single(trouble), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AModelThatWorks_OpensTheMicrophone_AfterOneThatCouldNotBeFetched()
+    {
+        if (_tts is null) return;
+        var model = SpeechModel.Many;
+        using var voice = new VoiceSessionController(
+            _tts,
+            new WakePhrase("Hey Windfall"),
+            enableWakeWord: true,
+            loadRecognizer: (_, _) => model == SpeechModel.Many ? Task.FromException<ISpeechRecognizer>(new IOException("Voice needs 871 MB of free disk space.")) : Task.FromResult<ISpeechRecognizer>(new CountingRecognizer(() => { })),
+            openMic: () => new FeedingMic()) { Model = () => model };
+        await voice.SetWakeWordEnabledAsync(true);
+        Assert.False(voice.IsHearing);
+
+        model = SpeechModel.English;
+        await voice.ChangeModelAsync();
+        Assert.True(voice.IsHearing);
     }
 
     [Fact]

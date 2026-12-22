@@ -296,11 +296,22 @@ public partial class App : Application, ISettingsHost
         _voice.LevelChanged += level => Dispatcher.BeginInvoke(() => _capsule.Hear(level), System.Windows.Threading.DispatcherPriority.Background);
         _voice.Preparing += done =>
         {
+            Dispatcher.BeginInvoke(() => _settings?.TellSpeech(done));
+            // Another one is being fetched while this one goes on hearing: that is no reason to cover an answer.
+            if (_voice.IsModelLoaded) return;
             if (done is { } share) Say(Face.Notice, $"Getting the voice ready, {share:P0}. Only needed once.");
             else if (_someoneWaits) Say(Face.Notice, "One moment…");
         };
-        _voice.Ready += () => { if (!_config.Introduced) Introduce(); };
-        _voice.Trouble += text => Say(Face.Trouble, text);
+        _voice.Ready += () =>
+        {
+            Dispatcher.BeginInvoke(() => _settings?.TellSpeech());
+            if (!_config.Introduced) Introduce();
+        };
+        _voice.Trouble += text =>
+        {
+            Dispatcher.BeginInvoke(() => _settings?.TellSpeech());
+            Say(Face.Trouble, text);
+        };
         _voice.NoMicrophone += () =>
         {
             if (MicrophoneIsOff) Say(Face.Trouble, "Windfall cannot hear you. Windows is not letting apps use the microphone.", ("Turn it on", () => Open("ms-settings:privacy-microphone")));
@@ -1025,14 +1036,6 @@ public partial class App : Application, ISettingsHost
 
     bool ISettingsHost.HearsOnlyEnglish(SpokenLanguages chosen) => SpeechModel.For(chosen, UserLanguages.InWindows) == SpeechModel.English;
 
-    /// <summary>The one that was chosen away takes its place on the disk for nothing, once the other works.</summary>
-    private async Task ChangeSpeechAsync()
-    {
-        await _voice.ChangeModelAsync();
-        var model = _voice.Model();
-        if (_config.SpeechLanguages != SpokenLanguages.Automatic && _voice.IsModelLoaded && model.IsHere) (model == SpeechModel.Many ? SpeechModel.English : SpeechModel.Many).Remove();
-    }
-
     public void Change(Func<WindfallConfig, WindfallConfig> change, params string[] names)
     {
         WindfallConfig before;
@@ -1051,7 +1054,7 @@ public partial class App : Application, ISettingsHost
         if (before.Hotkey != _config.Hotkey && !_shortcutPaused) _inputGuard.Talk = TalkKeys;
         _voice.EndAfterSilence = TimeSpan.FromSeconds(_config.EndSessionAfterSeconds);
         if (before.WakePhrase != _config.WakePhrase || before.WakeHeardAs != _config.WakeHeardAs) _voice.SetWakePhrase(new WakePhrase(_config.WakePhrase, _config.WakeHeardAs));
-        if (before.SpeechLanguages != _config.SpeechLanguages) _ = Task.Run(ChangeSpeechAsync);
+        if (before.SpeechLanguages != _config.SpeechLanguages) _ = Task.Run(_voice.ChangeModelAsync);
         if (names.Contains(nameof(WindfallConfig.EnableWakeWord)))
         {
             if (_config.EnableWakeWord) _switchedOff = false;
