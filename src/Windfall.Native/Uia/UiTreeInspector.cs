@@ -46,7 +46,9 @@ public sealed class UiTreeInspector
             AutomationElement.ControlTypeProperty, AutomationElement.NameProperty, AutomationElement.AutomationIdProperty, AutomationElement.IsEnabledProperty,
             AutomationElement.IsKeyboardFocusableProperty, AutomationElement.IsPasswordProperty, AutomationElement.IsInvokePatternAvailableProperty,
             AutomationElement.IsValuePatternAvailableProperty, AutomationElement.IsSelectionItemPatternAvailableProperty, AutomationElement.IsTogglePatternAvailableProperty,
-            AutomationElement.IsExpandCollapsePatternAvailableProperty
+            AutomationElement.IsExpandCollapsePatternAvailableProperty, AutomationElement.IsRangeValuePatternAvailableProperty, AutomationElement.IsScrollItemPatternAvailableProperty,
+            TogglePattern.ToggleStateProperty, SelectionItemPattern.IsSelectedProperty, ExpandCollapsePattern.ExpandCollapseStateProperty,
+            RangeValuePattern.ValueProperty, RangeValuePattern.MinimumProperty, RangeValuePattern.MaximumProperty
         }) all.Add(property);
         return all;
     }
@@ -56,6 +58,8 @@ public sealed class UiTreeInspector
     internal const int ReadingMs = 1500;
     // For somebody who asks. To an assistant, half of the controls cost a round of its own, which takes longer than this.
     private const int LookingMs = 2500;
+    // However long the one before took, some time of its own.
+    private const int AtLeastMs = 800;
     private const int LastAnswerMs = 250;
     // An ordinary answer takes less than one, and a few on a slow computer.
     private const int SlowAnswerMs = 40;
@@ -68,7 +72,10 @@ public sealed class UiTreeInspector
     private sealed class Reading(WindowInfo window, long until)
     {
         public readonly WindowInfo Window = window;
-        public readonly long Until = until;
+        private long _until = until;
+        public long Until => Volatile.Read(ref _until);
+        /// <summary>Somebody who needs all of it has come to wait for a reading that was begun in the background.</summary>
+        public void GiveUntil(long later) { if (!IsTimeUp && later > Until) Volatile.Write(ref _until, later); }
         public readonly List<UiElementNode> Elements = new(256);
         public readonly Dictionary<int, AutomationElement> Live = new(256);
         /// <summary>What the system calls each control.</summary>
@@ -86,12 +93,16 @@ public sealed class UiTreeInspector
                 copy.Elements.AddRange(Elements);
                 foreach (var (id, live) in Live) copy.Live[id] = live;
                 foreach (var (live, key) in Keys) copy.Keys[live] = key;
-                (copy.Visited, copy.NextId, copy.IsFull, copy.GoesDeeper, copy.HasPage) = (Visited, NextId, IsFull, GoesDeeper, HasPage);
+                copy.OutOfSight.AddRange(OutOfSight);
+                (copy.Visited, copy.NextId, copy.IsFull, copy.GoesDeeper, copy.HasPage, copy.OutOfSightCount) = (Visited, NextId, IsFull, GoesDeeper, HasPage, OutOfSightCount);
             }
             return copy;
         }
         /// <summary>The windows within the window that have been come across.</summary>
         public readonly HashSet<nint> Parts = [];
+        /// <summary>What is there and has to be scrolled to.</summary>
+        public readonly List<OutOfSight> OutOfSight = [];
+        public int OutOfSightCount;
         public int Visited, NextId = 1;
         /// <summary>There was room for no more.</summary>
         public bool IsFull;
@@ -141,7 +152,7 @@ public sealed class UiTreeInspector
         var keys = new Dictionary<int, string>(elements.Count);
         foreach (var (id, control) in live ?? new Dictionary<int, AutomationElement>())
             if (reading.Keys.TryGetValue(control, out var key)) keys[id] = key;
-        return _registry.RegisterSnapshot(reading.Window, elements, live, reading.Visited, reading.IsFull || reading.GoesDeeper || reading.RanOut, keys, reading.RanOut);
+        return _registry.RegisterSnapshot(reading.Window, elements, live, reading.Visited, reading.IsFull || reading.GoesDeeper || reading.RanOut, keys, reading.RanOut) with { OutOfSight = reading.OutOfSight, OutOfSightCount = reading.OutOfSightCount };
     }
 
     private static Reading Read(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, bool isLookedFor = false)
@@ -150,7 +161,8 @@ public sealed class UiTreeInspector
             ?? new WindowInfo(hWnd.ToInt64(), "Desktop", "explorer", 0, WindowEnumerator.GetVirtualScreenBounds(), true, false, false, false);
         var slow = TooSlow.GetValueOrDefault(winInfo.ProcessName);
         var patience = PatienceMs(slow, isLookedFor);
-        var reading = new Reading(winInfo, Environment.TickCount64 + patience);
+        var came = Environment.TickCount64;
+        var reading = new Reading(winInfo, came + patience);
         if (winInfo.IsPrivacyExcluded) return reading;
 
         Reading fresh;
@@ -162,10 +174,14 @@ public sealed class UiTreeInspector
             if (StillAsking.TryAdd(hWnd, (asking, mine))) break;
             // Somebody else is asking it. Two at once only make the line longer, so that one is let finish first, and when it does not answer, what it told by then is what there is.
             if (!StillAsking.TryGetValue(hWnd, out var other)) continue;
+            if (isLookedFor) other.Reading.GiveUntil(came + patience);
             if (!other.Asking.Wait((int)Math.Clamp(other.Reading.Until + LastAnswerMs - Environment.TickCount64, 0, LookingMs + LastAnswerMs))) return other.Reading.AsFarAsItCame();
             StillAsking.TryRemove(KeyValuePair.Create(hWnd, other));
+            // It can have begun before what was just done, so the window is asked again, in what is left of the time.
+            patience = Math.Max(Math.Min(AtLeastMs, patience), patience - (int)(Environment.TickCount64 - came));
         }
         reading = fresh;
+        var began = Environment.TickCount64;
         var entry = (asking, fresh);
         asking.Start(TaskScheduler.Default);
         // When it does answer in the end, or its window goes away, nothing of it is kept.
@@ -176,7 +192,7 @@ public sealed class UiTreeInspector
             reading = fresh.AsFarAsItCame();
         }
         if (reading.RanOut) TooSlow[winInfo.ProcessName] = slow + 1;
-        else TooSlow.TryRemove(winInfo.ProcessName, out _);
+        else if (Environment.TickCount64 - began < ReadingMs) TooSlow.TryRemove(winInfo.ProcessName, out _);
         return reading;
     }
 
@@ -520,7 +536,10 @@ public sealed class UiTreeInspector
 
             var isOffscreen = told.IsOffscreen;
             if (isOffscreen && depth > 0)
+            {
+                if (!reading.Window.IsMinimized) NoteOutOfSight(told, element, reading);
                 return;
+            }
 
             var bounds = ToScreenRect(told.BoundingRectangle);
             var typeName = NormalizeControlType(told.ControlType);
@@ -542,7 +561,7 @@ public sealed class UiTreeInspector
                 }
                 else if (caps.HasFlag(UiaCapabilities.Value) || typeName is "Edit" or "ComboBox" or "Document" or "Slider" or "Spinner")
                 {
-                    value = TryReadValueSafe(element, typeName);
+                    value = TryReadValueSafe(element, typeName) ?? (typeName is "Slider" or "Spinner" ? RangeOf(element) : null);
                 }
 
                 var id = reading.NextId++;
@@ -559,7 +578,8 @@ public sealed class UiTreeInspector
                     IsOffscreen: isOffscreen,
                     Depth: depth,
                     ParentId: parentId,
-                    Capabilities: caps);
+                    Capabilities: caps,
+                    State: isPassword ? null : StateOf(element));
                 // Asked before the lock is taken: whoever has waited long enough must be able to take what there is.
                 var key = LiveElementReader.ToldKey(element);
                 lock (reading.Elements)
@@ -588,7 +608,7 @@ public sealed class UiTreeInspector
 
         try
         {
-            foreach (var child in WhatIsIn(element, told.ControlType))
+            foreach (var child in WhatIsIn(element, told.ControlType, reading))
             {
                 if (isPage) reading.HasPage = true;
                 Walk(child, depth + 1, currentNodeId, maxDepth, maxElements, includeNonInteractiveText, reading);
@@ -599,26 +619,126 @@ public sealed class UiTreeInspector
     }
 
     /// <summary>
-    /// What is directly in a control. The first is asked for by itself, which shows how quick the program is. When it is quick the rest comes in one answer. From a slow
-    /// one, and from a list, which can have a hundred thousand rows, they come one at a time, so that there is something to tell when the time is up.
+    /// What is directly in a control. The first and the last are asked for by themselves, which shows how quick the program is. When it is quick all of it comes in one
+    /// answer, before anything of it is looked into. From a slow one, and from a list, which can have a hundred thousand rows, they come one at a time, so that there is
+    /// something to tell when the time is up.
     /// </summary>
-    private static IEnumerable<AutomationElement> WhatIsIn(AutomationElement element, ControlType kind)
+    private static IEnumerable<AutomationElement> WhatIsIn(AutomationElement element, ControlType kind, Reading reading)
     {
         var walker = TreeWalker.ControlViewWalker;
         var asked = Stopwatch.GetTimestamp();
-        var child = walker.GetFirstChild(element, InOneCall);
-        if (child is null) yield break;
+        var first = walker.GetFirstChild(element, InOneCall);
+        if (first is null) yield break;
+        var last = walker.GetLastChild(element, InOneCall);
         var isQuick = Stopwatch.GetElapsedTime(asked).TotalMilliseconds < SlowAnswerMs;
-        yield return child;
-
-        if (isQuick && kind != ControlType.List && kind != ControlType.DataGrid && kind != ControlType.Table && kind != ControlType.Tree)
+        if (last is null || Automation.Compare(first, last))
         {
-            var all = element.GetUpdatedCache(WithWhatIsInIt).CachedChildren;
-            for (var i = 1; i < all.Count; i++) yield return all[i];
+            yield return first;
             yield break;
         }
-        while ((child = walker.GetNextSibling(child, InOneCall)) is not null) yield return child;
+
+        if (isQuick && !reading.IsTimeUp && kind != ControlType.List && kind != ControlType.DataGrid && kind != ControlType.Table && kind != ControlType.Tree)
+        {
+            AutomationElementCollection? all = null;
+            try { all = element.GetUpdatedCache(WithWhatIsInIt).CachedChildren; }
+            catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or InvalidOperationException)
+            {
+                // One of them went away in that moment. One at a time the others can still be told about.
+            }
+            if (all is { Count: > 0 })
+            {
+                foreach (AutomationElement one in all) yield return one;
+                yield break;
+            }
+        }
+        for (var child = first; child is not null; child = walker.GetNextSibling(child, InOneCall)) yield return child;
     }
+
+    // More names than this are never told.
+    private const int MaxOutOfSight = 40;
+
+    private static void NoteOutOfSight(AutomationElement.AutomationElementInformation told, AutomationElement element, Reading reading)
+    {
+        var kind = NormalizeControlType(told.ControlType);
+        if (told.IsPassword || string.IsNullOrWhiteSpace(told.Name) || !LiveElementReader.IsPressable(kind) || element.GetCachedPropertyValue(AutomationElement.IsScrollItemPatternAvailableProperty) is not true) return;
+        lock (reading.Elements)
+        {
+            reading.OutOfSightCount++;
+            if (reading.OutOfSight.Count < MaxOutOfSight) reading.OutOfSight.Add(new OutOfSight(kind, told.Name.Trim()));
+        }
+    }
+
+    /// <summary>Scrolls to a control that is in the window and out of sight, the way the program does that itself. Nothing is pressed, and the mouse stays where it is.</summary>
+    /// <param name="exactly">The control has to be called just that, and not something that begins or ends with it.</param>
+    /// <returns>Where the control is now, and how many there are by that name. With more than one nothing is scrolled.</returns>
+    public (ScreenRect? At, int Found) BringIntoView(nint hWnd, string name, string? controlType, WindfallConfig config, bool exactly = false)
+    {
+        if (hWnd == nint.Zero || string.IsNullOrWhiteSpace(name) || WindowEnumerator.GetWindowInfo(hWnd, config) is not { IsPrivacyExcluded: false, IsMinimized: false }) return (null, 0);
+        var wanted = name.Trim();
+        var found = Hidden(hWnd, wanted, controlType);
+        if (found.Count == 0 && !exactly && _registry.LatestSnapshot is { OutOfSight: { } hidden } last && last.TargetWindow.Handle == hWnd.ToInt64() &&
+            hidden.Where(h => h.Name.Contains(wanted, StringComparison.OrdinalIgnoreCase)).Select(h => h.Name).Distinct().ToArray() is [var whole])
+            found = Hidden(hWnd, whole, controlType);
+        return found.Count == 1 ? (ScrollTo(found[0]), 1) : (null, found.Count);
+    }
+
+    private static IReadOnlyList<AutomationElement> Hidden(nint hWnd, string name, string? controlType) => LiveElementReader.Bounded(() =>
+    {
+        var called = new AndCondition(new PropertyCondition(AutomationElement.IsOffscreenProperty, true), new PropertyCondition(AutomationElement.IsPasswordProperty, false), new PropertyCondition(AutomationElement.NameProperty, name, PropertyConditionFlags.IgnoreCase));
+        var all = AutomationElement.FromHandle(hWnd).FindAll(TreeScope.Descendants, called).Cast<AutomationElement>()
+            .Where(e => NormalizeControlType(e.Current.ControlType) is var kind && (controlType is null ? LiveElementReader.IsPressable(kind) : kind.Equals(controlType, StringComparison.OrdinalIgnoreCase))).Take(20).ToList();
+        // A line in a list and the box or link in it are called the same, and are one thing.
+        return all.Where(e => !all.Any(o => !ReferenceEquals(o, e) && LiveElementReader.IsSameOrInside(e, o) && !LiveElementReader.IsSameOrInside(o, e))).ToList();
+    }, 1500) ?? [];
+
+    /// <returns>Where it is now, or null when it did not come into view.</returns>
+    internal static ScreenRect? ScrollTo(AutomationElement control)
+    {
+        try
+        {
+            var scrolling = Task.Run(() =>
+            {
+                if (control.TryGetCurrentPattern(ScrollItemPattern.Pattern, out var pattern)) ((ScrollItemPattern)pattern).ScrollIntoView();
+                else control.SetFocus();
+            });
+            if (!scrolling.Wait(1000)) return null;
+            // Many programs glide there. It is there when it stands still.
+            ScreenRect? before = null;
+            for (var until = Environment.TickCount64 + 900; Environment.TickCount64 < until; Thread.Sleep(50))
+            {
+                var now = control.Current.IsOffscreen ? default : ToScreenRect(control.Current.BoundingRectangle);
+                if (!now.IsEmpty && now == before) return now;
+                before = now;
+            }
+        }
+        catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or InvalidOperationException or AggregateException) { }
+        return null;
+    }
+
+    /// <summary>How a control is set, where it says so, from an answer to <see cref="InOneCall"/>.</summary>
+    internal static string? StateOf(AutomationElement told)
+    {
+        bool Has(AutomationProperty pattern) => told.GetCachedPropertyValue(pattern) is true;
+        var isTree = told.Cached.ControlType == ControlType.TreeItem;
+        var tick = Has(AutomationElement.IsTogglePatternAvailableProperty) && told.GetCachedPropertyValue(TogglePattern.ToggleStateProperty) is ToggleState state ? TickWord(state) : null;
+        var picked = Has(AutomationElement.IsSelectionItemPatternAvailableProperty) && told.GetCachedPropertyValue(SelectionItemPattern.IsSelectedProperty) is true ? "selected" : null;
+        var open = !Has(AutomationElement.IsExpandCollapsePatternAvailableProperty) ? null : told.GetCachedPropertyValue(ExpandCollapsePattern.ExpandCollapseStateProperty) switch
+        {
+            ExpandCollapseState.Expanded => "open",
+            ExpandCollapseState.Collapsed when isTree => "closed",
+            _ => null
+        };
+        return tick is null && picked is null && open is null ? null : string.Join(", ", new[] { tick, picked, open }.OfType<string>());
+    }
+
+    internal static string TickWord(ToggleState state) => state switch { ToggleState.On => "on", ToggleState.Off => "off", _ => "partly on" };
+
+    /// <summary>Where a slider stands, and between what.</summary>
+    private static string? RangeOf(AutomationElement told) =>
+        told.GetCachedPropertyValue(AutomationElement.IsRangeValuePatternAvailableProperty) is true && told.GetCachedPropertyValue(RangeValuePattern.ValueProperty) is double now &&
+        told.GetCachedPropertyValue(RangeValuePattern.MinimumProperty) is double from && told.GetCachedPropertyValue(RangeValuePattern.MaximumProperty) is double to && to > from
+            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{now:0.##} ({from:0.##} to {to:0.##})")
+            : null;
 
     private static UiaCapabilities CapabilitiesOf(AutomationElement told)
     {

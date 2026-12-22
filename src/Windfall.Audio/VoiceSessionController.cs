@@ -58,6 +58,8 @@ public sealed class VoiceSessionController : IDisposable
 
     public bool IsSessionActive => _sessionActive;
     public bool IsWakeWordEnabled => _wakeWordEnabled;
+    /// <summary>The microphone is open. It is not while the voice is still being fetched, or could not be.</summary>
+    public bool IsHearing => _mic is not null;
     public bool IsModelLoaded => _recognizer is not null;
     public string WakePhraseText => _wakePhrase.Text;
 

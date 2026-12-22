@@ -154,8 +154,13 @@ public static class LiveElementReader
             // An item that only opens the menu next to it does nothing more, whatever it is called ("Send to").
             Capabilities: c.ControlType == ControlType.MenuItem && OpensMenu(element) ? UiaCapabilities.ExpandCollapse
                 : (c.ControlType == ControlType.Button || c.ControlType == ControlType.CheckBox) && told.GetCachedPropertyValue(AutomationElement.IsTogglePatternAvailableProperty) is true ? UiaCapabilities.Toggle
-                : UiaCapabilities.None);
+                : UiaCapabilities.None,
+            State: UiTreeInspector.StateOf(told));
     }
+
+    /// <summary>Whether it is ticked, or null when it does not say.</summary>
+    internal static string? TickOf(AutomationElement element) => Bounded(() =>
+        element.TryGetCurrentPattern(TogglePattern.Pattern, out var pattern) ? UiTreeInspector.TickWord(((TogglePattern)pattern).Current.ToggleState) : null, 400);
 
     private static bool OpensMenu(AutomationElement item) =>
         item.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out var pattern) && ((ExpandCollapsePattern)pattern).Current.ExpandCollapseState != ExpandCollapseState.LeafNode;

@@ -20,6 +20,7 @@ public static class UiTreeFormatter
 
         foreach (var el in snapshot.Elements)
             AppendElement(sb, el);
+        AppendOutOfSight(sb, snapshot, 30);
         if (snapshot.RanOutOfTime) sb.AppendLine(TooSlow);
 
         return sb.ToString();
@@ -32,6 +33,7 @@ public static class UiTreeFormatter
         var w = snapshot.TargetWindow;
         sb.AppendLine($"New window: \"{Truncate(w.Title, 200)}\" | proc={Truncate(w.ProcessName, 80)} | hwnd={w.Handle} | bounds=({w.Bounds.X},{w.Bounds.Y},{w.Bounds.Width}x{w.Bounds.Height}) | elevated={w.IsElevated}");
         AppendElements(sb, snapshot.Elements, maxElements, snapshot.Truncated, snapshot.RanOutOfTime);
+        AppendOutOfSight(sb, snapshot, 15);
         return sb.ToString().TrimEnd();
     }
 
@@ -51,7 +53,16 @@ public static class UiTreeFormatter
         var w = snapshot.TargetWindow;
         sb.AppendLine($"{header}: \"{Truncate(w.Title, 200)}\" | proc={Truncate(w.ProcessName, 80)} | hwnd={w.Handle} | bounds=({w.Bounds.X},{w.Bounds.Y},{w.Bounds.Width}x{w.Bounds.Height}) | elevated={w.IsElevated}");
         AppendElements(sb, snapshot.Elements, maxElements, snapshot.Truncated, snapshot.RanOutOfTime);
+        AppendOutOfSight(sb, snapshot, 15);
         return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>A list longer than its window says what else it holds. Whoever knows that need not scroll and look for it.</summary>
+    private static void AppendOutOfSight(StringBuilder sb, UiTreeSnapshot snapshot, int max)
+    {
+        if (snapshot.OutOfSight is not { Count: > 0 } hidden) return;
+        var more = Math.Max(snapshot.OutOfSightCount, hidden.Count) - Math.Min(hidden.Count, max);
+        sb.AppendLine($"out of sight (ClickSemantic with the name scrolls to it): {string.Join(", ", hidden.Take(max).Select(h => $"{h.ControlType} \"{Truncate(h.Name, 60)}\""))}{(more > 0 ? $", and {more} more" : "")}");
     }
 
     internal const string TooSlow = "... (this program is slow to tell about its controls, so only some of them are here. Look at a picture for the rest, and click by x and y with targetName.)";
@@ -102,6 +113,8 @@ public static class UiTreeFormatter
             sb.Append($" {{{string.Join(',', caps)}}}");
         }
 
+        if (el.State is not null)
+            sb.Append($" [{el.State}]");
         if (el.IsPassword)
             sb.Append(" [PASSWORD:BLOCKED]");
         if (!el.IsEnabled)

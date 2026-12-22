@@ -58,10 +58,11 @@ public sealed class DesktopWorldModel : IDisposable
         ThreadPool.QueueUserWorkItem(_ => RefreshSnapshotSafe());
     }
 
-    public WorldSnapshot ForceRefreshNow()
+    /// <param name="inBackground">Nobody waits for it.</param>
+    public WorldSnapshot ForceRefreshNow(bool inBackground = false)
     {
         // One that is being made already may have begun before what was just done.
-        for (var i = 0; i < 150 && !RefreshSnapshotSafe(); i++) Thread.Sleep(20);
+        for (var i = 0; i < 150 && !RefreshSnapshotSafe(inBackground); i++) Thread.Sleep(20);
         return _current;
     }
 
@@ -86,7 +87,7 @@ public sealed class DesktopWorldModel : IDisposable
     }
 
     /// <returns>False when one was being made already.</returns>
-    private bool RefreshSnapshotSafe()
+    private bool RefreshSnapshotSafe(bool inBackground = true)
     {
         if (_disposed) return true;
         if (Interlocked.Exchange(ref _refreshRunning, 1) == 1) return false;
@@ -101,7 +102,7 @@ public sealed class DesktopWorldModel : IDisposable
             UiTreeSnapshot? tree = null;
             if (active is { IsPrivacyExcluded: false })
             {
-                tree = _inspector.InspectWindow(active.Handle, cfg, maxDepth: 20, maxElements: 220, inBackground: true);
+                tree = _inspector.InspectWindow(active.Handle, cfg, maxDepth: 20, maxElements: 220, inBackground: inBackground);
             }
 
             // A program that is still busy with the last question is not asked two more.

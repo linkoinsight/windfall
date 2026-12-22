@@ -20,6 +20,14 @@ public sealed class ScreenCapturer
         _registry = registry;
     }
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, PictureTaken> _sent = new();
+
+    /// <summary>The picture that was asked for last, also when it was the same as the one before.</summary>
+    public PictureTaken? Last { get; private set; }
+
+    /// <summary>Reads the window again when what is known of it is from before. Numbers from before a page was scrolled would lie beside what they belong to.</summary>
+    public UiTreeInspector? Reader { get; init; }
+
     public ScreenshotResult Capture(ScreenshotRequest request, WindfallConfig config)
     {
         WindowInfo? targetWindow = null;
@@ -63,8 +71,9 @@ public sealed class ScreenCapturer
         var hashHex = hash.ToString("x16");
 
         if (request.SkipIfUnchanged &&
-            _lastHashes.TryGetValue(cacheKey, out var prevHash) && prevHash == hash)
+            _lastHashes.TryGetValue(cacheKey, out var prevHash) && prevHash == hash && _sent.TryGetValue(cacheKey, out var same) && same.Of == sourceBounds)
         {
+            Last = same;
             return new ScreenshotResult(
                 Unchanged: true,
                 ImageBase64: null,
@@ -92,11 +101,12 @@ public sealed class ScreenCapturer
             ? (Bitmap)rawBitmap.Clone()
             : ResizeBitmap(rawBitmap, targetW, targetH);
 
+        Last = _sent[cacheKey] = new PictureTaken(sourceBounds, targetW, targetH, targetWindow?.Handle);
+
         // 4. Optional Set-of-Mark (SoM) numeric overlay tags painted in memory.
         var annotatedCount = 0;
         // Numbers belong on a picture only when they were read from the window in it.
-        if (request.AnnotateSetOfMark && _registry.LatestSnapshot is { } snap &&
-            (targetWindow is null || snap.TargetWindow.Handle == targetWindow.Handle))
+        if (request.AnnotateSetOfMark && Known(targetWindow, config) is { } snap)
         {
             annotatedCount = DrawSetOfMark(finalBitmap, sourceBounds, scaleX, scaleY, snap.Elements);
         }
@@ -116,6 +126,20 @@ public sealed class ScreenCapturer
             RedactedWindowCount: redactedCount,
             AnnotatedElementCount: annotatedCount,
             TargetWindow: targetWindow);
+    }
+
+    private const int StillTrueMs = 400;
+
+    private UiTreeSnapshot? Known(WindowInfo? window, WindfallConfig config)
+    {
+        var last = _registry.LatestSnapshot;
+        var wanted = window?.Handle ?? NativeMethods.GetForegroundWindow().ToInt64();
+        var isIt = last is not null && last.TargetWindow.Handle == wanted;
+        if (Reader is null) return isIt || window is null ? last : null;
+        if (isIt && DateTimeOffset.UtcNow - last!.CapturedAtUtc < TimeSpan.FromMilliseconds(StillTrueMs)) return last;
+        if (wanted == 0 || WindowEnumerator.GetWindowInfo(new nint(wanted), config) is not { IsPrivacyExcluded: false, IsMinimized: false }) return null;
+        // A picture is waited for as it is, so a slow program gets no longer than it gets in the background.
+        return Reader.InspectWindow(wanted, config, inBackground: true);
     }
 
     /// <summary>The pixels of a part of the screen, kept in memory only, to tell whether a click changed anything.</summary>

@@ -197,6 +197,10 @@ public sealed class ElementRegistry
         if (node.ControlType is "ListItem" or "DataItem" && IsFileList(live) && TryPattern(live, SelectionItemPattern.Pattern) is SelectionItemPattern file)
             return Carefully(Selected, () => { file.Select(); TryFocusDirect(id); }, () => WaitFor(() => file.Current.IsSelected));
 
+        // In a tree of Windows itself a line that is selected is only marked. What a click does there, such as setting the tick in front of it, needs a click.
+        if (node.ControlType == "TreeItem" && IsOfWindows(live))
+            return new InvokeReport(InvokeOutcome.NotSupported);
+
         if (TryPattern(live, InvokePattern.Pattern) is InvokePattern inv)
             return Carefully("InvokePattern", inv.Invoke, () => null);
 
@@ -232,6 +236,34 @@ public sealed class ElementRegistry
     {
         try { return item.Current.FrameworkId is "DirectUI" or "Win32" && item.TryGetCurrentPattern(InvokePattern.Pattern, out _); }
         catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or InvalidOperationException) { return false; }
+    }
+
+    private static bool IsOfWindows(AutomationElement item)
+    {
+        try { return item.Current.FrameworkId is "Win32" or "WinForm"; }
+        catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or InvalidOperationException) { return false; }
+    }
+
+    /// <summary>Moves a slider to a number. Null when it cannot be moved this way.</summary>
+    /// <returns>Whether it stands there now, and what to say about it.</returns>
+    public (bool? Stands, string Say)? SetSlider(int id, string text)
+    {
+        var live = GetHandle(id);
+        if (live is null || TryPattern(live, RangeValuePattern.Pattern) is not RangeValuePattern range) return null;
+        try
+        {
+            var scale = range.Current;
+            if (scale.IsReadOnly || scale.Maximum <= scale.Minimum) return null;
+            static string Number(double d) => d.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+            if (!double.TryParse(text.Trim().TrimEnd('%').Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wanted) || wanted < scale.Minimum || wanted > scale.Maximum)
+                return (null, $"goes from {Number(scale.Minimum)} to {Number(scale.Maximum)}. Give a number between them.");
+            var near = Math.Max(Math.Abs(scale.SmallChange), (scale.Maximum - scale.Minimum) / 100);
+            // Read back also when the program took so long to answer that nobody waited for it.
+            Carefully("RangeValuePattern", () => range.SetValue(wanted), () => null);
+            var at = LiveElementReader.Bounded(() => { WaitFor(() => Math.Abs(range.Current.Value - wanted) <= near); return Number(range.Current.Value); });
+            return at is null ? (false, "was moved, but the program does not say where it stands.") : (Math.Abs(double.Parse(at, System.Globalization.CultureInfo.InvariantCulture) - wanted) <= near + 0.01, $"stands at {at}.");
+        }
+        catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or InvalidOperationException) { return null; }
     }
 
     public bool TrySetValueDirect(int id, string text)

@@ -93,7 +93,7 @@ public partial class App : Application, ISettingsHost
 
     // Told to close. Ctrl+Space brings it back.
     private volatile bool _switchedOff;
-    private bool _voiceWaits;
+    private volatile bool _voiceWaits;
 
     // New keys are being chosen, and pressing them must not start anything.
     private volatile bool _shortcutPaused;
@@ -141,7 +141,7 @@ public partial class App : Application, ISettingsHost
         _registry = new ElementRegistry();
         _inspector = new UiTreeInspector(_registry);
         _worldModel = new DesktopWorldModel(_inspector, () => _config);
-        _capturer = new ScreenCapturer(_registry);
+        _capturer = new ScreenCapturer(_registry) { Reader = _inspector };
         _riskEngine = new RiskPolicyEngine();
         _audit = new AuditLogger();
         _timings = new TaskTimingTracker(new TaskTimingLogger());
@@ -410,12 +410,9 @@ public partial class App : Application, ISettingsHost
         _someoneWaits = true;
         try
         {
-            var restoreWake = false;
-            if (_switchedOff)
-            {
-                _switchedOff = false;
-                restoreWake = _config.EnableWakeWord;
-            }
+            // It is not open either when the voice could not be fetched the last time.
+            var restoreWake = _config.EnableWakeWord && (_switchedOff || !_voice.IsHearing);
+            _switchedOff = _voiceWaits = false;
             // Start the session first so the microphone opens at once even if the speech model is reloading from disk.
             var session = _voice.ToggleSessionAsync();
             if (restoreWake) await _voice.SetWakeWordEnabledAsync(true);
@@ -546,7 +543,7 @@ public partial class App : Application, ISettingsHost
             _audit.Log(new AuditEntry(
                 DateTimeOffset.UtcNow, "voice_tier1_fastpath", _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "",
                 $"{evt.Transcript} -> {known.Description}", result.Succeeded, $"{clock.ElapsedMilliseconds}ms: {result.Summary}"));
-            _ = Task.Run(() => _worldModel.ForceRefreshNow());
+            _ = Task.Run(() => _worldModel.ForceRefreshNow(inBackground: true));
             Finish(result, PlainWords.Done(known.Description), byVoice: true);
             return;
         }
@@ -1057,17 +1054,7 @@ public partial class App : Application, ISettingsHost
 
     private void OpenSettings()
     {
-        if (_voiceWaits)
-        {
-            _voiceWaits = false;
-            // Turned on by talking to it already, or turned off for good meanwhile, it is left as it is.
-            if (_switchedOff && _config.EnableWakeWord)
-            {
-                _switchedOff = false;
-                _ = Task.Run(() => _voice.SetWakeWordEnabledAsync(true));
-                RefreshTray();
-            }
-        }
+        VoiceIsWanted();
         if (_settings is null)
         {
             _settings = new SettingsWindow(this);
@@ -1075,6 +1062,19 @@ public partial class App : Application, ISettingsHost
             _settings.Show();
         }
         _settings.Activate();
+    }
+
+    /// <summary>The user is here. What was left for later begins now, and so does what could not be fetched the last time.</summary>
+    private void VoiceIsWanted()
+    {
+        var waited = _voiceWaits;
+        _voiceWaits = false;
+        // Turned off by the user, it is left as it is.
+        if (!_config.EnableWakeWord || (_switchedOff && !waited)) return;
+        _switchedOff = false;
+        if (_voice.IsHearing) return;
+        _ = Task.Run(() => _voice.SetWakeWordEnabledAsync(true));
+        Dispatcher.BeginInvoke(RefreshTray);
     }
 
     private void OnLooksChanged(object sender, UserPreferenceChangedEventArgs e)
@@ -1173,6 +1173,7 @@ public partial class App : Application, ISettingsHost
 
                 case IpcMethods.ActBatch:
                 {
+                    if (ActionBatchRequest.Problem(req.Params) is { } problem) return new IpcResponse(req.Id, false, null, problem);
                     var breq = IpcSerializer.FromNode<ActionBatchRequest>(req.Params);
                     if (breq?.Steps is not { Count: > 0 } || breq.Steps.Any(s => s is null))
                         return new IpcResponse(req.Id, false, null, "ActionBatchRequest requires at least one step.");
@@ -1185,7 +1186,7 @@ public partial class App : Application, ISettingsHost
                     var stopping = _assistant.Stopping;
                     using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, stopping);
                     var res = await _executor.ExecuteBatchAsync(breq, _safetyMode, cfg, either.Token);
-                    _ = Task.Run(() => _worldModel.ForceRefreshNow());
+                    _ = Task.Run(() => _worldModel.ForceRefreshNow(inBackground: true));
                     Came(res, breq.IntentSummary ?? "Done", stopping, ct);
                     return new IpcResponse(req.Id, true, IpcSerializer.ToNode(res));
                 }
@@ -1241,7 +1242,7 @@ public partial class App : Application, ISettingsHost
                         IsPaused: _inputGuard.IsHumanInterrupted,
                         EmergencyStopLatched: _inputGuard.IsEmergencyStopped,
                         VoiceSessionActive: _voice.IsSessionActive,
-                        WakeWordEnabled: _voice.IsWakeWordEnabled,
+                        WakeWordEnabled: _voice.IsWakeWordEnabled && !_switchedOff,
                         LastInterruptReason: _lastInterruptReason,
                         ActiveWindowTitle: fg?.Title ?? "",
                         ActiveWindowElevated: fg?.IsElevated ?? false);
@@ -1288,6 +1289,7 @@ public partial class App : Application, ISettingsHost
 
                 case IpcMethods.VoiceToggle:
                 {
+                    if (_voiceWaits) VoiceIsWanted();
                     await _voice.ToggleSessionAsync();
                     return new IpcResponse(req.Id, true, new JsonObject { ["voiceSessionActive"] = _voice.IsSessionActive });
                 }
@@ -1297,7 +1299,11 @@ public partial class App : Application, ISettingsHost
                         req.Id,
                         req.Params,
                         isVoiceActive: () => _voice.IsSessionActive,
-                        startVoiceAsync: () => _voice.StartSessionAsync(),
+                        startVoiceAsync: () =>
+                        {
+                            if (_voiceWaits) VoiceIsWanted();
+                            return _voice.StartSessionAsync();
+                        },
                         stopVoice: () => _voice.StopSession(),
                         keepVoiceAwake: () => _voice.KeepAwake(),
                         captureTarget: CaptureDictationTarget,

@@ -126,7 +126,7 @@ internal sealed class ClickWatch
         try
         {
             var now = LiveElementReader.ReadNode(_handle);
-            return now.Name != _pressed.Name || now.IsEnabled != _pressed.IsEnabled || now.Bounds.IsEmpty;
+            return now.Name != _pressed.Name || now.IsEnabled != _pressed.IsEnabled || now.State != _pressed.State || now.Bounds.IsEmpty;
         }
         catch (ElementNotAvailableException) { return true; }
         catch (Exception ex) when (ex is COMException or InvalidOperationException) { return false; }

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace Windfall.Core.Models;
@@ -64,6 +65,7 @@ public sealed record WindowInfo(
     public WindowInfo ToDiscreet() => IsPrivacyExcluded ? this with { Title = Private, ProcessName = string.Empty } : this;
 }
 
+/// <param name="State">How it is set, where the program says so: on, off, selected, open.</param>
 public sealed record UiElementNode(
     int Id,
     string ControlType,
@@ -77,8 +79,14 @@ public sealed record UiElementNode(
     bool IsOffscreen,
     int Depth,
     int? ParentId,
-    UiaCapabilities Capabilities = UiaCapabilities.None);
+    UiaCapabilities Capabilities = UiaCapabilities.None,
+    string? State = null);
 
+/// <summary>Something in the window that has to be scrolled to before it can be seen.</summary>
+public sealed record OutOfSight(string ControlType, string Name);
+
+/// <param name="OutOfSight">The first of what can be scrolled to in the window, in the order it comes there.</param>
+/// <param name="OutOfSightCount">How many there are in all.</param>
 /// <param name="RanOutOfTime">The program was so slow to tell about its controls that only some of them are here.</param>
 public sealed record UiTreeSnapshot(
     long SnapshotId,
@@ -87,7 +95,9 @@ public sealed record UiTreeSnapshot(
     IReadOnlyList<UiElementNode> Elements,
     int TotalVisited,
     bool Truncated,
-    bool RanOutOfTime = false);
+    bool RanOutOfTime = false,
+    IReadOnlyList<OutOfSight>? OutOfSight = null,
+    int OutOfSightCount = 0);
 
 public sealed record FocusedInputInfo(
     string ControlType,
@@ -125,6 +135,15 @@ public sealed record ScreenshotResult(
     int RedactedWindowCount,
     int AnnotatedElementCount,
     WindowInfo? TargetWindow);
+
+/// <summary>What part of the screen a picture showed, and how large. With that a place in the picture is a place on the screen.</summary>
+public sealed record PictureTaken(ScreenRect Of, int Width, int Height, long? Window)
+{
+    public bool Holds(int x, int y) => x >= 0 && y >= 0 && x <= Width && y <= Height;
+
+    public ScreenPoint OnScreen(int x, int y) =>
+        new(Of.X + (int)Math.Round(x * (double)Of.Width / Math.Max(1, Width)), Of.Y + (int)Math.Round(y * (double)Of.Height / Math.Max(1, Height)));
+}
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum BrainGear
@@ -202,7 +221,9 @@ public sealed record ActionStep(
     // Up to 5000 ms to wait mid-batch for a named control (TargetName without ElementId) to appear before judging and acting.
     int? WaitMs = null,
     // 2 to 64 screen coordinates for DrawPath (smooth multi-point stroke or shape).
-    IReadOnlyList<ScreenPoint>? Points = null)
+    IReadOnlyList<ScreenPoint>? Points = null,
+    // The places are as they are seen in the latest picture, and not on the screen.
+    bool InPicture = false)
 {
     /// <summary>What the Start menu calls the program. Only Windfall itself finds that out: whoever asks cannot give a program another name.</summary>
     [JsonIgnore]
@@ -222,7 +243,22 @@ public sealed record ActionBatchRequest(
     string? WorkspacePath = null,
     long? ExpectedWindow = null,
     int PatienceMs = 0,
-    string? ThenLook = null);
+    string? ThenLook = null)
+{
+    /// <summary>What to say to an assistant that has made up a kind of step, so that it can put it right at once.</summary>
+    public static string? Problem(JsonNode? request)
+    {
+        if (request?["steps"] is not JsonArray steps) return null;
+        for (var i = 0; i < steps.Count; i++)
+        {
+            if (steps[i] is not JsonObject step) continue;
+            var kind = step["kind"] is JsonValue v && v.TryGetValue<string>(out var word) ? word : null;
+            if (kind is not null && Enum.TryParse<ActionKind>(kind, ignoreCase: true, out _) && !char.IsDigit(kind.TrimStart('-', ' ').FirstOrDefault())) continue;
+            return $"Nothing done: step {i + 1} {(kind is null ? "has no kind" : $"is a '{(kind.Length > 40 ? kind[..40] : kind)}', which there is not")}. The kinds are {string.Join(", ", Enum.GetNames<ActionKind>())}.";
+        }
+        return null;
+    }
+}
 
 /// <param name="Verified">
 /// True when the result was read back and is right, false when it was looked for and not seen, null when there was nothing to check it against.
