@@ -1687,9 +1687,14 @@ public sealed partial class InputExecutor
                     if (!await WaitForAsync(() => LiveElementReader.RootWindowAt(sx ?? its.Bounds.CenterX, sy ?? its.Bounds.CenterY).ToInt64() == its.Handle, 400, ct))
                         return new ActionStepOutcome(index, step.Kind, false, false, false, "covered", $"Nothing scrolled: '{its.Title}' is covered by another window.");
                 }
+                // An open list belongs to the program and is scrolled. What belongs to another one can have come on top since the window was judged.
+                var (wheelAtX, wheelAtY) = sx is int px && sy is int py ? (px, py) : NativeMethods.GetCursorPos(out var pointer) ? (pointer.X, pointer.Y) : (0, 0);
+                if (target.Window is { } aim && LiveElementReader.RootWindowAt(wheelAtX, wheelAtY) is var top && top != nint.Zero && top.ToInt64() != aim.Handle &&
+                    WindowEnumerator.GetWindowInfo(top, config) is { } onTop && (onTop.IsPrivacyExcluded || onTop.ProcessId != aim.ProcessId))
+                    return new ActionStepOutcome(index, step.Kind, false, false, false, "covered", $"Nothing scrolled: '{aim.Title}' is covered by another window.");
                 if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
-                if (sx is int px && sy is int py)
-                    MoveMouseAbsolute(px, py);
+                if (sx is not null)
+                    MoveMouseAbsolute(wheelAtX, wheelAtY);
                 var delta = step.ScrollDelta ?? -360;
                 return SendMouseWheel(delta)
                     ? new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Scrolled {delta}.{said}")
@@ -1870,6 +1875,9 @@ public sealed partial class InputExecutor
             return InputBlocked(index, kind);
         if (InTheWay(el, el.Bounds.CenterX, el.Bounds.CenterY) is { } inTheWay)
             return new ActionStepOutcome(index, kind, false, false, false, "covered", inTheWay, el.Bounds);
+        // It says itself that it is out of sight, and some that say so are not. What lies in its place tells.
+        if (el.IsOffscreen && handle is not null && !LiveElementReader.IsAt(handle, el.Bounds.CenterX, el.Bounds.CenterY))
+            return new ActionStepOutcome(index, kind, false, false, false, "out_of_sight", $"Nothing clicked: '{Label(el)}' is out of sight, and could not be scrolled to.", el.Bounds);
         if (!SendMouseClick(right, twice))
             return InputBlocked(index, kind);
         return !right && !twice && handle is not null && el.ControlType == "TreeItem" && ElementRegistry.IsOfWindows(handle) &&
@@ -2383,16 +2391,22 @@ public sealed partial class InputExecutor
         var browserExe = Is("mailto:") && string.IsNullOrWhiteSpace(step.AppOrTitle) ? null : ResolveBrowserExecutable(step.AppOrTitle, config);
         var before = NativeMethods.GetForegroundWindow();
         var title = WindowEnumerator.GetWindowTitle(before);
-        try
+        while (true)
         {
-            var psi = new ProcessStartInfo { FileName = browserExe ?? finalUrl, UseShellExecute = true };
-            if (browserExe is not null) psi.ArgumentList.Add(finalUrl);
-            WindowEnumerator.EarnTheFront();
-            Process.Start(psi);
-        }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException)
-        {
-            return new ActionStepOutcome(index, step.Kind, false, false, false, "open_failed", $"Could not open {finalUrl}: {ex.Message}");
+            try
+            {
+                var psi = new ProcessStartInfo { FileName = browserExe ?? finalUrl, UseShellExecute = true };
+                if (browserExe is not null) psi.ArgumentList.Add(finalUrl);
+                WindowEnumerator.EarnTheFront();
+                Process.Start(psi);
+                break;
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException)
+            {
+                // Not every browser that is open can be started by its name. Unless it was asked for, Windows chooses.
+                if (browserExe is null || !string.IsNullOrWhiteSpace(step.AppOrTitle)) return new ActionStepOutcome(index, step.Kind, false, false, false, "open_failed", $"Could not open {finalUrl}: {ex.Message}");
+                browserExe = null;
+            }
         }
 
         // Steps that follow belong on the new page, so wait for it to show before going on.

@@ -327,6 +327,9 @@ public static class LiveElementReader
         return IsSameOrInside(hit.Handle, wanted) || IsSameOrInside(wanted, hit.Handle) ? null : hit;
     }
 
+    /// <summary>True when it is this control, or something in it, that is to be seen at that place.</summary>
+    public static bool IsAt(AutomationElement wanted, int x, int y) => FromPoint(x, y) is { } hit && IsSameOrInside(hit.Handle, wanted);
+
     /// <summary>True when <paramref name="inner"/> is the control itself or something inside it.</summary>
     public static bool IsSameOrInside(AutomationElement inner, AutomationElement outer)
     {

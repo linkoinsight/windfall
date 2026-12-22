@@ -76,7 +76,7 @@ public sealed class ScreenCapturer
         if (request.SkipIfUnchanged &&
             _lastHashes.TryGetValue(cacheKey, out var prevHash) && prevHash == hash && _sent.TryGetValue(cacheKey, out var same) && same.Of == sourceBounds)
         {
-            if (targetWindow is not { IsPrivacyExcluded: true }) Last = same with { Over = over };
+            if (targetWindow is not { IsPrivacyExcluded: true }) Last = same;
             return new ScreenshotResult(
                 Unchanged: true,
                 ImageBase64: null,
@@ -148,7 +148,7 @@ public sealed class ScreenCapturer
         if (wanted == 0 || WindowEnumerator.GetWindowInfo(new nint(wanted), config) is not { IsPrivacyExcluded: false, IsMinimized: false }) return null;
         // A picture is waited for as it is, so a slow program gets no longer than it gets in the background.
         // Somebody else can have needed the program just then. What was known before is mostly still true, and it is drawn where it is.
-        return Reader.InspectWindow(wanted, config, inBackground: true) is { SnapshotId: > 0 } read ? read : isIt ? last : _registry.LatestSnapshot is { } since && since.TargetWindow.Handle == wanted ? since : null;
+        return Reader.InspectWindow(wanted, config, inBackground: true) is { SnapshotId: > 0 } read ? read : _registry.LatestSnapshot is { } since && since.TargetWindow.Handle == wanted ? since : isIt ? last : null;
     }
 
     /// <summary>The pixels of a part of the screen, kept in memory only, to tell whether a click changed anything.</summary>

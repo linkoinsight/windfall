@@ -142,7 +142,8 @@ public sealed class VoiceMemoryTests : IDisposable
 
         // Wait up to 20 s for the 1 s idle timer tick past UnloadAfterIdle, leaving as soon as the model is gone.
         Assert.True(await WaitUntilAsync(() => !voice.IsModelLoaded, LoadTimeout), "Idle timer did not unload the speech model within 20 s.");
-        Assert.Equal(1, disposes);
+        // It is out of use a moment before it has been thrown away.
+        Assert.True(await WaitUntilAsync(() => Volatile.Read(ref disposes) == 1, LoadTimeout), $"Thrown away {disposes} times.");
     }
 
     [Fact]

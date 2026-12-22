@@ -214,17 +214,23 @@ public sealed class HowControlsAreSetTests
     [Fact]
     public async Task AReadingThatWasGivenUpInTheMiddleOfAnAnswer_IsNotKept()
     {
-        using var window = new TestWindow(() => Stack(new SlowBox(900) { Content = "Trög", Height = 8 }, new Button { Content = "Sist", Height = 8 }));
+        using var slower = new TestWindow(() => Stack([.. Enumerable.Range(0, 4).Select(i => new SlowBox(300) { Content = $"Trögast {i}", Height = 8 })]));
+        using var asking = new ManualResetEventSlim();
+        // Whoever comes while the first one answers gets to know what the window is called after it, and then the second one is being asked.
+        using var window = new TestWindow(() => Stack(new GroupBox { Content = new SlowBox(100, asking) { Content = "Trög", Height = 8 } }, new GroupBox { Content = new SlowBox(900) { Content = "Trögare", Height = 8 } }, new Button { Content = "Sist", Height = 8 }));
         var config = new WindfallConfig();
-        for (var i = 0; i < 2; i++) new UiTreeInspector(new ElementRegistry()).InspectWindow(window.Handle, config, inBackground: true);
+        // It took more than a second the last time, so it gets that also when nobody waits for it.
+        new UiTreeInspector(new ElementRegistry()).InspectWindow(slower.Handle, config);
         var registry = new ElementRegistry();
         var inspector = new UiTreeInspector(registry);
+        // Others ask a new window for its name as well.
+        asking.Reset();
         var behind = Task.Run(() => inspector.InspectWindow(window.Handle, config, inBackground: true));
-        await Task.Delay(150);
+        Assert.True(asking.Wait(10_000));
         var asked = inspector.InspectWindow(window.Handle, config);
         var given = await behind;
         Assert.Equal(asked.SnapshotId, registry.LatestSnapshot!.SnapshotId);
-        Assert.True(given.SnapshotId == 0 || given.SnapshotId < asked.SnapshotId, $"{given.SnapshotId} after {asked.SnapshotId}");
+        Assert.Equal(0, given.SnapshotId);
         Assert.Contains(asked.Elements, e => e.Name == "Sist");
     }
 
@@ -436,14 +442,15 @@ public sealed class HowControlsAreSetTests
         }
     }
 
-    private sealed class SlowBox(int answerMs) : Button
+    private sealed class SlowBox(int answerMs, ManualResetEventSlim? asked = null) : Button
     {
-        protected override AutomationPeer OnCreateAutomationPeer() => new Slowly(this, answerMs);
+        protected override AutomationPeer OnCreateAutomationPeer() => new Slowly(this, answerMs, asked);
 
-        private sealed class Slowly(Button of, int answerMs) : ButtonAutomationPeer(of)
+        private sealed class Slowly(Button of, int answerMs, ManualResetEventSlim? asked) : ButtonAutomationPeer(of)
         {
             protected override string GetNameCore()
             {
+                asked?.Set();
                 Thread.Sleep(answerMs);
                 return base.GetNameCore();
             }

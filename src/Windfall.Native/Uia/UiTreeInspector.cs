@@ -78,8 +78,11 @@ public sealed class UiTreeInspector
     /// <param name="partOf">The reading that this one is a part of. They have the same time, and end together.</param>
     private sealed class Reading(WindowInfo window, long until, bool isLookedFor = true, Reading? partOf = null)
     {
+        private static long _begun;
         /// <summary>Somebody waits for it. What nobody waits for makes way.</summary>
         public readonly bool IsLookedFor = isLookedFor;
+        /// <summary>Which came first.</summary>
+        public long Order = Interlocked.Increment(ref _begun);
         private int _end;
         public bool IsGivenUp => Volatile.Read(ref _end) == 1;
         /// <summary>Somebody who waits for it needs the program now. One that has just been told as it was stays what it is.</summary>
@@ -113,7 +116,7 @@ public sealed class UiTreeInspector
         /// <summary>What there is by now, while the program may still be busy with the last question.</summary>
         public Reading AsFarAsItCame()
         {
-            var copy = new Reading(Window, Until) { RanOut = true };
+            var copy = new Reading(Window, Until, IsLookedFor) { RanOut = true, Order = Order };
             lock (Elements)
             {
                 copy.Elements.AddRange(Elements);
@@ -190,13 +193,24 @@ public sealed class UiTreeInspector
     {
         if (reading.Window.IsPrivacyExcluded) return _registry.RegisterSnapshot(reading.Window, [], null, 0, false);
         // Somebody else has asked since, and what they were told is what counts.
-        if (reading.IsGivenUp) return new UiTreeSnapshot(0, DateTimeOffset.UtcNow, reading.Window, [], reading.Visited, true, RanOutOfTime: true);
+        if (reading.IsGivenUp) return Nothing(reading);
         var (elements, live) = PruneOccludedBackgroundWebAreas(reading.Window, reading.Elements, reading.Live);
         var keys = new Dictionary<int, string>(elements.Count);
         foreach (var (id, control) in live ?? new Dictionary<int, AutomationElement>())
             if (reading.Keys.TryGetValue(control, out var key)) keys[id] = key;
-        return _registry.RegisterSnapshot(reading.Window, elements, live, reading.Visited, reading.IsFull || reading.GoesDeeper || reading.RanOut, keys, reading.RanOut, reading.OutOfSight, reading.OutOfSightCount);
+        lock (_keeping)
+        {
+            // One that nobody waited for can have been finished before a later one began, and still come here after it.
+            if (!reading.IsLookedFor && reading.Order < _lastKept) return Nothing(reading);
+            _lastKept = Math.Max(_lastKept, reading.Order);
+            return _registry.RegisterSnapshot(reading.Window, elements, live, reading.Visited, reading.IsFull || reading.GoesDeeper || reading.RanOut, keys, reading.RanOut, reading.OutOfSight, reading.OutOfSightCount);
+        }
     }
+
+    private readonly Lock _keeping = new();
+    private long _lastKept;
+
+    private static UiTreeSnapshot Nothing(Reading reading) => new(0, DateTimeOffset.UtcNow, reading.Window, [], reading.Visited, true, RanOutOfTime: true);
 
     private static Reading Read(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, bool isLookedFor = false)
     {
@@ -267,7 +281,12 @@ public sealed class UiTreeInspector
     private static bool IsDone(Task asking, Reading reading)
     {
         while (reading.Until + LastAnswerMs - Environment.TickCount64 is > 0 and var left)
-            if (asking.Wait((int)Math.Min(left, LookingMs))) return true;
+        {
+            // Once it has stopped by itself there is only the last answer to wait for.
+            var hasStopped = reading.RanOut;
+            if (asking.Wait((int)Math.Min(left, LastAnswerMs))) return true;
+            if (hasStopped) break;
+        }
         return asking.IsCompleted;
     }
 
@@ -698,10 +717,11 @@ public sealed class UiTreeInspector
         }
 
         // A third of all the questions about a web page went to its words and links, to hear that there is nothing in them. A tall link is a card, and can have buttons in it.
-        // A heading and a label are texts too, and hold links and boxes. Mere words have no name or class of their own in the page, and are called by what they say.
+        // A heading and a label are texts too, and hold links and boxes. Mere words are called texts, have no name or class of their own in the page, and are called by what they say.
         var isText = reading.Page is not null && told.ControlType == ControlType.Text;
         if (reading.Page is not null && told.ControlType == ControlType.Hyperlink && told.BoundingRectangle.Height < 48) return;
-        var canBeMereWords = isText && string.IsNullOrEmpty(told.AutomationId) && string.IsNullOrEmpty(told.ClassName) && !string.IsNullOrEmpty(told.Name);
+        var canBeMereWords = isText && !told.IsKeyboardFocusable && string.IsNullOrEmpty(told.AutomationId) && string.IsNullOrEmpty(told.ClassName) && !string.IsNullOrEmpty(told.Name) &&
+            (told.LocalizedControlType is "text" || string.Equals(told.LocalizedControlType, ControlType.Text.LocalizedControlType, StringComparison.OrdinalIgnoreCase));
         if (canBeMereWords && reading.IsMereWords(told.LocalizedControlType)) return;
 
         var held = 0;
