@@ -348,9 +348,10 @@ public sealed partial class InputExecutor
                 var canOpenMenu = !isRoutine && CanOpenPopupOrMenu(step, target.Element);
                 var tracksWindow = !isRoutine && (canOpenMenu || MaySwitchWindow(step) || IsClick(step.Kind));
                 if ((tracksWindow || (!isRoutine && thenLook != ThenLookMode.None)) &&
-                    (beforeUi is null || (beforeUi.ElementIds is null && canOpenMenu && target.Window?.Handle == beforeUi.WindowHandle)))
+                    (beforeUi is null || (beforeUi.ElementIds is null && canOpenMenu && thenLook == ThenLookMode.None && target.Window?.Handle == beforeUi.WindowHandle)))
                 {
-                    beforeUi = CaptureBeforeUi(step, target, canOpenMenu, config);
+                    // Whoever asked for a look gets all of the window as it is then, and what was there before makes no difference.
+                    beforeUi = CaptureBeforeUi(step, target, canOpenMenu && thenLook == ThenLookMode.None, isLast: request.Steps.Skip(i + 1).All(s => s.Kind is ActionKind.WaitMs or ActionKind.WaitUiChange), config);
                 }
 
                 var menusBefore = OpensMenu(step) && target.Window is { Handle: > 0 } over ? Islands.MenusOf(new nint(over.Handle)) : null;
@@ -1033,7 +1034,8 @@ public sealed partial class InputExecutor
         HashSet<int>? ElementIds,
         HashSet<long> OwnedDialogs,
         string? ForegroundTitle = null,
-        Dictionary<long, string>? KnownWindows = null);
+        Dictionary<long, string>? KnownWindows = null,
+        bool IsForMenu = false);
 
     /// <summary>
     /// True only when the target or key is the kind that opens a menu, popup, flyout or dialog inside the same window,
@@ -1073,6 +1075,7 @@ public sealed partial class InputExecutor
 
     private const int SettleMs = 800;
     private const string WindowChanged = "the window changed";
+    private const string MenuIsOpen = "A menu is open.";
 
     /// <summary>What a click was for has been seen. The first thing seen after a double click is only that the item was picked.</summary>
     private static bool HasShown(ActionStepOutcome outcome) =>
@@ -1097,21 +1100,29 @@ public sealed partial class InputExecutor
     private async Task<ActionStepOutcome> WithMenuAsync(ActionStepOutcome outcome, Target target, IReadOnlyList<nint> before, CancellationToken ct)
     {
         var window = new nint(target.Window!.Handle);
-        // A page can draw a menu of its own, and so can a program that does not say what is in its window. That is no window.
-        var hasOwn = (target.Element is null && outcome.Kind != ActionKind.KeyCombo) || RiskPolicyEngine.IsBrowser(target.Window.ProcessName) || UiTreeInspector.IsChromiumOrElectronWindow(window, target.Window.ProcessName);
-        if (!await WaitForAsync(() => CheckInterrupted() || Islands.MenusOf(window).Except(before).Any(), hasOwn ? 600 : MenuMs, ct) || CheckInterrupted())
-            return hasOwn || outcome.Verified == false ? outcome : outcome with { Detail = $"{outcome.Detail} No menu has come up." };
+        // A program that does not say what is in its window does not say what is in its menu either.
+        var hasOwn = (target.Element is null && outcome.Kind != ActionKind.KeyCombo) || DrawsItsOwnMenus(target.Window);
+        var clock = Stopwatch.StartNew();
+        if (!await WaitForAsync(() => CheckInterrupted() || Islands.MenusOf(window).Except(before).Any() || (!hasOwn && clock.ElapsedMilliseconds > 400 && IsInMenu()), hasOwn ? 600 : MenuMs, ct) || CheckInterrupted())
+            return hasOwn || outcome.Verified == false ? outcome : outcome with { Detail = $"{outcome.Detail} No menu was seen." };
         // It is there before what is in it.
         await Task.Delay(120, ct);
-        return outcome with { Status = outcome.Verified == false ? "ok" : outcome.Status, Verified = true, Detail = outcome.Kind == ActionKind.KeyCombo ? $"{outcome.Detail} A menu is open." : "A menu is open." };
+        return outcome with { Status = outcome.Verified == false ? "ok" : outcome.Status, Verified = true, Detail = outcome.Kind == ActionKind.KeyCombo ? $"{outcome.Detail} {MenuIsOpen}" : MenuIsOpen };
     }
 
     private const int MenuMs = 2500;
 
+    /// <summary>A page can draw a menu of its own, which is no window.</summary>
+    private static bool DrawsItsOwnMenus(WindowInfo window) =>
+        RiskPolicyEngine.IsBrowser(window.ProcessName) || UiTreeInspector.IsChromiumOrElectronWindow(new nint(window.Handle), window.ProcessName);
+
+    /// <summary>Some of the newer programs draw their menus inside the window. The cursor is in it as soon as it is open.</summary>
+    private static bool IsInMenu() => LiveElementReader.Focused(250)?.Node.ControlType is "MenuItem" or "Menu";
+
     internal static bool MaySwitchWindow(ActionStep step) =>
         step.Kind is ActionKind.OpenOrFocusApp or ActionKind.LaunchApp or ActionKind.FocusWindow or ActionKind.OpenUrl;
 
-    private BeforeUi CaptureBeforeUi(ActionStep step, Target target, bool canOpenMenu, WindfallConfig config)
+    private BeforeUi CaptureBeforeUi(ActionStep step, Target target, bool needsControls, bool isLast, WindfallConfig config)
     {
         var fg = NativeMethods.GetForegroundWindow();
         var windowHandle = target.Window?.Handle ?? fg.ToInt64();
@@ -1127,7 +1138,7 @@ public sealed partial class InputExecutor
         }
 
         // Only read the window's controls beforehand when the target can open a menu, popup or dialog inside it.
-        if (!canOpenMenu || windowHandle == 0)
+        if (!needsControls || windowHandle == 0)
             return new BeforeUi(fg, windowHandle, null, ownedDialogs, fgTitle, knownWindows);
 
         var info = WindowEnumerator.GetWindowInfo(new nint(windowHandle), config);
@@ -1143,6 +1154,10 @@ public sealed partial class InputExecutor
         {
             return new BeforeUi(fg, windowHandle, latest.Elements.Select(e => e.Id).ToHashSet(), ownedDialogs, fgTitle, knownWindows);
         }
+
+        // A menu tells by itself what is new. In a slow program the window under it would take longer to read than everything else.
+        if (isLast && OpensMenu(step) && !DrawsItsOwnMenus(info))
+            return new BeforeUi(fg, windowHandle, [], ownedDialogs, fgTitle, knownWindows, IsForMenu: true);
 
         var snap = _inspector.InspectWindow(windowHandle, config, maxDepth: 25, maxElements: 220);
         var ids = snap.TargetWindow.IsPrivacyExcluded ? null : snap.Elements.Select(e => e.Id).ToHashSet();
@@ -1477,12 +1492,14 @@ public sealed partial class InputExecutor
                     var winInfo = WindowEnumerator.GetWindowInfo(new nint(before.WindowHandle), config);
                     if (winInfo is null || winInfo.IsPrivacyExcluded || IsOwnWindow?.Invoke(winInfo) == true)
                         return null;
+                    // None was seen, and that has been said.
+                    if (before.IsForMenu && lastOutcome?.Detail?.Contains(MenuIsOpen, StringComparison.Ordinal) != true) return null;
 
                     var snap = _inspector.InspectWindow(before.WindowHandle, config, maxDepth: 25, maxElements: 220);
                     if (snap.TargetWindow.IsPrivacyExcluded)
                         return null;
 
-                    var added = snap.Elements.Where(e => !before.ElementIds.Contains(e.Id)).ToList();
+                    var added = snap.Elements.Where(e => before.IsForMenu ? e.IsOnTop || e.ControlType == "MenuItem" : !before.ElementIds.Contains(e.Id)).ToList();
                     if (added.Count > 0)
                     {
                         // A dialog owned by this window may have finished opening during the parent tree walk.
