@@ -136,6 +136,13 @@ public sealed class AppearedWindowTests : IDisposable
         Assert.True(WindowEnumerator.GetWindowInfo(menu, config)!.IsPrivacyExcluded);
         Assert.False(WindowEnumerator.GetWindowInfo(menu, new WindfallConfig())!.IsPrivacyExcluded);
         other.CloseMenu();
+
+        // So is one in a dialog of that window, whatever the dialog is called.
+        other.OpenMenuInDialog("Hemligt", "Också hemligt");
+        menu = Assert.Single(Islands.MenusOf(new nint(other.Handle)), Islands.IsMenuWindow);
+        Assert.NotEqual(other.Handle, WindowEnumerator.MenuOpenedIn(menu).ToInt64());
+        Assert.True(WindowEnumerator.GetWindowInfo(menu, config)!.IsPrivacyExcluded);
+        other.CloseMenu();
     }
 
     [Fact]
@@ -349,13 +356,27 @@ public sealed class AppearedWindowTests : IDisposable
 
         private volatile string? _chosen;
 
-        private void Choose(string[] items)
+        private nint _menuIn;
+
+        public void OpenMenuInDialog(params string[] items)
         {
+            _form.Dispatcher.BeginInvoke(() =>
+            {
+                var dialog = new Window { Owner = _form, Title = "Spara som", Width = 220, Height = 120, ShowActivated = false, ShowInTaskbar = false, Left = 320, Top = 260 };
+                dialog.Show();
+                Choose(items, new WindowInteropHelper(dialog).Handle);
+            });
+            Assert.True(SpinWait.SpinUntil(() => Islands.MenusOf(new nint(Handle)).Any(Islands.IsMenuWindow), 4000));
+        }
+
+        private void Choose(string[] items, nint window = 0)
+        {
+            _menuIn = window == 0 ? new nint(Handle) : window;
             _chosen = null;
             var menu = CreatePopupMenu();
             for (var i = 0; i < items.Length; i++) AppendMenu(menu, 0, i + 1, items[i]);
             const uint returnsWhatWasChosen = 0x0100;
-            var chosen = TrackPopupMenuEx(menu, returnsWhatWasChosen, 420, 200, new nint(Handle), nint.Zero);
+            var chosen = TrackPopupMenuEx(menu, returnsWhatWasChosen, 420, 200, _menuIn, nint.Zero);
             DestroyMenu(menu);
             _chosen = chosen == 0 ? "" : items[chosen - 1];
         }
@@ -400,7 +421,7 @@ public sealed class AppearedWindowTests : IDisposable
         public void CloseMenu()
         {
             const uint cancelMode = 0x001F;
-            SendMessage(new nint(Handle), cancelMode, 0, 0);
+            SendMessage(_menuIn, cancelMode, 0, 0);
             Assert.True(SpinWait.SpinUntil(() => _chosen is not null, 4000));
         }
 

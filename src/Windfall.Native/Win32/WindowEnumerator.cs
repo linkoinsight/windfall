@@ -149,12 +149,17 @@ public static class WindowEnumerator
     private static bool IsPrivate(nint hWnd, string program, string title, WindfallConfig config)
     {
         if (ConfigLoader.IsWindowPrivacyExcluded(program, title, config)) return true;
-        // GetAncestor knows whom a menu belongs to, but passes over the owner of a window with an ordinary frame, so those are walked step by step.
-        if (Belongs(NativeMethods.GetAncestor(hWnd, NativeMethods.GA_ROOTOWNER))) return true;
-        var owner = hWnd;
-        for (var step = 0; step < 8 && (owner = NativeMethods.GetWindow(owner, NativeMethods.GW_OWNER)) != nint.Zero; step++)
-            if (Belongs(owner)) return true;
-        return Belongs(MenuOpenedIn(hWnd));
+        // The window a menu was opened in can be a dialog of the private one.
+        return IsOwnedByPrivate(hWnd) || (MenuOpenedIn(hWnd) is var opened && opened != nint.Zero && (Belongs(opened) || IsOwnedByPrivate(opened)));
+
+        bool IsOwnedByPrivate(nint window)
+        {
+            // GetAncestor knows whom a menu belongs to, but passes over the owner of a window with an ordinary frame, so those are walked step by step.
+            if (Belongs(NativeMethods.GetAncestor(window, NativeMethods.GA_ROOTOWNER))) return true;
+            for (var step = 0; step < 8 && (window = NativeMethods.GetWindow(window, NativeMethods.GW_OWNER)) != nint.Zero; step++)
+                if (Belongs(window)) return true;
+            return false;
+        }
 
         bool Belongs(nint to)
         {

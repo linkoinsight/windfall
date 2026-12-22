@@ -412,7 +412,7 @@ public sealed partial class InputExecutor
                 {
                     // What was done last can still be on its way to the screen. A look that comes too early costs one more turn, and that takes ten times as long.
                     if (outcomes.LastOrDefault() is { Executed: true } latest && GoesOnAfterwards(request.Steps[^1]))
-                        await ScreenWait.UntilSettledAsync(SettleMs, hasChanged: latest.Verified == true || latest.Kind == ActionKind.Scroll, CheckInterrupted, ct);
+                        await ScreenWait.UntilSettledAsync(SettleMs, hasChanged: latest.Verified == true || latest.Kind == ActionKind.Scroll || HasShown(latest), CheckInterrupted, ct);
                     (appeared, screenshot) = await CaptureThenLookAsync(thenLook, lastWindowHandle, beforeUi, lastOpeningStep, hadWaitAfterOpen, config, ct);
                 }
                 else if (beforeUi is not null && lastOpeningStep is { Kind: ActionKind.OpenUrl })
@@ -1072,6 +1072,11 @@ public sealed partial class InputExecutor
     }
 
     private const int SettleMs = 800;
+    private const string WindowChanged = "the window changed";
+
+    /// <summary>What a click was for has been seen. The first thing seen after a double click is only that the item was picked.</summary>
+    private static bool HasShown(ActionStepOutcome outcome) =>
+        outcome.Kind is not (ActionKind.DoubleClickId or ActionKind.DoubleClickXy) && outcome.Detail?.Contains(WindowChanged, StringComparison.Ordinal) == true;
 
     /// <summary>Whether a program can still be busy with a step when it has been done. What was typed has been read back, and a wait has been waited.</summary>
     internal static bool GoesOnAfterwards(ActionStep step) => step.Kind switch
@@ -1613,7 +1618,7 @@ public sealed partial class InputExecutor
 
                     // A button that opens a question often does not answer until the question is closed.
                     var described = await DescribeClickAsync(index, step.Kind, targetEl, watch, "ok_direct_uia", null, ct);
-                    return described.Verified is null && described.Detail?.Contains("the window changed", StringComparison.Ordinal) != true
+                    return described.Verified is null && described.Detail?.Contains(WindowChanged, StringComparison.Ordinal) != true
                         ? described with { Status = "uncertain", Verified = false, Detail = $"'{Label(targetEl)}' may have been pressed: the program did not answer, and nothing could be seen. Look at the window before going on." }
                         : described;
                 }
@@ -1906,7 +1911,7 @@ public sealed partial class InputExecutor
         StandBack?.Invoke();
         return await sees switch
         {
-            true => new ActionStepOutcome(index, kind, true, false, false, okStatus, detail ?? $"Clicked {name}; the window changed.", pressed.Bounds),
+            true => new ActionStepOutcome(index, kind, true, false, false, okStatus, detail ?? $"Clicked {name}; {WindowChanged}.", pressed.Bounds),
             false => new ActionStepOutcome(index, kind, true, false, false, "no_visible_change",
                 $"Clicked {name}, but nothing changed on the screen. Look before clicking again.", pressed.Bounds, false),
             null => new ActionStepOutcome(index, kind, true, false, false, okStatus, detail ?? $"Clicked {name}; the window was not in view or only came forward, so the result was not seen.", pressed.Bounds)

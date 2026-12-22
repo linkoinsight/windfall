@@ -138,7 +138,18 @@ internal static class Islands
     }
 
     // Windows' own menus are nothing else, also with one line in them.
-    private static bool IsMenuSized(nint popup) => WindowEnumerator.GetAccurateWindowBounds(popup) is { Width: >= 60 } at && (at.Height >= 50 || (at.Height > 10 && ClassOf(popup) == "#32768"));
+    private static bool IsMenuSized(nint popup) =>
+        !IsNarrow(popup) && WindowEnumerator.GetAccurateWindowBounds(popup).Height >= (ClassOf(popup) == "#32768" ? 10 : 50 * ScaleOf(popup));
+
+    /// <summary>
+    /// A letter that says which key chooses a line of a menu. A menu that was opened with the keyboard has a small window of this kind for every line, and to read all of
+    /// them takes longer than the menu.
+    /// </summary>
+    public static bool IsKeyHint(nint popup) => IsNarrow(popup) && IsMenuWindow(popup);
+
+    private static bool IsNarrow(nint popup) => WindowEnumerator.GetAccurateWindowBounds(popup).Width < 60 * ScaleOf(popup);
+
+    private static double ScaleOf(nint window) => NativeMethods.GetDpiForWindow(window) is > 0 and var dpi ? dpi / 96.0 : 1;
 
     private static string ClassOf(nint window)
     {

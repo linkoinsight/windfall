@@ -279,7 +279,7 @@ public sealed class UiTreeInspector
         }
         reading = fresh;
         fresh.Begin();
-        var began = Environment.TickCount64;
+        var began = Stopwatch.GetTimestamp();
         var entry = (asking, fresh);
         asking.Start(TaskScheduler.Default);
         // When it does answer in the end, or its window goes away, nothing of it is kept.
@@ -303,11 +303,11 @@ public sealed class UiTreeInspector
         }
         else if (!reading.IsMenuOpen && !onlyMenu)
         {
-            var took = Environment.TickCount64 - began;
+            var took = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
             LastWhole[winInfo.ProcessName] = (int)took;
             if (Steady.Count > 200) Steady.Clear();
             // What was left out can be what takes long.
-            if (fresh.IsUneven || fresh.IsFull || fresh.GoesDeeper) Steady.TryRemove(hWnd, out _); else Steady[hWnd] = (double)took / Math.Max(1, fresh.Visited);
+            if (fresh.IsUneven || fresh.IsFull || fresh.GoesDeeper) Steady.TryRemove(hWnd, out _); else Steady[hWnd] = took / Math.Max(1, fresh.Visited);
             if (took < ReadingMs) TooSlow.TryRemove(winInfo.ProcessName, out _);
         }
         return reading;
@@ -365,7 +365,7 @@ public sealed class UiTreeInspector
         foreach (var popup in Islands.PopupsOf(hWnd, reading.Window.ProcessId))
         {
             // Never read a popup that belongs to a private window.
-            if (WindowEnumerator.GetWindowInfo(popup, config) is { IsPrivacyExcluded: true })
+            if (Islands.IsKeyHint(popup) || WindowEnumerator.GetWindowInfo(popup, config) is { IsPrivacyExcluded: true })
                 continue;
             onTop.Add(popup);
             onTop.AddRange(Islands.In(popup));
@@ -881,7 +881,7 @@ public sealed class UiTreeInspector
         var took = Stopwatch.GetElapsedTime(asked).TotalMilliseconds;
         if (took > SlowAnswerMs + (2 * (all?.Count ?? 0))) reading.QuickInARow = 0;
         // One that was quick before and is slow now is asked for a little at a time again, and has then told something when the time is up.
-        if (took > VerySlowMs + ((reading.PaceMs > 0 ? Math.Clamp(reading.PaceMs * 3, 4, SlowAnswerMs) : SlowAnswerMs) * (all?.Count ?? 0))) (reading.IsUneven, reading.IsSteady) = (true, false);
+        if (took > VerySlowMs + ((reading.IsSteady ? Math.Clamp(reading.PaceMs * 3, 4, SlowAnswerMs) : SlowAnswerMs) * (all?.Count ?? 0))) (reading.IsUneven, reading.IsSteady) = (true, false);
         return all;
     }
 
