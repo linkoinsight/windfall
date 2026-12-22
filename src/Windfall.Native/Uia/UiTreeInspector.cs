@@ -58,6 +58,8 @@ public sealed class UiTreeInspector
     internal const int ReadingMs = 1500;
     // For somebody who asks. To an assistant, half of the controls cost a round of its own, which takes longer than this.
     private const int LookingMs = 2500;
+    // One that is slow but goes on telling gets up to as much again. One that has gone quiet does not.
+    private const int StillTellingMs = 500;
     // However long the one before took, some time of its own.
     private const int AtLeastMs = 800;
     private const int LastAnswerMs = 250;
@@ -73,7 +75,8 @@ public sealed class UiTreeInspector
         isLookedFor ? LookingMs : Math.Max(timesTooSlow switch { 0 => ReadingMs, 1 => 900, _ => 400 }, Math.Min((lastWholeMs ?? 0) * 3 / 2, LookingMs));
 
     /// <summary>What one walk through a window has come across.</summary>
-    private sealed class Reading(WindowInfo window, long until, bool isLookedFor = true)
+    /// <param name="partOf">The reading that this one is a part of. They have the same time, and end together.</param>
+    private sealed class Reading(WindowInfo window, long until, bool isLookedFor = true, Reading? partOf = null)
     {
         /// <summary>Somebody waits for it. What nobody waits for makes way.</summary>
         public readonly bool IsLookedFor = isLookedFor;
@@ -84,8 +87,15 @@ public sealed class UiTreeInspector
         /// <returns>False when it was given up before.</returns>
         public bool Conclude() => Interlocked.CompareExchange(ref _end, 2, 0) != 1;
         public readonly WindowInfo Window = window;
+        private readonly long _atMost = until + LookingMs;
         private long _until = until;
-        public long Until => Volatile.Read(ref _until);
+        public long Until => partOf?.Until ?? Volatile.Read(ref _until);
+        /// <summary>The program has told about something more. As long as it does, whoever waits for it gets more of it by waiting a little longer.</summary>
+        public void HasTold()
+        {
+            if (partOf is not null) partOf.HasTold();
+            else if (IsLookedFor) GiveUntil(Math.Min(_atMost, Environment.TickCount64 + StillTellingMs));
+        }
         /// <summary>Somebody who needs all of it has come to wait for a reading that was begun in the background.</summary>
         public void GiveUntil(long later)
         {
@@ -98,7 +108,7 @@ public sealed class UiTreeInspector
         public readonly Dictionary<AutomationElement, string> Keys = new(256, ReferenceEqualityComparer.Instance);
         /// <summary>The program was too slow to tell about all of it.</summary>
         public volatile bool RanOut;
-        public bool IsTimeUp => RanOut || Environment.TickCount64 >= Until;
+        public bool IsTimeUp => RanOut || partOf is { RanOut: true } || Environment.TickCount64 >= Until;
 
         /// <summary>What there is by now, while the program may still be busy with the last question.</summary>
         public Reading AsFarAsItCame()
@@ -315,11 +325,11 @@ public sealed class UiTreeInspector
             // Most windows do tell about these parts, without saying which part it was. The first few things in it are enough to know that.
             if (reading.Elements.Count > 0)
             {
-                var first = new Reading(reading.Window, reading.Until);
+                var first = new Reading(reading.Window, reading.Until, partOf: reading);
                 Walk(root, 0, null, maxDepth, 5, includeNonInteractiveText, first);
                 if (first.Elements.Count == 0 || first.Elements.All(e => Same(reading, e) is not null)) continue;
             }
-            var more = new Reading(reading.Window, reading.Until) { NextId = reading.NextId };
+            var more = new Reading(reading.Window, reading.Until, partOf: reading) { NextId = reading.NextId };
             Walk(root, 0, null, maxDepth, maxElements - reading.Elements.Count, includeNonInteractiveText, more);
             Add(more, reading);
         }
@@ -584,6 +594,7 @@ public sealed class UiTreeInspector
         }
 
         reading.Visited++;
+        reading.HasTold();
         if (reading.Visited > maxElements * 8)
         {
             reading.IsFull = true;

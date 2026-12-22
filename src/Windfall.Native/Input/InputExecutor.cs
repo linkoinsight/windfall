@@ -768,7 +768,9 @@ public sealed partial class InputExecutor
             }
         }
 
-        return Target.Refuse("element_not_found", $"Nothing done: no control called '{name}' in '{snapshot?.TargetWindow.Title}'.", window: snapshot?.TargetWindow);
+        return Target.Refuse("element_not_found", snapshot is { RanOutOfTime: true }
+            ? $"Nothing done: no control called '{name}' among what '{snapshot.TargetWindow.Title}' has told about so far. It is slow to answer, so it can still be there: try again, or look at a picture."
+            : $"Nothing done: no control called '{name}' in '{snapshot?.TargetWindow.Title}'.", window: snapshot?.TargetWindow);
     }
 
     private Target? MatchInSnapshot(string name, string? controlType, UiTreeSnapshot snapshot, WindfallConfig config, bool exactly, bool isFresh)
@@ -2377,7 +2379,8 @@ public sealed partial class InputExecutor
 
         // A page in Settings and a new mail are opened by Windows, also when a browser is in front. No browser knows a page in Settings, whatever the step says.
         bool Is(string scheme) => rawUrl.StartsWith(scheme, StringComparison.OrdinalIgnoreCase);
-        var browserExe = Is("ms-settings:") || (Is("mailto:") && string.IsNullOrWhiteSpace(step.AppOrTitle)) ? null : ResolveBrowserExecutable(step.AppOrTitle, config);
+        if (Is(SettingsPage)) return await LaunchAsync(index, step with { AppOrTitle = rawUrl, TargetName = null }, hasFollowUp, config, ct);
+        var browserExe = Is("mailto:") && string.IsNullOrWhiteSpace(step.AppOrTitle) ? null : ResolveBrowserExecutable(step.AppOrTitle, config);
         var before = NativeMethods.GetForegroundWindow();
         var title = WindowEnumerator.GetWindowTitle(before);
         try
@@ -2420,6 +2423,10 @@ public sealed partial class InputExecutor
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException) { return ex.Message; }
         });
 
+    private const string SettingsPage = "ms-settings:";
+    // Settings that was in front already shows another page in the same window, and nothing at all when that page was there before.
+    private const int SamePageMs = 1500;
+
     private async Task<ActionStepOutcome> LaunchAsync(int index, ActionStep step, bool hasFollowUp, WindfallConfig config, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(step.AppOrTitle))
@@ -2427,6 +2434,10 @@ public sealed partial class InputExecutor
 
         var known = WindowEnumerator.ListVisibleWindows(config).Select(w => w.Handle).ToHashSet();
         var previous = NativeMethods.GetForegroundWindow();
+        var isSettings = step.AppOrTitle.StartsWith(SettingsPage, StringComparison.OrdinalIgnoreCase);
+        bool ShowsSettings(nint window) => WindowEnumerator.GetProgramShownIn(window).Equals("SystemSettings", StringComparison.OrdinalIgnoreCase);
+        var pageBefore = isSettings && ShowsSettings(previous) ? ScreenWait.Look.Now() : null;
+        ScreenWait.Look? pageNow = null;
         var sw = Stopwatch.StartNew();
         // Windows can take most of a minute to say that it does not know a name, and stands still for as long as it asks the user about an administrator.
         var called = step.InStartMenu ?? step.AppOrTitle;
@@ -2450,7 +2461,9 @@ public sealed partial class InputExecutor
             // As long as Windows has not started it, a window that comes in front is another one.
             if (!starting.IsCompleted) return false;
             var fg = NativeMethods.GetForegroundWindow();
+            if (pageBefore is not null && fg == previous) return sw.ElapsedMilliseconds >= SamePageMs || (pageNow = ScreenWait.Look.Now(pageNow)).DiffersFrom(pageBefore);
             if (fg == nint.Zero || fg == previous || WindowEnumerator.GetWindowTitle(fg).Length == 0) return false;
+            if (isSettings && ShowsSettings(fg)) return true;
             return !known.Contains(fg.ToInt64()) || BelongsTo(fg, step.AppOrTitle) || (step.TargetName is { Length: > 2 } name && WholeWords(WindowEnumerator.GetWindowTitle(fg), name));
         }
 

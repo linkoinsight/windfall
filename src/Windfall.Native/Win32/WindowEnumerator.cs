@@ -333,6 +333,22 @@ public static class WindowEnumerator
         return sb.ToString();
     }
 
+    /// <summary>The program that is seen in a window. A Store program is shown in a frame that belongs to Windows.</summary>
+    internal static string GetProgramShownIn(nint hWnd)
+    {
+        NativeMethods.GetWindowThreadProcessId(hWnd, out var owner);
+        var shown = owner;
+        if (GetProcessName((int)owner).Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase))
+            NativeMethods.EnumChildWindows(hWnd, (child, _) =>
+            {
+                NativeMethods.GetWindowThreadProcessId(child, out var pid);
+                if (pid == owner || pid == 0) return true;
+                shown = pid;
+                return false;
+            }, nint.Zero);
+        return GetProcessName((int)shown);
+    }
+
     public static string GetProcessName(int pid)
     {
         try

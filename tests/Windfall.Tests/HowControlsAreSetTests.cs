@@ -167,6 +167,32 @@ public sealed class HowControlsAreSetTests
     }
 
     [Fact]
+    public void ASlowProgramThatGoesOnTelling_IsHeardOut()
+    {
+        // Between three and four seconds for all of it, and never quiet for long.
+        using var window = new TestWindow(() => Stack([.. Enumerable.Range(0, 18).Select(i => new SlowBox(180) { Content = $"Trög {i}", Height = 8 })]));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var tree = new UiTreeInspector(new ElementRegistry()).InspectWindow(window.Handle, new WindfallConfig());
+        Assert.True(clock.ElapsedMilliseconds > 2800, $"{clock.ElapsedMilliseconds} ms says nothing about a slow program");
+        Assert.False(tree.RanOutOfTime);
+        Assert.Equal(18, tree.Elements.Count(e => e.Name.StartsWith("Trög", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task ANameThatIsNotAmongWhatASlowProgramHasTold_IsNotSaidToBeMissing()
+    {
+        using var window = new TestWindow(() => Stack([.. Enumerable.Range(0, 30).Select(i => new SlowBox(300) { Content = $"Trög {i}", Height = 8 })]));
+        var (executor, _, audit) = Hands();
+        try
+        {
+            var result = await executor.ExecuteBatchAsync(new ActionBatchRequest([new ActionStep(ActionKind.ClickSemantic, TargetName: "Trög 29", WindowHandle: window.Handle)]), SafetyMode.TieredLive, new WindfallConfig());
+            Assert.Equal("element_not_found", result.Outcomes[0].Status);
+            Assert.Contains("so far", result.Outcomes[0].Detail, StringComparison.Ordinal);
+        }
+        finally { File.Delete(audit); }
+    }
+
+    [Fact]
     public async Task WhoeverNeedsAllOfIt_GetsItsTime_AlsoWhenSomethingWasReadingInTheBackground()
     {
         using var window = new TestWindow(() => Stack([.. Enumerable.Range(0, 6).Select(i => new SlowBox(100) { Content = $"Trög {i}", Height = 8 })]));
