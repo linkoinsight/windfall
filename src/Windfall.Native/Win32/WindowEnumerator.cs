@@ -333,6 +333,9 @@ public static class WindowEnumerator
         return sb.ToString();
     }
 
+    /// <summary>A window of its own, and not an open list or a menu of another one.</summary>
+    internal static bool HasTitleBar(nint hWnd) => (NativeMethods.GetWindowLong(hWnd, NativeMethods.GWL_STYLE) & NativeMethods.WS_CAPTION) == NativeMethods.WS_CAPTION;
+
     /// <summary>The program that is seen in a window. A Store program is shown in a frame that belongs to Windows.</summary>
     internal static string GetProgramShownIn(nint hWnd)
     {

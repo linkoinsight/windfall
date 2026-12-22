@@ -1689,9 +1689,13 @@ public sealed partial class InputExecutor
                 }
                 // An open list belongs to the program and is scrolled. What belongs to another one can have come on top since the window was judged.
                 var (wheelAtX, wheelAtY) = sx is int px && sy is int py ? (px, py) : NativeMethods.GetCursorPos(out var pointer) ? (pointer.X, pointer.Y) : (0, 0);
-                if (target.Window is { } aim && LiveElementReader.RootWindowAt(wheelAtX, wheelAtY) is var top && top != nint.Zero && top.ToInt64() != aim.Handle &&
-                    WindowEnumerator.GetWindowInfo(top, config) is { } onTop && (onTop.IsPrivacyExcluded || onTop.ProcessId != aim.ProcessId))
-                    return new ActionStepOutcome(index, step.Kind, false, false, false, "covered", $"Nothing scrolled: '{aim.Title}' is covered by another window.");
+                if (LiveElementReader.RootWindowAt(wheelAtX, wheelAtY) is var top && top != nint.Zero && WindowEnumerator.GetWindowInfo(top, config) is { } onTop)
+                {
+                    if (onTop.IsPrivacyExcluded || IsOwnWindow?.Invoke(onTop) == true || (onTop.IsElevated && !IsCurrentProcessElevated()))
+                        return Refusal(index, step, "hard_blocked", "Nothing scrolled: the window that lies there is one Windfall keeps its hands off.");
+                    if (target.Window is { } aim && onTop.Handle != aim.Handle && (onTop.ProcessId != aim.ProcessId || WindowEnumerator.HasTitleBar(top)))
+                        return new ActionStepOutcome(index, step.Kind, false, false, false, "covered", $"Nothing scrolled: '{aim.Title}' is covered by another window.");
+                }
                 if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
                 if (sx is not null)
                     MoveMouseAbsolute(wheelAtX, wheelAtY);
@@ -2439,7 +2443,7 @@ public sealed partial class InputExecutor
 
     private const string SettingsPage = "ms-settings:";
     // Settings that was in front already shows another page in the same window, and nothing at all when that page was there before.
-    private const int SamePageMs = 1500;
+    private const int SamePageMs = 1000;
 
     private async Task<ActionStepOutcome> LaunchAsync(int index, ActionStep step, bool hasFollowUp, WindfallConfig config, CancellationToken ct)
     {
@@ -2475,7 +2479,7 @@ public sealed partial class InputExecutor
             // As long as Windows has not started it, a window that comes in front is another one.
             if (!starting.IsCompleted) return false;
             var fg = NativeMethods.GetForegroundWindow();
-            if (pageBefore is not null && fg == previous) return sw.ElapsedMilliseconds >= SamePageMs || (pageNow = ScreenWait.Look.Now(pageNow)).DiffersFrom(pageBefore);
+            if (pageBefore is not null && fg == previous) return sw.ElapsedMilliseconds >= Math.Min(SamePageMs, maxWait - 100) || (pageNow = ScreenWait.Look.Now(pageNow)).DiffersFrom(pageBefore);
             if (fg == nint.Zero || fg == previous || WindowEnumerator.GetWindowTitle(fg).Length == 0) return false;
             if (isSettings && ShowsSettings(fg)) return true;
             return !known.Contains(fg.ToInt64()) || BelongsTo(fg, step.AppOrTitle) || (step.TargetName is { Length: > 2 } name && WholeWords(WindowEnumerator.GetWindowTitle(fg), name));

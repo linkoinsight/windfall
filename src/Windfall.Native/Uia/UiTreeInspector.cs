@@ -82,7 +82,8 @@ public sealed class UiTreeInspector
         /// <summary>Somebody waits for it. What nobody waits for makes way.</summary>
         public readonly bool IsLookedFor = isLookedFor;
         /// <summary>Which came first.</summary>
-        public long Order = Interlocked.Increment(ref _begun);
+        public long Order;
+        public void Begin() => Order = Interlocked.Increment(ref _begun);
         private int _end;
         public bool IsGivenUp => Volatile.Read(ref _end) == 1;
         /// <summary>Somebody who waits for it needs the program now. One that has just been told as it was stays what it is.</summary>
@@ -114,9 +115,10 @@ public sealed class UiTreeInspector
         public bool IsTimeUp => RanOut || partOf is { RanOut: true } || Environment.TickCount64 >= Until;
 
         /// <summary>What there is by now, while the program may still be busy with the last question.</summary>
-        public Reading AsFarAsItCame()
+        /// <param name="isLookedFor">Whether the one who gets it waits for it, whoever began it.</param>
+        public Reading AsFarAsItCame(bool isLookedFor)
         {
-            var copy = new Reading(Window, Until, IsLookedFor) { RanOut = true, Order = Order };
+            var copy = new Reading(Window, Until, isLookedFor) { RanOut = true, Order = Order };
             lock (Elements)
             {
                 copy.Elements.AddRange(Elements);
@@ -235,18 +237,19 @@ public sealed class UiTreeInspector
             {
                 // It stops at the next answer. A program that does not even give that in all this time has nothing more to say.
                 other.Reading.GiveUp();
-                if (!other.Asking.Wait((int)Math.Clamp(came + patience - Environment.TickCount64, LastAnswerMs, LookingMs))) return other.Reading.AsFarAsItCame();
+                if (!other.Asking.Wait((int)Math.Clamp(came + patience - Environment.TickCount64, LastAnswerMs, LookingMs))) return other.Reading.AsFarAsItCame(isLookedFor);
             }
             else
             {
                 if (isLookedFor) other.Reading.GiveUntil(came + patience);
-                if (!IsDone(other.Asking, other.Reading)) return other.Reading.AsFarAsItCame();
+                if (!IsDone(other.Asking, other.Reading)) return other.Reading.AsFarAsItCame(isLookedFor);
             }
             StillAsking.TryRemove(KeyValuePair.Create(hWnd, other));
             // It can have begun before what was just done, so the window is asked again, in what is left of the time.
             patience = Math.Max(Math.Min(AtLeastMs, patience), patience - (int)(Environment.TickCount64 - came));
         }
         reading = fresh;
+        fresh.Begin();
         var began = Environment.TickCount64;
         var entry = (asking, fresh);
         asking.Start(TaskScheduler.Default);
@@ -255,7 +258,7 @@ public sealed class UiTreeInspector
         if (!IsDone(asking, fresh))
         {
             fresh.RanOut = true;
-            reading = fresh.AsFarAsItCame();
+            reading = fresh.AsFarAsItCame(isLookedFor);
         }
         if (!fresh.Conclude())
         {
@@ -334,7 +337,8 @@ public sealed class UiTreeInspector
 
         foreach (var part in extras)
         {
-            if (reading.IsFull || reading.IsTimeUp) return;
+            if (reading.IsFull) return;
+            if (reading.IsTimeUp) { reading.RanOut = true; return; }
             if (reading.Parts.Contains(part) || reading.Parts.Contains(NativeMethods.GetAncestor(part, NativeMethods.GA_PARENT))) continue;
             if (Islands.Read(part) is not { } found) continue;
             AutomationElement root;
@@ -346,6 +350,7 @@ public sealed class UiTreeInspector
             {
                 var first = new Reading(reading.Window, reading.Until, partOf: reading);
                 Walk(root, 0, null, maxDepth, 5, includeNonInteractiveText, first);
+                if (first.RanOut) { reading.RanOut = true; return; }
                 if (first.Elements.Count == 0 || first.Elements.All(e => Same(reading, e) is not null)) continue;
             }
             var more = new Reading(reading.Window, reading.Until, partOf: reading) { NextId = reading.NextId };
