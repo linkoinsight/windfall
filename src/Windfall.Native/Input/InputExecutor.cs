@@ -1100,10 +1100,11 @@ public sealed partial class InputExecutor
     private async Task<ActionStepOutcome> WithMenuAsync(ActionStepOutcome outcome, Target target, IReadOnlyList<nint> before, CancellationToken ct)
     {
         var window = new nint(target.Window!.Handle);
-        // A program that does not say what is in its window does not say what is in its menu either.
-        var hasOwn = (target.Element is null && outcome.Kind != ActionKind.KeyCombo) || DrawsItsOwnMenus(target.Window);
+        // Where a program does not say what is in its window, something that has come up in it can be a menu too.
+        var hasOwn = DrawsItsOwnMenus(target.Window) || (!SaysWhatIsClicked(target, outcome.Kind) && HasShown(outcome));
+        var wasInMenu = target.Element?.ControlType is "MenuItem" or "Menu" || target.Context.Focused?.ControlType is "MenuItem" or "Menu";
         var clock = Stopwatch.StartNew();
-        if (!await WaitForAsync(() => CheckInterrupted() || Islands.MenusOf(window).Except(before).Any() || (!hasOwn && clock.ElapsedMilliseconds > 400 && IsInMenu()), hasOwn ? 600 : MenuMs, ct) || CheckInterrupted())
+        if (!await WaitForAsync(() => CheckInterrupted() || Islands.MenusOf(window).Except(before).Any() || (!hasOwn && !wasInMenu && clock.ElapsedMilliseconds > 400 && IsInMenuOf(window)), hasOwn ? 600 : MenuMs, ct) || CheckInterrupted())
             return hasOwn || outcome.Verified == false ? outcome : outcome with { Detail = $"{outcome.Detail} No menu was seen." };
         // It is there before what is in it.
         await Task.Delay(120, ct);
@@ -1117,7 +1118,9 @@ public sealed partial class InputExecutor
         RiskPolicyEngine.IsBrowser(window.ProcessName) || UiTreeInspector.IsChromiumOrElectronWindow(new nint(window.Handle), window.ProcessName);
 
     /// <summary>Some of the newer programs draw their menus inside the window. The cursor is in it as soon as it is open.</summary>
-    private static bool IsInMenu() => LiveElementReader.Focused(250)?.Node.ControlType is "MenuItem" or "Menu";
+    private static bool IsInMenuOf(nint window) => LiveElementReader.Focused(250) is { Node.ControlType: "MenuItem" or "Menu" } at && at.TopWindow == window;
+
+    private static bool SaysWhatIsClicked(Target target, ActionKind kind) => target.Element is not null || kind == ActionKind.KeyCombo;
 
     internal static bool MaySwitchWindow(ActionStep step) =>
         step.Kind is ActionKind.OpenOrFocusApp or ActionKind.LaunchApp or ActionKind.FocusWindow or ActionKind.OpenUrl;
@@ -1156,7 +1159,7 @@ public sealed partial class InputExecutor
         }
 
         // A menu tells by itself what is new. In a slow program the window under it would take longer to read than everything else.
-        if (isLast && OpensMenu(step) && !DrawsItsOwnMenus(info))
+        if (isLast && OpensMenu(step) && SaysWhatIsClicked(target, step.Kind) && !DrawsItsOwnMenus(info))
             return new BeforeUi(fg, windowHandle, [], ownedDialogs, fgTitle, knownWindows, IsForMenu: true);
 
         var snap = _inspector.InspectWindow(windowHandle, config, maxDepth: 25, maxElements: 220);
@@ -1499,7 +1502,9 @@ public sealed partial class InputExecutor
                     if (snap.TargetWindow.IsPrivacyExcluded)
                         return null;
 
-                    var added = snap.Elements.Where(e => before.IsForMenu ? e.IsOnTop || e.ControlType == "MenuItem" : !before.ElementIds.Contains(e.Id)).ToList();
+                    // The line of menus that a window always has is not what came up.
+                    var isOver = before.IsForMenu && snap.Elements.Any(e => e.IsOnTop);
+                    var added = snap.Elements.Where(e => isOver ? e.IsOnTop : before.IsForMenu ? e.ControlType == "MenuItem" : !before.ElementIds.Contains(e.Id)).ToList();
                     if (added.Count > 0)
                     {
                         // A dialog owned by this window may have finished opening during the parent tree walk.

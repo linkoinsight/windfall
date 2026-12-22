@@ -239,11 +239,14 @@ public sealed class UiTreeInspector
         var reading = ReadOnce(hWnd, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor, underMenu);
         // While a slow window was still telling, the menu that somebody is waiting for can have come up over it.
         if (!isLookedFor || underMenu || reading.IsMenuOpen || reading.IsGivenUp || reading.Window.IsPrivacyExcluded ||
-            !Islands.PopupsOf(hWnd, reading.Window.ProcessId).Any(p => Islands.IsMenuWindow(p) && !reading.WasOpen.Contains(p))) return reading;
-        return ReadOnce(hWnd, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor, underMenu, onlyMenu: true) is { IsMenuOpen: true } menu ? menu : reading;
+            !Islands.PopupsOf(hWnd, reading.Window.ProcessId).Any(p => Islands.IsMenuWindow(p) && !Islands.IsKeyHint(p) && !reading.WasOpen.Contains(p))) return reading;
+        // Not in line behind the window: that may still be busy with the last question about it.
+        var menu = new Reading(reading.Window, Environment.TickCount64 + ReadingMs) { IsOnlyMenu = true };
+        menu.Begin();
+        return IsDone(Task.Run(() => ReadInto(menu, hWnd, config, maxDepth, maxElements, includeNonInteractiveText)), menu) && menu.IsMenuOpen ? menu : reading;
     }
 
-    private static Reading ReadOnce(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, bool isLookedFor, bool underMenu, bool onlyMenu = false)
+    private static Reading ReadOnce(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, bool isLookedFor, bool underMenu)
     {
         var winInfo = WindowEnumerator.GetWindowInfo(hWnd, config)
             ?? new WindowInfo(hWnd.ToInt64(), "Desktop", "explorer", 0, WindowEnumerator.GetVirtualScreenBounds(), true, false, false, false);
@@ -257,7 +260,7 @@ public sealed class UiTreeInspector
         Task asking;
         while (true)
         {
-            var mine = fresh = new Reading(winInfo, Environment.TickCount64 + patience, isLookedFor) { IsSteady = Steady.TryGetValue(hWnd, out var pace), PaceMs = pace, GoesUnderMenu = underMenu, IsOnlyMenu = onlyMenu };
+            var mine = fresh = new Reading(winInfo, Environment.TickCount64 + patience, isLookedFor) { IsSteady = Steady.TryGetValue(hWnd, out var pace), PaceMs = pace, GoesUnderMenu = underMenu };
             asking = new Task(() => ReadInto(mine, hWnd, config, maxDepth, maxElements, includeNonInteractiveText));
             if (StillAsking.TryAdd(hWnd, (asking, mine))) break;
             // Somebody else is asking it. Two at once only make the line longer, so that one is let finish first, and when it does not answer, what it told by then is what there is.
@@ -301,7 +304,7 @@ public sealed class UiTreeInspector
             LastWhole.TryRemove(winInfo.ProcessName, out _);
             Steady.TryRemove(hWnd, out _);
         }
-        else if (!reading.IsMenuOpen && !onlyMenu)
+        else if (!reading.IsMenuOpen)
         {
             var took = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
             LastWhole[winInfo.ProcessName] = (int)took;
