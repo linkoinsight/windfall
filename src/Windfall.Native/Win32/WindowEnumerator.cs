@@ -153,7 +153,7 @@ public static class WindowEnumerator
         var owner = hWnd;
         for (var step = 0; step < 8 && (owner = NativeMethods.GetWindow(owner, NativeMethods.GW_OWNER)) != nint.Zero; step++)
             if (Belongs(owner)) return true;
-        return false;
+        return Belongs(MenuOpenedIn(hWnd));
 
         bool Belongs(nint to)
         {
@@ -161,6 +161,22 @@ public static class WindowEnumerator
             NativeMethods.GetWindowThreadProcessId(to, out var pid);
             return ConfigLoader.IsWindowPrivacyExcluded(GetProcessName((int)pid), GetWindowTitle(to), config);
         }
+    }
+
+    /// <summary>
+    /// The window that a menu of the older kind was opened in. Such a menu says that it belongs to nobody, and only the thread it runs on knows. Zero for everything else.
+    /// </summary>
+    internal static nint MenuOpenedIn(nint menu)
+    {
+        var name = new StringBuilder(16);
+        if (NativeMethods.GetClassName(menu, name, name.Capacity) <= 0 || name.ToString() != "#32768" || NativeMethods.GetWindow(menu, NativeMethods.GW_OWNER) != nint.Zero) return nint.Zero;
+        var info = new NativeMethods.GUITHREADINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.GUITHREADINFO>() };
+        if (!NativeMethods.GetGUIThreadInfo(NativeMethods.GetWindowThreadProcessId(menu, out _), ref info)) return nint.Zero;
+        // Many programs have a window that nobody sees take what is chosen. Then it is the one that was in use when the menu came.
+        return Seen(info.hwndMenuOwner) is var opened && opened != nint.Zero ? opened : Seen(info.hwndActive);
+
+        static nint Seen(nint window) =>
+            window != nint.Zero && NativeMethods.GetAncestor(window, NativeMethods.GA_ROOT) is var root && root != nint.Zero && NativeMethods.IsWindowVisible(root) ? root : nint.Zero;
     }
 
     public static WindowInfo? GetForegroundWindowInfo(WindfallConfig config)
@@ -347,7 +363,9 @@ public static class WindowEnumerator
     internal static bool HasTitleBar(nint hWnd) => (NativeMethods.GetWindowLong(hWnd, NativeMethods.GWL_STYLE) & NativeMethods.WS_CAPTION) == NativeMethods.WS_CAPTION;
 
     /// <summary>The program that is seen in a window. A Store program is shown in a frame that belongs to Windows.</summary>
-    internal static string GetProgramShownIn(nint hWnd)
+    internal static string GetProgramShownIn(nint hWnd) => GetProcessName(GetProcessShownIn(hWnd));
+
+    internal static int GetProcessShownIn(nint hWnd)
     {
         NativeMethods.GetWindowThreadProcessId(hWnd, out var owner);
         var shown = owner;
@@ -359,7 +377,7 @@ public static class WindowEnumerator
                 shown = pid;
                 return false;
             }, nint.Zero);
-        return GetProcessName((int)shown);
+        return (int)shown;
     }
 
     public static string GetProcessName(int pid)

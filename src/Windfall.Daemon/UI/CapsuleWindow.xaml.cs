@@ -60,6 +60,8 @@ public partial class CapsuleWindow : Window
 
     private nint _handle;
     private volatile bool _isAside;
+    // Whoever had it stand aside can have given up meanwhile. Its buttons have to work again all the same.
+    private readonly DispatcherTimer _comingBack = new() { Interval = TimeSpan.FromSeconds(2) };
     // The page in the background as it is now, and the one that the question is about.
     private WebView? _live, _about;
     private WebView? _page;
@@ -76,6 +78,7 @@ public partial class CapsuleWindow : Window
         _later.Tick += (_, _) => { if (!_pointerOver) { _later.Stop(); Settle(); } };
         _asking.Tick += (_, _) => OnAsking();
         _looking.Tick += (_, _) => LookThrough();
+        _comingBack.Tick += (_, _) => StandBack();
         IsVisibleChanged += (_, _) => { if (IsVisible) _looking.Start(); else { _looking.Stop(); _behindIt = null; } };
         DpiChanged += (_, _) => { if (!_placing && _grip is null) Dispatcher.BeginInvoke(PutInPlace); };
         // It lasts as long as Windfall does. Somebody who closes it means what is in it.
@@ -91,22 +94,34 @@ public partial class CapsuleWindow : Window
 
     /// <summary>Lets the mouse through to what the capsule covers, for as long as it takes Windfall to press it. Never while the user is asked something.</summary>
     /// <returns>True when it was in the way and no longer is.</returns>
-    public bool StandAside(nint inTheWay)
+    public bool StandAside(nint inTheWay) => inTheWay == _handle && !_isAside && OnItsOwnThread(() =>
     {
-        if (inTheWay != _handle || _isAside || _question is not null) return false;
-        _isAside = true;
+        if (_isAside || _question is not null) return false;
         LetThrough(true);
-        // A question can have come up meanwhile, and its buttons are for the user.
-        if (_question is null) return true;
-        StandBack();
-        return false;
-    }
+        _isAside = true;
+        _comingBack.Start();
+        return true;
+    });
 
     public void StandBack()
     {
         if (!_isAside) return;
-        LetThrough(false);
-        _isAside = false;
+        OnItsOwnThread(() =>
+        {
+            _comingBack.Stop();
+            if (_isAside) LetThrough(false);
+            _isAside = false;
+            return true;
+        });
+    }
+
+    /// <summary>A question comes up on the thread of the window. Were this done on another at the same moment, its buttons could be left where nobody can press them.</summary>
+    private bool OnItsOwnThread(Func<bool> act)
+    {
+        if (Dispatcher.CheckAccess()) return act();
+        try { return Dispatcher.Invoke(act, DispatcherPriority.Send, CancellationToken.None, TimeSpan.FromMilliseconds(500)); }
+        // It is busy, or closing.
+        catch (Exception ex) when (ex is TimeoutException or OperationCanceledException) { return false; }
     }
 
     private void LetThrough(bool on)

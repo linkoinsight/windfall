@@ -71,7 +71,8 @@ public sealed class UiTreeInspector
 
     // How long it took the last time a program told all of it. One that needs two seconds and then has said everything is worth them.
     private static readonly ConcurrentDictionary<string, int> LastWhole = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly ConcurrentDictionary<nint, bool> Steady = new();
+    // How long each control took in a window that was read whole at an even pace.
+    private static readonly ConcurrentDictionary<nint, double> Steady = new();
 
     internal static int PatienceMs(int timesTooSlow, bool isLookedFor = false, int? lastWholeMs = null) =>
         isLookedFor ? LookingMs : Math.Max(timesTooSlow switch { 0 => ReadingMs, 1 => 900, _ => 400 }, Math.Min((lastWholeMs ?? 0) * 3 / 2, LookingMs));
@@ -159,6 +160,8 @@ public sealed class UiTreeInspector
         public int QuickInARow;
         /// <summary>The window has been read whole before, and no answer took much longer than the others.</summary>
         public bool IsSteady;
+        /// <summary>How long each control took then.</summary>
+        public double PaceMs;
         /// <summary>An answer took so long that one about many controls may never come.</summary>
         public bool IsUneven;
         public int Visited, NextId = 1;
@@ -241,7 +244,7 @@ public sealed class UiTreeInspector
         Task asking;
         while (true)
         {
-            var mine = fresh = new Reading(winInfo, Environment.TickCount64 + patience, isLookedFor) { IsSteady = Steady.ContainsKey(hWnd), GoesUnderMenu = underMenu };
+            var mine = fresh = new Reading(winInfo, Environment.TickCount64 + patience, isLookedFor) { IsSteady = Steady.TryGetValue(hWnd, out var pace), PaceMs = pace, GoesUnderMenu = underMenu };
             asking = new Task(() => ReadInto(mine, hWnd, config, maxDepth, maxElements, includeNonInteractiveText));
             if (StillAsking.TryAdd(hWnd, (asking, mine))) break;
             // Somebody else is asking it. Two at once only make the line longer, so that one is let finish first, and when it does not answer, what it told by then is what there is.
@@ -290,7 +293,8 @@ public sealed class UiTreeInspector
             var took = Environment.TickCount64 - began;
             LastWhole[winInfo.ProcessName] = (int)took;
             if (Steady.Count > 200) Steady.Clear();
-            if (fresh.IsUneven) Steady.TryRemove(hWnd, out _); else Steady[hWnd] = true;
+            // What was left out can be what takes long.
+            if (fresh.IsUneven || fresh.IsFull || fresh.GoesDeeper) Steady.TryRemove(hWnd, out _); else Steady[hWnd] = (double)took / Math.Max(1, fresh.Visited);
             if (took < ReadingMs) TooSlow.TryRemove(winInfo.ProcessName, out _);
         }
         return reading;
@@ -379,7 +383,7 @@ public sealed class UiTreeInspector
                 if (first.RanOut) { reading.RanOut = true; return; }
                 if (first.Elements.Count == 0 || first.Elements.All(e => Same(reading, e) is not null)) continue;
             }
-            var more = new Reading(reading.Window, reading.Until, partOf: reading) { NextId = reading.NextId, IsOnTop = isOnTop, IsSteady = reading.IsSteady };
+            var more = new Reading(reading.Window, reading.Until, partOf: reading) { NextId = reading.NextId, IsOnTop = isOnTop, IsSteady = reading.IsSteady, PaceMs = reading.PaceMs };
             Walk(root, 0, null, maxDepth, maxElements - reading.Elements.Count, includeNonInteractiveText, more);
             Add(more, reading);
             // The window itself can tell about it once more.
@@ -409,6 +413,7 @@ public sealed class UiTreeInspector
             reading.HasPage |= more.HasPage;
             reading.RanOut |= more.RanOut;
             reading.IsUneven |= more.IsUneven;
+            reading.IsSteady &= more.IsSteady;
         }
     }
 
@@ -861,7 +866,8 @@ public sealed class UiTreeInspector
         catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or InvalidOperationException) { }
         var took = Stopwatch.GetElapsedTime(asked).TotalMilliseconds;
         if (took > SlowAnswerMs + (2 * (all?.Count ?? 0))) reading.QuickInARow = 0;
-        if (took > VerySlowMs + (SlowAnswerMs * (all?.Count ?? 0))) (reading.IsUneven, reading.IsSteady) = (true, false);
+        // One that was quick before and is slow now is asked for a little at a time again, and has then told something when the time is up.
+        if (took > VerySlowMs + ((reading.PaceMs > 0 ? Math.Clamp(reading.PaceMs * 3, 4, SlowAnswerMs) : SlowAnswerMs) * (all?.Count ?? 0))) (reading.IsUneven, reading.IsSteady) = (true, false);
         return all;
     }
 

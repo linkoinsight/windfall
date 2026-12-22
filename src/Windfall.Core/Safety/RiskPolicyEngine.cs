@@ -109,6 +109,8 @@ public sealed partial class RiskPolicyEngine
 
     private static readonly string[] KnownBrowsers = ["chrome", "msedge", "edge", "firefox", "brave", "opera", "vivaldi", "arc"];
 
+    public static bool IsBrowser(string program) => KnownBrowsers.Contains(program.ToLowerInvariant());
+
     private static readonly HashSet<string> ProgramExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".exe", ".msi", ".msp", ".msix", ".msixbundle", ".appx", ".appinstaller", ".bat", ".cmd", ".com", ".ps1", ".psm1", ".ps1xml", ".vbs", ".vbe", ".js", ".jse", ".ws", ".wsf",

@@ -147,7 +147,7 @@ public sealed class ScreenCapturer
         var wanted = window?.Handle ?? NativeMethods.GetForegroundWindow().ToInt64();
         var isIt = last is not null && last.TargetWindow.Handle == wanted;
         if (Reader is null) return isIt || window is null ? last : null;
-        if (isIt && DateTimeOffset.UtcNow - last!.CapturedAtUtc < TimeSpan.FromMilliseconds(StillTrueMs) && (last.Elements.Any(e => e.IsOnTop) || Islands.MenusOver(new nint(wanted), last.TargetWindow.ProcessId).Count == 0)) return last;
+        if (isIt && DateTimeOffset.UtcNow - last!.CapturedAtUtc < TimeSpan.FromMilliseconds(StillTrueMs) && !last.Elements.Any(e => e.IsOnTop) && Islands.MenusOver(new nint(wanted), last.TargetWindow.ProcessId).Count == 0) return last;
         if (wanted == 0 || WindowEnumerator.GetWindowInfo(new nint(wanted), config) is not { IsPrivacyExcluded: false, IsMinimized: false }) return null;
         // A picture is waited for as it is, so a slow program gets no longer than it gets in the background.
         // Somebody else can have needed the program just then. What was known before is mostly still true, and it is drawn where it is.

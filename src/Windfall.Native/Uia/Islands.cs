@@ -34,11 +34,7 @@ internal static class Islands
         NativeMethods.IsWindowVisible(part) || (IsSite(part) && NativeMethods.GetAncestor(part, NativeMethods.GA_PARENT) is var around && around != nint.Zero && NativeMethods.IsWindowVisible(around));
 
     /// <summary>The window that the newer parts of Windows are drawn through.</summary>
-    public static bool IsSite(nint window)
-    {
-        var name = new System.Text.StringBuilder(128);
-        return NativeMethods.GetClassName(window, name, name.Capacity) > 0 && name.ToString().Contains("InputSite", StringComparison.Ordinal);
-    }
+    public static bool IsSite(nint window) => ClassOf(window).Contains("InputSite", StringComparison.Ordinal);
 
     /// <summary>
     /// Open menus, dropdown lists and flyouts that Windows draws as top-level popup windows without a title bar.
@@ -69,6 +65,10 @@ internal static class Islands
             // Never read Windfall's own capsule or overlay when inspecting another program.
             if (popupPid == ownPid && windowPid != ownPid)
                 return true;
+
+            // A menu that says it belongs to nobody can have been opened in another window of the same program, and that one can be private.
+            var openedIn = WindowEnumerator.MenuOpenedIn(popup);
+            if (openedIn != nint.Zero && openedIn != window) return true;
 
             var owner = NativeMethods.GetWindow(popup, NativeMethods.GW_OWNER);
             var rootOwner = NativeMethods.GetAncestor(popup, NativeMethods.GA_ROOTOWNER);
@@ -109,23 +109,25 @@ internal static class Islands
     }
 
     /// <summary>The kinds of window that Windows shows menus in. As long as one is open, a click beside it only closes it.</summary>
-    public static bool IsMenuWindow(nint popup)
-    {
-        var name = new System.Text.StringBuilder(128);
-        return NativeMethods.GetClassName(popup, name, name.Capacity) > 0 && name.ToString() is "#32768" or "Microsoft.UI.Content.PopupWindowSiteBridge" or "Xaml_WindowedPopupClass";
-    }
+    public static bool IsMenuWindow(nint popup) => ClassOf(popup) is "#32768" or "Microsoft.UI.Content.PopupWindowSiteBridge" or "Xaml_WindowedPopupClass";
 
     /// <summary>The popups of a window that are large enough to be a menu or a list. A mark for a key or a short hint is lower.</summary>
     public static IReadOnlyList<nint> MenusOver(nint window, int processId) => [.. PopupsOf(window, processId).Where(IsMenuSized)];
 
-    /// <summary>Everything a program has open that can be a menu, whichever of its windows it says it belongs to. The menu of the desktop belongs to a window nobody sees.</summary>
-    public static IReadOnlyList<nint> MenusOf(int processId)
+    /// <summary>
+    /// Everything that the program in a window has open and that can be a menu, whichever of its windows it says it belongs to. The menu of the desktop belongs to a window
+    /// nobody sees.
+    /// </summary>
+    public static IReadOnlyList<nint> MenusOf(nint window)
     {
         var found = new List<nint>();
+        NativeMethods.GetWindowThreadProcessId(window, out var frame);
+        // A Store program is shown in a frame of Windows' own, and its menus are its own.
+        var shown = (uint)WindowEnumerator.GetProcessShownIn(window);
         NativeMethods.EnumWindows((popup, _) =>
         {
             NativeMethods.GetWindowThreadProcessId(popup, out var pid);
-            if ((int)pid != processId || !NativeMethods.IsWindowVisible(popup) ||
+            if ((pid != frame && pid != shown) || !NativeMethods.IsWindowVisible(popup) ||
                 (NativeMethods.GetWindowLong(popup, NativeMethods.GWL_STYLE) & NativeMethods.WS_CAPTION) == NativeMethods.WS_CAPTION ||
                 (NativeMethods.GetWindowLong(popup, NativeMethods.GWL_EXSTYLE) & NativeMethods.WS_EX_TRANSPARENT) != 0 ||
                 (NativeMethods.DwmGetWindowAttribute(popup, NativeMethods.DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0)) return true;
@@ -135,7 +137,14 @@ internal static class Islands
         return found;
     }
 
-    private static bool IsMenuSized(nint popup) => WindowEnumerator.GetAccurateWindowBounds(popup) is { Width: >= 60, Height: >= 50 };
+    // Windows' own menus are nothing else, also with one line in them.
+    private static bool IsMenuSized(nint popup) => WindowEnumerator.GetAccurateWindowBounds(popup) is { Width: >= 60 } at && (at.Height >= 50 || (at.Height > 10 && ClassOf(popup) == "#32768"));
+
+    private static string ClassOf(nint window)
+    {
+        var name = new System.Text.StringBuilder(128);
+        return NativeMethods.GetClassName(window, name, name.Capacity) > 0 ? name.ToString() : "";
+    }
 
     private static bool IsPopupClass(string className) =>
         className == "#32768" ||

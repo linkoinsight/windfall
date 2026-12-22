@@ -95,6 +95,10 @@ public sealed class AppearedWindowTests : IDisposable
         var told = Windfall.Core.Formatting.UiTreeFormatter.FormatWindowControls(tree);
         Assert.Contains("open on top of the window", told, StringComparison.Ordinal);
         Assert.Contains("press Escape", told, StringComparison.Ordinal);
+        // Whoever asks for the whole window is told so as well.
+        var whole = Windfall.Core.Formatting.UiTreeFormatter.ToCompactText(tree);
+        Assert.Contains("open on top of the window", whole, StringComparison.Ordinal);
+        Assert.Contains("press Escape", whole, StringComparison.Ordinal);
 
         // Who asks for the window under it gets both, and the menu first.
         var both = _inspector.InspectWindow(_window.Handle, new WindfallConfig(), underMenu: true);
@@ -106,6 +110,22 @@ public sealed class AppearedWindowTests : IDisposable
 
         _window.CloseMenu();
         Assert.Contains(Look().Elements, e => e.Name == "Stilla");
+    }
+
+    [Fact]
+    public void AMenu_BelongsToTheWindowItWasOpenedIn_AndIsAsPrivate()
+    {
+        using var other = new MenuTestWindow("Privat fönster");
+        other.OpenMenu("Hemligt");
+        var menu = Assert.Single(Islands.MenusOver(new nint(other.Handle), Environment.ProcessId));
+        Assert.Equal(other.Handle, WindowEnumerator.MenuOpenedIn(menu).ToInt64());
+        Assert.Empty(Islands.MenusOver(new nint(_window.Handle), Environment.ProcessId));
+        Assert.DoesNotContain(Look().Elements, e => e.Name == "Hemligt");
+
+        var config = new WindfallConfig { PrivacyExcludeTitlePatterns = ["Privat fönster"] };
+        Assert.True(WindowEnumerator.GetWindowInfo(menu, config)!.IsPrivacyExcluded);
+        Assert.False(WindowEnumerator.GetWindowInfo(menu, new WindfallConfig())!.IsPrivacyExcluded);
+        other.CloseMenu();
     }
 
     [Fact]
@@ -348,7 +368,7 @@ public sealed class AppearedWindowTests : IDisposable
         [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int TrackPopupMenuEx(nint menu, uint flags, int x, int y, nint window, nint around);
         [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern nint SendMessage(nint window, uint message, nint w, nint l);
 
-        public MenuTestWindow()
+        public MenuTestWindow(string title = "Windfall menytest")
         {
             var ready = new ManualResetEventSlim();
             _thread = new Thread(() =>
@@ -476,7 +496,7 @@ public sealed class AppearedWindowTests : IDisposable
 
                 _form = new Window
                 {
-                    Title = "Windfall menytest",
+                    Title = title,
                     Content = panel,
                     Width = 260,
                     Height = 360,

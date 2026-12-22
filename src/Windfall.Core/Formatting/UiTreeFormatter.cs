@@ -19,8 +19,12 @@ public static class UiTreeFormatter
         sb.AppendLine("---");
 
         var twins = Twins(snapshot.Elements);
-        foreach (var el in snapshot.Elements)
-            AppendElement(sb, el, twins);
+        for (var i = 0; i < snapshot.Elements.Count; i++)
+        {
+            AppendLayer(sb, snapshot.Elements, i);
+            AppendElement(sb, snapshot.Elements[i], twins);
+        }
+        if (snapshot.IsMenuOpen) sb.AppendLine(MenuIsOpen);
         AppendOutOfSight(sb, snapshot, 30);
         if (snapshot.RanOutOfTime) sb.AppendLine(TooSlow);
 
@@ -74,14 +78,19 @@ public static class UiTreeFormatter
 
     internal const string TooSlow = "... (this program is slow to tell about its controls, so only some of them are here. Look at a picture for the rest, and click by x and y with targetName.)";
 
+    private static void AppendLayer(StringBuilder sb, IReadOnlyList<UiElementNode> elements, int i)
+    {
+        if (i == 0 && elements[i].IsOnTop) sb.AppendLine(OnTop);
+        else if (i > 0 && elements[i - 1].IsOnTop && !elements[i].IsOnTop) sb.AppendLine(Under);
+    }
+
     private static void AppendElements(StringBuilder sb, IReadOnlyList<UiElementNode> elements, int maxElements, bool truncated, bool ranOutOfTime = false)
     {
         var shown = Math.Min(elements.Count, maxElements);
         var twins = Twins(elements);
         for (var i = 0; i < shown; i++)
         {
-            if (i == 0 && elements[i].IsOnTop) sb.AppendLine(OnTop);
-            else if (i > 0 && elements[i - 1].IsOnTop && !elements[i].IsOnTop) sb.AppendLine(Under);
+            AppendLayer(sb, elements, i);
             AppendElement(sb, elements[i], twins);
         }
 

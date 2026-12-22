@@ -191,6 +191,25 @@ public sealed class CapsuleOnRealWindowTests
         Assert.Equal(own, There());
         capsule.Deny();
         Assert.False(await answer);
+
+        // Whoever had it stand aside can have given up. It comes back by itself.
+        capsule.Say(Face.Working, "Looking for trains");
+        Assert.True(await Until(() => There() == own));
+        Assert.True(await Task.Run(() => capsule.StandAside(own)));
+        Assert.NotEqual(own, There());
+        Assert.True(await Until(() => There() == own));
+
+        // Many at once, while a question comes up: the question has its buttons, then and afterwards.
+        for (var round = 0; round < 20; round++)
+        {
+            var pressing = Enumerable.Range(0, 6).Select(n => Task.Run(() => { if (n % 3 == 0) capsule.StandBack(); else capsule.StandAside(own); })).ToArray();
+            await Task.Yield();
+            var next = capsule.AskAsync("Press “Send” in Outlook?", "It may send something.");
+            await Task.WhenAll(pressing);
+            Assert.True(await Until(() => There() == own, 1000));
+            capsule.Deny();
+            Assert.False(await next);
+        }
     });
 
     [Fact]

@@ -265,6 +265,7 @@ public sealed partial class InputExecutor
                 if (Halted() is { } byNow) return byNow;
                 if (target.Refusal is not null)
                 {
+                    StandBack?.Invoke();
                     outcomes.Add(Refusal(i, step, target.Status, target.Refusal, target.Element?.Bounds));
                     _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "action_refused", effectiveMode.ToString(), target.Window?.Title ?? "", target.Window?.ProcessName ?? "", PlainWords.Step(step, target.Element, target.Window), false, target.Refusal));
                     var stoppedLook = !isRoutine && effectiveMode != SafetyMode.DryRun && ShouldLookAfterRefusal(target.Status)
@@ -352,10 +353,10 @@ public sealed partial class InputExecutor
                     beforeUi = CaptureBeforeUi(step, target, canOpenMenu, config);
                 }
 
-                var menusBefore = OpensMenu(step) && target.Window is { Handle: > 0 } over ? Islands.MenusOf(over.ProcessId) : null;
+                var menusBefore = OpensMenu(step) && target.Window is { Handle: > 0 } over ? Islands.MenusOf(new nint(over.Handle)) : null;
                 var stepOutcome = await ExecuteSingleStepAsync(i, step, target, i + 1 < request.Steps.Count, outcomes.LastOrDefault(), config, ct);
-                if (menusBefore is not null && stepOutcome.Executed) stepOutcome = await WithMenuAsync(stepOutcome, target.Window!, menusBefore, ct);
                 StandBack?.Invoke();
+                if (menusBefore is not null && stepOutcome.Executed) stepOutcome = await WithMenuAsync(stepOutcome, target, menusBefore, ct);
                 outcomes.Add(stepOutcome);
 
                 if (beforeUi is not null && stepOutcome.Executed)
@@ -1088,11 +1089,12 @@ public sealed partial class InputExecutor
     /// <summary>
     /// A menu can take more than a second to come, and most of all the first. Until then the old window is what there is to see, and the next key goes there.
     /// </summary>
-    private async Task<ActionStepOutcome> WithMenuAsync(ActionStepOutcome outcome, WindowInfo window, IReadOnlyList<nint> before, CancellationToken ct)
+    private async Task<ActionStepOutcome> WithMenuAsync(ActionStepOutcome outcome, Target target, IReadOnlyList<nint> before, CancellationToken ct)
     {
-        // A page can draw a menu of its own, and that is no window.
-        var hasOwn = UiTreeInspector.IsChromiumOrElectronWindow(new nint(window.Handle), window.ProcessName);
-        if (!await WaitForAsync(() => CheckInterrupted() || Islands.MenusOf(window.ProcessId).Except(before).Any(), hasOwn ? 600 : MenuMs, ct) || CheckInterrupted())
+        var window = new nint(target.Window!.Handle);
+        // A page can draw a menu of its own, and so can a program that does not say what is in its window. That is no window.
+        var hasOwn = (target.Element is null && outcome.Kind != ActionKind.KeyCombo) || RiskPolicyEngine.IsBrowser(target.Window.ProcessName) || UiTreeInspector.IsChromiumOrElectronWindow(window, target.Window.ProcessName);
+        if (!await WaitForAsync(() => CheckInterrupted() || Islands.MenusOf(window).Except(before).Any(), hasOwn ? 600 : MenuMs, ct) || CheckInterrupted())
             return hasOwn || outcome.Verified == false ? outcome : outcome with { Detail = $"{outcome.Detail} No menu has come up." };
         // It is there before what is in it.
         await Task.Delay(120, ct);
@@ -1894,11 +1896,15 @@ public sealed partial class InputExecutor
         }
     }
 
-    private static async Task<ActionStepOutcome> DescribeClickAsync(
+    private async Task<ActionStepOutcome> DescribeClickAsync(
         int index, ActionKind kind, UiElementNode pressed, ClickWatch watch, string okStatus, string? detail, CancellationToken ct)
     {
         var name = pressed.Name.Length > 0 ? $"'{pressed.Name}'" : "there";
-        return await watch.SawChangeAsync(ct) switch
+        var sees = watch.SawChangeAsync(ct);
+        // The press has to have arrived. After that the user can need the buttons of Windfall's own window again.
+        await Task.WhenAny(sees, Task.Delay(60, ct));
+        StandBack?.Invoke();
+        return await sees switch
         {
             true => new ActionStepOutcome(index, kind, true, false, false, okStatus, detail ?? $"Clicked {name}; the window changed.", pressed.Bounds),
             false => new ActionStepOutcome(index, kind, true, false, false, "no_visible_change",

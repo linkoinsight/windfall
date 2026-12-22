@@ -64,9 +64,11 @@ public static class LiveElementReader
     }
 
     /// <summary>The control a click at this point would press: the button itself rather than the text or picture on it.</summary>
-    public static LiveElement? FromPoint(int x, int y) => Bounded(() =>
+    public static LiveElement? FromPoint(int x, int y) => FromPoint(RootWindowAt(x, y), x, y);
+
+    // Which window it is comes first: an answer that comes too late must not have Windfall's own window stand aside for nobody.
+    private static LiveElement? FromPoint(nint top, int x, int y) => Bounded(() =>
     {
-        var top = RootWindowAt(x, y);
         var el = AutomationElement.FromPoint(new System.Windows.Point(x, y));
         // Parts of Windows itself do not always answer. Then there is only a frame without a name, or the answer is about the window behind. What would be pressed is still
         // what lies in front.
