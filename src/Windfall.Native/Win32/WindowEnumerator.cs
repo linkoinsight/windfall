@@ -32,8 +32,9 @@ public static class WindowEnumerator
             if (NativeMethods.DwmGetWindowAttribute(hWnd, NativeMethods.DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0)
                 return true;
 
+            // The newer menus of Windows have a title that nobody sees. They are a part of the window they are open over.
             var title = GetWindowTitle(hWnd);
-            if (string.IsNullOrWhiteSpace(title) || IsDesktop(hWnd))
+            if (string.IsNullOrWhiteSpace(title) || IsDesktop(hWnd) || Uia.Islands.IsMenuWindow(hWnd))
                 return true;
 
             var bounds = GetAccurateWindowBounds(hWnd);

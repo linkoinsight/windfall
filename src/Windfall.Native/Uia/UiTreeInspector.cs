@@ -128,6 +128,7 @@ public sealed class UiTreeInspector
                 foreach (var (id, live) in Live) copy.Live[id] = live;
                 foreach (var (live, key) in Keys) copy.Keys[live] = key;
                 copy.OutOfSight.AddRange(OutOfSight);
+                copy.WasOpen.UnionWith(WasOpen);
                 (copy.Visited, copy.NextId, copy.IsFull, copy.GoesDeeper, copy.HasPage, copy.OutOfSightCount) = (Visited, NextId, IsFull, GoesDeeper, HasPage, OutOfSightCount);
             }
             return copy;
@@ -138,6 +139,9 @@ public sealed class UiTreeInspector
         public readonly HashSet<nint> ReadBefore = [];
         public bool IsOnTop;
         public bool GoesUnderMenu;
+        public bool IsOnlyMenu;
+        /// <summary>The menus and small windows that were there when the reading began.</summary>
+        public readonly HashSet<nint> WasOpen = [];
         /// <summary>Only the open menu was read.</summary>
         public volatile bool IsMenuOpen;
         /// <summary>What is there and has to be scrolled to.</summary>
@@ -232,6 +236,15 @@ public sealed class UiTreeInspector
 
     private static Reading Read(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, bool isLookedFor = false, bool underMenu = false)
     {
+        var reading = ReadOnce(hWnd, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor, underMenu);
+        // While a slow window was still telling, the menu that somebody is waiting for can have come up over it.
+        if (!isLookedFor || underMenu || reading.IsMenuOpen || reading.IsGivenUp || reading.Window.IsPrivacyExcluded ||
+            !Islands.PopupsOf(hWnd, reading.Window.ProcessId).Any(p => Islands.IsMenuWindow(p) && !reading.WasOpen.Contains(p))) return reading;
+        return ReadOnce(hWnd, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor, underMenu, onlyMenu: true) is { IsMenuOpen: true } menu ? menu : reading;
+    }
+
+    private static Reading ReadOnce(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, bool isLookedFor, bool underMenu, bool onlyMenu = false)
+    {
         var winInfo = WindowEnumerator.GetWindowInfo(hWnd, config)
             ?? new WindowInfo(hWnd.ToInt64(), "Desktop", "explorer", 0, WindowEnumerator.GetVirtualScreenBounds(), true, false, false, false);
         var slow = TooSlow.GetValueOrDefault(winInfo.ProcessName);
@@ -244,7 +257,7 @@ public sealed class UiTreeInspector
         Task asking;
         while (true)
         {
-            var mine = fresh = new Reading(winInfo, Environment.TickCount64 + patience, isLookedFor) { IsSteady = Steady.TryGetValue(hWnd, out var pace), PaceMs = pace, GoesUnderMenu = underMenu };
+            var mine = fresh = new Reading(winInfo, Environment.TickCount64 + patience, isLookedFor) { IsSteady = Steady.TryGetValue(hWnd, out var pace), PaceMs = pace, GoesUnderMenu = underMenu, IsOnlyMenu = onlyMenu };
             asking = new Task(() => ReadInto(mine, hWnd, config, maxDepth, maxElements, includeNonInteractiveText));
             if (StillAsking.TryAdd(hWnd, (asking, mine))) break;
             // Somebody else is asking it. Two at once only make the line longer, so that one is let finish first, and when it does not answer, what it told by then is what there is.
@@ -288,7 +301,7 @@ public sealed class UiTreeInspector
             LastWhole.TryRemove(winInfo.ProcessName, out _);
             Steady.TryRemove(hWnd, out _);
         }
-        else if (!reading.IsMenuOpen)
+        else if (!reading.IsMenuOpen && !onlyMenu)
         {
             var took = Environment.TickCount64 - began;
             LastWhole[winInfo.ProcessName] = (int)took;
@@ -330,9 +343,10 @@ public sealed class UiTreeInspector
 
             // An open menu is what everybody looks at, and nothing under it can be pressed before it is closed. Last in a long list, or when the time was up, it was never told about.
             var onTop = OnTopOf(hWnd, config, reading);
+            lock (reading.Elements) reading.WasOpen.UnionWith(onTop);
             ReadParts(onTop, maxDepth, maxElements, includeNonInteractiveText, reading, isOnTop: true);
             reading.IsMenuOpen = !reading.GoesUnderMenu && onTop.Any(Islands.IsMenuWindow) && reading.Elements.Any(e => e.ControlType == "MenuItem");
-            if (reading.IsMenuOpen) return;
+            if (reading.IsMenuOpen || reading.IsOnlyMenu) return;
             if (root is not null)
                 Walk(root.GetUpdatedCache(InOneCall), 0, null, maxDepth, maxElements, includeNonInteractiveText, reading);
             ReadParts(Islands.In(hWnd), maxDepth, maxElements, includeNonInteractiveText, reading);

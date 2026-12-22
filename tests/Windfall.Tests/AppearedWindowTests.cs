@@ -113,6 +113,16 @@ public sealed class AppearedWindowTests : IDisposable
     }
 
     [Fact]
+    public void AMenuThatComesWhileTheWindowIsRead_IsToldAbout()
+    {
+        _window.OpenMenuWhenRead("Byt namn");
+        var tree = Look();
+        Assert.True(tree.IsMenuOpen);
+        Assert.Contains(tree.Elements, e => e.Name == "Byt namn");
+        _window.CloseMenu();
+    }
+
+    [Fact]
     public void AMenu_BelongsToTheWindowItWasOpenedIn_AndIsAsPrivate()
     {
         using var other = new MenuTestWindow("Privat fönster");
@@ -339,20 +349,52 @@ public sealed class AppearedWindowTests : IDisposable
 
         private volatile string? _chosen;
 
+        private void Choose(string[] items)
+        {
+            _chosen = null;
+            var menu = CreatePopupMenu();
+            for (var i = 0; i < items.Length; i++) AppendMenu(menu, 0, i + 1, items[i]);
+            const uint returnsWhatWasChosen = 0x0100;
+            var chosen = TrackPopupMenuEx(menu, returnsWhatWasChosen, 420, 200, new nint(Handle), nint.Zero);
+            DestroyMenu(menu);
+            _chosen = chosen == 0 ? "" : items[chosen - 1];
+        }
+
         /// <summary>One of Windows' own menus. It has the thread of the window until something is chosen or it is closed.</summary>
         public void OpenMenu(params string[] items)
         {
-            _chosen = null;
-            _form.Dispatcher.BeginInvoke(() =>
-            {
-                var menu = CreatePopupMenu();
-                for (var i = 0; i < items.Length; i++) AppendMenu(menu, 0, i + 1, items[i]);
-                const uint returnsWhatWasChosen = 0x0100;
-                var chosen = TrackPopupMenuEx(menu, returnsWhatWasChosen, 420, 200, new nint(Handle), nint.Zero);
-                DestroyMenu(menu);
-                _chosen = chosen == 0 ? "" : items[chosen - 1];
-            });
+            _form.Dispatcher.BeginInvoke(() => Choose(items));
             Assert.True(SpinWait.SpinUntil(() => Islands.MenusOver(new nint(Handle), Environment.ProcessId).Any(Islands.IsMenuWindow), 4000));
+        }
+
+        /// <summary>The menu comes up when somebody has begun to read the window, which takes a while.</summary>
+        public void OpenMenuWhenRead(params string[] items) => _form.Dispatcher.Invoke(() =>
+        {
+            var hasBegun = false;
+            var panel = (StackPanel)_form.Content;
+            for (var i = 0; i < 4; i++)
+            {
+                var row = new StackPanel();
+                for (var n = 0; n < 5; n++) row.Children.Add(new SlowButton(() =>
+                {
+                    Thread.Sleep(25);
+                    if (hasBegun) return;
+                    hasBegun = true;
+                    _form.Dispatcher.BeginInvoke(() => Choose(items));
+                }) { Content = $"Rad {i} {n}" });
+                panel.Children.Insert(i, new GroupBox { Header = $"Grupp {i}", Content = row });
+            }
+            _form.UpdateLayout();
+        });
+
+        private sealed class SlowButton(Action asked) : Button
+        {
+            protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new Peer(this, asked);
+
+            private sealed class Peer(Button button, Action asked) : System.Windows.Automation.Peers.ButtonAutomationPeer(button)
+            {
+                protected override string GetNameCore() { asked(); return base.GetNameCore(); }
+            }
         }
 
         public void CloseMenu()
