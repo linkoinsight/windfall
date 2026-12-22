@@ -102,15 +102,17 @@ public static class WindowEnumerator
     }
 
     /// <summary>The windows that lie over a window, menus and messages among them.</summary>
-    public static IReadOnlyList<long> ListOver(nint window)
+    public static IReadOnlyList<(long Window, ScreenRect At)> ListOver(nint window)
     {
-        var over = new List<long>();
+        var over = new List<(long, ScreenRect)>();
         var place = GetAccurateWindowBounds(window);
         // Windows names them from the top down.
         NativeMethods.EnumWindows((hWnd, _) =>
         {
             if (hWnd == window) return false;
-            if (NativeMethods.IsWindowVisible(hWnd) && !NativeMethods.IsIconic(hWnd) && GetAccurateWindowBounds(hWnd) is { IsEmpty: false } at && at.Intersects(place)) over.Add(hWnd.ToInt64());
+            if (NativeMethods.IsWindowVisible(hWnd) && !NativeMethods.IsIconic(hWnd) &&
+                !(NativeMethods.DwmGetWindowAttribute(hWnd, NativeMethods.DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0) &&
+                GetAccurateWindowBounds(hWnd) is { IsEmpty: false } at && at.Intersects(place)) over.Add((hWnd.ToInt64(), at));
             return true;
         }, nint.Zero);
         return over;

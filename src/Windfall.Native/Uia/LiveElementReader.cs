@@ -224,6 +224,7 @@ public static class LiveElementReader
                 var name = new System.Text.StringBuilder(128);
                 return window != nint.Zero && NativeMethods.GetClassName(window, name, name.Capacity) > 0 && name.ToString().Contains(kind, StringComparison.OrdinalIgnoreCase);
             }
+            if (Is(field, "ComboBoxEx")) field = NativeMethods.FindWindowEx(field, nint.Zero, "ComboBox", null);
             if (Is(field, "ComboBox")) return NativeMethods.FindWindowEx(field, nint.Zero, "Edit", null) != nint.Zero;
             return Is(field, "Edit") && !Is(field, "RichEdit") &&
                 ((NativeMethods.GetWindowLong(field, NativeMethods.GWL_STYLE) & NativeMethods.ES_MULTILINE) != 0 || Is(NativeMethods.GetAncestor(field, NativeMethods.GA_PARENT), "ComboBox"));

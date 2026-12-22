@@ -152,7 +152,7 @@ public sealed partial class InputExecutor
             if (places.Where(p => !picture.Holds(p.X, p.Y)).Take(1).ToArray() is [var beside])
                 return (steps, $"Nothing done: ({beside.X},{beside.Y}) lies outside the latest picture, which is {picture.Width} wide and {picture.Height} high. Give the place as it is in the picture, or leave inPicture out for a place on the screen.");
             // Something that has come up since is not in the picture, and nobody has looked at it.
-            if (picture is { Window: { } shown, Over: { } over } && places.Select(p => topAt(picture.OnScreen(p.X, p.Y))).Any(top => top != 0 && top != shown && !over.Contains(top)))
+            if (picture is { Window: { } shown, Over: { } over } && places.Select(p => topAt(picture.OnScreen(p.X, p.Y))).Any(top => top != 0 && top != shown && !over.Any(o => o.Window == top && whereIs(top) == o.At)))
                 return (steps, "Nothing done: another window has come up over that place since the latest picture. Take a new picture.");
             var from = step is { X: { } fx, Y: { } fy } ? picture.OnScreen(fx, fy) : (ScreenPoint?)null;
             var to = step is { ToX: { } tx, ToY: { } ty } ? picture.OnScreen(tx, ty) : (ScreenPoint?)null;
@@ -615,6 +615,11 @@ public sealed partial class InputExecutor
             return new Target(under?.Node, from, new ActionContext(DropTarget: over?.Node));
         }
 
+        // The wheel turns what lies there, whatever is in front.
+        if (step is { Kind: ActionKind.Scroll, X: int wheelX, Y: int wheelY, WindowHandle: not > 0 } && WindowEnumerator.GetWindowInfo(LiveElementReader.RootWindowAt(wheelX, wheelY), config) is { } lies)
+            return lies.IsPrivacyExcluded || IsOwnWindow?.Invoke(lies) == true
+                ? Target.Refuse("hard_blocked", $"Nothing scrolled: '{lies.Title}' is a window Windfall keeps its hands off.", window: lies)
+                : new Target(null, lies, new ActionContext());
         if (step is { Kind: ActionKind.Scroll, WindowHandle: > 0 and var asked })
             return WindowEnumerator.GetWindowInfo(new nint(asked), config) is { } which ? new Target(null, which, new ActionContext()) : Target.Refuse("window_unknown", $"Nothing scrolled: there is no window with the handle {asked}.");
 
@@ -1669,7 +1674,7 @@ public sealed partial class InputExecutor
                             : new ActionStepOutcome(index, step.Kind, false, false, false, "element_not_found", $"Nothing scrolled: there is no '{wanted}' in '{inside.Title}'.");
                     // How far was said as well: then it is the list or the box to scroll in, or the place to scroll on from.
                     over = there;
-                    if (there is null) said = isInView ? $" There are several '{wanted}' in '{inside.Title}', so it was scrolled where the pointer is." : $" There is no '{wanted}' in '{inside.Title}', so it was scrolled where the pointer is.";
+                    if (there is null) said = isSeen.Status == "ambiguous" ? $" There are several '{wanted}' in '{inside.Title}', so it was scrolled where the pointer is." : isInView ? "" : $" There is no '{wanted}' in '{inside.Title}', so it was scrolled where the pointer is.";
                 }
 
                 // The wheel turns whatever lies under the pointer. After a yes on a question that is a toolbar, and nothing would move.
@@ -1680,6 +1685,7 @@ public sealed partial class InputExecutor
                     if (!await WaitForAsync(() => LiveElementReader.RootWindowAt(sx ?? its.Bounds.CenterX, sy ?? its.Bounds.CenterY).ToInt64() == its.Handle, 400, ct))
                         return new ActionStepOutcome(index, step.Kind, false, false, false, "covered", $"Nothing scrolled: '{its.Title}' is covered by another window.");
                 }
+                if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
                 if (sx is int px && sy is int py)
                     MoveMouseAbsolute(px, py);
                 var delta = step.ScrollDelta ?? -360;
@@ -1962,7 +1968,7 @@ public sealed partial class InputExecutor
     {
         if (target is { Context.RunBox: { } box, Window: { } window }) return WriteInRunBox(index, step, box, new nint(window.Handle));
         // Text has no place in a slider, and a click to put the cursor there would move it.
-        if (target.Element is { Id: > 0, ControlType: "Slider" } slider)
+        if (target.Element is { ControlType: "Slider" } slider)
         {
             var (stands, say) = _registry.SetSlider(slider.Id, step.EffectiveText.Trim()) ?? (null, "cannot be set to a number. Select it and use the arrow keys, or drag it.");
             if (stands is not null) VirtualCursorHandler?.Invoke(slider.Bounds, $"Set '{slider.Name}'", true);
@@ -2394,7 +2400,7 @@ public sealed partial class InputExecutor
         }, hasFollowUp ? 3000 : 60, ct);
         // Windows can ask which program is to open it, and then nothing is open yet.
         if (shown && WindowEnumerator.GetForegroundWindowInfo(config) is { ProcessName: "OpenWith" or "PickerHost" })
-            return new ActionStepOutcome(index, step.Kind, true, false, false, "question_open", $"{finalUrl} is not open yet: Windows asks which program to open it with. Answer that, or press Esc and name the browser in appOrTitle.", null, false);
+            return new ActionStepOutcome(index, step.Kind, !hasFollowUp, false, false, "question_open", $"{finalUrl} is not open yet: Windows asks which program to open it with. Answer that, or press Esc and name the browser in appOrTitle.", null, false);
         return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Opened {finalUrl}", null, shown ? true : null);
     }
 
@@ -2791,7 +2797,8 @@ public sealed partial class InputExecutor
                 return p + ".exe";
         }
 
-        return null;
+        // One that is open is the one the user is signed in to and has their pages in, also when something else is in front. Windows names the windows from the top down.
+        return WindowEnumerator.ListVisibleWindows(config).Where(w => !w.IsPrivacyExcluded).Select(w => RiskPolicyEngine.BrowserProgram(w.ProcessName)).FirstOrDefault(b => b is not null);
     }
 
     internal static IEnumerable<ScreenPoint> InterpolatePath(IReadOnlyList<ScreenPoint> pts)

@@ -185,6 +185,23 @@ public sealed class HowControlsAreSetTests
         Assert.Equal(asked.SnapshotId, registry.LatestSnapshot!.SnapshotId);
     }
 
+    [Fact]
+    public async Task AReadingThatWasGivenUpInTheMiddleOfAnAnswer_IsNotKept()
+    {
+        using var window = new TestWindow(() => Stack(new SlowBox(900) { Content = "Trög", Height = 8 }, new Button { Content = "Sist", Height = 8 }));
+        var config = new WindfallConfig();
+        for (var i = 0; i < 2; i++) new UiTreeInspector(new ElementRegistry()).InspectWindow(window.Handle, config, inBackground: true);
+        var registry = new ElementRegistry();
+        var inspector = new UiTreeInspector(registry);
+        var behind = Task.Run(() => inspector.InspectWindow(window.Handle, config, inBackground: true));
+        await Task.Delay(150);
+        var asked = inspector.InspectWindow(window.Handle, config);
+        var given = await behind;
+        Assert.Equal(asked.SnapshotId, registry.LatestSnapshot!.SnapshotId);
+        Assert.True(given.SnapshotId == 0 || given.SnapshotId < asked.SnapshotId, $"{given.SnapshotId} after {asked.SnapshotId}");
+        Assert.Contains(asked.Elements, e => e.Name == "Sist");
+    }
+
     [Theory]
     [InlineData(0, false, null, 1500)]
     [InlineData(2, false, null, 400)]
@@ -197,7 +214,9 @@ public sealed class HowControlsAreSetTests
     [Fact]
     public void SomeQuickPartsBeforeSlowOnes_DoNotCostTheRest()
     {
-        using var window = new TestWindow(() => Stack([.. Enumerable.Range(0, 8).Select(i => (UIElement)Stack(new Button { Content = $"Snabb {i}", Height = 8 })), .. Enumerable.Range(0, 20).Select(i => Stack(new SlowBox(300) { Content = $"Trög {i}", Height = 8 }))]));
+        // A frame around each of them, since a panel by itself is not told about at all.
+        static UIElement Frame(params UIElement[] what) => new GroupBox { Content = Stack(what), Padding = new Thickness(0), FontSize = 3 };
+        using var window = new TestWindow(() => Stack([.. Enumerable.Range(0, 8).Select(i => Frame(new Button { Content = $"Snabb {i}", Height = 8 })), Frame([.. Enumerable.Range(0, 20).Select(i => new SlowBox(300) { Content = $"Trög {i}", Height = 8 })])]));
         var tree = new UiTreeInspector(new ElementRegistry()).InspectWindow(window.Handle, new WindfallConfig());
         Assert.Equal(8, tree.Elements.Count(e => e.Name.StartsWith("Snabb", StringComparison.Ordinal)));
         Assert.InRange(tree.Elements.Count(e => e.Name.StartsWith("Trög", StringComparison.Ordinal)), 2, 19);
@@ -233,10 +252,12 @@ public sealed class HowControlsAreSetTests
         Assert.Contains("moved", Place(new ActionStep(ActionKind.ClickXy, X: 50, Y: 20, InPicture: true), picture.Of with { X = 210 }).Problem, StringComparison.Ordinal);
         Assert.Contains("moved", Place(new ActionStep(ActionKind.ClickXy, X: 50, Y: 20, InPicture: true), null).Problem, StringComparison.Ordinal);
         // Another window over the place was either in the picture or is not known to whoever looked at it.
-        string? Under(long top) => InputExecutor.FromPicture([new ActionStep(ActionKind.ClickXy, X: 50, Y: 20, InPicture: true)], picture with { Over = [8] }, new WindfallConfig(), _ => picture.Of, _ => top).Problem;
+        string? Under(long top) => InputExecutor.FromPicture([new ActionStep(ActionKind.ClickXy, X: 50, Y: 20, InPicture: true)], picture with { Over = [(8, picture.Of), (6, new ScreenRect(0, 0, 5, 5))] }, new WindfallConfig(), _ => picture.Of, _ => top).Problem;
         Assert.Null(Under(7));
         Assert.Null(Under(8));
         Assert.Contains("come up over", Under(9), StringComparison.Ordinal);
+        // One that was at the edge then, and has been moved over the place since.
+        Assert.Contains("come up over", Under(6), StringComparison.Ordinal);
         Assert.Contains("no picture yet", InputExecutor.FromPicture([new ActionStep(ActionKind.ClickXy, X: 1, Y: 1, InPicture: true)], null, new WindfallConfig()).Problem, StringComparison.Ordinal);
     }
 
@@ -346,7 +367,7 @@ public sealed class HowControlsAreSetTests
         var told = UiTreeFormatter.ToCompactText(read);
 
         // A heading is a text, and often the link is in it.
-        Assert.Equal(["Officiell webbplats", "Länk i en rubrik"], read.Elements.Where(e => e.ControlType == "Hyperlink").Select(e => e.Name));
+        Assert.Equal(["Officiell webbplats", "Länk i en etikett", "Länk i en rubrik"], read.Elements.Where(e => e.ControlType == "Hyperlink").Select(e => e.Name));
         // What comes further on is told first. That there is a field for a password further down is not told.
         Assert.Equal(["Längre ned", "Inne i ett gammalt kapitel"], read.OutOfSight!.Select(o => o.Name));
         Assert.DoesNotContain("[17]", told, StringComparison.Ordinal);
@@ -362,12 +383,15 @@ public sealed class HowControlsAreSetTests
         protected override AutomationPeer OnCreateAutomationPeer() => new Part(this, AutomationControlType.Document, "Sidan", new Rect(0, 0, 300, 400), "RootWebArea",
             new Part(this, AutomationControlType.Group, "", new Rect(0, -2000, 300, 400), "",
                 new Part(this, AutomationControlType.Group, "Gammalt kapitel", new Rect(0, -2000, 300, 900), "", new Part(this, AutomationControlType.Hyperlink, "Inne i ett gammalt kapitel", new Rect(0, -1900, 200, 20), "")),
-                new Part(this, AutomationControlType.Group, "", new Rect(0, 20, 300, 700), "",
+                new Part(this, AutomationControlType.Group, "", new Rect(0, 20, 300, 700), "", [
                     new Part(this, AutomationControlType.Hyperlink, "Officiell webbplats", new Rect(10, 40, 200, 20), ""),
-                    new Part(this, AutomationControlType.Text, "Rubrik", new Rect(10, 80, 200, 20), "", new Part(this, AutomationControlType.Hyperlink, "Länk i en rubrik", new Rect(10, 80, 200, 20), "")),
+                    .. Enumerable.Range(0, 6).Select(i => new Part(this, AutomationControlType.Text, $"Ord {i}", new Rect(10, 60, 200, 10), "")),
+                    // What it is called, or that it has nothing to say itself, shows that it is more than words.
+                    new Part(this, AutomationControlType.Text, "", new Rect(10, 100, 200, 20), "", new Part(this, AutomationControlType.Hyperlink, "Länk i en etikett", new Rect(10, 100, 200, 20), "")),
+                    new Part(this, AutomationControlType.Text, "Rubrik", new Rect(10, 80, 200, 20), "rubrik-1", new Part(this, AutomationControlType.Hyperlink, "Länk i en rubrik", new Rect(10, 80, 200, 20), "")),
                     new Part(this, AutomationControlType.Hyperlink, "[17]", new Rect(10, 640, 30, 20), ""),
                     new Part(this, AutomationControlType.Edit, "API key", new Rect(10, 660, 200, 20), ""),
-                    new Part(this, AutomationControlType.Hyperlink, "Längre ned", new Rect(10, 680, 200, 20), ""))));
+                    new Part(this, AutomationControlType.Hyperlink, "Längre ned", new Rect(10, 680, 200, 20), "")])));
 
         private sealed class Part(Page page, AutomationControlType kind, string name, Rect at, string id, params AutomationPeer[] parts) : FrameworkElementAutomationPeer(page), IValueProvider, IScrollItemProvider
         {

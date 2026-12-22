@@ -139,7 +139,7 @@ public sealed record ScreenshotResult(
 
 /// <summary>What part of the screen a picture showed, and how large. With that a place in the picture is a place on the screen.</summary>
 /// <param name="Over">Windows that lay over the pictured one, and are in the picture too.</param>
-public sealed record PictureTaken(ScreenRect Of, int Width, int Height, long? Window, IReadOnlyList<long>? Over = null)
+public sealed record PictureTaken(ScreenRect Of, int Width, int Height, long? Window, IReadOnlyList<(long Window, ScreenRect At)>? Over = null)
 {
     public bool Holds(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height;
 

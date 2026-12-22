@@ -43,7 +43,7 @@ public sealed class UiTreeInspector
         foreach (var property in new[]
         {
             AutomationElement.RuntimeIdProperty, AutomationElement.NativeWindowHandleProperty, AutomationElement.IsOffscreenProperty, AutomationElement.BoundingRectangleProperty,
-            AutomationElement.ControlTypeProperty, AutomationElement.LocalizedControlTypeProperty, AutomationElement.NameProperty, AutomationElement.AutomationIdProperty, AutomationElement.IsEnabledProperty,
+            AutomationElement.ControlTypeProperty, AutomationElement.LocalizedControlTypeProperty, AutomationElement.ClassNameProperty, AutomationElement.NameProperty, AutomationElement.AutomationIdProperty, AutomationElement.IsEnabledProperty,
             AutomationElement.IsKeyboardFocusableProperty, AutomationElement.IsPasswordProperty, AutomationElement.IsInvokePatternAvailableProperty,
             AutomationElement.IsValuePatternAvailableProperty, AutomationElement.IsSelectionItemPatternAvailableProperty, AutomationElement.IsTogglePatternAvailableProperty,
             AutomationElement.IsExpandCollapsePatternAvailableProperty, AutomationElement.IsRangeValuePatternAvailableProperty, AutomationElement.IsScrollItemPatternAvailableProperty,
@@ -77,12 +77,21 @@ public sealed class UiTreeInspector
     {
         /// <summary>Somebody waits for it. What nobody waits for makes way.</summary>
         public readonly bool IsLookedFor = isLookedFor;
-        public volatile bool IsGivenUp;
+        private int _end;
+        public bool IsGivenUp => Volatile.Read(ref _end) == 1;
+        /// <summary>Somebody who waits for it needs the program now. One that has just been told as it was stays what it is.</summary>
+        public void GiveUp() { if (Interlocked.CompareExchange(ref _end, 1, 0) == 0) RanOut = true; }
+        /// <returns>False when it was given up before.</returns>
+        public bool Conclude() => Interlocked.CompareExchange(ref _end, 2, 0) != 1;
         public readonly WindowInfo Window = window;
         private long _until = until;
         public long Until => Volatile.Read(ref _until);
         /// <summary>Somebody who needs all of it has come to wait for a reading that was begun in the background.</summary>
-        public void GiveUntil(long later) { if (!IsTimeUp && later > Until) Volatile.Write(ref _until, later); }
+        public void GiveUntil(long later)
+        {
+            for (var until = Until; !IsTimeUp && later > until; until = Until)
+                if (Interlocked.CompareExchange(ref _until, later, until) == until) return;
+        }
         public readonly List<UiElementNode> Elements = new(256);
         public readonly Dictionary<int, AutomationElement> Live = new(256);
         /// <summary>What the system calls each control.</summary>
@@ -201,7 +210,7 @@ public sealed class UiTreeInspector
             if (isLookedFor && !other.Reading.IsLookedFor)
             {
                 // It stops at the next answer. A program that does not even give that in all this time has nothing more to say.
-                other.Reading.IsGivenUp = other.Reading.RanOut = true;
+                other.Reading.GiveUp();
                 if (!other.Asking.Wait((int)Math.Clamp(came + patience - Environment.TickCount64, LastAnswerMs, LookingMs))) return other.Reading.AsFarAsItCame();
             }
             else
@@ -224,11 +233,16 @@ public sealed class UiTreeInspector
             fresh.RanOut = true;
             reading = fresh.AsFarAsItCame();
         }
-        if (fresh.IsGivenUp) return reading;
+        if (!fresh.Conclude())
+        {
+            reading.GiveUp();
+            return reading;
+        }
         if (reading.RanOut)
         {
             TooSlow[winInfo.ProcessName] = slow + 1;
-            if (isLookedFor) LastWhole.TryRemove(winInfo.ProcessName, out _);
+            // It had more than the time it once took. What it needs now is not known.
+            LastWhole.TryRemove(winInfo.ProcessName, out _);
         }
         else
         {
@@ -673,10 +687,11 @@ public sealed class UiTreeInspector
         }
 
         // A third of all the questions about a web page went to its words and links, to hear that there is nothing in them. A tall link is a card, and can have buttons in it.
-        // A heading and a label are texts too, and hold links and boxes. What the page calls them tells them from mere words.
+        // A heading and a label are texts too, and hold links and boxes. Mere words have no name or class of their own in the page, and are called by what they say.
         var isText = reading.Page is not null && told.ControlType == ControlType.Text;
         if (reading.Page is not null && told.ControlType == ControlType.Hyperlink && told.BoundingRectangle.Height < 48) return;
-        if (isText && reading.IsMereWords(told.LocalizedControlType)) return;
+        var canBeMereWords = isText && string.IsNullOrEmpty(told.AutomationId) && string.IsNullOrEmpty(told.ClassName) && !string.IsNullOrEmpty(told.Name);
+        if (canBeMereWords && reading.IsMereWords(told.LocalizedControlType)) return;
 
         var held = 0;
         var pageAround = reading.Page;
@@ -690,7 +705,7 @@ public sealed class UiTreeInspector
                 Walk(child, depth + 1, currentNodeId, maxDepth, maxElements, includeNonInteractiveText, reading);
                 if (reading.IsFull || reading.RanOut) break;
             }
-            if (isText) reading.Held(told.LocalizedControlType, held);
+            if (canBeMereWords) reading.Held(told.LocalizedControlType, held);
         }
         catch { }
         finally { reading.Page = pageAround; }
@@ -829,7 +844,7 @@ public sealed class UiTreeInspector
         {
             foreach (var child in WhatIsIn(element, told.ControlType, reading))
             {
-                if (reading.OutOfSight.Count >= most || Environment.TickCount64 >= until) return;
+                if (reading.RanOut || reading.OutOfSight.Count >= most || Environment.TickCount64 >= until) return;
                 LookOutOfSight(child, depth + 1, maxDepth, reading, most, until);
             }
         }

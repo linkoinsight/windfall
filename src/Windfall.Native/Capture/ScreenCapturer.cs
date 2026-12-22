@@ -62,6 +62,8 @@ public sealed class ScreenCapturer
         if (sourceBounds.IsEmpty)
             sourceBounds = new ScreenRect(0, 0, 1280, 720);
 
+        // Asked before the picture is taken: what comes meanwhile is perhaps not in it.
+        var over = targetWindow is null ? null : WindowEnumerator.ListOver(new nint(targetWindow.Handle));
         using var rawBitmap = CaptureRegionBitmap(sourceBounds);
 
         // 1. Privacy Shield: blackout any overlapping privacy-excluded windows in RAM before hashing/encoding.
@@ -74,7 +76,7 @@ public sealed class ScreenCapturer
         if (request.SkipIfUnchanged &&
             _lastHashes.TryGetValue(cacheKey, out var prevHash) && prevHash == hash && _sent.TryGetValue(cacheKey, out var same) && same.Of == sourceBounds)
         {
-            Last = same;
+            if (targetWindow is not { IsPrivacyExcluded: true }) Last = same with { Over = over };
             return new ScreenshotResult(
                 Unchanged: true,
                 ImageBase64: null,
@@ -102,7 +104,7 @@ public sealed class ScreenCapturer
             ? (Bitmap)rawBitmap.Clone()
             : ResizeBitmap(rawBitmap, targetW, targetH);
 
-        var taken = _sent[cacheKey] = new PictureTaken(sourceBounds, targetW, targetH, targetWindow?.Handle, targetWindow is null ? null : WindowEnumerator.ListOver(new nint(targetWindow.Handle)));
+        var taken = _sent[cacheKey] = new PictureTaken(sourceBounds, targetW, targetH, targetWindow?.Handle, over);
         // Of a private window there is nothing to point at.
         if (targetWindow is not { IsPrivacyExcluded: true }) Last = taken;
 
@@ -145,7 +147,8 @@ public sealed class ScreenCapturer
         if (isIt && DateTimeOffset.UtcNow - last!.CapturedAtUtc < TimeSpan.FromMilliseconds(StillTrueMs)) return last;
         if (wanted == 0 || WindowEnumerator.GetWindowInfo(new nint(wanted), config) is not { IsPrivacyExcluded: false, IsMinimized: false }) return null;
         // A picture is waited for as it is, so a slow program gets no longer than it gets in the background.
-        return Reader.InspectWindow(wanted, config, inBackground: true);
+        // Somebody else can have needed the program just then. What was known before is mostly still true, and it is drawn where it is.
+        return Reader.InspectWindow(wanted, config, inBackground: true) is { SnapshotId: > 0 } read ? read : isIt ? last : _registry.LatestSnapshot is { } since && since.TargetWindow.Handle == wanted ? since : null;
     }
 
     /// <summary>The pixels of a part of the screen, kept in memory only, to tell whether a click changed anything.</summary>
