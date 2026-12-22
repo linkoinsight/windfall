@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
 using Windfall.Core.Models;
@@ -32,11 +33,13 @@ public sealed class UiTreeInspector
     /// <summary>
     /// Everything that is asked about a control. One by one that is some twenty questions to the other program for every control in its window; together it is one.
     /// </summary>
-    internal static readonly CacheRequest InOneCall = AllAtOnce();
+    internal static readonly CacheRequest InOneCall = AllAtOnce(TreeScope.Element);
+    /// <summary>The same, and of all that is directly in the control too. One question for each part of a window is three to four times as fast as one for each control.</summary>
+    private static readonly CacheRequest WithWhatIsInIt = AllAtOnce(TreeScope.Element | TreeScope.Children);
 
-    private static CacheRequest AllAtOnce()
+    private static CacheRequest AllAtOnce(TreeScope scope)
     {
-        var all = new CacheRequest();
+        var all = new CacheRequest { TreeScope = scope };
         foreach (var property in new[]
         {
             AutomationElement.RuntimeIdProperty, AutomationElement.NativeWindowHandleProperty, AutomationElement.IsOffscreenProperty, AutomationElement.BoundingRectangleProperty,
@@ -51,11 +54,15 @@ public sealed class UiTreeInspector
     // A window is mostly read in a few hundredths of a second. Some programs need half a minute to tell about their controls, and a few never answer. Nobody waits for
     // that: what has been told by then is used, and the rest is seen in a picture. A program that was too slow gets less time the next time, until it is quick again.
     internal const int ReadingMs = 1500;
+    // For somebody who asks. To an assistant, half of the controls cost a round of its own, which takes longer than this.
+    private const int LookingMs = 2500;
     private const int LastAnswerMs = 250;
+    // An ordinary answer takes less than one, and a few on a slow computer.
+    private const int SlowAnswerMs = 40;
     private static readonly ConcurrentDictionary<string, int> TooSlow = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<nint, (Task Asking, Reading Reading)> StillAsking = new();
 
-    internal static int PatienceMs(int timesTooSlow) => timesTooSlow switch { 0 => ReadingMs, 1 => 900, _ => 400 };
+    internal static int PatienceMs(int timesTooSlow, bool isLookedFor = false) => isLookedFor ? LookingMs : timesTooSlow switch { 0 => ReadingMs, 1 => 900, _ => 400 };
 
     /// <summary>What one walk through a window has come across.</summary>
     private sealed class Reading(WindowInfo window, long until)
@@ -96,8 +103,9 @@ public sealed class UiTreeInspector
 
     private (long Window, long AtMs) _waitedFor = (0, long.MinValue / 2);
 
-    public UiTreeSnapshot InspectWindow(long? windowHandle, WindfallConfig config, int maxDepth = 20, int maxElements = 220, bool includeNonInteractiveText = false) =>
-        Keep(Read(WindowOf(windowHandle), config, maxDepth, maxElements, includeNonInteractiveText));
+    /// <param name="inBackground">Nobody waits for the answer, and a program that is slow is not to be kept busy with it.</param>
+    public UiTreeSnapshot InspectWindow(long? windowHandle, WindfallConfig config, int maxDepth = 20, int maxElements = 220, bool includeNonInteractiveText = false, bool inBackground = false) =>
+        Keep(Read(WindowOf(windowHandle), config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor: !inBackground));
 
     /// <summary>
     /// For an assistant, who looks once and believes what it sees. A browser nobody has read for a while tells what is on the page only about a second after it was
@@ -107,14 +115,14 @@ public sealed class UiTreeInspector
     {
         var window = WindowOf(windowHandle);
         var started = Environment.TickCount64;
-        var reading = Read(window, config, maxDepth, maxElements, includeNonInteractiveText);
+        var reading = Read(window, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor: true);
         if (!IsPageMissing(reading, window) || (_waitedFor.Window == window && started - _waitedFor.AtMs < 30_000)) return Keep(reading);
         while (IsPageMissing(reading, window) && Environment.TickCount64 - started < ReadingMs)
         {
             await Task.Delay(120, ct).ConfigureAwait(false);
             // It may have been closed meanwhile, and then what was seen last is what there is to tell.
             if (!NativeMethods.IsWindowVisible(window)) break;
-            reading = Read(window, config, maxDepth, maxElements, includeNonInteractiveText);
+            reading = Read(window, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor: true);
         }
         if (IsPageMissing(reading, window)) _waitedFor = (window, Environment.TickCount64);
         return Keep(reading);
@@ -136,12 +144,12 @@ public sealed class UiTreeInspector
         return _registry.RegisterSnapshot(reading.Window, elements, live, reading.Visited, reading.IsFull || reading.GoesDeeper || reading.RanOut, keys, reading.RanOut);
     }
 
-    private static Reading Read(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText)
+    private static Reading Read(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, bool isLookedFor = false)
     {
         var winInfo = WindowEnumerator.GetWindowInfo(hWnd, config)
             ?? new WindowInfo(hWnd.ToInt64(), "Desktop", "explorer", 0, WindowEnumerator.GetVirtualScreenBounds(), true, false, false, false);
         var slow = TooSlow.GetValueOrDefault(winInfo.ProcessName);
-        var patience = PatienceMs(slow);
+        var patience = PatienceMs(slow, isLookedFor);
         var reading = new Reading(winInfo, Environment.TickCount64 + patience);
         if (winInfo.IsPrivacyExcluded) return reading;
 
@@ -154,7 +162,7 @@ public sealed class UiTreeInspector
             if (StillAsking.TryAdd(hWnd, (asking, mine))) break;
             // Somebody else is asking it. Two at once only make the line longer, so that one is let finish first, and when it does not answer, what it told by then is what there is.
             if (!StillAsking.TryGetValue(hWnd, out var other)) continue;
-            if (!other.Asking.Wait((int)Math.Clamp(other.Reading.Until + LastAnswerMs - Environment.TickCount64, 0, ReadingMs + LastAnswerMs))) return other.Reading.AsFarAsItCame();
+            if (!other.Asking.Wait((int)Math.Clamp(other.Reading.Until + LastAnswerMs - Environment.TickCount64, 0, LookingMs + LastAnswerMs))) return other.Reading.AsFarAsItCame();
             StillAsking.TryRemove(KeyValuePair.Create(hWnd, other));
         }
         reading = fresh;
@@ -580,17 +588,36 @@ public sealed class UiTreeInspector
 
         try
         {
-            var walker = TreeWalker.ControlViewWalker;
-            var child = walker.GetFirstChild(element, InOneCall);
-            if (isPage && child is not null) reading.HasPage = true;
-            while (child is not null)
+            foreach (var child in WhatIsIn(element, told.ControlType))
             {
+                if (isPage) reading.HasPage = true;
                 Walk(child, depth + 1, currentNodeId, maxDepth, maxElements, includeNonInteractiveText, reading);
                 if (reading.IsFull || reading.RanOut) break;
-                child = walker.GetNextSibling(child, InOneCall);
             }
         }
         catch { }
+    }
+
+    /// <summary>
+    /// What is directly in a control. The first is asked for by itself, which shows how quick the program is. When it is quick the rest comes in one answer. From a slow
+    /// one, and from a list, which can have a hundred thousand rows, they come one at a time, so that there is something to tell when the time is up.
+    /// </summary>
+    private static IEnumerable<AutomationElement> WhatIsIn(AutomationElement element, ControlType kind)
+    {
+        var walker = TreeWalker.ControlViewWalker;
+        var asked = Stopwatch.GetTimestamp();
+        var child = walker.GetFirstChild(element, InOneCall);
+        if (child is null) yield break;
+        var isQuick = Stopwatch.GetElapsedTime(asked).TotalMilliseconds < SlowAnswerMs;
+        yield return child;
+
+        if (isQuick && kind != ControlType.List && kind != ControlType.DataGrid && kind != ControlType.Table && kind != ControlType.Tree)
+        {
+            var all = element.GetUpdatedCache(WithWhatIsInIt).CachedChildren;
+            for (var i = 1; i < all.Count; i++) yield return all[i];
+            yield break;
+        }
+        while ((child = walker.GetNextSibling(child, InOneCall)) is not null) yield return child;
     }
 
     private static UiaCapabilities CapabilitiesOf(AutomationElement told)

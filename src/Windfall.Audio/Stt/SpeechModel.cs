@@ -27,6 +27,9 @@ public static class SpeechModel
 
     public static bool IsHere => Parts.All(p => new FileInfo(Path.Combine(Folder, p.Name)) is { Exists: true } f && f.Length == p.Bytes);
 
+    /// <summary>All of it is here, or somebody has wanted it and it is on its way.</summary>
+    public static bool IsBegun => Parts.Any(p => SizeOf(p.Name) > 0 || SizeOf(p.Name + ".part") > 0);
+
     /// <param name="progress">How much has been fetched, from 0 to 1.</param>
     public static async Task FetchAsync(IProgress<double>? progress, CancellationToken ct)
     {

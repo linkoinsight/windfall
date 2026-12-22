@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using System.Windows;
 using Microsoft.Win32;
 using Windfall.Audio;
+using Windfall.Audio.Stt;
 using Windfall.Audio.Tts;
 using Windfall.Core.Assistants;
 using Windfall.Core.Audit;
@@ -92,6 +93,7 @@ public partial class App : Application, ISettingsHost
 
     // Told to close. Ctrl+Space brings it back.
     private volatile bool _switchedOff;
+    private bool _voiceWaits;
 
     // New keys are being chosen, and pressing them must not start anything.
     private volatile bool _shortcutPaused;
@@ -214,7 +216,10 @@ public partial class App : Application, ISettingsHost
         // For the assistants that start it themselves.
         _ = ToolsProgram.ReadyAsync(AssistantDesk.ToolsFile(AppContext.BaseDirectory));
 
-        if (_config.EnableWakeWord) _ = Task.Run(() => _voice.SetWakeWordEnabledAsync(true));
+        // An assistant that starts Windfall wants its hands and not its voice. The 650 MB that the voice takes are fetched when the user opens Windfall or talks to it.
+        _voiceWaits = _switchedOff = _config.EnableWakeWord && e.Args.Contains(Program.Quietly) && !SpeechModel.IsBegun;
+        if (_voiceWaits) RefreshTray();
+        else if (_config.EnableWakeWord) _ = Task.Run(() => _voice.SetWakeWordEnabledAsync(true));
         else if (!_config.Introduced) Introduce();
         _capsule.Say(Face.Rest);
         _updates = new Updates(() => _config.KeepUpToDate);
@@ -1052,6 +1057,17 @@ public partial class App : Application, ISettingsHost
 
     private void OpenSettings()
     {
+        if (_voiceWaits)
+        {
+            _voiceWaits = false;
+            // Turned on by talking to it already, or turned off for good meanwhile, it is left as it is.
+            if (_switchedOff && _config.EnableWakeWord)
+            {
+                _switchedOff = false;
+                _ = Task.Run(() => _voice.SetWakeWordEnabledAsync(true));
+                RefreshTray();
+            }
+        }
         if (_settings is null)
         {
             _settings = new SettingsWindow(this);

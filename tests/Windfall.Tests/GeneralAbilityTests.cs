@@ -193,6 +193,8 @@ public sealed class GeneralAbilityTests
         Assert.DoesNotContain("slow to tell", UiTreeFormatter.ToCompactText(tree with { RanOutOfTime = false }), StringComparison.Ordinal);
         Assert.True(UiTreeInspector.PatienceMs(0) > UiTreeInspector.PatienceMs(1) && UiTreeInspector.PatienceMs(1) > UiTreeInspector.PatienceMs(2));
         Assert.Equal(UiTreeInspector.PatienceMs(2), UiTreeInspector.PatienceMs(9));
+        // Somebody who asks gets as much as there is time for, every time.
+        Assert.True(UiTreeInspector.PatienceMs(9, isLookedFor: true) > UiTreeInspector.PatienceMs(0));
     }
 
     [Fact]
@@ -240,7 +242,7 @@ public sealed class GeneralAbilityTests
         clock.Restart();
         var second = inspector.InspectWindow(window.Handle, new WindfallConfig());
         Assert.NotEmpty(second.Elements);
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 2500);
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 3500);
         var world = new WorldSnapshot(DateTimeOffset.UtcNow, second.TargetWindow, [], second with { Elements = [], RanOutOfTime = true }, null, []);
         Assert.Contains("slow to tell", McpStdioServer.FormatWorldResponse(new IpcResponse("1", true, IpcSerializer.ToNode(world)))["content"]![0]!["text"]!.GetValue<string>(), StringComparison.Ordinal);
     }
