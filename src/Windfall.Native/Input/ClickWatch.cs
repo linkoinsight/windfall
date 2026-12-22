@@ -24,6 +24,7 @@ internal sealed class ClickWatch
     private readonly string _title;
     private readonly ScreenFrame? _frame;
     private readonly ScreenRect[] _ignore;
+    private bool _isRight;
 
     private ClickWatch(UiElementNode pressed, WindowInfo? window, AutomationElement? handle)
     {
@@ -48,7 +49,8 @@ internal sealed class ClickWatch
         if (TryCapture(frame.Bounds) is { } next && !next.DiffersFrom(frame)) _frame = next;
     }
 
-    public static ClickWatch Start(UiElementNode pressed, WindowInfo? window, AutomationElement? handle) => new(pressed, window, handle);
+    /// <param name="right">A right click is there to open a menu, not to put the cursor in a field.</param>
+    public static ClickWatch Start(UiElementNode pressed, WindowInfo? window, AutomationElement? handle, bool right = false) => new(pressed, window, handle) { _isRight = right };
 
     /// <returns>True when something changed, false when nothing did, null when the window could not be watched.</returns>
     public async Task<bool?> SawChangeAsync(CancellationToken ct)
@@ -56,7 +58,7 @@ internal sealed class ClickWatch
         var sw = Stopwatch.StartNew();
         var frame = _frame;
         // A click in a text field is there to put the cursor in it, which shows as nothing but a thin blinking line.
-        if (!LightsUp.Contains(_pressed.ControlType) && CursorIsHere()) return true;
+        if (!_isRight && !LightsUp.Contains(_pressed.ControlType) && CursorIsHere()) return true;
         while (true)
         {
             if (AnotherWindowCameUp()) return true;

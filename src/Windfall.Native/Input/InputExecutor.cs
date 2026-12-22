@@ -1653,7 +1653,7 @@ public sealed partial class InputExecutor
             case ActionKind.RightClickId:
                 return await PhysicalClickAsync(index, step.Kind, targetEl!, target.Window,
                     right: step.Kind == ActionKind.RightClickId, twice: step.Kind == ActionKind.DoubleClickId,
-                    ClickWatch.Start(targetEl!, target.Window, _registry.GetHandle(targetEl!.Id)), config, ct);
+                    ClickWatch.Start(targetEl!, target.Window, _registry.GetHandle(targetEl!.Id), right: step.Kind == ActionKind.RightClickId), config, ct);
 
             case ActionKind.HoverId:
             {
@@ -1683,7 +1683,7 @@ public sealed partial class InputExecutor
                     return new ActionStepOutcome(index, step.Kind, false, false, false, "covered", $"Nothing clicked: another window came in front of '{target.Window.Title}'.", rect);
 
                 var pressed = targetEl is { Bounds.IsEmpty: false } ? targetEl : new UiElementNode(0, "Unknown", "", null, null, rect, true, false, false, false, 0, null);
-                var watch = ClickWatch.Start(pressed, target.Window, null);
+                var watch = ClickWatch.Start(pressed, target.Window, null, right: step.Kind == ActionKind.RightClickXy);
                 if (!MoveMouseAbsolute(cx, cy)) return InputBlocked(index, step.Kind);
                 if (step.Kind == ActionKind.HoverXy)
                     return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", null, rect);

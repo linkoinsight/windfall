@@ -252,8 +252,8 @@ public sealed class UiTreeInspector
             ?? new WindowInfo(hWnd.ToInt64(), "Desktop", "explorer", 0, WindowEnumerator.GetVirtualScreenBounds(), true, false, false, false);
         var slow = TooSlow.GetValueOrDefault(winInfo.ProcessName);
         var patience = PatienceMs(slow, isLookedFor, LastWhole.TryGetValue(winInfo.ProcessName, out var whole) ? whole : null);
-        var came = Environment.TickCount64;
-        var reading = new Reading(winInfo, came + patience);
+        var until = Environment.TickCount64 + patience;
+        var reading = new Reading(winInfo, until);
         if (winInfo.IsPrivacyExcluded) return reading;
 
         Reading fresh;
@@ -269,22 +269,22 @@ public sealed class UiTreeInspector
             {
                 // It stops at the next answer. A program that does not even give that in all this time has nothing more to say.
                 other.Reading.GiveUp();
-                if (!other.Asking.Wait((int)Math.Clamp(came + patience - Environment.TickCount64, LastAnswerMs, LookingMs))) return other.Reading.AsFarAsItCame(isLookedFor);
+                if (!other.Asking.Wait((int)Math.Clamp(until - Environment.TickCount64, LastAnswerMs, LookingMs))) return other.Reading.AsFarAsItCame(isLookedFor);
             }
             else
             {
-                if (isLookedFor) other.Reading.GiveUntil(came + patience);
+                if (isLookedFor) other.Reading.GiveUntil(until);
                 if (!IsDone(other.Asking, other.Reading))
                 {
                     // It has had its time and is still busy with its last question. Once that is answered the window can be asked anew, which is worth waiting for, and most of
                     // all when nothing has been told at all.
                     var soFar = other.Reading.AsFarAsItCame(isLookedFor);
-                    if (!isLookedFor || !other.Asking.Wait((int)Math.Clamp(came + patience - Environment.TickCount64, 0, soFar.Elements.Count > 0 ? AtLeastMs : LookingMs))) return soFar;
+                    if (!isLookedFor || !other.Asking.Wait((int)Math.Clamp(until - Environment.TickCount64, 0, soFar.Elements.Count > 0 ? AtLeastMs : LookingMs))) return soFar;
                 }
             }
             StillAsking.TryRemove(KeyValuePair.Create(hWnd, other));
             // It can have begun before what was just done, so the window is asked again, in what is left of the time.
-            patience = Math.Max(Math.Min(AtLeastMs, patience), patience - (int)(Environment.TickCount64 - came));
+            patience = Math.Max(Math.Min(AtLeastMs, patience), (int)(until - Environment.TickCount64));
         }
         reading = fresh;
         fresh.Begin();
@@ -339,23 +339,22 @@ public sealed class UiTreeInspector
     {
         var winInfo = reading.Window;
 
-        // Chromium & Electron Deep-DOM Awakening: poke ALL Chrome_RenderWidgetHostHWND views with WM_GETOBJECT
-        // so Electron apps (Antigravity, VS Code, Cursor, Slack, Notion) and browsers expose full DOM controls & input boxes!
-        if (IsChromiumOrElectronWindow(hWnd, winInfo.ProcessName))
-            TryWakeChromiumAccessibility(hWnd);
-
         try
         {
-            var root = hWnd != nint.Zero
-                ? AutomationElement.FromHandle(hWnd)
-                : AutomationElement.RootElement;
-
             // An open menu is what everybody looks at, and nothing under it can be pressed before it is closed. Last in a long list, or when the time was up, it was never told about.
             var onTop = OnTopOf(hWnd, config, reading);
             lock (reading.Elements) reading.WasOpen.UnionWith(onTop);
             ReadParts(onTop, maxDepth, maxElements, includeNonInteractiveText, reading, isOnTop: true);
             reading.IsMenuOpen = !reading.GoesUnderMenu && onTop.Any(Islands.IsMenuWindow) && reading.Elements.Any(e => e.ControlType == "MenuItem");
             if (reading.IsMenuOpen || reading.IsOnlyMenu) return;
+
+            // Chromium & Electron Deep-DOM Awakening: poke ALL Chrome_RenderWidgetHostHWND views with WM_GETOBJECT
+            // so Electron apps (Antigravity, VS Code, Cursor, Slack, Notion) and browsers expose full DOM controls & input boxes!
+            if (IsChromiumOrElectronWindow(hWnd, winInfo.ProcessName))
+                TryWakeChromiumAccessibility(hWnd);
+            var root = hWnd != nint.Zero
+                ? AutomationElement.FromHandle(hWnd)
+                : AutomationElement.RootElement;
             if (root is not null)
                 Walk(root.GetUpdatedCache(InOneCall), 0, null, maxDepth, maxElements, includeNonInteractiveText, reading);
             ReadParts(Islands.In(hWnd), maxDepth, maxElements, includeNonInteractiveText, reading);
