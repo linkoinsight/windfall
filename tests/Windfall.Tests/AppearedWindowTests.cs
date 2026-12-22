@@ -143,6 +143,15 @@ public sealed class AppearedWindowTests : IDisposable
     public void AMenuIsWaitedFor_AfterWhatIsThereToOpenOne(ActionKind kind, string? keys, bool expected) =>
         Assert.Equal(expected, InputExecutor.OpensMenu(new ActionStep(kind, Keys: keys)));
 
+    [Theory]
+    [InlineData(ActionKind.KeyCombo, null, true)]
+    [InlineData(ActionKind.ClickXy, null, true)]
+    [InlineData(ActionKind.TypeText, "C:\\Temp\n", true)]
+    [InlineData(ActionKind.TypeText, "hej", false)]
+    [InlineData(ActionKind.WaitMs, null, false)]
+    public void ALook_WaitsForWhatCanStillBeGoingOn(ActionKind kind, string? text, bool expected) =>
+        Assert.Equal(expected, InputExecutor.GoesOnAfterwards(new ActionStep(kind, Text: text)));
+
     [Fact]
     public async Task AClickThatOpensATopLevelBorderlessPopup_IsReadAndReadyToPress()
     {

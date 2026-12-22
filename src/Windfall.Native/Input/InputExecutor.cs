@@ -409,6 +409,9 @@ public sealed partial class InputExecutor
             {
                 if (thenLook != ThenLookMode.None)
                 {
+                    // What was done last can still be on its way to the screen. A look that comes too early costs one more turn, and that takes ten times as long.
+                    if (outcomes.LastOrDefault() is { Executed: true } latest && GoesOnAfterwards(request.Steps[^1]))
+                        await ScreenWait.UntilSettledAsync(SettleMs, hasChanged: latest.Verified == true || latest.Kind == ActionKind.Scroll, CheckInterrupted, ct);
                     (appeared, screenshot) = await CaptureThenLookAsync(thenLook, lastWindowHandle, beforeUi, lastOpeningStep, hadWaitAfterOpen, config, ct);
                 }
                 else if (beforeUi is not null && lastOpeningStep is { Kind: ActionKind.OpenUrl })
@@ -1066,6 +1069,16 @@ public sealed partial class InputExecutor
 
         return false;
     }
+
+    private const int SettleMs = 800;
+
+    /// <summary>Whether a program can still be busy with a step when it has been done. What was typed has been read back, and a wait has been waited.</summary>
+    internal static bool GoesOnAfterwards(ActionStep step) => step.Kind switch
+    {
+        ActionKind.WaitMs or ActionKind.WaitUiChange or ActionKind.HoverId or ActionKind.HoverXy => false,
+        ActionKind.TypeText or ActionKind.SetValueOrType => RiskPolicyEngine.EndsWithEnter(step.EffectiveText),
+        _ => true
+    };
 
     /// <summary>Whether the step is there to bring up a menu.</summary>
     internal static bool OpensMenu(ActionStep step) =>

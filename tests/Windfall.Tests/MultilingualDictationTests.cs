@@ -268,7 +268,9 @@ public sealed class MultilingualDictationTests
         {
             var registry = new ElementRegistry();
             var inspector = new UiTreeInspector(registry);
+            // The first time anybody asks in a process, Windows can need longer than anybody waits.
             var snap = inspector.InspectWindow(handle, new WindfallConfig());
+            for (var again = 0; again < 5 && snap.RanOutOfTime; again++) snap = inspector.InspectWindow(handle, new WindfallConfig());
             var draftNode = snap.Elements.Single(e => e.Name == "Draft");
             var chatNode = snap.Elements.Single(e => e.Name == "Chat");
 
