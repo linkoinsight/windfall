@@ -82,19 +82,11 @@ public sealed class V071ImprovementsTests
     }
 
     [Fact]
-    public void AssistantPromptAndMcpSchema_IncludeRunBoxLimitAndCompletionCheck()
+    public void WhatAssistantsAreTold_HoldsNoRecipesForSingleTasks()
     {
-        Assert.Contains("259", AssistantPrompt.Rules, StringComparison.Ordinal);
-        Assert.Contains("Win+R", AssistantPrompt.Rules, StringComparison.Ordinal);
-        Assert.Contains("every part", AssistantPrompt.Rules, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("eyeball-count", AssistantPrompt.Rules, StringComparison.OrdinalIgnoreCase);
-
-        var tools = McpStdioServer.BuildToolSchemas();
-        var batch = tools.Select(n => n!.AsObject())
-            .Single(o => o["name"]?.GetValue<string>() == "desktop_act_batch");
-        var desc = batch["description"]!.GetValue<string>();
-        Assert.Contains("259", desc, StringComparison.Ordinal);
-        Assert.Contains("every part", desc, StringComparison.OrdinalIgnoreCase);
+        // 0.7.1 told them about the length of the Run box and how to count in a text, after two tasks of a test had gone wrong. What goes wrong is to be told by the outcome when it happens.
+        var told = AssistantPrompt.Rules + McpStdioServer.Instructions + McpStdioServer.BuildToolSchemas().ToJsonString();
+        foreach (var recipe in new[] { "259", "eyeball", "Run box", "PowerShell" }) Assert.DoesNotContain(recipe, told, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

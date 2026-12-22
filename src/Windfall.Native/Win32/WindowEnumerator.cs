@@ -33,7 +33,7 @@ public static class WindowEnumerator
                 return true;
 
             var title = GetWindowTitle(hWnd);
-            if (string.IsNullOrWhiteSpace(title))
+            if (string.IsNullOrWhiteSpace(title) || IsDesktop(hWnd))
                 return true;
 
             var bounds = GetAccurateWindowBounds(hWnd);
@@ -148,6 +148,28 @@ public static class WindowEnumerator
     /// </summary>
     public static void EarnTheFront() =>
         NativeMethods.SendInput(1, [new NativeMethods.INPUT { Type = NativeMethods.INPUT_MOUSE }], System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.INPUT>());
+
+    /// <summary>The question a program has open, which keeps the window behind it switched off until it has been answered. Zero when there is none.</summary>
+    public static nint QuestionOver(nint hWnd)
+    {
+        if (hWnd == nint.Zero || NativeMethods.IsWindowEnabled(hWnd)) return nint.Zero;
+        var question = NativeMethods.GetWindow(hWnd, NativeMethods.GW_ENABLEDPOPUP);
+        return question != hWnd && question != nint.Zero && NativeMethods.IsWindowVisible(question) ? question : nint.Zero;
+    }
+
+    /// <summary>The desktop itself. It is a window of Explorer's, but nobody who asks for Explorer means that.</summary>
+    public static bool IsDesktop(nint hWnd)
+    {
+        var name = new StringBuilder(32);
+        return NativeMethods.GetClassName(hWnd, name, name.Capacity) > 0 && name.ToString() is "Progman" or "WorkerW";
+    }
+
+    /// <summary>Goes to a window as Alt+Tab does, for when Windows would not put it in front. It is neither made smaller nor put away: some programs do not come back from that.</summary>
+    public static void SwitchTo(nint hWnd)
+    {
+        EarnTheFront();
+        NativeMethods.SwitchToThisWindow(hWnd, true);
+    }
 
     public static bool FocusWindow(nint hWnd)
     {

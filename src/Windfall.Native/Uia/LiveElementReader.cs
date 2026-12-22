@@ -136,7 +136,8 @@ public static class LiveElementReader
 
     public static UiElementNode ReadNode(AutomationElement element, int id = 0)
     {
-        var c = element.Current;
+        var told = element.GetUpdatedCache(UiTreeInspector.InOneCall);
+        var c = told.Cached;
         return new UiElementNode(
             Id: id,
             ControlType: UiTreeInspector.NormalizeControlType(c.ControlType),
@@ -152,7 +153,7 @@ public static class LiveElementReader
             ParentId: null,
             // An item that only opens the menu next to it does nothing more, whatever it is called ("Send to").
             Capabilities: c.ControlType == ControlType.MenuItem && OpensMenu(element) ? UiaCapabilities.ExpandCollapse
-                : (c.ControlType == ControlType.Button || c.ControlType == ControlType.CheckBox) && element.TryGetCurrentPattern(TogglePattern.Pattern, out _) ? UiaCapabilities.Toggle
+                : (c.ControlType == ControlType.Button || c.ControlType == ControlType.CheckBox) && told.GetCachedPropertyValue(AutomationElement.IsTogglePatternAvailableProperty) is true ? UiaCapabilities.Toggle
                 : UiaCapabilities.None);
     }
 
@@ -171,6 +172,10 @@ public static class LiveElementReader
             return null;
         }
     }
+
+    /// <summary>The same, for a control that came with <see cref="UiTreeInspector.InOneCall"/>, without asking again.</summary>
+    internal static string? ToldKey(AutomationElement told) =>
+        told.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty) is int[] { Length: > 0 } id ? string.Join('.', id) : RuntimeKey(told);
 
     /// <summary>The text in a field, or null when the control does not show its text to other programs. Never read from a password field.</summary>
     /// <param name="max">At most this many characters; a longer text comes back cut, with <paramref name="cut"/> set.</param>
@@ -312,16 +317,25 @@ public static class LiveElementReader
         return false;
     }
 
+    private static readonly CacheRequest WhichWindow = OnlyTheWindow();
+
+    private static CacheRequest OnlyTheWindow()
+    {
+        var one = new CacheRequest();
+        one.Add(AutomationElement.NativeWindowHandleProperty);
+        return one;
+    }
+
     public static nint TopWindowOf(AutomationElement element)
     {
         try
         {
-            var current = element;
+            var current = element.GetUpdatedCache(WhichWindow);
             for (var i = 0; i < 40 && current is not null; i++)
             {
-                var hWnd = current.Current.NativeWindowHandle;
+                var hWnd = current.Cached.NativeWindowHandle;
                 if (hWnd != 0) return NativeMethods.GetAncestor(new nint(hWnd), NativeMethods.GA_ROOT);
-                current = TreeWalker.RawViewWalker.GetParent(current);
+                current = TreeWalker.RawViewWalker.GetParent(current, WhichWindow);
             }
         }
         catch

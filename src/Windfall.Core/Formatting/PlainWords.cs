@@ -162,6 +162,7 @@ public static partial class PlainWords
     {
         const string appsFolder = @"shell:AppsFolder\";
         if (string.IsNullOrWhiteSpace(step.AppOrTitle)) return step.TargetName ?? fallback;
+        if (!string.IsNullOrWhiteSpace(step.InStartMenu)) return step.InStartMenu;
         if (!step.AppOrTitle.StartsWith(appsFolder, StringComparison.OrdinalIgnoreCase)) return step.AppOrTitle;
         var address = step.AppOrTitle.Split('\\')[^1];
         // "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App" is how Windows writes a program from its store.

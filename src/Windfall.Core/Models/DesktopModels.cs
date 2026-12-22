@@ -79,13 +79,15 @@ public sealed record UiElementNode(
     int? ParentId,
     UiaCapabilities Capabilities = UiaCapabilities.None);
 
+/// <param name="RanOutOfTime">The program was so slow to tell about its controls that only some of them are here.</param>
 public sealed record UiTreeSnapshot(
     long SnapshotId,
     DateTimeOffset CapturedAtUtc,
     WindowInfo TargetWindow,
     IReadOnlyList<UiElementNode> Elements,
     int TotalVisited,
-    bool Truncated);
+    bool Truncated,
+    bool RanOutOfTime = false);
 
 public sealed record FocusedInputInfo(
     string ControlType,
@@ -202,6 +204,10 @@ public sealed record ActionStep(
     // 2 to 64 screen coordinates for DrawPath (smooth multi-point stroke or shape).
     IReadOnlyList<ScreenPoint>? Points = null)
 {
+    /// <summary>What the Start menu calls the program. Only Windfall itself finds that out: whoever asks cannot give a program another name.</summary>
+    [JsonIgnore]
+    public string? InStartMenu { get; init; }
+
     [JsonIgnore]
     public string EffectiveText => Text ?? Value ?? Url ?? string.Empty;
 }

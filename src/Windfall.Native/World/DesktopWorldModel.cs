@@ -60,8 +60,19 @@ public sealed class DesktopWorldModel : IDisposable
 
     public WorldSnapshot ForceRefreshNow()
     {
-        RefreshSnapshotSafe();
+        // One that is being made already may have begun before what was just done.
+        for (var i = 0; i < 150 && !RefreshSnapshotSafe(); i++) Thread.Sleep(20);
         return _current;
+    }
+
+    /// <summary>The world as it is now. Windows does not tell of everything that happens in a window, so what is more than a moment old is read again.</summary>
+    public WorldSnapshot Fresh(bool force = false)
+    {
+        if (force) return ForceRefreshNow();
+        // One that is being made already is as fresh as one that is begun now.
+        for (var i = 0; i < 150 && Volatile.Read(ref _refreshRunning) == 1; i++) Thread.Sleep(20);
+        var now = _current;
+        return now.ActiveWindow is null || DateTimeOffset.UtcNow - now.CapturedAtUtc > TimeSpan.FromSeconds(1) ? ForceRefreshNow() : now;
     }
 
     private void ScheduleDebouncedRefresh(int delayMs = 85)
@@ -74,10 +85,11 @@ public sealed class DesktopWorldModel : IDisposable
         catch { }
     }
 
-    private void RefreshSnapshotSafe()
+    /// <returns>False when one was being made already.</returns>
+    private bool RefreshSnapshotSafe()
     {
-        if (_disposed || Interlocked.Exchange(ref _refreshRunning, 1) == 1)
-            return;
+        if (_disposed) return true;
+        if (Interlocked.Exchange(ref _refreshRunning, 1) == 1) return false;
 
         try
         {
@@ -92,8 +104,10 @@ public sealed class DesktopWorldModel : IDisposable
                 tree = _inspector.InspectWindow(active.Handle, cfg, maxDepth: 20, maxElements: 220);
             }
 
-            var selected = UiTreeInspector.TryReadSelectedTextSafe(cfg);
-            var focusedInput = UiTreeInspector.TryReadFocusedInputSafe(cfg);
+            // A program that is still busy with the last question is not asked two more.
+            var isBusy = tree is { RanOutOfTime: true };
+            var selected = isBusy ? null : UiTreeInspector.TryReadSelectedTextSafe(cfg);
+            var focusedInput = isBusy ? null : UiTreeInspector.TryReadFocusedInputSafe(cfg);
             var hotwords = BuildDynamicHotwords(visible, tree);
 
             var snap = new WorldSnapshot(
@@ -116,6 +130,7 @@ public sealed class DesktopWorldModel : IDisposable
         {
             Interlocked.Exchange(ref _refreshRunning, 0);
         }
+        return true;
     }
 
     private static IReadOnlyList<string> BuildDynamicHotwords(

@@ -20,6 +20,7 @@ public static class UiTreeFormatter
 
         foreach (var el in snapshot.Elements)
             AppendElement(sb, el);
+        if (snapshot.RanOutOfTime) sb.AppendLine(TooSlow);
 
         return sb.ToString();
     }
@@ -30,7 +31,7 @@ public static class UiTreeFormatter
         var sb = new StringBuilder(1024);
         var w = snapshot.TargetWindow;
         sb.AppendLine($"New window: \"{Truncate(w.Title, 200)}\" | proc={Truncate(w.ProcessName, 80)} | hwnd={w.Handle} | bounds=({w.Bounds.X},{w.Bounds.Y},{w.Bounds.Width}x{w.Bounds.Height}) | elevated={w.IsElevated}");
-        AppendElements(sb, snapshot.Elements, maxElements, snapshot.Truncated);
+        AppendElements(sb, snapshot.Elements, maxElements, snapshot.Truncated, snapshot.RanOutOfTime);
         return sb.ToString().TrimEnd();
     }
 
@@ -49,18 +50,22 @@ public static class UiTreeFormatter
         var sb = new StringBuilder(1536);
         var w = snapshot.TargetWindow;
         sb.AppendLine($"{header}: \"{Truncate(w.Title, 200)}\" | proc={Truncate(w.ProcessName, 80)} | hwnd={w.Handle} | bounds=({w.Bounds.X},{w.Bounds.Y},{w.Bounds.Width}x{w.Bounds.Height}) | elevated={w.IsElevated}");
-        AppendElements(sb, snapshot.Elements, maxElements, snapshot.Truncated);
+        AppendElements(sb, snapshot.Elements, maxElements, snapshot.Truncated, snapshot.RanOutOfTime);
         return sb.ToString().TrimEnd();
     }
 
-    private static void AppendElements(StringBuilder sb, IReadOnlyList<UiElementNode> elements, int maxElements, bool truncated)
+    internal const string TooSlow = "... (this program is slow to tell about its controls, so only some of them are here. Look at a picture for the rest, and click by x and y with targetName.)";
+
+    private static void AppendElements(StringBuilder sb, IReadOnlyList<UiElementNode> elements, int maxElements, bool truncated, bool ranOutOfTime = false)
     {
         var shown = Math.Min(elements.Count, maxElements);
         for (var i = 0; i < shown; i++)
             AppendElement(sb, elements[i]);
 
         var omitted = elements.Count - shown;
-        if (omitted > 0)
+        if (ranOutOfTime)
+            sb.AppendLine(TooSlow);
+        else if (omitted > 0)
             sb.AppendLine($"... (+{omitted} more controls; call desktop_inspect to read all)");
         else if (truncated)
             sb.AppendLine("... (more controls exist; call desktop_inspect to read all)");

@@ -6,6 +6,7 @@ using System.Windows.Automation;
 using Windfall.Core.Audit;
 using Windfall.Core.FastPath;
 using Windfall.Core.Formatting;
+using Windfall.Core.Languages;
 using Windfall.Core.Macros;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
@@ -112,6 +113,9 @@ public sealed partial class InputExecutor
         CancellationToken ct)
     {
         var batchClock = Stopwatch.StartNew();
+        // Before anything is judged, so that what is judged is what is done.
+        var menu = InstalledPrograms?.Invoke();
+        request = request with { Steps = OneShortcutAtATime([.. request.Steps.Select(s => AsInStartMenu(s, menu?.Offered, menu?.All))]) };
 
         if (_guard.IsEmergencyStopped)
         {
@@ -807,6 +811,37 @@ public sealed partial class InputExecutor
             : step with { Kind = ActionKind.TypeText, Text = keys, Keys = null };
     }
 
+    /// <summary>A program by the name people see, "LibreOffice Calc" or "Paint", as the Start menu knows it. Windows itself starts programs only by the names of their files.</summary>
+    /// <param name="all">All of the menu, with what is not offered by name, such as uninstallers.</param>
+    internal static ActionStep AsInStartMenu(ActionStep step, IReadOnlyList<KnownApp>? apps, IReadOnlyList<KnownApp>? all = null)
+    {
+        if (step.Kind is not (ActionKind.LaunchApp or ActionKind.OpenOrFocusApp) || step.AppOrTitle?.Trim() is not { Length: > 1 } name) return step;
+        // Asked for by its address, it still is what the menu calls it.
+        if ((all ?? apps)?.FirstOrDefault(a => a.Address.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } there) return step with { InStartMenu = there.Name };
+        if (name.IndexOfAny([':', '\\', '/', '"']) >= 0) return step;
+        return KnownApp.Find(name, apps) is { } app && (name.Contains(' ') || Letters.Fold(name) == Letters.Fold(app.Name))
+            ? step with { AppOrTitle = app.Address, TargetName = string.IsNullOrWhiteSpace(step.TargetName) ? app.Name : step.TargetName, InStartMenu = app.Name }
+            : step;
+    }
+
+    /// <summary>"Ctrl+K Ctrl+T" is two shortcuts, one after the other, and "Alt+H B" the way to a button on a ribbon. Each is judged and pressed by itself.</summary>
+    internal static IReadOnlyList<ActionStep> OneShortcutAtATime(IReadOnlyList<ActionStep> steps) =>
+        steps.Any(s => InTurn(s) is not null) ? [.. steps.SelectMany(s => InTurn(s) is { } keys ? keys.Select(k => s with { Keys = k }) : [s])] : steps;
+
+    private static string[]? InTurn(ActionStep step)
+    {
+        if (step.Kind != ActionKind.KeyCombo || step.Keys is not { } keys || !keys.Contains('+')) return null;
+        var parts = AroundPlus().Replace(keys.Trim(), "+").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(p => p.Length > 1 && p.EndsWith(',') && p[^2] != '+' ? p[..^1] : p).ToArray();
+        return parts.Length is >= 2 and <= 5 && parts[0].Contains('+') && parts.All(IsWhole) ? parts : null;
+
+        // One key, with or without others held down. A piece of a shortcut that was written in an unusual way is not taken for one of its own.
+        static bool IsWhole(string part) => UnknownKey(part) is null && RiskPolicyEngine.IsOneKey(part) && RiskPolicyEngine.KeyParts(part).Any(k => !IsModifier(ParseVirtualKey(k)));
+    }
+
+    [GeneratedRegex(@"(?<=\w)\s*\+\s*(?=\S)")]
+    private static partial Regex AroundPlus();
+
     /// <summary>The step as a saved routine should remember it: by what the control is called.</summary>
     private static ActionStep Recordable(ActionStep step, Target target)
     {
@@ -1155,11 +1190,23 @@ public sealed partial class InputExecutor
         if (hwnd == 0)
             return (null, null);
 
-        if (mode == ThenLookMode.Screenshot)
+        if (mode == ThenLookMode.Screenshot) return (null, TakePicture());
+
+        var includeText = mode == ThenLookMode.Text;
+        var waitIfSparse = lastOpeningStep is not null && MaySwitchWindow(lastOpeningStep);
+        var snap = await InspectAfterTransitionAsync(hwnd, includeText, waitIfSparse, config, ct);
+        if (snap is null || snap.TargetWindow.IsPrivacyExcluded)
+            return (null, null);
+
+        var text = UiTreeFormatter.FormatWindowControls(snap, maxElements: includeText ? 120 : 60);
+        // What the program was too slow to tell can be seen instead, without another turn.
+        return (text, snap.RanOutOfTime ? TakePicture() : null);
+
+        ScreenshotResult? TakePicture()
         {
             var capture = ScreenshotRunner ?? (_capturer is not null ? _capturer.Capture : null);
             if (capture is null)
-                return (null, null);
+                return null;
 
             ScreenshotResult shot;
             try
@@ -1175,22 +1222,11 @@ public sealed partial class InputExecutor
             catch (Exception ex) when (ex is ExternalException or InvalidOperationException or ArgumentException)
             {
                 // Non-interactive desktop or UAC transition: never fail an already-executed batch.
-                return (null, null);
+                return null;
             }
 
-            if (shot.TargetWindow is { IsPrivacyExcluded: true } || (shot.TargetWindow is not null && IsOwnWindow?.Invoke(shot.TargetWindow) == true))
-                return (null, null);
-            return (null, shot);
+            return shot.TargetWindow is { IsPrivacyExcluded: true } || (shot.TargetWindow is not null && IsOwnWindow?.Invoke(shot.TargetWindow) == true) ? null : shot;
         }
-
-        var includeText = mode == ThenLookMode.Text;
-        var waitIfSparse = lastOpeningStep is not null && MaySwitchWindow(lastOpeningStep);
-        var snap = await InspectAfterTransitionAsync(hwnd, includeText, waitIfSparse, config, ct);
-        if (snap is null || snap.TargetWindow.IsPrivacyExcluded)
-            return (null, null);
-
-        var text = UiTreeFormatter.FormatWindowControls(snap, maxElements: includeText ? 120 : 60);
-        return (text, null);
     }
 
     /// <summary>
@@ -1806,7 +1842,10 @@ public sealed partial class InputExecutor
         if (command.IndexOfAny(['\n', '\r']) >= 0) return Not("invalid_args", "Nothing typed: the Run box takes one line.");
         if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
         if (NativeMethods.GetForegroundWindow() != box) return Not("wrong_window", "Nothing typed: another window came in front of the Run box.");
-        if (command.Length > 0 && !RunBox.Write(box, command)) return Not("text_not_seen", "The text does not show in the Run box. Look at it before trying again.");
+        if (command.Length > 0 && !RunBox.Write(box, command))
+            return RunBox.Read(box)?.Text is { Length: > 0 } took && took.Length < command.Length && command.StartsWith(took, StringComparison.Ordinal)
+                ? Not("cut_short", $"The Run box took only the first {took.Length} of {command.Length} characters, and nothing was started. This has to be done somewhere else.")
+                : Not("text_not_seen", "The text does not show in the Run box. Look at it before trying again.");
         if (step.EffectiveText.IndexOfAny(['\n', '\r']) < 0) return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"The Run box now holds \"{command}\". Press Enter to start it.", null, true);
 
         if (command.Length == 0 && RunBox.Read(box)?.Text != before.Text) return Not("not_the_same", "Enter was not pressed: the Run box holds something else now.");
@@ -1931,6 +1970,7 @@ public sealed partial class InputExecutor
         const int readLimit = 20000;
         var cutBefore = false;
         var before = field is null ? null : LiveElementReader.ReadText(field.Handle, readLimit, out cutBefore);
+        var look = before is null ? null : ScreenWait.Look.Now();
 
         bool? Arrived()
         {
@@ -1947,12 +1987,47 @@ public sealed partial class InputExecutor
 
         if (readable) await WaitForAsync(() => Arrived() == true, 500, ct);
         var where = field is { Node.Name.Length: > 0 } ? $"'{field.Node.Name}'" : $"'{target.Window?.Title}'";
-        return Arrived() switch
+        var arrived = Arrived();
+        if (arrived == null && readable && Held() is int took)
+        {
+            // A slow program may still be taking the text in.
+            await Task.Delay(350, ct);
+            arrived = Arrived();
+            if (arrived == null && Held() == took) return new ActionStepOutcome(index, step.Kind, false, false, false, "cut_short", $"Only the first {took} of {text.Length} characters are in {where}: it takes no more.", targetEl?.Bounds, false);
+        }
+        if (arrived == false && look is not null)
+        {
+            // Some programs tell about another field than the one the text went to, or tell nothing of what is in it. The field that has the keyboard now is asked, and then the screen.
+            // Only in the same window: when another one has come in front, the text is not where it was meant to be.
+            var now = ScreenWait.Look.Now();
+            if (now.Front == look.Front && now.Front != nint.Zero && WindowEnumerator.GetWindowInfo(now.Front, config) is { IsPrivacyExcluded: false })
+            {
+                if (LiveElementReader.Focused(400) is { } other && other.TopWindow == now.Front && !RiskPolicyEngine.IsPasswordTarget(other.Node) &&
+                    LiveElementReader.ReadText(other.Handle, readLimit, out _) is { } there && Squeeze(there).Contains(Squeeze(text), StringComparison.Ordinal))
+                    (arrived, where) = (true, other.Node.Name.Length > 0 ? $"'{other.Node.Name}'" : where);
+                else if (now.DiffersFrom(look))
+                    arrived = null;
+            }
+        }
+        return arrived switch
         {
             true => new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Typed {text.Length} characters in {where} and read them back.", targetEl?.Bounds, true),
             false => new ActionStepOutcome(index, step.Kind, false, false, false, "text_not_seen", $"Typed in {where}, but the text does not show there. Look at the window before trying again.", targetEl?.Bounds, false),
             null => new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Typed {text.Length} characters in {where}; this program does not show its text, so it was not read back.", targetEl?.Bounds)
         };
+
+        // Of a long document only the beginning is read, and that is not the field being full.
+        int? Held() => LiveElementReader.ReadText(field!.Handle, readLimit, out var cut) is { } now && !cut && !cutBefore ? HeldOnlyTheStart(before!, now, text) : null;
+    }
+
+    /// <returns>How many characters a field that is full took, or null when that is not what happened.</returns>
+    internal static int? HeldOnlyTheStart(string before, string? now, string typed)
+    {
+        // Enter at the end sends the text away or is not shown.
+        typed = typed.TrimEnd();
+        if (now is null || now.Length <= before.Length || !now.StartsWith(before, StringComparison.Ordinal)) return null;
+        var took = now[before.Length..].TrimEnd();
+        return took.Length > 0 && took.Length < typed.Length && typed.StartsWith(took, StringComparison.Ordinal) ? took.Length : null;
     }
 
     /// <returns>Null when the keyboard is in the field, otherwise why nothing may be typed.</returns>
@@ -2019,12 +2094,37 @@ public sealed partial class InputExecutor
 
     private static async Task<ActionStepOutcome> FocusAndCheckAsync(int index, ActionKind kind, nint hWnd, string status, WindfallConfig config, CancellationToken ct)
     {
+        ActionStepOutcome InFront() => new(index, kind, true, false, false, status, $"'{WindowEnumerator.GetTitleToTell(hWnd, config)}' is in front.", null, true);
+
         WindowEnumerator.FocusWindow(hWnd);
-        var title = WindowEnumerator.GetTitleToTell(hWnd, config);
-        return await WaitUntilForegroundAsync(hWnd, 400, ct)
-            ? new ActionStepOutcome(index, kind, true, false, false, status, $"'{title}' is in front.", null, true)
-            : new ActionStepOutcome(index, kind, false, false, false, "focus_failed", $"'{title}' is open but Windows did not let it come to the front.", null, false);
+        if (await WaitUntilForegroundAsync(hWnd, 400, ct)) return InFront();
+
+        // While a question is open, the window behind it cannot be used, and what was meant for it would land in the question.
+        if (WindowEnumerator.QuestionOver(hWnd) is var question && question != nint.Zero)
+        {
+            if (WindowEnumerator.GetWindowInfo(question, config) is { IsPrivacyExcluded: false })
+            {
+                WindowEnumerator.FocusWindow(question);
+                await WaitUntilForegroundAsync(question, 400, ct);
+            }
+            return new ActionStepOutcome(index, kind, false, false, false, "question_open",
+                $"'{WindowEnumerator.GetTitleToTell(hWnd, config)}' is open, but its question '{WindowEnumerator.GetTitleToTell(question, config)}' has to be answered or closed first.", null, false);
+        }
+
+        if (HoldsTheFront(config) is not { } holder)
+        {
+            WindowEnumerator.SwitchTo(hWnd);
+            if (await WaitUntilForegroundAsync(hWnd, 500, ct)) return InFront();
+            holder = "Windows did not let it come to the front.";
+        }
+        return new ActionStepOutcome(index, kind, false, false, false, "focus_failed", $"'{WindowEnumerator.GetTitleToTell(hWnd, config)}' is open, but {char.ToLowerInvariant(holder[0])}{holder[1..]}", null, false);
     }
+
+    /// <summary>Why nothing gets through right now: what runs as administrator takes no input from other programs, and as long as it is in front, neither does Windows.</summary>
+    private static string? HoldsTheFront(WindfallConfig? config = null) =>
+        !IsCurrentProcessElevated() && WindowEnumerator.GetForegroundWindowInfo(config ?? new WindfallConfig()) is { IsElevated: true } front
+            ? $"A program that runs as administrator is in front{(config is null || front.IsPrivacyExcluded ? "" : $" ('{front.Title}')")}, and Windows lets nobody but the user use the computer until it is closed or put away."
+            : null;
 
     /// <summary>
     /// A browser's own page, such as edge://settings. Windows does not know such an address and the browser does not take it from another program, so it is typed in the
@@ -2127,7 +2227,23 @@ public sealed partial class InputExecutor
         return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Opened {finalUrl}", null, shown ? true : null);
     }
 
-    private static async Task<ActionStepOutcome> LaunchAsync(int index, ActionStep step, bool hasFollowUp, WindfallConfig config, CancellationToken ct)
+    /// <summary>The programs in the Start menu, so that one can be started by the name people see, and all that is in it, so that each is judged by what it is.</summary>
+    public Func<(IReadOnlyList<KnownApp> Offered, IReadOnlyList<KnownApp> All)>? InstalledPrograms { get; set; }
+
+    /// <returns>Null when it was started, otherwise why not.</returns>
+    private static Task<string?> StartAsync(string program) =>
+        Task.Run(() =>
+        {
+            try
+            {
+                WindowEnumerator.EarnTheFront();
+                using var started = Process.Start(new ProcessStartInfo { FileName = program, UseShellExecute = true });
+                return null;
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException) { return ex.Message; }
+        });
+
+    private async Task<ActionStepOutcome> LaunchAsync(int index, ActionStep step, bool hasFollowUp, WindfallConfig config, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(step.AppOrTitle))
             return new ActionStepOutcome(index, step.Kind, false, false, false, "invalid_args", "AppOrTitle is required.");
@@ -2135,25 +2251,31 @@ public sealed partial class InputExecutor
         var known = WindowEnumerator.ListVisibleWindows(config).Select(w => w.Handle).ToHashSet();
         var previous = NativeMethods.GetForegroundWindow();
         var sw = Stopwatch.StartNew();
-        try
-        {
-            WindowEnumerator.EarnTheFront();
-            Process.Start(new ProcessStartInfo { FileName = step.AppOrTitle, UseShellExecute = true });
-        }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException)
-        {
-            return new ActionStepOutcome(index, step.Kind, false, false, false, "launch_failed", $"Could not start {step.AppOrTitle}: {ex.Message}");
-        }
+        // Windows can take most of a minute to say that it does not know a name, and stands still for as long as it asks the user about an administrator.
+        var called = step.InStartMenu ?? step.AppOrTitle;
+        var starting = StartAsync(step.AppOrTitle);
+        await WaitForAsync(() => starting.IsCompleted || CheckInterrupted(), 8000, ct);
+        if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
+        if (starting.IsCompleted && await starting is { } unknown)
+            return new ActionStepOutcome(index, step.Kind, false, false, false, "launch_failed", $"Could not start {called}: {unknown}");
 
         // Steps that follow are meant for the new window; give a slow program time to show it. A program that
         // was already running may show a window it had open before.
         var maxWait = Math.Clamp(step.TimeoutMs ?? (hasFollowUp ? 6000 : 1400), 150, 10000);
-        var opened = await WaitForAsync(() =>
+        var opened = false;
+        await WaitForAsync(() => CheckInterrupted() || starting is { IsCompletedSuccessfully: true, Result: not null } || (opened = HasOpened()), maxWait, ct);
+        if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
+        if (starting.IsCompleted && await starting is { } failed)
+            return new ActionStepOutcome(index, step.Kind, false, false, false, "launch_failed", $"Could not start {called}: {failed}");
+
+        bool HasOpened()
         {
+            // As long as Windows has not started it, a window that comes in front is another one.
+            if (!starting.IsCompleted) return false;
             var fg = NativeMethods.GetForegroundWindow();
             if (fg == nint.Zero || fg == previous || WindowEnumerator.GetWindowTitle(fg).Length == 0) return false;
             return !known.Contains(fg.ToInt64()) || BelongsTo(fg, step.AppOrTitle) || (step.TargetName is { Length: > 2 } name && WholeWords(WindowEnumerator.GetWindowTitle(fg), name));
-        }, maxWait, ct);
+        }
 
         if (opened)
         {
@@ -2162,9 +2284,12 @@ public sealed partial class InputExecutor
                 $"'{WindowEnumerator.GetTitleToTell(NativeMethods.GetForegroundWindow(), config)}' opened in {sw.ElapsedMilliseconds} ms.", null, true);
         }
 
+        if (!starting.IsCompleted)
+            return new ActionStepOutcome(index, step.Kind, false, false, false, "launch_pending", $"Windows has not started {called} after {sw.ElapsedMilliseconds} ms and may be asking the user about it. Look at the screen before trying again.", null, false);
+
         // Going on would type into whatever window happens to be in front.
         return new ActionStepOutcome(index, step.Kind, !hasFollowUp, false, false, "window_not_seen",
-            $"Started {step.AppOrTitle}, but no new window has come to the front after {sw.ElapsedMilliseconds} ms.", null, false);
+            $"Started {called}, but no new window has come to the front after {sw.ElapsedMilliseconds} ms.", null, false);
     }
 
     private static bool BelongsTo(nint hWnd, string app)
@@ -2185,7 +2310,7 @@ public sealed partial class InputExecutor
     }
 
     private static ActionStepOutcome InputBlocked(int index, ActionKind kind) =>
-        new(index, kind, false, false, false, "input_blocked", "Windows did not accept the input.");
+        new(index, kind, false, false, false, "input_blocked", HoldsTheFront() ?? "Windows did not accept the input.");
 
     private static nint FindTargetWindowHandle(long? explicitHandle, string? appOrTitle, WindfallConfig config)
     {

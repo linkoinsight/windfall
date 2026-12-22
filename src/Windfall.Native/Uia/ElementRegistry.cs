@@ -83,7 +83,8 @@ public sealed class ElementRegistry
         IReadOnlyDictionary<int, AutomationElement>? liveHandles,
         int totalVisited,
         bool truncated,
-        IReadOnlyDictionary<int, string> runtimeKeys)
+        IReadOnlyDictionary<int, string> runtimeKeys,
+        bool ranOutOfTime = false)
     {
         lock (_gate)
         {
@@ -126,7 +127,8 @@ public sealed class ElementRegistry
                 TargetWindow: window,
                 Elements: result,
                 TotalVisited: totalVisited,
-                Truncated: truncated);
+                Truncated: truncated,
+                RanOutOfTime: ranOutOfTime);
             _latestSnapshot = snap;
             return snap;
         }

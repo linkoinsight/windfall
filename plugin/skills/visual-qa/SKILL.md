@@ -1,16 +1,12 @@
 ---
 name: visual-qa
-description: Closed-loop Windows UI testing and visual QA workflow: build, launch, inspect UIA tree, verify layout via cropped screenshots, exercise flows via batched actions, and fix visual or functional defects.
+description: Try out a Windows program or a page the way a user would, with Windfall, and mend what is wrong. Build, start, look, use it, repair, and look again.
 ---
 
-# Windfall Closed-Loop Visual QA
+# Trying out a program with Windfall
 
-Use this skill when building or debugging a desktop app or local web UI on Windows and the user wants visual verification or automated interactive testing.
-
-## Procedure
-
-1. **Build & launch** the application under test.
-2. **Focus & inspect:** Call `desktop_list_windows` to find the app HWND, `desktop_act_batch` with `FocusWindow`, then `desktop_inspect` to verify accessible labels, enabled states, and bounding boxes.
-3. **Visual check:** Call `desktop_screenshot` (`scope: "active_window"`, `annotateSetOfMark: true`) to check alignment, clipping, contrast, and DPI scaling.
-4. **Exercise interactions:** Run a compact `desktop_act_batch` sequence ending with `WaitUiChange`, then re-inspect to assert state transitions.
-5. **Fix & re-verify:** If defects appear, edit the source code, rebuild, and re-run steps 2-4 until clean.
+1. **Build and start** what is to be tried.
+2. **Read it:** `desktop_act_batch` with `OpenOrFocusApp`, then `desktop_get_world`. Does every control have a name that says what it does? Is what should be possible switched on?
+3. **Look at it:** `desktop_screenshot` with `annotateSetOfMark: false`. Is anything cut off, on top of something else, hard to read or out of line? Try a small window, a large one, and dark mode.
+4. **Use it** as somebody who has never seen it: the main thing it is for, from beginning to end, with `desktop_act_batch`. Then what goes wrong for people: nothing filled in, too long a text, the same button twice, closing in the middle.
+5. **Repair, build and do the same again.** Compare the pictures from before and after. Say what was tried, what it showed, and what was not tried.

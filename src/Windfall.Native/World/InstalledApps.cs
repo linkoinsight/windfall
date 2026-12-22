@@ -10,23 +10,33 @@ public sealed class InstalledApps : IDisposable
     private static readonly TimeSpan RefreshEvery = TimeSpan.FromMinutes(5);
     private readonly Timer _timer;
     private volatile IReadOnlyList<KnownApp> _current = [];
+    private volatile IReadOnlyList<KnownApp> _all = [];
 
     public InstalledApps() => _timer = new Timer(_ => Refresh(), null, TimeSpan.Zero, RefreshEvery);
 
     public IReadOnlyList<KnownApp> Current => _current;
 
+    /// <summary>All of the Start menu, also what is never offered: it tells what a program that somebody asks for really is.</summary>
+    public IReadOnlyList<KnownApp> All => _all;
+
     private void Refresh()
     {
         var reader = new Thread(() =>
         {
-            try { if (Read() is { Count: > 0 } apps) _current = apps; }
+            try { if (ReadAll() is { Count: > 0 } all) (_all, _current) = (all, Offered(all)); }
             catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidOperationException) { /* Explorer is starting or restarting; the next round gets it. */ }
         }) { IsBackground = true, Name = "Windfall programs" };
         reader.SetApartmentState(ApartmentState.STA);
         reader.Start();
     }
 
-    internal static IReadOnlyList<KnownApp> Read()
+    internal static IReadOnlyList<KnownApp> Read() => Offered(ReadAll());
+
+    // Uninstallers, manuals and web links sit in the same menu.
+    private static IReadOnlyList<KnownApp> Offered(IReadOnlyList<KnownApp> all) =>
+        [.. all.Where(a => !a.Id.Contains("://") && RiskLexicon.MatchLabel(a.Name) is not { Tier: Core.Models.RiskTier.Destructive })];
+
+    private static IReadOnlyList<KnownApp> ReadAll()
     {
         var type = Type.GetTypeFromProgID("Shell.Application");
         if (type is null || Activator.CreateInstance(type) is not { } shell) return [];
@@ -36,9 +46,7 @@ public sealed class InstalledApps : IDisposable
             foreach (dynamic item in ((dynamic)shell).NameSpace("shell:AppsFolder").Items())
             {
                 string name = item.Name, id = item.Path;
-                // Uninstallers, manuals and web links sit in the same menu.
-                if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(id) || id.Contains("://") ||
-                    RiskLexicon.MatchLabel(name) is { Tier: Core.Models.RiskTier.Destructive }) continue;
+                if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(id)) continue;
                 apps.Add(new KnownApp(name.Trim(), id));
             }
             return apps;

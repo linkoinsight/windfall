@@ -176,6 +176,7 @@ public partial class App : Application, ISettingsHost
 
         _tts = new LocalTtsEngine { Enabled = _config.EnableLocalTts };
         _apps = new InstalledApps();
+        _executor.InstalledPrograms = () => (_apps.Current, _apps.All);
         _voice = new VoiceSessionController(_tts, new WakePhrase(_config.WakePhrase, _config.WakeHeardAs), _config.EnableWakeWord)
         {
             EndAfterSilence = TimeSpan.FromSeconds(_config.EndSessionAfterSeconds),
@@ -757,8 +758,8 @@ public partial class App : Application, ISettingsHost
 
             using var reading = _timings.Measure(TaskTimeKind.ReadingScreen);
             // Few controls to read means that what matters is drawn and not described. Of a private window there is nothing to see.
-            var controls = world.ActiveUiTree is { Elements.Count: > 0 } tree ? UiTreeFormatter.ToCompactText(tree) : null;
-            var picture = world.ActiveWindow is { IsPrivacyExcluded: false } && (Questions.IsAboutLooks(said) || world.ActiveUiTree is not { Elements.Count: >= 6 }) ? Photograph() : null;
+            var controls = world.ActiveUiTree is { } tree && (tree.Elements.Count > 0 || tree.RanOutOfTime) ? UiTreeFormatter.ToCompactText(tree) : null;
+            var picture = world.ActiveWindow is { IsPrivacyExcluded: false } && (Questions.IsAboutLooks(said) || world.ActiveUiTree is not { Elements.Count: >= 6, RanOutOfTime: false }) ? Photograph() : null;
             return new AssistantRequest(AssistantPrompt.Request(said, world, _memory.FormatCompactPromptHeader(), controls, picture is not null, [.. _macros.ListAll().Select(m => MacroStore.Phrases(m)[0])]) + (more is null ? "" : $"\n\n{more}"), AssistantPrompt.Rules, thought, picture);
         }
 
@@ -1120,8 +1121,7 @@ public partial class App : Application, ISettingsHost
 
                 case IpcMethods.GetWorld:
                 {
-                    var refresh = req.Params?["forceRefresh"]?.GetValue<bool>() ?? false;
-                    var world = refresh ? _worldModel.ForceRefreshNow() : _worldModel.Current;
+                    var world = _worldModel.Fresh(req.Params?["forceRefresh"]?.GetValue<bool>() ?? false);
                     return new IpcResponse(req.Id, true, IpcSerializer.ToNode(world));
                 }
 

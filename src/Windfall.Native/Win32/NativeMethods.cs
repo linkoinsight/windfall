@@ -266,6 +266,10 @@ public static class NativeMethods
     public const int ASFW_ANY = -1;
 
     /// <summary>Lets another program come to the front, for the one the user has just opened.</summary>
+    /// <summary>What Alt+Tab does.</summary>
+    [DllImport("user32.dll")]
+    public static extern void SwitchToThisWindow(nint hWnd, [MarshalAs(UnmanagedType.Bool)] bool altTab);
+
     [DllImport("user32.dll")]
     public static extern bool AllowSetForegroundWindow(int processId);
 
@@ -324,6 +328,7 @@ public static class NativeMethods
     public static extern nint GetAncestor(nint hWnd, uint gaFlags);
 
     public const uint GW_OWNER = 4;
+    public const uint GW_ENABLEDPOPUP = 6;
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
