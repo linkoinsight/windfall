@@ -316,6 +316,8 @@ public sealed class VoiceSessionController : IDisposable
         DropHeld();
         if (_listener is { } listener) listener.OnlyWakePhrase = true;
         StopMicUnlessNeeded();
+        // The next time it is the one that was chosen, now that nobody is speaking.
+        if (IsWithEarlierModel) TryUnloadIfIdle();
         SessionStateChanged?.Invoke(false);
     }
 
