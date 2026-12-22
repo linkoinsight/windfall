@@ -2097,9 +2097,9 @@ public sealed partial class InputExecutor
         ActionStepOutcome InFront() => new(index, kind, true, false, false, status, $"'{WindowEnumerator.GetTitleToTell(hWnd, config)}' is in front.", null, true);
 
         WindowEnumerator.FocusWindow(hWnd);
-        if (await WaitUntilForegroundAsync(hWnd, 400, ct)) return InFront();
+        var isInFront = await WaitUntilForegroundAsync(hWnd, 400, ct);
 
-        // While a question is open, the window behind it cannot be used, and what was meant for it would land in the question.
+        // While a question is open, the window behind it cannot be used, also when Windows says that it is in front.
         if (WindowEnumerator.QuestionOver(hWnd) is var question && question != nint.Zero)
         {
             if (WindowEnumerator.GetWindowInfo(question, config) is { IsPrivacyExcluded: false })
@@ -2110,6 +2110,7 @@ public sealed partial class InputExecutor
             return new ActionStepOutcome(index, kind, false, false, false, "question_open",
                 $"'{WindowEnumerator.GetTitleToTell(hWnd, config)}' is open, but its question '{WindowEnumerator.GetTitleToTell(question, config)}' has to be answered or closed first.", null, false);
         }
+        if (isInFront) return InFront();
 
         if (HoldsTheFront(config) is not { } holder)
         {
