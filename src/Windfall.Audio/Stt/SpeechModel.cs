@@ -6,45 +6,79 @@ using Windfall.Core.Safety;
 namespace Windfall.Audio.Stt;
 
 /// <summary>
-/// The speech model: NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0), which understands 25 European languages and runs on this computer.
+/// A speech model by NVIDIA (CC-BY-4.0) that runs on this computer. Everybody has English. Whoever speaks another language too has the larger one, which hears 25.
 /// Fetched once, from an address that cannot change, continued where it stopped, and checked before it is used.
 /// </summary>
-public static class SpeechModel
+public sealed class SpeechModel
 {
     private sealed record Part(string Name, long Bytes, string Sha256);
 
-    private const string Source = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/";
+    /// <summary>Parakeet TDT 110M. A fifth of the size, a third of the memory and twice as quick, and next to as good at English. Of other languages it understands nothing.</summary>
+    public static readonly SpeechModel English = new("parakeet-tdt-110m-en", "https://github.com/linkoinsight/windfall/releases/download/speech-en-1/",
+    [
+        new("tokens.txt", 9953, "450e56bd2f036fe5b6aa821865838cc5aa9d8b0106134ce9a9ba0664abe6cd10"),
+        new("joiner.int8.onnx", 1411403, "bf7dff69e9f2cdbe9943d70da358f38b361c115ba0105bae7e908e0d6ec782f6"),
+        new("decoder.int8.onnx", 3955863, "f7c331c5504c2e593c76ed22b728e3f554af6c4a383dde862e719ced08b1da19"),
+        new("encoder.int8.onnx", 131113202, "0f35509ddeb9b39002fb077d979a9fe74f06eb0bc4dd5c34f512f82e5111d657")
+    ]);
 
-    private static readonly Part[] Parts =
+    /// <summary>Parakeet TDT 0.6B v3.</summary>
+    public static readonly SpeechModel Many = new("parakeet-tdt-0.6b-v3", "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/",
     [
         new("tokens.txt", 93939, "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"),
         new("joiner.int8.onnx", 6355277, "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98"),
         new("decoder.int8.onnx", 11845274, "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5"),
         new("encoder.int8.onnx", 653312901, "269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8")
-    ];
+    ]);
 
-    public static string Folder => Path.Combine(WindfallPaths.ModelsDir, "parakeet-tdt-0.6b-v3");
+    private readonly string _name, _source;
+    private readonly Part[] _parts;
 
-    public static bool IsHere => Parts.All(p => new FileInfo(Path.Combine(Folder, p.Name)) is { Exists: true } f && f.Length == p.Bytes);
+    private SpeechModel(string name, string source, Part[] parts) => (_name, _source, _parts) = (name, source, parts);
+
+    /// <param name="languages">The languages the person has in Windows, such as "sv-SE" and "en-US".</param>
+    public static SpeechModel For(SpokenLanguages chosen, IReadOnlyCollection<string> languages) => For(chosen, languages, Many.IsHere);
+
+    internal static SpeechModel For(SpokenLanguages chosen, IReadOnlyCollection<string> languages, bool hasMany) => chosen switch
+    {
+        SpokenLanguages.English => English,
+        SpokenLanguages.Many => Many,
+        // What is here already hears English as well.
+        _ => !hasMany && languages.Count > 0 && languages.All(l => l.Equals("en", StringComparison.OrdinalIgnoreCase) || l.StartsWith("en-", StringComparison.OrdinalIgnoreCase)) ? English : Many
+    };
+
+    /// <summary>How much of it there is to fetch, in millions of bytes.</summary>
+    public int Megabytes => (int)(_parts.Sum(p => p.Bytes) / 1_000_000);
+
+    public string Folder => Path.Combine(WindfallPaths.ModelsDir, _name);
+
+    public bool IsHere => _parts.All(p => SizeOf(p.Name) == p.Bytes);
 
     /// <summary>All of it is here, or somebody has wanted it and it is on its way.</summary>
-    public static bool IsBegun => Parts.Any(p => SizeOf(p.Name) > 0 || SizeOf(p.Name + ".part") > 0);
+    public bool IsBegun => _parts.Any(p => SizeOf(p.Name) > 0 || SizeOf(p.Name + ".part") > 0);
+
+    /// <summary>Takes it off the disk.</summary>
+    public void Remove()
+    {
+        try { if (Directory.Exists(Folder)) Directory.Delete(Folder, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Still in use, and gone the next time. */ }
+    }
 
     /// <param name="progress">How much has been fetched, from 0 to 1.</param>
-    public static async Task FetchAsync(IProgress<double>? progress, CancellationToken ct)
+    public async Task FetchAsync(IProgress<double>? progress, CancellationToken ct)
     {
         if (IsHere) return;
         Directory.CreateDirectory(Folder);
 
-        var missing = Parts.Sum(p => p.Bytes - Math.Min(p.Bytes, SizeOf(p.Name) + SizeOf(p.Name + ".part")));
+        var missing = _parts.Sum(p => p.Bytes - Math.Min(p.Bytes, SizeOf(p.Name) + SizeOf(p.Name + ".part")));
         if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Folder))!).AvailableFreeSpace < missing + 200_000_000)
             throw new IOException($"Voice needs {missing / 1_000_000 + 200} MB of free disk space.");
 
         using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Windfall", "1.0"));
-        var total = (double)Parts.Sum(p => p.Bytes);
+        var total = (double)_parts.Sum(p => p.Bytes);
         var before = 0L;
-        foreach (var part in Parts)
+        foreach (var part in _parts)
         {
             var done = before;
             if (SizeOf(part.Name) != part.Bytes)
@@ -56,9 +90,9 @@ public static class SpeechModel
 
     private static readonly TimeSpan Quiet = TimeSpan.FromSeconds(30);
 
-    private static long SizeOf(string name) => new FileInfo(Path.Combine(Folder, name)) is { Exists: true } f ? f.Length : 0;
+    private long SizeOf(string name) => new FileInfo(Path.Combine(Folder, name)) is { Exists: true } f ? f.Length : 0;
 
-    private static async Task FetchPartAsync(HttpClient http, Part part, Action<long> progress, CancellationToken ct)
+    private async Task FetchPartAsync(HttpClient http, Part part, Action<long> progress, CancellationToken ct)
     {
         var target = Path.Combine(Folder, part.Name);
         var partial = target + ".part";
@@ -69,7 +103,7 @@ public static class SpeechModel
                 await DownloadAsync(http, part, partial, progress, ct);
                 break;
             }
-            // The network going away for a moment is no reason to begin 650 MB again.
+            // The network going away for a moment is no reason to begin all of it again.
             catch (Exception ex) when (attempt < 8 && !ct.IsCancellationRequested && ex is HttpRequestException or IOException or TimeoutException or OperationCanceledException)
             {
                 await Task.Delay(TimeSpan.FromSeconds(Math.Min(30, 1 << attempt)), ct);
@@ -89,13 +123,13 @@ public static class SpeechModel
         File.Move(partial, target, overwrite: true);
     }
 
-    private static async Task DownloadAsync(HttpClient http, Part part, string partial, Action<long> progress, CancellationToken ct)
+    private async Task DownloadAsync(HttpClient http, Part part, string partial, Action<long> progress, CancellationToken ct)
     {
         var have = new FileInfo(partial) is { Exists: true } f ? f.Length : 0;
         if (have > part.Bytes) { File.Delete(partial); have = 0; }
         if (have == part.Bytes) return;
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, Source + part.Name);
+        using var request = new HttpRequestMessage(HttpMethod.Get, _source + part.Name);
         if (have > 0) request.Headers.Range = new RangeHeaderValue(have, null);
         // A connection that has gone quiet counts as lost, also before the first byte.
         using var quiet = CancellationTokenSource.CreateLinkedTokenSource(ct);

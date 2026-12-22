@@ -181,6 +181,7 @@ public partial class App : Application, ISettingsHost
         _executor.InstalledPrograms = () => (_apps.Current, _apps.All);
         _voice = new VoiceSessionController(_tts, new WakePhrase(_config.WakePhrase, _config.WakeHeardAs), _config.EnableWakeWord)
         {
+            Model = () => SpeechModel.For(_config.SpeechLanguages, UserLanguages.InWindows),
             EndAfterSilence = TimeSpan.FromSeconds(_config.EndSessionAfterSeconds),
             IsBusy = () => _visualState is AgentVisualState.Thinking or AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode,
             HasAsked = () => _hasAsked,
@@ -209,8 +210,8 @@ public partial class App : Application, ISettingsHost
         SetUpTray();
         WireEvents();
 
-        // An assistant that starts Windfall wants its hands and not its voice. The 650 MB that the voice takes are fetched when the user opens Windfall or talks to it.
-        _voiceWaits = _switchedOff = _config.EnableWakeWord && e.Args.Contains(Program.Quietly) && !SpeechModel.IsBegun;
+        // An assistant that starts Windfall wants its hands and not its voice. What the voice needs is fetched when the user opens Windfall or talks to it.
+        _voiceWaits = _switchedOff = _config.EnableWakeWord && e.Args.Contains(Program.Quietly) && !_voice.Model().IsBegun;
         _inputGuard.Start();
         _worldModel.Start();
         _pipeServer = new WindfallPipeServer(HandleIpcRequestAsync);
@@ -1020,6 +1021,18 @@ public partial class App : Application, ISettingsHost
 
     bool ISettingsHost.ShortcutPaused { set { _shortcutPaused = value; _inputGuard.Talk = value ? null : TalkKeys; } }
 
+    int ISettingsHost.SpeechToFetch(SpokenLanguages chosen) => SpeechModel.For(chosen, UserLanguages.InWindows) is { IsHere: false } model ? model.Megabytes : 0;
+
+    bool ISettingsHost.HearsOnlyEnglish(SpokenLanguages chosen) => SpeechModel.For(chosen, UserLanguages.InWindows) == SpeechModel.English;
+
+    /// <summary>The one that was chosen away takes its place on the disk for nothing, once the other works.</summary>
+    private async Task ChangeSpeechAsync()
+    {
+        await _voice.ChangeModelAsync();
+        var model = _voice.Model();
+        if (_config.SpeechLanguages != SpokenLanguages.Automatic && _voice.IsModelLoaded && model.IsHere) (model == SpeechModel.Many ? SpeechModel.English : SpeechModel.Many).Remove();
+    }
+
     public void Change(Func<WindfallConfig, WindfallConfig> change, params string[] names)
     {
         WindfallConfig before;
@@ -1038,6 +1051,7 @@ public partial class App : Application, ISettingsHost
         if (before.Hotkey != _config.Hotkey && !_shortcutPaused) _inputGuard.Talk = TalkKeys;
         _voice.EndAfterSilence = TimeSpan.FromSeconds(_config.EndSessionAfterSeconds);
         if (before.WakePhrase != _config.WakePhrase || before.WakeHeardAs != _config.WakeHeardAs) _voice.SetWakePhrase(new WakePhrase(_config.WakePhrase, _config.WakeHeardAs));
+        if (before.SpeechLanguages != _config.SpeechLanguages) _ = Task.Run(ChangeSpeechAsync);
         if (names.Contains(nameof(WindfallConfig.EnableWakeWord)))
         {
             if (_config.EnableWakeWord) _switchedOff = false;

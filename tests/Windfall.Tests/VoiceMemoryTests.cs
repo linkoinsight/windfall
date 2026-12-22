@@ -4,6 +4,7 @@ using Windfall.Audio;
 using Windfall.Audio.Stt;
 using Windfall.Audio.Tts;
 using Windfall.Core.Languages;
+using Windfall.Core.Safety;
 using Xunit;
 
 namespace Windfall.Tests;
@@ -118,6 +119,41 @@ public sealed class VoiceMemoryTests : IDisposable
 
         Assert.False(voice.IsModelLoaded);
         Assert.Equal(1, disposes);
+    }
+
+    [Theory]
+    [InlineData(SpokenLanguages.Automatic, "en-US", false, true)]
+    [InlineData(SpokenLanguages.Automatic, "en-GB,en", false, true)]
+    [InlineData(SpokenLanguages.Automatic, "en-US", true, false)]        // The larger one is here already, and hears English too.
+    [InlineData(SpokenLanguages.Automatic, "en-US,sv-SE", false, false)]
+    [InlineData(SpokenLanguages.Automatic, "", false, false)]            // Nothing is known, so nothing is left out.
+    [InlineData(SpokenLanguages.English, "sv-SE", true, true)]
+    [InlineData(SpokenLanguages.Many, "en-US", false, false)]
+    public void WhoOnlySpeaksEnglish_GetsTheSmallModel(SpokenLanguages chosen, string languages, bool hasMany, bool isSmall) =>
+        Assert.Equal(isSmall ? SpeechModel.English : SpeechModel.Many, SpeechModel.For(chosen, languages.Split(',', StringSplitOptions.RemoveEmptyEntries), hasMany));
+
+    [Fact]
+    public async Task AnotherSpeechModel_TakesTheOldOnesPlace_WhileTheVoiceIsOn()
+    {
+        if (_tts is null) return;
+        var (loads, disposes) = (0, 0);
+        using var voice = new VoiceSessionController(
+            _tts,
+            new WakePhrase("Hey Windfall"),
+            enableWakeWord: true,
+            loadRecognizer: (_, _) => { Interlocked.Increment(ref loads); return Task.FromResult<ISpeechRecognizer>(new CountingRecognizer(() => Interlocked.Increment(ref disposes))); },
+            openMic: () => new FeedingMic());
+
+        await voice.SetWakeWordEnabledAsync(true);
+        await voice.ChangeModelAsync();
+        Assert.True(voice.IsModelLoaded);
+        Assert.Equal((2, 1), (loads, disposes));
+
+        // With the voice off there is nothing to make ready.
+        await voice.SetWakeWordEnabledAsync(false);
+        await voice.ChangeModelAsync();
+        Assert.False(voice.IsModelLoaded);
+        Assert.Equal((2, 2), (loads, disposes));
     }
 
     [Fact]

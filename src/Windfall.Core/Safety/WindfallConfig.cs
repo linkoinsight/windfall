@@ -15,6 +15,9 @@ public sealed record WindfallConfig
     // How the speech engine spelled the phrase when it was chosen, for names it has never seen.
     public IReadOnlyList<string> WakeHeardAs { get; init; } = [];
 
+    // Which languages the voice hears. Automatic goes by the ones the user has in Windows.
+    public SpokenLanguages SpeechLanguages { get; init; } = SpokenLanguages.Automatic;
+
     // The session ends by itself when nobody has spoken for this long. 0 keeps it open until told otherwise.
     public int EndSessionAfterSeconds { get; init; } = 30;
 
@@ -107,6 +110,8 @@ public sealed record WindfallConfig
     public IReadOnlyList<string> ProtectedControlPatterns { get; init; } = [];
     public IReadOnlyList<string> DefaultTargetApps { get; init; } = [];
 }
+
+public enum SpokenLanguages { Automatic, English, Many }
 
 public sealed record ProjectWindfallConfig
 {

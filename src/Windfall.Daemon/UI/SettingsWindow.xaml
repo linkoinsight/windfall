@@ -128,6 +128,14 @@
                     </DockPanel>
                     <Rectangle Style="{StaticResource Between}"/>
                     <DockPanel Style="{StaticResource Row}">
+                        <ComboBox x:Name="Speech" Style="{StaticResource Choice}" AutomationProperties.Name="Languages you speak" SelectionChanged="OnSpeech"/>
+                        <StackPanel Style="{StaticResource Text}">
+                            <TextBlock Text="Languages you speak"/>
+                            <TextBlock x:Name="SpeechNote" Style="{StaticResource Why}"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Rectangle Style="{StaticResource Between}"/>
+                    <DockPanel Style="{StaticResource Row}">
                         <ComboBox x:Name="Quiet" Style="{StaticResource Choice}" AutomationProperties.Name="Stop listening when it has been quiet for" SelectionChanged="OnQuiet"/>
                         <StackPanel Style="{StaticResource Text}">
                             <TextBlock Text="Stop listening when quiet for"/>

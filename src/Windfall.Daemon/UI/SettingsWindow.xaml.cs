@@ -25,6 +25,11 @@ public interface ISettingsHost
     /// <summary>Lets the talk shortcut through while a new one is being chosen.</summary>
     bool ShortcutPaused { set; }
 
+    /// <summary>How many millions of bytes have to be fetched for this choice. 0 when it is here.</summary>
+    int SpeechToFetch(SpokenLanguages chosen);
+
+    bool HearsOnlyEnglish(SpokenLanguages chosen);
+
     /// <summary>The assistants on this computer.</summary>
     IReadOnlyList<Assistant> Assistants { get; }
 
@@ -56,6 +61,8 @@ public partial class SettingsWindow : Window
 {
     private static readonly (int Seconds, string Text)[] Silences = [(15, "15 seconds"), (30, "30 seconds"), (60, "1 minute"), (300, "5 minutes"), (0, "Never")];
 
+    private static readonly (SpokenLanguages Which, string Text)[] Languages = [(SpokenLanguages.Automatic, "Automatic"), (SpokenLanguages.English, "English only"), (SpokenLanguages.Many, "English and 24 more")];
+
     private static readonly (SafetyMode Mode, string Text, string Why)[] Safeties =
     [
         (SafetyMode.TieredLive, "Before risky steps", "Asks before it sends, pays, deletes, installs or runs a command."),
@@ -84,6 +91,9 @@ public partial class SettingsWindow : Window
         ShowKeys();
         Quiet.ItemsSource = Silences.Select(s => s.Text).ToArray();
         Quiet.SelectedIndex = Math.Max(0, Array.FindIndex(Silences, s => s.Seconds == config.EndSessionAfterSeconds));
+        Speech.ItemsSource = Languages.Select(s => s.Text).ToArray();
+        Speech.SelectedIndex = Math.Max(0, Array.FindIndex(Languages, s => s.Which == config.SpeechLanguages));
+        TellSpeech();
         Safety.ItemsSource = Safeties.Select(s => s.Text).ToArray();
         Safety.SelectedIndex = Math.Max(0, Array.FindIndex(Safeties, s => s.Mode == config.DefaultSafetyMode));
         SafetyNote.Text = Safeties[Safety.SelectedIndex].Why;
@@ -281,6 +291,20 @@ public partial class SettingsWindow : Window
     private void OnQuiet(object sender, SelectionChangedEventArgs e)
     {
         if (_ready) _host.Change(c => c with { EndSessionAfterSeconds = Silences[Quiet.SelectedIndex].Seconds }, nameof(WindfallConfig.EndSessionAfterSeconds));
+    }
+
+    private void OnSpeech(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready) return;
+        TellSpeech();
+        _host.Change(c => c with { SpeechLanguages = Languages[Speech.SelectedIndex].Which }, nameof(WindfallConfig.SpeechLanguages));
+    }
+
+    private void TellSpeech()
+    {
+        var chosen = Languages[Speech.SelectedIndex].Which;
+        var what = _host.HearsOnlyEnglish(chosen) ? "Hears English. Small and quick." : "Hears 25 European languages, and which one you speak.";
+        SpeechNote.Text = _host.SpeechToFetch(chosen) is > 0 and var size ? $"{what} Fetches {size} MB once." : what;
     }
 
     private void OnSafety(object sender, SelectionChangedEventArgs e)

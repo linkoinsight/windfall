@@ -119,11 +119,26 @@ public sealed class VoiceSessionController : IDisposable
         _wakePhrase = wakePhrase ?? new WakePhrase(WakePhrase.Default);
         _wakeWordEnabled = enableWakeWord;
         _loadRecognizer = loadRecognizer ?? LoadParakeetAsync;
-        _isModelOnDisk = isModelOnDisk ?? (loadRecognizer is null ? () => SpeechModel.IsHere : () => false);
+        _isModelOnDisk = isModelOnDisk ?? (loadRecognizer is null ? () => Model().IsHere : () => false);
         _idle = new Timer(_ => EndIfQuiet(), null, 1000, 1000);
     }
 
+    /// <summary>The speech model to use, asked for each time the voice is made ready.</summary>
+    public Func<SpeechModel> Model { get; init; } = () => SpeechModel.Many;
+
     public void SetWakePhrase(WakePhrase phrase) => _wakePhrase = phrase;
+
+    /// <summary>Another speech model has been chosen. The one in use is let go, and the new one is made ready if the voice is on.</summary>
+    public async Task ChangeModelAsync()
+    {
+        try { await _loading.WaitAsync(_closing.Token); }
+        catch (OperationCanceledException) { return; }
+        try { UnloadModelLocked(); }
+        finally { _loading.Release(); }
+        bool isNeeded;
+        lock (_micGate) isNeeded = IsVoiceNeededLocked();
+        if (isNeeded) await ReadyAsync();
+    }
 
     /// <summary>The next thing said, as the recogniser spelled it and without acting on it. Null when the time is up.</summary>
     public async Task<string?> HearOnceAsync(CancellationToken ct)
@@ -346,10 +361,11 @@ public sealed class VoiceSessionController : IDisposable
         }
     }
 
-    private static async Task<ISpeechRecognizer> LoadParakeetAsync(IProgress<double>? progress, CancellationToken ct)
+    private async Task<ISpeechRecognizer> LoadParakeetAsync(IProgress<double>? progress, CancellationToken ct)
     {
-        if (!SpeechModel.IsHere) await SpeechModel.FetchAsync(progress, ct);
-        var recognizer = await Task.Run(() => new ParakeetRecognizer(SpeechModel.Folder), ct);
+        var model = Model();
+        if (!model.IsHere) await model.FetchAsync(progress, ct);
+        var recognizer = await Task.Run(() => new ParakeetRecognizer(model.Folder), ct);
         SpeechModel.RemoveEarlierModels();
         return recognizer;
     }
