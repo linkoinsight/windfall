@@ -58,7 +58,8 @@ public sealed class SpeechModel
     private static bool SpeaksMore(LanguagesInUse person)
     {
         var countries = person.Countries.Concat(person.Languages.Select(l => l[(l.LastIndexOf('-') + 1)..])).Where(c => c.Length == 2 && !EnglishCountries.Contains(c)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return person.Languages.Any(l => More.Contains(l.Split('-')[0])) ||
+        // "English (Europe)" is en-150.
+        return person.Languages.Any(l => More.Contains(l.Split('-')[0]) || l.EndsWith("-150", StringComparison.Ordinal)) ||
             CultureInfo.GetCultures(CultureTypes.SpecificCultures).Any(c => More.Contains(c.TwoLetterISOLanguageName) && countries.Contains(c.Name[(c.Name.LastIndexOf('-') + 1)..]));
     }
 
@@ -105,7 +106,9 @@ public sealed class SpeechModel
     }
 
     private static readonly TimeSpan Quiet = TimeSpan.FromSeconds(30);
-    private const int DiskFull = unchecked((int)0x80070070);
+
+    // ERROR_DISK_FULL and ERROR_HANDLE_DISK_FULL.
+    private static bool IsDiskFull(Exception ex) => (ex.HResult & 0xFFFF) is 0x70 or 0x27;
 
     private static long FreeSpace(string folder)
     {
@@ -129,7 +132,7 @@ public sealed class SpeechModel
                 break;
             }
             // The network going away for a moment is no reason to begin all of it again. When there is none, whoever waits is told soon.
-            catch (Exception ex) when (ex is HttpRequestException or IOException or TimeoutException && ex.HResult != DiskFull && !ct.IsCancellationRequested && attempt < (SizeOf(part.Name + ".part") > had ? 8 : 3))
+            catch (Exception ex) when (ex is HttpRequestException or IOException or TimeoutException && !IsDiskFull(ex) && !ct.IsCancellationRequested && attempt < (SizeOf(part.Name + ".part") > had ? 8 : 3))
             {
                 await Task.Delay(TimeSpan.FromSeconds(Math.Min(30, 1 << attempt)), ct);
             }

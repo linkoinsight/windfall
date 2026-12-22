@@ -129,6 +129,7 @@ public sealed class VoiceMemoryTests : IDisposable
     [InlineData(SpokenLanguages.Automatic, "en-US,sv-SE", "US", false, false)] // A Swedish keyboard, or Swedish as another language.
     [InlineData(SpokenLanguages.Automatic, "en-US", "SE", false, false)]
     [InlineData(SpokenLanguages.Automatic, "en-US,en-SE", "", false, false)]   // English words, Swedish dates.
+    [InlineData(SpokenLanguages.Automatic, "en-US,en-150", "", false, false)]  // English (Europe).
     [InlineData(SpokenLanguages.Automatic, "en-US,ja-JP", "JP", false, true)]  // Neither of them hears Japanese.
     [InlineData(SpokenLanguages.Automatic, "", "", false, false)]              // Nothing is known, so nothing is left out.
     [InlineData(SpokenLanguages.English, "sv-SE", "SE", true, true)]
@@ -140,9 +141,18 @@ public sealed class VoiceMemoryTests : IDisposable
     [Theory]
     [InlineData("0409:0000041D", "sv-SE")]
     [InlineData("0409:00020409", "en-US")]
+    [InlineData("1009:00011009", "fr-CA")]
     [InlineData("0411:{03B5835F-F03C-411B-9CE2-AA23E1171E36}", "")]
     [InlineData("CachedLanguageName", "")]
     public void AKeyboard_TellsItsLanguage(string value, string expected) => Assert.Equal(expected, Windfall.Daemon.UserLanguages.LanguageOfKeyboard(value));
+
+    [Fact]
+    public void WhatWindowsKnows_IsFound()
+    {
+        var person = Windfall.Daemon.UserLanguages.InWindows;
+        Assert.NotEmpty(person.Languages);
+        if (Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\International\Geo", "Name", null) is string { Length: 2 } country) Assert.Equal([country], person.Countries);
+    }
 
     [Fact]
     public async Task AnotherSpeechModel_TakesTheOldOnesPlace_WhileTheVoiceIsOn()
@@ -215,8 +225,38 @@ public sealed class VoiceMemoryTests : IDisposable
         model = SpeechModel.Many;
         fetch = _ => Task.FromException(new TimeoutException());
         await voice.ChangeModelAsync().WaitAsync(TimeSpan.FromSeconds(4));
-        Assert.True(voice.IsModelLoaded && voice.IsHearing);
+        Assert.True(voice.IsModelLoaded && voice.IsHearing && voice.IsWithEarlierModel);
         Assert.Contains("internet", Assert.Single(trouble), StringComparison.Ordinal);
+
+        // The voice is turned off while it is fetched: that ends too, and the old one is not what is met the next time.
+        fetch = ct => Task.Delay(Timeout.Infinite, ct);
+        var told = 0;
+        voice.Preparing += _ => Interlocked.Increment(ref told);
+        change = voice.ChangeModelAsync();
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref fetches) == 3, 4000));
+        await voice.SetWakeWordEnabledAsync(false);
+        await change.WaitAsync(TimeSpan.FromSeconds(4));
+        Assert.False(voice.IsModelLoaded);
+        Assert.Equal(1, told);
+    }
+
+    [Fact]
+    public async Task WhenTheOtherSpeechModelDoesNotStart_TheMicrophoneIsNotLeftOpen()
+    {
+        if (_tts is null) return;
+        var model = SpeechModel.English;
+        using var voice = new VoiceSessionController(
+            _tts,
+            new WakePhrase("Hey Windfall"),
+            enableWakeWord: true,
+            loadRecognizer: (_, _) => model == SpeechModel.Many ? Task.FromException<ISpeechRecognizer>(new InvalidOperationException("damaged")) : Task.FromResult<ISpeechRecognizer>(new CountingRecognizer(() => { })),
+            openMic: () => new FeedingMic()) { Model = () => model };
+        await voice.SetWakeWordEnabledAsync(true);
+        Assert.True(voice.IsHearing);
+
+        model = SpeechModel.Many;
+        await voice.ChangeModelAsync();
+        Assert.False(voice.IsHearing);
     }
 
     [Fact]

@@ -1091,7 +1091,11 @@ public partial class App : Application, ISettingsHost
         // Turned off by the user, it is left as it is.
         if (!_config.EnableWakeWord || (_switchedOff && !waited)) return;
         _switchedOff = false;
-        if (_voice.IsHearing) return;
+        if (_voice.IsHearing)
+        {
+            if (_voice.IsWithEarlierModel) _ = Task.Run(_voice.ChangeModelAsync);
+            return;
+        }
         _ = Task.Run(() => _voice.SetWakeWordEnabledAsync(true));
         Dispatcher.BeginInvoke(RefreshTray);
     }

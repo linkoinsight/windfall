@@ -141,6 +141,8 @@ public sealed class VoiceSessionController : IDisposable
     public async Task ChangeModelAsync()
     {
         var change = Interlocked.Increment(ref _changes);
+        // The one that was chosen away stays on the disk until Windfall starts the next time. Whoever tries another one may want it back.
+        _hasTidied = true;
         GiveUpTaking();
         try { await _loading.WaitAsync(_closing.Token); }
         catch (OperationCanceledException) { return; }
@@ -148,7 +150,7 @@ public sealed class VoiceSessionController : IDisposable
         {
             // Whoever changes their mind has a later choice waiting behind this one.
             if (change != Volatile.Read(ref _changes) || (_recognizer is not null && _loaded == Model())) return;
-            if (_recognizer is not null && IsVoiceNeeded() && !_isModelOnDisk() && !await TakeAsync(async ct => { await _fetchModel(ShowProgress(), ct); return true; })) return;
+            if (_recognizer is not null && IsVoiceNeeded() && !_isModelOnDisk() && !await TakeAsync(change, async ct => { await _fetchModel(ShowProgress(), ct); return true; }) && IsVoiceNeeded()) return;
             UnloadModelLocked();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -161,8 +163,15 @@ public sealed class VoiceSessionController : IDisposable
         if (!IsVoiceNeeded()) return;
         if (await ReadyAsync()) StartMicIfNeeded();
         // Nobody is to think that they are heard.
-        else if (_recognizer is null && change == Volatile.Read(ref _changes)) StopSession();
+        else if (_recognizer is null && change == Volatile.Read(ref _changes))
+        {
+            StopSession();
+            StopMic();
+        }
     }
+
+    /// <summary>The one that was chosen could not be had, and the one before it goes on hearing.</summary>
+    public bool IsWithEarlierModel => _recognizer is not null && _taking is null && _loaded != Model();
 
     private void GiveUpTaking()
     {
@@ -170,28 +179,41 @@ public sealed class VoiceSessionController : IDisposable
         catch (ObjectDisposedException) { /* It has just been finished. */ }
     }
 
+    /// <param name="change">The latest choice when it was decided what to take.</param>
     /// <returns>Nothing when it was given up.</returns>
-    private async Task<T?> TakeAsync<T>(Func<CancellationToken, Task<T>> take)
+    private async Task<T?> TakeAsync<T>(int change, Func<CancellationToken, Task<T>> take)
     {
         using var taking = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
-        _taking = taking;
-        try { return await take(taking.Token); }
-        catch (OperationCanceledException) when (taking.IsCancellationRequested) { return default; }
+        Interlocked.Exchange(ref _taking, taking);
+        try
+        {
+            // Whoever changed their mind just before this saw nothing to give up.
+            if (change == Volatile.Read(ref _changes) && IsVoiceNeeded()) return await take(taking.Token);
+        }
+        catch (OperationCanceledException) when (taking.IsCancellationRequested) { /* Given up. */ }
         finally { _taking = null; }
+        Preparing?.Invoke(null);
+        return default;
     }
 
     private bool IsVoiceNeeded() { lock (_micGate) return IsVoiceNeededLocked(); }
 
-    private Progress<double> ShowProgress()
+    private Telling ShowProgress()
     {
         var shown = -1;
-        return new Progress<double>(p =>
+        return new Telling(p =>
         {
             var percent = (int)(p * 100);
-            if (percent == shown || _taking is null) return;
+            if (percent == shown) return;
             shown = percent;
             Preparing?.Invoke(percent >= 100 ? null : p);
         });
+    }
+
+    // Told at once. Progress<T> tells later, which can be after it was given up.
+    private sealed class Telling(Action<double> tell) : IProgress<double>
+    {
+        public void Report(double value) => tell(value);
     }
 
     private void TellTrouble(Exception ex) =>
@@ -200,11 +222,13 @@ public sealed class VoiceSessionController : IDisposable
     /// <summary>The next thing said, as the recogniser spelled it and without acting on it. Null when the time is up.</summary>
     public async Task<string?> HearOnceAsync(CancellationToken ct)
     {
-        try { if (!await ReadyAsync().WaitAsync(ct)) return null; }
-        catch (OperationCanceledException) { return null; }
         var next = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Before the voice is made ready, which it is only for somebody who needs it.
         _hearOnce = next;
-        if (!StartMic()) { _hearOnce = null; return null; }
+        var isReady = false;
+        try { isReady = await ReadyAsync().WaitAsync(ct) && StartMic(); }
+        catch (OperationCanceledException) { /* The time is up. */ }
+        if (!isReady) { _hearOnce = null; return null; }
         if (_listener is { } listener) listener.OnlyWakePhrase = false;
         await using var _ = ct.Register(() => next.TrySetResult(null));
         try { return await next.Task; }
@@ -250,10 +274,12 @@ public sealed class VoiceSessionController : IDisposable
         }
 
         var asked = Environment.TickCount64;
+        var change = Volatile.Read(ref _changes);
         var ready = await ReadyAsync(quietly: bufferedEarly);
         if (bufferedEarly)
         {
-            if (!ready && _sessionActive) StopSession();
+            // Another speech model has been chosen in the same moment: that one goes on with the session.
+            if (!ready && _sessionActive && change == Volatile.Read(ref _changes)) StopSession();
             return;
         }
 
@@ -368,8 +394,9 @@ public sealed class VoiceSessionController : IDisposable
             {
                 if (_listener is not null) return true;
                 if (!quietly) Preparing?.Invoke(null);
+                var change = Volatile.Read(ref _changes);
                 _loaded = Model();
-                if (await TakeAsync(ct => _loadRecognizer(ShowProgress(), ct)) is not { } recognizer)
+                if (await TakeAsync(change, ct => _loadRecognizer(ShowProgress(), ct)) is not { } recognizer)
                 {
                     lock (_audioGate) _pendingAudio = null;
                     return false;
