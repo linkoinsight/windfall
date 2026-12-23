@@ -941,15 +941,19 @@ public partial class App : Application, ISettingsHost
     /// <summary>Asks on the screen and waits for a click. What has been stopped already is not asked about.</summary>
     private async Task<bool> AskOnScreenAsync(Question question, CancellationToken ct)
     {
-        var answer = await Dispatcher.InvokeAsync(() => ct.IsCancellationRequested || _inputGuard.IsEmergencyStopped
-            ? (Asked: false, Task: Task.FromResult(false))
-            : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page, question.Cancel, question.CancelIn)));
-        if (!answer.Asked) return false;
-        using var _ = ct.Register(() => Dispatcher.BeginInvoke(() => _capsule.Deny(answer.Task)));
-        using var waiting = _timings.MeasureWaitingForUser();
+        // Known before it can be seen, so that what is said in between is not missed.
         var quick = _quick.Value;
         if (quick is not null) Volatile.Write(ref _quickAsks, quick);
-        try { return await answer.Task; }
+        try
+        {
+            var answer = await Dispatcher.InvokeAsync(() => ct.IsCancellationRequested || _inputGuard.IsEmergencyStopped
+                ? (Asked: false, Task: Task.FromResult(false))
+                : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page, question.Cancel, question.CancelIn)));
+            if (!answer.Asked) return false;
+            using var _ = ct.Register(() => Dispatcher.BeginInvoke(() => _capsule.Deny(answer.Task)));
+            using var waiting = _timings.MeasureWaitingForUser();
+            return await answer.Task;
+        }
         finally { if (quick is not null) Interlocked.CompareExchange(ref _quickAsks, null, quick); }
     }
 
