@@ -108,13 +108,11 @@ public static class LiveElementReader
     public static Func<nint, bool>? StandAside { get; set; }
 
     /// <summary>
-    /// Gives a control the keyboard, if it has not got it already. Of the field in a list box Windows' own stand-in says that it can not have it, also while it does, and
-    /// refuses. The Run box is one of those.
+    /// Gives a control the keyboard. Of the field in a list box Windows' own stand-in says that it can not have it, also while it does, and refuses. The Run box is one of those.
     /// </summary>
     /// <returns>False when the control refused and does not have it either.</returns>
     internal static bool GiveKeyboard(AutomationElement control)
     {
-        if (HasKeyboard(control)) return true;
         try { control.SetFocus(); return true; }
         catch (InvalidOperationException) { return HasKeyboard(control); }
     }
@@ -122,6 +120,8 @@ public static class LiveElementReader
     internal static bool HasKeyboard(AutomationElement control)
     {
         if (control.Current.HasKeyboardFocus) return true;
+        // Only a field in a window of its own. Many programs have one window for all that is in them, and then this says nothing about which part of it has the keyboard.
+        if (control.Current.ControlType != ControlType.Edit || !control.Current.IsEnabled) return false;
         var window = new nint(control.Current.NativeWindowHandle);
         var typing = new NativeMethods.GUITHREADINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.GUITHREADINFO>() };
         // 0 is whoever is in front.
