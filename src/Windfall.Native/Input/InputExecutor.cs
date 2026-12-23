@@ -2556,8 +2556,10 @@ public sealed partial class InputExecutor
         // Windows can take most of a minute to say that it does not know a name, and stands still for as long as it asks the user about an administrator.
         var called = step.InStartMenu ?? step.AppOrTitle;
         var starting = StartAsync(step.AppOrTitle);
-        await WaitForAsync(() => starting.IsCompleted || CheckInterrupted(), 8000, ct);
+        await WaitForAsync(() => starting.IsCompleted || SecureScreen.IsShown || CheckInterrupted(), 8000, ct);
         if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
+        if (!starting.IsCompleted && SecureScreen.IsShown)
+            return new ActionStepOutcome(index, step.Kind, false, false, false, "launch_pending", $"{called} has not started yet. {AssistantPrompt.ShutOut}", null, false);
         if (starting.IsCompleted && await starting is { } unknown)
             return new ActionStepOutcome(index, step.Kind, false, false, false, "launch_failed", $"Could not start {called}: {unknown}");
 

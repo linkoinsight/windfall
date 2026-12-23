@@ -204,8 +204,8 @@ public sealed class GeneralAbilityTests
     {
         var before = new WindowInfo(5, "Windows PowerShell", "WindowsTerminal", 10, new ScreenRect(0, 0, 800, 600), true, false, false, false);
         var told = AssistantPrompt.OnTheScreen(new WorldSnapshot(DateTimeOffset.UtcNow, before, [before], null, null, [], IsShutOut: true));
-        Assert.Contains(AssistantPrompt.ShutOut, told);
-        Assert.DoesNotContain("Window in front", told);
+        Assert.EndsWith(AssistantPrompt.ShutOut, told, StringComparison.Ordinal);
+        Assert.DoesNotContain("PowerShell", told);
         // Where these tests run, somebody is signed in and nothing is asked.
         Assert.False(SecureScreen.IsShown);
     }

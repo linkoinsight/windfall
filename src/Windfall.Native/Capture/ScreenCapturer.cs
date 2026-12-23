@@ -173,14 +173,18 @@ public sealed class ScreenCapturer
     private static Bitmap CaptureRegionBitmap(ScreenRect bounds)
     {
         var bmp = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format24bppRgb);
-        using var g = Graphics.FromImage(bmp);
-        try { g.CopyFromScreen(bounds.X, bounds.Y, 0, 0, new Size(bounds.Width, bounds.Height), CopyPixelOperation.SourceCopy); }
-        catch (System.ComponentModel.Win32Exception) when (SecureScreen.IsShown)
+        try
+        {
+            using var g = Graphics.FromImage(bmp);
+            g.CopyFromScreen(bounds.X, bounds.Y, 0, 0, new Size(bounds.Width, bounds.Height), CopyPixelOperation.SourceCopy);
+            return bmp;
+        }
+        catch (Exception ex)
         {
             bmp.Dispose();
-            throw new InvalidOperationException(AssistantPrompt.ShutOut);
+            if (ex is System.ComponentModel.Win32Exception && SecureScreen.IsShown) throw new InvalidOperationException(AssistantPrompt.ShutOut, ex);
+            throw;
         }
-        return bmp;
     }
 
     private static int ApplyPrivacyShield(Bitmap bitmap, ScreenRect captureBounds, WindfallConfig config) =>

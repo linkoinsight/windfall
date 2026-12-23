@@ -28,7 +28,7 @@ public sealed class DesktopWorldModel : IDisposable
     private volatile WorldSnapshot _current;
     private bool _disposed;
 
-    public WorldSnapshot Current => _current;
+    public WorldSnapshot Current => SecureScreen.IsShown ? _current with { IsShutOut = true } : _current;
     /// <summary>Whether somebody may speak at any moment. Only then is the window in front read before anyone has asked about it.</summary>
     public Func<bool>? IsListening { get; set; }
     private int _users;
@@ -90,7 +90,7 @@ public sealed class DesktopWorldModel : IDisposable
     {
         // One that is being made already may have begun before what was just done.
         for (var i = 0; i < 150 && !RefreshSnapshotSafe(inBackground); i++) Thread.Sleep(20);
-        return _current;
+        return Current;
     }
 
     /// <summary>The world as it is now. Windows does not tell of everything that happens in a window, so what is more than a moment old is read again.</summary>
@@ -99,7 +99,7 @@ public sealed class DesktopWorldModel : IDisposable
         if (force) return ForceRefreshNow();
         // One that is being made already is as fresh as one that is begun now.
         for (var i = 0; i < 150 && Volatile.Read(ref _refreshRunning) == 1; i++) Thread.Sleep(20);
-        var now = _current;
+        var now = Current;
         return now.ActiveWindow is null || (now.ActiveUiTree is null && !now.ActiveWindow.IsPrivacyExcluded) || DateTimeOffset.UtcNow - now.CapturedAtUtc > TimeSpan.FromSeconds(1) ? ForceRefreshNow() : now;
     }
 
