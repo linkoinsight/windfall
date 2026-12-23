@@ -156,6 +156,9 @@ internal static class Islands
     /// <summary>The desktop itself and the taskbar belong to File Explorer, and are there all the time.</summary>
     public static bool IsOfTheDesktop(nint window) => ClassOf(window) is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";
 
+    /// <summary>A dialog as Windows itself makes them, also the box with a message and a few buttons.</summary>
+    public static bool IsDialog(nint window) => ClassOf(window) == "#32770";
+
     private static string ClassOf(nint window)
     {
         var name = new System.Text.StringBuilder(128);

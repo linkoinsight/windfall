@@ -361,7 +361,7 @@ public sealed partial class InputExecutor
                 }
 
                 var menusBefore = OpensMenu(step) && target.Window is { Handle: > 0 } over ? Islands.MenusOf(new nint(over.Handle)) : null;
-                var openBefore = RiskPolicyEngine.StartsFromRunBox(step, target.Element, target.Context) is null ? null : WindowEnumerator.ListVisibleWindows(config).Select(w => w.Handle).ToHashSet();
+                var openBefore = RiskPolicyEngine.StartsFromRunBox(step, target.Element, target.Context) is null ? null : WindowEnumerator.ListVisibleWindows(config);
                 var stepOutcome = await ExecuteSingleStepAsync(i, step, target, i + 1 < request.Steps.Count, outcomes.LastOrDefault(), config, ct);
                 StandBack?.Invoke();
                 if (openBefore is not null && stepOutcome.Executed)
@@ -410,7 +410,7 @@ public sealed partial class InputExecutor
                 }
 
                 executedStepsForRecorder.Add(Recordable(step, target));
-                if (ChangesWindow(step.Kind))
+                if (ChangesWindow(step.Kind) || openBefore is not null)
                     expectedWindow = nint.Zero;
             }
 
@@ -681,7 +681,7 @@ public sealed partial class InputExecutor
             return Target.Refuse("window_unknown", NoWindow);
 
         // On the desktop, letters pick an icon and Enter opens it. What has been opened there may be on its way.
-        if (step.Kind is ActionKind.TypeText or ActionKind.SetValueOrType && IsNowhereToWrite() && WaitForFront(() => IsNowhereToWrite() ? null : WindowEnumerator.GetForegroundWindowInfo(config), 3000) is var inFront)
+        if (step.Kind is ActionKind.TypeText or ActionKind.SetValueOrType && IsNowhereToWrite() && WaitForFront(() => IsNowhereToWrite() ? null : WindowEnumerator.GetForegroundWindowInfo(config), 3000, CheckInterrupted) is var inFront)
         {
             if (inFront is null) return Target.Refuse("wrong_window", "Nothing typed: only the desktop is in front, and there is nothing to write in. Open or focus a window first.", window: fg);
             fg = inFront;
@@ -695,6 +695,9 @@ public sealed partial class InputExecutor
             Thread.Sleep(80);
             focused = LiveElementReader.Focused();
         }
+        // In a message from an older program a letter alone presses the button it stands for: the n in a sentence says No.
+        if (step.Kind is ActionKind.TypeText or ActionKind.SetValueOrType && step.EffectiveText.Trim().Length > 1 && focused is { Node: { ControlType: "Button" } button } && Islands.IsDialog(focused.TopWindow))
+            return Target.Refuse("not_a_text_field", $"Nothing typed: the cursor is on the button '{Label(button)}' in a message, where letters can press buttons. Answer it, or click the field that is meant.", button, fg);
         var context = new ActionContext(focused?.Node, FocusUnknown: focused is null);
         if (step.Kind == ActionKind.KeyCombo &&
             focused is not null &&
@@ -716,15 +719,18 @@ public sealed partial class InputExecutor
     /// <summary>The desktop or the taskbar has the keyboard, and no icon there is being given a name.</summary>
     private static bool IsNowhereToWrite() => Islands.IsOfTheDesktop(NativeMethods.GetForegroundWindow()) && !RiskPolicyEngine.IsTextField(LiveElementReader.Focused(250)?.Node);
 
+    // When a window last came because something was started.
+    private long _startedAt = -60_000;
+
     private const string NoWindow = "Nothing typed: no window is in front, so nobody can tell where it would end up. Open or focus a window first.";
 
-    internal static WindowInfo? WaitForFront(Func<WindowInfo?> read, int timeoutMs)
+    internal static WindowInfo? WaitForFront(Func<WindowInfo?> read, int timeoutMs, Func<bool>? stop = null)
     {
         var waiting = Stopwatch.StartNew();
         while (true)
         {
             if (read() is { } window) return window;
-            if (waiting.ElapsedMilliseconds >= timeoutMs) return null;
+            if (waiting.ElapsedMilliseconds >= timeoutMs || stop?.Invoke() == true) return null;
             Thread.Sleep(15);
         }
     }
@@ -1068,7 +1074,7 @@ public sealed partial class InputExecutor
     };
 
     private static bool ShouldLookAfterRefusal(string status) => status is
-        "element_not_found" or "element_gone" or "name_mismatch" or "ambiguous" or "name_needed" or "wrong_window" or "window_unknown" or "changed_while_waiting";
+        "element_not_found" or "element_gone" or "name_mismatch" or "ambiguous" or "name_needed" or "wrong_window" or "window_unknown" or "not_a_text_field" or "changed_while_waiting";
 
     private static bool ShouldLookAfterFailure(ActionStepOutcome outcome) =>
         !outcome.Blocked && outcome.Status is not ("hard_blocked" or "uac_blocked" or "confirmation_denied" or "interrupted" or "input_blocked" or "invalid_args");
@@ -2100,7 +2106,7 @@ public sealed partial class InputExecutor
         var came = nint.Zero;
         var opened = await WaitForAsync(() => (came = NativeMethods.GetForegroundWindow()) != nint.Zero && came != before && NativeMethods.IsWindowVisible(came) && WindowEnumerator.GetWindowTitle(came).Length > 0, 2000, ct);
         if (!opened) return new ActionStepOutcome(index, step.Kind, false, false, false, "window_not_seen", "Pressed Win+R, but the Run box did not come.", null, false);
-        RunBox.Came(came);
+        RunBox.Came(came, before);
         // It is there a moment before the cursor is in it, and what is asked about the next step is asked about where the cursor is.
         await WaitForAsync(() => LiveElementReader.Focused(300) is { } now && now.TopWindow == came && AcceptsText(now), 1000, ct);
         return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"'{WindowEnumerator.GetWindowTitle(came)}' is open. Text that ends with a line break runs at once.", null, true);
@@ -2288,13 +2294,18 @@ public sealed partial class InputExecutor
         var before = field is null ? null : LiveElementReader.ReadText(field.Handle, readLimit, out cutBefore);
         var look = before is null ? null : ScreenWait.Look.Now();
 
+        // What a terminal writes while it starts is its own, and no sign that it has taken anything in.
+        var isStarting = before is not null && RiskPolicyEngine.IsTerminal(target.Window, field!.Node) && (Squeeze(before).Length == 0 || Environment.TickCount64 - _startedAt < 10_000);
+        var stands = before;
+
         bool? Arrived()
         {
             if (field is null || before is null) return null;
-            var now = LiveElementReader.ReadText(field.Handle, readLimit, out var cut);
-            if (now is null) return null;
-            if (now != before && Squeeze(now).Contains(Squeeze(text), StringComparison.Ordinal)) return true;
-            return cut || cutBefore || now != before ? null : false;
+            stands = LiveElementReader.ReadText(field.Handle, readLimit, out var cut);
+            if (stands is null) return null;
+            if (stands != before && Squeeze(stands).Contains(Squeeze(text), StringComparison.Ordinal)) return true;
+            if (cut || cutBefore) return null;
+            return stands == before || (isStarting && !ShowsSomeOf(stands, text)) ? false : null;
         }
 
         // One that has only just opened takes in what was typed when it is ready. Where something has happened, all of it is over and the text still is not there, it will not come.
@@ -2304,15 +2315,22 @@ public sealed partial class InputExecutor
             var waiting = Stopwatch.StartNew();
             var stood = before;
             long? moved = null;
+            long nextLook = 0;
             ScreenWait.Look? spare = null;
-            await WaitForAsync(() =>
+            return await WaitForAsync(() =>
             {
-                if (CheckInterrupted() || Arrived() == true) return true;
-                if (LiveElementReader.ReadText(field!.Handle, readLimit, out _) is var now && now != stood) (stood, moved) = (now, waiting.ElapsedMilliseconds);
-                else if (moved is null && (spare = ScreenWait.Look.Now(spare)).DiffersFrom(look!)) moved = waiting.ElapsedMilliseconds;
-                return moved is { } since && waiting.ElapsedMilliseconds - since > 700;
-            }, 3500, ct);
-            return Arrived() == true;
+                var arrived = Arrived();
+                if (CheckInterrupted() || arrived == true) return true;
+                if (isStarting && arrived == false) return false;
+                var at = waiting.ElapsedMilliseconds;
+                if (stands != stood) (stood, moved) = (stands, at);
+                else if (moved is null && at >= nextLook)
+                {
+                    nextLook = at + 60;
+                    if ((spare = ScreenWait.Look.Now(spare)).DiffersFrom(look!)) moved = at;
+                }
+                return moved is { } since && at - since > 700;
+            }, 3500, ct) && Arrived() == true;
         }
 
         var readable = before is not null;
@@ -2340,7 +2358,7 @@ public sealed partial class InputExecutor
                 if (LiveElementReader.Focused(400) is { } other && other.TopWindow == now.Front && !RiskPolicyEngine.IsPasswordTarget(other.Node) &&
                     LiveElementReader.ReadText(other.Handle, readLimit, out _) is { } there && Squeeze(there).Contains(Squeeze(text), StringComparison.Ordinal))
                     (arrived, where) = (true, other.Node.Name.Length > 0 ? $"'{other.Node.Name}'" : where);
-                else if (now.DiffersFrom(look))
+                else if (!isStarting && now.DiffersFrom(look))
                     arrived = null;
             }
         }
@@ -2353,6 +2371,13 @@ public sealed partial class InputExecutor
 
         // Of a long document only the beginning is read, and that is not the field being full.
         int? Held() => LiveElementReader.ReadText(field!.Handle, readLimit, out var cut) is { } now && !cut && !cutBefore ? HeldOnlyTheStart(before!, now, text) : null;
+    }
+
+    /// <summary>Whether the beginning of any of the lines can be seen. A program puts signs of its own between them, and breaks long ones.</summary>
+    internal static bool ShowsSomeOf(string now, string typed)
+    {
+        var all = Squeeze(now);
+        return typed.Split(['\n', '\r', '\t']).Select(Squeeze).Any(line => line.Length > 0 && all.Contains(line[..Math.Min(12, line.Length)], StringComparison.Ordinal));
     }
 
     /// <returns>How many characters a field that is full took, or null when that is not what happened.</returns>
@@ -2639,6 +2664,7 @@ public sealed partial class InputExecutor
 
         if (opened)
         {
+            _startedAt = Environment.TickCount64;
             await Task.Delay(75, ct);
             return new ActionStepOutcome(index, step.Kind, true, false, false, "launched_new",
                 $"'{WindowEnumerator.GetTitleToTell(NativeMethods.GetForegroundWindow(), config)}' opened in {sw.ElapsedMilliseconds} ms.", null, true);
@@ -2656,24 +2682,29 @@ public sealed partial class InputExecutor
     /// What the Run box has started comes in front a moment later. Until then the desktop is there, or the window that lay behind the box, and the next step would go to that.
     /// </summary>
     /// <param name="next">What is to be done after it and after any waiting.</param>
-    private async Task<ActionStepOutcome> WithWhatStartedAsync(ActionStepOutcome outcome, nint box, HashSet<long> openBefore, ActionStep? next, WindfallConfig config, CancellationToken ct)
+    private async Task<ActionStepOutcome> WithWhatStartedAsync(ActionStepOutcome outcome, nint box, IReadOnlyList<WindowInfo> openBefore, ActionStep? next, WindfallConfig config, CancellationToken ct)
     {
         var goesToTheFront = next is not null && GoesWhereverThingsAre(next);
         var clock = Stopwatch.StartNew();
-        (nint Window, string Title)? behind = null;
+        // One of these comes forward by itself when the box closes. Any other window comes because of the command, also one that was open before.
+        var behind = openBefore.Where(w => w.Handle == RunBox.CameOver.ToInt64()).Concat(openBefore.Where(w => !w.IsMinimized && w.Handle != box.ToInt64()).Take(1)).ToList();
+        (nint Window, long Since)? unnamed = null;
         bool HasCome()
         {
             var front = NativeMethods.GetForegroundWindow();
-            if (front == nint.Zero || front == box) return false;
-            var title = WindowEnumerator.GetWindowTitle(front);
-            if (!openBefore.Contains(front.ToInt64()) && !Islands.IsOfTheDesktop(front) && title.Length > 0) return true;
-            // One that was open before can be what the command shows its page or folder in, when it is not only what came forward as the box closed.
-            behind ??= (front, title);
-            return behind != (front, title) && !Islands.IsOfTheDesktop(front) && title.Length > 0;
+            if (front == nint.Zero || front == box || Islands.IsOfTheDesktop(front)) return false;
+            // One without a name is mostly on its way to become something else.
+            if (WindowEnumerator.GetWindowTitle(front) is not { Length: > 0 } title)
+            {
+                if (unnamed?.Window != front) unnamed = (front, clock.ElapsedMilliseconds);
+                return clock.ElapsedMilliseconds - unnamed.Value.Since > 1000 && WindowEnumerator.GetWindowInfo(front, config) is { Bounds: { Width: > 40, Height: > 20 } };
+            }
+            return !behind.Any(w => w.Handle == front.ToInt64() && (w.IsPrivacyExcluded || w.Title == title));
         }
 
         if (await WaitForAsync(() => CheckInterrupted() || SecureScreen.IsShown || HasCome(), goesToTheFront ? 6000 : 1500, ct) && !CheckInterrupted() && !SecureScreen.IsShown)
         {
+            _startedAt = Environment.TickCount64;
             await Task.Delay(75, ct);
             return outcome with { Detail = $"{outcome.Detail} '{WindowEnumerator.GetTitleToTell(NativeMethods.GetForegroundWindow(), config)}' came in front after {clock.ElapsedMilliseconds} ms.", Verified = true };
         }
@@ -2899,7 +2930,7 @@ public sealed partial class InputExecutor
         try
         {
             if (!SendKeyCombo("ctrl+v")) return false;
-            // A slow program reads the clipboard late; giving it back too soon would paste the old contents instead.
+            // A slow program reads the clipboard late; giving it back too soon would paste the old contents instead. That is so as well when the user takes over just then.
             var sent = Stopwatch.StartNew();
             if (settled is null || !await settled()) await Task.Delay((int)Math.Max(0, (settled is null ? 800 : 1200) - sent.ElapsedMilliseconds), ct);
             return true;

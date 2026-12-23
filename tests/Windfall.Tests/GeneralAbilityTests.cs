@@ -131,6 +131,17 @@ public sealed class GeneralAbilityTests
     }
 
     [Fact]
+    public void WhatATerminalWritesAsItStarts_IsNotTakenForWhatWasTyped()
+    {
+        const string banner = "Windows PowerShell\nCopyright (C) Microsoft Corporation. All rights reserved.\n\nPS C:\\Users\\me> ";
+        Assert.False(InputExecutor.ShowsSomeOf(banner, "Get-ChildItem -Recurse"));
+        Assert.True(InputExecutor.ShowsSomeOf(banner + "Get-ChildItem -Rec\nurse", "Get-ChildItem -Recurse"));
+        // A program puts signs of its own between the lines, and in the frame around a long one.
+        Assert.True(InputExecutor.ShowsSomeOf(banner + "foreach ($f in $files) {\n>> $f.Name\n>> }", "foreach ($f in $files) {\n$f.Name\n}"));
+        Assert.False(InputExecutor.ShowsSomeOf(banner, "\n"));
+    }
+
+    [Fact]
     public void AnAnswer_LeavesOutWhatSaysNothing()
     {
         var result = new ActionBatchResult(true, false, false, false, false, 120, "Done: “Spara”",

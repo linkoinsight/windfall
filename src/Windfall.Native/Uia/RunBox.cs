@@ -18,7 +18,10 @@ internal static class RunBox
     // one sooner or later, so its name has to be the same as well.
     private static (nint Window, string Title) _came;
 
-    public static void Came(nint window) => _came = (window, WindowEnumerator.GetWindowTitle(window));
+    /// <summary>What was in front when the box was opened, and may come forward again when it closes.</summary>
+    public static nint CameOver { get; private set; }
+
+    public static void Came(nint window, nint over = 0) => (_came, CameOver) = ((window, WindowEnumerator.GetWindowTitle(window)), over);
 
     public static bool Is(nint window) => window != nint.Zero && ((window == _came.Window && WindowEnumerator.GetWindowTitle(window) == _came.Title) || IsClassic(window));
 
