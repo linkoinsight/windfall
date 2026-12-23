@@ -33,6 +33,11 @@ public sealed class GlobalInputGuard : IDisposable
     private int _anchorMouseX;
     private int _anchorMouseY;
     private bool _hasMouseAnchor;
+    private bool _isPressTaken;
+    private bool _isPressCounted;
+    private long _takenMs = -1000;
+    private int _takenX;
+    private int _takenY;
     private bool _disposed;
 
     public event Action<string>? EmergencyStopTriggered;
@@ -40,6 +45,14 @@ public sealed class GlobalInputGuard : IDisposable
     public event Action? SingleEscapePressed;
     public event Action? VoiceHotkeyTriggered;
     public event Action<int, int>? PhysicalLeftClickObserved;
+
+    /// <summary>
+    /// Whether a press of a real mouse is meant for Windfall alone. No other program hears of it then. Asked before the mouse moves on, so the answer has to be at hand.
+    /// </summary>
+    public Func<int, int, bool>? TakesPress { get; set; }
+
+    /// <summary>Where such a press was let go.</summary>
+    public event Action<int, int>? PressTaken;
 
     /// <summary>Starts and ends listening from anywhere. Null while a new one is being chosen.</summary>
     public Shortcut? Talk
@@ -258,6 +271,8 @@ public sealed class GlobalInputGuard : IDisposable
             var isInjected = (info.flags & NativeMethods.LLMHF_INJECTED) != 0;
             var msg = (int)wParam;
 
+            if (!isInjected && msg is NativeMethods.WM_LBUTTONDOWN or NativeMethods.WM_LBUTTONUP && IsForWindfall(msg == NativeMethods.WM_LBUTTONDOWN, info.pt.X, info.pt.Y)) return new nint(1);
+
             if (!isInjected && msg == NativeMethods.WM_LBUTTONDOWN && !_isAgentActing)
             {
                 var cx = info.pt.X;
@@ -299,6 +314,24 @@ public sealed class GlobalInputGuard : IDisposable
         }
 
         return NativeMethods.CallNextHookEx(_mouseHook, nCode, wParam, lParam);
+    }
+
+    internal bool IsForWindfall(bool isDown, int x, int y)
+    {
+        var now = Environment.TickCount64;
+        if (isDown)
+        {
+            // Many press twice out of habit. The question has gone by the second time, and that press would land on whatever lay below it.
+            var isSecond = now - _takenMs < 500 && Math.Abs(x - _takenX) < 10 && Math.Abs(y - _takenY) < 10;
+            _isPressCounted = TakesPress?.Invoke(x, y) == true;
+            _isPressTaken = _isPressCounted || isSecond;
+            if (_isPressCounted) (_takenMs, _takenX, _takenY) = (now, x, y);
+            return _isPressTaken;
+        }
+        if (!_isPressTaken) return false;
+        _isPressTaken = false;
+        if (_isPressCounted) ThreadPool.QueueUserWorkItem(_ => PressTaken?.Invoke(x, y));
+        return true;
     }
 
     private static bool IsKeyDown(ushort vk) => (NativeMethods.GetAsyncKeyState(vk) & 0x8000) != 0;
