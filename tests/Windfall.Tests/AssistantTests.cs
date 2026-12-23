@@ -294,13 +294,13 @@ public sealed class AssistantTests : IDisposable
     [InlineData("the one before is being stopped")]
     public async Task WhatIsSaidBeforeTheRequestHasGoneOff_ComesAfterIt(string meanwhile)
     {
-        var (awake, told, read) = (new TaskCompletionSource(), new TaskCompletionSource(), new ManualResetEventSlim());
+        var (awake, told, read, stopped) = (new TaskCompletionSource(), new TaskCompletionSource(), new ManualResetEventSlim(), new TaskCompletionSource());
         await using var desk = new AssistantDesk("Windfall.Mcp.exe", _folder, () => new AssistantChoice("antigravity"), _ => Someone, (_, _) =>
         {
             var actor = new Actor(async (a, p) =>
             {
                 // It takes its time to stop.
-                if (TextOf(p).Contains("the one before")) { await a.Cancelled.Task; await Task.Delay(200); }
+                if (TextOf(p).Contains("the one before")) { await a.Cancelled.Task; await stopped.Task; }
                 else { await told.Task; a.Says(p["sessionId"]!.ToString(), "Four it is."); }
                 return EndTurn.DeepClone();
             }, null) { Wakes = awake.Task, Told = (_, _) => { told.SetResult(); return "injected"; } };
@@ -325,6 +325,7 @@ public sealed class AssistantTests : IDisposable
         Assert.False(late.IsCompleted);
         read.Set();
         awake.TrySetResult();
+        stopped.SetResult();
         Assert.Equal(Said.Heard, await late);
         Assert.Equal("Four it is.", (await answer).Reply.Text);
         Assert.Equal(["session/prompt", "_session/steering"], _started[0].Methods.Where(m => m is "session/prompt" or "_session/steering").TakeLast(2));
