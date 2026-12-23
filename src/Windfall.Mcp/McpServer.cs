@@ -204,7 +204,7 @@ public sealed class McpStdioServer
     {
         if (!resp.Ok) return ToolError(resp.Error ?? "Windfall could not read the screen.");
         return IpcSerializer.FromNode<WorldSnapshot>(resp.Result) is { } world
-            ? ToolText(AssistantPrompt.OnTheScreen(world, world.ActiveUiTree is { } tree && (tree.Elements.Count > 0 || tree.RanOutOfTime) ? UiTreeFormatter.ToCompactText(tree) : null))
+            ? ToolText(AssistantPrompt.OnTheScreen(world, world.ActiveUiTree is { } tree && (tree.Elements.Count > 0 || tree.RanOutOfTime) ? UiTreeFormatter.ToCompactText(tree) : null, folders: UserFolders.InWords()))
             : ToolError("Windfall could not read the screen.");
     }
 

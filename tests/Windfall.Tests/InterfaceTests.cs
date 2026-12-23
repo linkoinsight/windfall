@@ -414,6 +414,32 @@ public sealed class CapsuleOnRealWindowTests
         Assert.True(await Until(() => IsSeen(capsule)));
     });
 
+    /// <summary>The menu that a question is about is open when it comes, and then it lay over the buttons.</summary>
+    [Fact]
+    public Task AQuestion_ComesInFrontOfWhatLiesOverIt() => OnScreen(async capsule =>
+    {
+        _ = capsule.AskAsync("Really?", "");
+        var (yes, own) = (Find(capsule, "Second"), new System.Windows.Interop.WindowInteropHelper(capsule).Handle);
+        Assert.True(await Until(() => yes.IsEnabled));
+        nint Front()
+        {
+            var middle = yes.PointToScreen(new Point(yes.ActualWidth / 2, yes.ActualHeight / 2));
+            return NativeMethods.GetAncestor(NativeMethods.WindowFromPoint(new() { X = (int)middle.X, Y = (int)middle.Y }), NativeMethods.GA_ROOT);
+        }
+        Assert.Equal(own, Front());
+        var menu = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Topmost = true, ShowActivated = false, ShowInTaskbar = false, Left = capsule.Left, Top = capsule.Top, Width = capsule.Width, Height = capsule.Height };
+        menu.Show();
+        try
+        {
+            Assert.NotEqual(own, Front());
+            Assert.True(await Until(() => Front() == own));
+            // Nobody could read it meanwhile, so nobody can say yes right away.
+            Assert.False(yes.IsEnabled);
+            Assert.True(await Until(() => yes.IsEnabled));
+        }
+        finally { menu.Close(); }
+    });
+
     [Fact]
     public Task WhenItIsOver_NothingIsLeftOnTheScreen() => OnScreen(async capsule =>
     {

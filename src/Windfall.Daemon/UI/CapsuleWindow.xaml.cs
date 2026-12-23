@@ -358,10 +358,28 @@ public partial class CapsuleWindow : Window
         if (!yes && face is not (Face.Stopped or Face.Paused)) Answer(unread.Title, unread.Body, unread.AtLeast);
     }
 
+    /// <summary>Puts the question in front of what lies over its buttons, such as a menu that was open when it came.</summary>
+    /// <returns>True when something did.</returns>
+    private bool CameToTheFront()
+    {
+        var own = new WindowInteropHelper(this).Handle;
+        if (!IsCovered(First) && !IsCovered(Second)) return false;
+        NativeMethods.SetWindowPos(own, -1, 0, 0, 0, 0, NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOACTIVATE);
+        return true;
+
+        bool IsCovered(FrameworkElement button)
+        {
+            if (!button.IsVisible) return false;
+            var middle = button.PointToScreen(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
+            var there = NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = (int)middle.X, Y = (int)middle.Y });
+            return there != nint.Zero && NativeMethods.GetAncestor(there, NativeMethods.GA_ROOT) != own;
+        }
+    }
+
     private void OnAsking()
     {
         // A question nobody can see is not one anybody can have said yes to.
-        if (!IsVisible || _leaving || Whole.Opacity < 0.9) _askedAt = DateTime.UtcNow;
+        if (!IsVisible || _leaving || Whole.Opacity < 0.9 || CameToTheFront()) _askedAt = DateTime.UtcNow;
         if (_askedAt - _opened > AnswerWithin) { Deny(); return; }
         var open = DateTime.UtcNow - _askedAt;
         Second.IsEnabled = open >= ReadFirst;
