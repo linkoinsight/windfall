@@ -494,6 +494,14 @@ public static class NativeMethods
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool CloseHandle(nint hObject);
 
+    public const uint DESKTOP_READOBJECTS = 0x0001;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern nint OpenInputDesktop(uint flags, bool inherit, uint desiredAccess);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool CloseDesktop(nint desktop);
+
     [DllImport("advapi32.dll", SetLastError = true)]
     public static extern bool OpenProcessToken(nint processHandle, uint desiredAccess, out nint tokenHandle);
 

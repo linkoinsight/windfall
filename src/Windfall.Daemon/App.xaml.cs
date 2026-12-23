@@ -1160,7 +1160,7 @@ public partial class App : Application, ISettingsHost
 
                 case IpcMethods.GetWorld:
                 {
-                    var world = _worldModel.Fresh(req.Params?["forceRefresh"]?.GetValue<bool>() ?? false);
+                    var world = _worldModel.Fresh(req.Params?["forceRefresh"]?.GetValue<bool>() ?? false) with { IsShutOut = SecureScreen.IsShown };
                     _executor.WindowsWereTold(world.VisibleWindows);
                     return new IpcResponse(req.Id, true, IpcSerializer.ToNode(world));
                 }

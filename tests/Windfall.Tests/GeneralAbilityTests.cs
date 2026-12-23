@@ -194,7 +194,20 @@ public sealed class GeneralAbilityTests
             UserFolders.InWords(@"C:\Users\Eva", [("Desktop", @"C:\Users\Eva\OneDrive\Skrivbord"), ("Documents", @"D:\Dokument"), ("Downloads", @"C:\Users\Eva\Downloads")]));
         Assert.Contains(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), UserFolders.InWords(), StringComparison.Ordinal);
         var told = AssistantPrompt.OnTheScreen(new WorldSnapshot(DateTimeOffset.UtcNow, null, [], null, null, []), folders: UserFolders.InWords());
+        Assert.Contains("the desktop is showing", told);
         Assert.StartsWith("The user's own folders: ", told, StringComparison.Ordinal);
+    }
+
+    /// <summary>An installer that wants to run as administrator: the assistant used to hear that a handle was invalid and that the desktop was showing.</summary>
+    [Fact]
+    public void AScreenThatOnlyTheUserCanAnswer_IsSaidToBeOne()
+    {
+        var before = new WindowInfo(5, "Windows PowerShell", "WindowsTerminal", 10, new ScreenRect(0, 0, 800, 600), true, false, false, false);
+        var told = AssistantPrompt.OnTheScreen(new WorldSnapshot(DateTimeOffset.UtcNow, before, [before], null, null, [], IsShutOut: true));
+        Assert.Contains(AssistantPrompt.ShutOut, told);
+        Assert.DoesNotContain("Window in front", told);
+        // Where these tests run, somebody is signed in and nothing is asked.
+        Assert.False(SecureScreen.IsShown);
     }
 
     [Fact]

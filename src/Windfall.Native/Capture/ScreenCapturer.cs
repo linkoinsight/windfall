@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
+using Windfall.Core.Assistants;
 using Windfall.Core.Formatting;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
@@ -173,7 +174,12 @@ public sealed class ScreenCapturer
     {
         var bmp = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format24bppRgb);
         using var g = Graphics.FromImage(bmp);
-        g.CopyFromScreen(bounds.X, bounds.Y, 0, 0, new Size(bounds.Width, bounds.Height), CopyPixelOperation.SourceCopy);
+        try { g.CopyFromScreen(bounds.X, bounds.Y, 0, 0, new Size(bounds.Width, bounds.Height), CopyPixelOperation.SourceCopy); }
+        catch (System.ComponentModel.Win32Exception) when (SecureScreen.IsShown)
+        {
+            bmp.Dispose();
+            throw new InvalidOperationException(AssistantPrompt.ShutOut);
+        }
         return bmp;
     }
 

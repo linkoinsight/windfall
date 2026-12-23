@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows.Automation;
+using Windfall.Core.Assistants;
 using Windfall.Core.Audit;
 using Windfall.Core.FastPath;
 using Windfall.Core.Formatting;
@@ -432,6 +433,7 @@ public sealed partial class InputExecutor
             var doneLabel = unseen is not null ? $"{unseen.Detail} ({ms} ms)"
                 : request.IntentSummary is not null ? $"✓ {request.IntentSummary} ({ms} ms)"
                 : $"✓ Done ({ms} ms)";
+            if (SecureScreen.IsShown) doneLabel += $". {AssistantPrompt.ShutOut}";
 
             return Finish(true, false, false, false, false, ms, doneLabel, outcomes, appeared, screenshot);
         }
@@ -2398,12 +2400,13 @@ public sealed partial class InputExecutor
             if (await WaitUntilForegroundAsync(hWnd, 500, ct)) return InFront();
             holder = "Windows did not let it come to the front.";
         }
-        return new ActionStepOutcome(index, kind, false, false, false, "focus_failed", $"'{WindowEnumerator.GetTitleToTell(hWnd, config)}' is open, but {char.ToLowerInvariant(holder[0])}{holder[1..]}", null, false);
+        return new ActionStepOutcome(index, kind, false, false, false, "focus_failed", $"'{WindowEnumerator.GetTitleToTell(hWnd, config)}' is open, but {(holder.StartsWith("Windows", StringComparison.Ordinal) ? holder[0] : char.ToLowerInvariant(holder[0]))}{holder[1..]}", null, false);
     }
 
     /// <summary>Why nothing gets through right now: what runs as administrator takes no input from other programs, and as long as it is in front, neither does Windows.</summary>
     private static string? HoldsTheFront(WindfallConfig? config = null) =>
-        !IsCurrentProcessElevated() && WindowEnumerator.GetForegroundWindowInfo(config ?? new WindfallConfig()) is { IsElevated: true } front
+        SecureScreen.IsShown ? AssistantPrompt.ShutOut
+        : !IsCurrentProcessElevated() && WindowEnumerator.GetForegroundWindowInfo(config ?? new WindfallConfig()) is { IsElevated: true } front
             ? $"A program that runs as administrator is in front{(config is null || front.IsPrivacyExcluded ? "" : $" ('{front.Title}')")}, and Windows lets nobody but the user use the computer until it is closed or put away."
             : null;
 

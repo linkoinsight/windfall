@@ -116,7 +116,9 @@ public sealed record WorldSnapshot(
     UiTreeSnapshot? ActiveUiTree,
     string? SelectedText,
     IReadOnlyList<string> DynamicHotwords,
-    FocusedInputInfo? FocusedInput = null);
+    FocusedInputInfo? FocusedInput = null,
+    // Windows shows a screen of its own that no program gets to.
+    bool IsShutOut = false);
 
 public sealed record ScreenshotRequest(
     string Scope = "active_window",
