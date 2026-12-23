@@ -107,9 +107,9 @@ public static class LiveElementReader
     /// </summary>
     public static Func<nint, bool>? StandAside { get; set; }
 
-    /// <summary>True when the program in this window has a menu open that reaches into this place.</summary>
+    /// <summary>True when the program in this window has a menu open that reaches into this place. Windfall's own windows are nobody's menu.</summary>
     public static bool HasMenuOver(nint window, ScreenRect place) => window != nint.Zero &&
-        Islands.MenusOf(window).Any(menu => menu != window && !Islands.IsOfTheDesktop(menu) && WindowEnumerator.GetAccurateWindowBounds(menu).Intersects(place));
+        NativeMethods.GetWindowThreadProcessId(window, out var owner) != 0 && owner != Environment.ProcessId && Islands.MenusOf(window).Any(menu => menu != window && !Islands.IsOfTheDesktop(menu) && WindowEnumerator.GetAccurateWindowBounds(menu).Intersects(place));
 
     public static nint RootWindowAt(int x, int y)
     {

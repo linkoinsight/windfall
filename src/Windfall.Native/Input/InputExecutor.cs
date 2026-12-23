@@ -1424,11 +1424,12 @@ public sealed partial class InputExecutor
         var sw = Stopwatch.StartNew();
         while (sw.ElapsedMilliseconds < 750)
         {
-            if (CheckInterrupted() || ct.IsCancellationRequested)
+            ct.ThrowIfCancellationRequested();
+            if (CheckInterrupted())
                 return null;
 
             await Task.Delay(125, ct);
-            if (CheckInterrupted() || ct.IsCancellationRequested)
+            if (CheckInterrupted())
                 return null;
 
             if (!NativeMethods.IsWindowVisible(new nint(hwnd)))

@@ -271,6 +271,11 @@ public sealed class CapsuleOnRealWindowTests
         Assert.False(capsule.TakesPress(1, 1));
         var first = capsule.AskAsync("First?", "");
         Assert.True(await Until(() => Find(capsule, "Second").IsEnabled && capsule.TakesPress(Middle("Second").X, Middle("Second").Y)));
+        // The question is no menu of another window of Windfall's own.
+        var settings = new Window { Width = 200, Height = 100, Left = 0, Top = 0, ShowActivated = false, ShowInTaskbar = false };
+        settings.Show();
+        Assert.False(LiveElementReader.HasMenuOver(new System.Windows.Interop.WindowInteropHelper(settings).Handle, new ScreenRect(-10000, -10000, 30000, 30000)));
+        settings.Close();
         var (x, y) = Middle("Second");
         Assert.False(capsule.TakesPress(x, y + 400));
         // Pressed there and let go somewhere else is nothing.
