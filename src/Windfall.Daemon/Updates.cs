@@ -12,6 +12,7 @@ internal sealed class Updates : IDisposable
     private readonly UpdateManager _manager = new(new GithubSource("https://github.com/linkoinsight/windfall", null, false));
     private readonly System.Threading.Timer _timer;
     private DateTime _looked;
+    private int _isLooking;
 
     /// <param name="wanted">Asked each time, since it can be changed while Windfall is running.</param>
     public Updates(Func<bool> wanted)
@@ -19,8 +20,14 @@ internal sealed class Updates : IDisposable
         // A timer stands still while the computer sleeps, and a day on a laptop became several. So the clock is what counts.
         _timer = new System.Threading.Timer(async _ =>
         {
-            if (!wanted() || DateTime.UtcNow - _looked < TimeSpan.FromHours(23)) return;
-            if (await LookAsync()) _looked = DateTime.UtcNow;
+            // A slow network can take more than the hour until next time.
+            if (!wanted() || Interlocked.Exchange(ref _isLooking, 1) == 1) return;
+            try
+            {
+                // Either way: a clock that has been set back must not stop it.
+                if ((DateTime.UtcNow - _looked).Duration() >= TimeSpan.FromHours(23) && await LookAsync()) _looked = DateTime.UtcNow;
+            }
+            finally { Volatile.Write(ref _isLooking, 0); }
         });
         // One that was built and not installed has nothing to replace.
         if (_manager.IsInstalled) _timer.Change(TimeSpan.FromMinutes(2), TimeSpan.FromHours(1));
