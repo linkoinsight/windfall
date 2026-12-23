@@ -399,6 +399,23 @@ public sealed class HowControlsAreSetTests
         finally { File.Delete(audit); }
     }
 
+    /// <summary>The Run box takes 259 characters. A longer command could be put in it from outside, and then it started nothing and said nothing.</summary>
+    [Theory]
+    [InlineData("Edit", 5)]
+    [InlineData("Button", null)]
+    public void AFieldSaysHowMuchItTakes_AndIsGivenNoMore(string kind, int? room)
+    {
+        using var old = new OldTree("Rad", (kind, 0x50000000));
+        Windfall.Native.Win32.NativeMethods.SendMessageTimeout(old.Field, 0x00C5, 5, 0, 0, 2000, out _);
+        Assert.Equal(room, OldControls.RoomIn(old.Field));
+        if (room is null) return;
+        var registry = new ElementRegistry();
+        var field = new UiTreeInspector(registry).InspectWindow(old.Handle, new WindfallConfig()).Elements.Single(e => e.ControlType == "Edit");
+        Assert.False(registry.TrySetValueDirect(field.Id, "123456"));
+        Assert.True(registry.TrySetValueDirect(field.Id, "12345"));
+        Assert.Equal("12345", LiveElementReader.ReadText(registry.GetHandle(field.Id)!, 64, out _));
+    }
+
     /// <summary>Windows says of the field in its Run box that it can not have the keyboard, also while it has it. What had been written there was then said not to show.</summary>
     [Fact]
     public void AFieldThatRefusesTheKeyboard_StopsNothing()

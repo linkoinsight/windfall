@@ -735,7 +735,7 @@ public sealed class UiTreeInspector
                 {
                     value = TryReadValueSafe(element, typeName, caps.HasFlag(UiaCapabilities.Value));
                     // What it can be set to is what whoever sets it needs to know.
-                    if (typeName == "Slider" && OldSlider.Read(new nint(element.Cached.NativeWindowHandle)) is { } old) value = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{old.At} ({old.From} to {old.To})");
+                    if (typeName == "Slider" && OldControls.SliderOf(new nint(element.Cached.NativeWindowHandle)) is { } old) value = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{old.At} ({old.From} to {old.To})");
                     else if (typeName is "Slider" or "Spinner" && RangeOf(element) is { } range) value = value is null || range.StartsWith(value + " ", StringComparison.Ordinal) ? range : $"{value}, {range}";
                 }
 

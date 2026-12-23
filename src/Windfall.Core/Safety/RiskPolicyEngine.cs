@@ -227,7 +227,7 @@ public sealed partial class RiskPolicyEngine
     /// What a step starts from the box that Win+R opens, or null when it starts nothing. Empty when there is something there that cannot be read.
     /// Text written there always takes the place of what is in the box.
     /// </summary>
-    internal static string? StartsFromRunBox(ActionStep step, UiElementNode? target, ActionContext context)
+    public static string? StartsFromRunBox(ActionStep step, UiElementNode? target, ActionContext context)
     {
         if (context.RunBox is not { } box) return null;
         // Cancel and Browse, as Windows numbers them in every language.

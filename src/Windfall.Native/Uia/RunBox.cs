@@ -35,6 +35,10 @@ internal static class RunBox
     public static RunBoxText? Read(nint window) => !Is(window) ? null : LiveElementReader.Bounded(() =>
         Field(window)?.TryGetCurrentPattern(ValuePattern.Pattern, out var value) == true ? new RunBoxText(((ValuePattern)value).Current.Value ?? string.Empty) : null) ?? new RunBoxText(null);
 
+    /// <summary>How long a command the box can start. Of a longer one, it starts nothing and says nothing. Null when it does not say.</summary>
+    public static int? Room(nint window) => LiveElementReader.Bounded(() => Field(window) is { } field ? OldControls.RoomIn(new nint(field.Current.NativeWindowHandle))?.ToString(System.Globalization.CultureInfo.InvariantCulture) : null) is { } room
+        ? int.Parse(room, System.Globalization.CultureInfo.InvariantCulture) : null;
+
     /// <summary>Puts a command in the box instead of what is there. Typed letter by letter, the box may fill in the rest of an earlier command by itself.</summary>
     /// <returns>True when the box holds just that, and has the keyboard.</returns>
     public static bool Write(nint window, string command) => LiveElementReader.Bounded(() =>
@@ -43,8 +47,8 @@ internal static class RunBox
         ((ValuePattern)value).SetValue(command);
         TellThatItWasWritten(window);
         LiveElementReader.GiveKeyboard(field);
-        return SpinWait.SpinUntil(() => LiveElementReader.HasKeyboard(field) && ((ValuePattern)value).Current.Value == command, 400) ? "written" : null;
-    }) is not null;
+        return SpinWait.SpinUntil(() => LiveElementReader.HasKeyboard(field) && ((ValuePattern)value).Current.Value == command, 1500) ? "written" : null;
+    }, 3000) is not null;
 
     /// <summary>
     /// Where nobody has run anything before, the box comes up empty with its OK switched off, and only what is typed switches it on. Then Enter does nothing, whatever stands there.

@@ -1,0 +1,56 @@
+using Windfall.Native.Win32;
+
+namespace Windfall.Native.Uia;
+
+/// <summary>
+/// The controls that old-style programs get from Windows, asked themselves for what Windows' own stand-ins do not tell. What is sent to them is described at
+/// learn.microsoft.com/windows/win32/controls/trackbar-control-reference, /em-getlimittext and /winauto/the-objid-queryclassnameidx-object-identifier.
+/// </summary>
+internal static class OldControls
+{
+    private const uint WhatAreYou = 0x003D, Room = 0x00D5, Where = 0x0400, Lowest = 0x0401, Highest = 0x0402, Go = 0x0405, MovedAcross = 0x0114, MovedUpOrDown = 0x0115;
+    private const int AskedForItsKind = -12, Field = 65536 + 4, Slider = 65536 + 18, Standing = 0x0002, CountsBackwards = 0x0200, LetGo = 4, Done = 8;
+
+    /// <summary>How many characters a field takes. More than that can be put in it from outside, and then its program goes by the first of them or does nothing at all.</summary>
+    /// <returns>Null when it is another kind of control, or does not answer.</returns>
+    public static int? RoomIn(nint window) => window != nint.Zero && IsField(window) && Ask(window, Room) is > 0 and var room ? room : null;
+
+    // Those from before Windows XP, which older programs still get, do not answer. Windows knows them all the same, also when the program has given them a name of its own.
+    private static bool IsField(nint window)
+    {
+        if (Ask(window, WhatAreYou, 0, AskedForItsKind) is { } kind and not 0) return kind == Field;
+        var name = new System.Text.StringBuilder(32);
+        return NativeMethods.RealGetWindowClass(window, name, name.Capacity) > 0 && name.ToString().Equals("Edit", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal readonly record struct Place(int From, int To, int At);
+
+    /// <summary>
+    /// Where a slider stands. Windows' own stand-in tells of it in whole hundredths of the way. The program, and what is written beside the slider, go by its own numbers.
+    /// </summary>
+    /// <returns>Null when it is another kind of control, or does not answer.</returns>
+    public static Place? SliderOf(nint window)
+    {
+        if (window == nint.Zero || Ask(window, WhatAreYou, 0, AskedForItsKind) != Slider) return null;
+        if (Ask(window, Lowest) is not { } from || Ask(window, Highest) is not { } to || to <= from || Ask(window, Where) is not { } at) return null;
+        return new Place(from, to, Turned(window, from, to, at));
+    }
+
+    /// <summary>Moves a slider, and lets the program hear of it as when the user has pulled the handle there and let it go.</summary>
+    public static void MoveSlider(nint window, Place now, int to)
+    {
+        var at = Turned(window, now.From, now.To, to);
+        if (Ask(window, Go, 1, at) is null || NativeMethods.GetAncestor(window, NativeMethods.GA_PARENT) is not (var owner and not 0)) return;
+        var moved = Has(window, Standing) ? MovedUpOrDown : MovedAcross;
+        Ask(owner, moved, (nint)(uint)(LetGo | (at << 16)), window);
+        Ask(owner, moved, Done, window);
+    }
+
+    // One where the program counts from the other end, such as a volume with its loudest at the top.
+    private static int Turned(nint window, int from, int to, int at) => Has(window, CountsBackwards) ? from + to - at : at;
+
+    private static bool Has(nint window, int style) => (NativeMethods.GetWindowLong(window, NativeMethods.GWL_STYLE) & style) != 0;
+
+    private static int? Ask(nint window, uint what, nint first = 0, nint second = 0) =>
+        NativeMethods.SendMessageTimeout(window, what, first, second, NativeMethods.SMTO_ABORTIFHUNG, 400, out var answer) == nint.Zero ? null : unchecked((int)answer);
+}

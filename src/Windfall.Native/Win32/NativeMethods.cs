@@ -274,6 +274,9 @@ public static class NativeMethods
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int GetClassName(nint hWnd, StringBuilder lpClassName, int nMaxCount);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "RealGetWindowClassW")]
+    public static extern int RealGetWindowClass(nint hWnd, StringBuilder ptszClassNameWindow, int cchClassNameWindowMax);
+
     [DllImport("user32.dll", SetLastError = true)]
     public static extern nint SendMessageTimeout(
         nint hWnd,

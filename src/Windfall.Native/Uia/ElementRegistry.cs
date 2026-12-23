@@ -261,7 +261,7 @@ public sealed class ElementRegistry
         {
             var scale = range.Current;
             var window = new nint(live.Current.NativeWindowHandle);
-            var old = OldSlider.Read(window);
+            var old = OldControls.SliderOf(window);
             var (least, most) = old is { } its ? (its.From, its.To) : (scale.Minimum, scale.Maximum);
             if (most <= least) return null;
             if (scale.IsReadOnly || !live.Current.IsEnabled) return (null, "is switched off, and cannot be moved.");
@@ -270,8 +270,8 @@ public sealed class ElementRegistry
                 return (null, $"goes from {Number(least)} to {Number(most)}. Give a number between them.");
             // Some programs do not say how far one step goes.
             var near = old is not null ? 0.5 : Math.Max(double.IsFinite(scale.SmallChange) ? Math.Abs(scale.SmallChange) : 0, (most - least) / 100);
-            double At() => old is null ? range.Current.Value : OldSlider.Read(window)?.At ?? double.NaN;
-            var said = Carefully("RangeValuePattern", () => { if (old is { } from) OldSlider.Move(window, from, (int)Math.Round(wanted, MidpointRounding.AwayFromZero)); else range.SetValue(wanted); }, () => null);
+            double At() => old is null ? range.Current.Value : OldControls.SliderOf(window)?.At ?? double.NaN;
+            var said = Carefully("RangeValuePattern", () => { if (old is { } from) OldControls.MoveSlider(window, from, (int)Math.Round(wanted, MidpointRounding.AwayFromZero)); else range.SetValue(wanted); }, () => null);
             if (said.Outcome == InvokeOutcome.Refused) return (null, $"could not be moved. {said.Detail}");
             // A slow program can have moved it without having answered, so where it stands is read in any case.
             var at = LiveElementReader.Bounded(() => { WaitFor(() => Math.Abs(At() - wanted) <= near); return At() is var stands && double.IsNaN(stands) ? null : Number(stands); });
@@ -298,6 +298,8 @@ public sealed class ElementRegistry
         {
             if (TryPattern(live, ValuePattern.Pattern) is ValuePattern vp && !vp.Current.IsReadOnly)
             {
+                // Typed instead, the field takes what it has room for, and what is left out can be told.
+                if (OldControls.RoomIn(new nint(live.Current.NativeWindowHandle)) is { } room && text.Length > room) return false;
                 vp.SetValue(text);
                 return true;
             }
