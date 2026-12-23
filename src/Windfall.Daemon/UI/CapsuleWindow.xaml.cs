@@ -229,7 +229,7 @@ public partial class CapsuleWindow : Window
         Draw(Face.Question, question, reason);
         Second.IsEnabled = false;
         // The pause is for reading, so it starts when the question can be seen and not while it is being drawn.
-        Dispatcher.BeginInvoke(() => { _askedAt = DateTime.UtcNow; if (_question is not null) _asking.Start(); }, DispatcherPriority.ContextIdle);
+        Dispatcher.BeginInvoke(() => { _askedAt = DateTime.UtcNow; if (_question is null) return; _asking.Start(); OnAsking(); }, DispatcherPriority.ContextIdle);
         return _question.Task;
     }
 
@@ -359,10 +359,18 @@ public partial class CapsuleWindow : Window
         if (!yes && face is not (Face.Stopped or Face.Paused)) Answer(unread.Title, unread.Body, unread.AtLeast);
     }
 
-    // Where the open question is, for the thread that sees the mouse before any other program does.
-    private sealed record Places(Task<bool> Question, ScreenRect Card, ScreenRect Yes, ScreenRect No, bool IsOverMenu);
+    private enum Part { None, Card, No, Yes }
+
+    // Where the open question is, for the thread that sees the mouse before any other program does. A yes that can not be given yet is not there.
+    private sealed record Places(Task<bool> Question, ScreenRect Card, ScreenRect Yes, ScreenRect No, bool IsOverMenu)
+    {
+        public Part At(int x, int y) => Yes.Contains(x, y) ? Part.Yes : No.Contains(x, y) ? Part.No : IsOverMenu && Card.Contains(x, y) ? Part.Card : Part.None;
+    }
+
+    private sealed record Pressed(Task<bool> Question, Part Part);
+
     private volatile Places? _places;
-    private volatile Places? _pressed;
+    private Pressed? _pressed;
 
     /// <summary>
     /// Whether a press of the mouse is meant for the question. A program with a menu open hears of every press, on whatever window it is, and takes one on the question for
@@ -370,16 +378,18 @@ public partial class CapsuleWindow : Window
     /// </summary>
     public bool TakesPress(int x, int y)
     {
-        _pressed = _places is { } p && (p.Yes.Contains(x, y) || p.No.Contains(x, y) || (p.IsOverMenu && p.Card.Contains(x, y))) ? p : null;
-        return _pressed is not null;
+        // Something can have come over it since it was measured, or it was dragged away.
+        if (_places is not { } places || places.At(x, y) is var part && part == Part.None || !IsInFront(x, y)) return false;
+        Interlocked.Exchange(ref _pressed, new Pressed(places.Question, part));
+        return true;
     }
 
-    /// <summary>Such a press was let go here. It counts for the question it was meant for, on the button it was on.</summary>
+    /// <summary>Such a press was let go here. It only counts for the question it was meant for, and on the button it began on.</summary>
     public void Press(int x, int y) => Dispatcher.BeginInvoke(() =>
     {
-        if (_pressed is not { } pressed || _question?.Task != pressed.Question) return;
-        if (pressed.No.Contains(x, y)) Deny();
-        else if (pressed.Yes.Contains(x, y) && Second.IsEnabled) Reply(true);
+        if (Interlocked.Exchange(ref _pressed, null) is not { } pressed || _question?.Task != pressed.Question) return;
+        if (pressed.Part == Part.No && PlaceOf(First).Contains(x, y)) Deny();
+        else if (pressed.Part == Part.Yes && Second.IsEnabled && PlaceOf(Second).Contains(x, y)) Reply(true);
     });
 
     private static ScreenRect PlaceOf(FrameworkElement part)
@@ -389,22 +399,19 @@ public partial class CapsuleWindow : Window
         return new ScreenRect((int)from.X, (int)from.Y, (int)(to.X - from.X), (int)(to.Y - from.Y));
     }
 
+    private bool IsInFront(int x, int y) =>
+        NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = x, Y = y }) is var there && (there == nint.Zero || NativeMethods.GetAncestor(there, NativeMethods.GA_ROOT) == _handle);
+
     /// <summary>Puts the question in front of what lies over its buttons, such as a menu that was open when it came.</summary>
     /// <returns>True when something did.</returns>
     private bool CameToTheFront()
     {
-        var own = new WindowInteropHelper(this).Handle;
-        var (yes, no) = (PlaceOf(Second), PlaceOf(First));
-        var wasCovered = IsCovered(yes) || IsCovered(no);
-        _places = wasCovered || _question is not { } open ? null : new Places(open.Task, PlaceOf(Surface), yes, no, LiveElementReader.HasMenuOpen(NativeMethods.GetForegroundWindow()));
-        if (wasCovered) NativeMethods.SetWindowPos(own, -1, 0, 0, 0, 0, NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOACTIVATE);
-        return wasCovered;
+        if (!IsCovered(PlaceOf(Second)) && !IsCovered(PlaceOf(First))) return false;
+        NativeMethods.SetWindowPos(_handle, -1, 0, 0, 0, 0, NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOACTIVATE);
+        return true;
 
-        bool IsCovered(ScreenRect button)
-        {
-            var there = button.IsEmpty ? nint.Zero : NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = button.CenterX, Y = button.CenterY });
-            return there != nint.Zero && NativeMethods.GetAncestor(there, NativeMethods.GA_ROOT) != own;
-        }
+        // Its middle, and a little inside each corner.
+        bool IsCovered(ScreenRect b) => !b.IsEmpty && !(IsInFront(b.CenterX, b.CenterY) && IsInFront(b.X + 8, b.Y + 8) && IsInFront(b.Right - 8, b.Y + 8) && IsInFront(b.X + 8, b.Bottom - 8) && IsInFront(b.Right - 8, b.Bottom - 8));
     }
 
     private void OnAsking()
@@ -416,6 +423,8 @@ public partial class CapsuleWindow : Window
         Second.IsEnabled = open >= ReadFirst;
         var left = AnswerWithin - open;
         if (left <= TimeSpan.Zero) { Deny(); return; }
+        var card = PlaceOf(Surface);
+        _places = _question is { } asked ? new Places(asked.Task, card, Second.IsEnabled ? PlaceOf(Second) : default, PlaceOf(First), LiveElementReader.HasMenuOver(NativeMethods.GetForegroundWindow(), card)) : null;
         var ending = left.TotalSeconds < 15 ? string.Format(CultureInfo.InvariantCulture, _cancelIn, Math.Ceiling(left.TotalSeconds)) : null;
         if (ending == _ending) return;
         _ending = ending;
