@@ -92,6 +92,13 @@ public static class LiveElementReader
         return new LiveElement(node.Name.Length > 0 ? node : node with { Name = innermost.Name }, current, top);
     });
 
+    /// <summary>The control in a window that is called just this and lies at this place, or null. The smallest, where there are several.</summary>
+    public static LiveElement? CalledAt(nint top, string name, int x, int y) => top == nint.Zero ? null : Bounded(() =>
+        AutomationElement.FromHandle(top).FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name.Trim(), PropertyConditionFlags.IgnoreCase)).Cast<AutomationElement>().Take(20)
+            .Where(e => !e.Current.IsOffscreen && e.Current.BoundingRectangle is { IsEmpty: false } at && at.Contains(x, y))
+            .Select(e => new LiveElement(ReadNode(e), e, top)).Where(e => IsPressable(e.Node.ControlType))
+            .MinBy(e => (long)e.Node.Bounds.Width * e.Node.Bounds.Height), 800);
+
     /// <summary>
     /// Asks a window of Windfall's own to let the mouse through to what lies under it, and says whether it did. The capsule lies over other programs and is in no picture, so
     /// whoever aims at what it covers can not know that it is there.

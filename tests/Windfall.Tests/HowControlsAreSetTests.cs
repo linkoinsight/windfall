@@ -366,6 +366,27 @@ public sealed class HowControlsAreSetTests
         Assert.DoesNotContain(parts, p => p.Contains("by small amount", StringComparison.Ordinal) || p.Contains("by large amount", StringComparison.Ordinal));
     }
 
+    /// <summary>VS Code tells about the page behind its own dialog. The question has to be about the button that whoever looks at the screen sees there.</summary>
+    [Fact]
+    public async Task APlaceWhereTheProgramTellsAboutAnotherControl_IsTheOneThatIsSeenThere()
+    {
+        using var window = new TestWindow(() => new Grid { Children = { new Button { Content = "Skicka" }, new TextBlock { Text = "Om det här tillägget", Background = System.Windows.Media.Brushes.White } } });
+        var (executor, _, audit) = Hands();
+        try
+        {
+            var asked = new List<string>();
+            executor.ConfirmationHandler = (_, _, question, _) => { asked.Add(question.Text); return Task.FromResult(false); };
+            var at = Windfall.Native.Win32.WindowEnumerator.GetWindowInfo(new nint(window.Handle), new WindfallConfig())!.Bounds;
+            async Task<string> Click(string seen) => (await executor.ExecuteBatchAsync(new ActionBatchRequest([new ActionStep(ActionKind.ClickXy, TargetName: seen, X: at.CenterX, Y: at.CenterY)]), SafetyMode.TieredLive, new WindfallConfig())).Outcomes[0].Status;
+            Assert.Equal("Om det här tillägget", LiveElementReader.FromPoint(at.CenterX, at.CenterY)?.Node.Name);
+            Assert.Equal("Skicka", LiveElementReader.CalledAt(new nint(window.Handle), "skicka", at.CenterX, at.CenterY)?.Node.Name);
+            Assert.Null(LiveElementReader.CalledAt(new nint(window.Handle), "Skicka", at.X + 2, at.Y + 2));
+            Assert.Equal("confirmation_denied", await Click("Skicka"));
+            Assert.Contains("Skicka", Assert.Single(asked), StringComparison.Ordinal);
+        }
+        finally { File.Delete(audit); }
+    }
+
     private static string Row(string told, string name) => told.Split('\n').Single(r => r.Contains($"\"{name}\"", StringComparison.Ordinal)).TrimEnd();
 
     private static StackPanel Stack(params UIElement[] what)
