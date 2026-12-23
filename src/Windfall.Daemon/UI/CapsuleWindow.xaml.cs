@@ -417,7 +417,7 @@ public partial class CapsuleWindow : Window
     private void OnAsking()
     {
         // A question nobody can see is not one anybody can have said yes to.
-        if (!IsVisible || _leaving || Whole.Opacity < 0.9 || CameToTheFront()) _askedAt = DateTime.UtcNow;
+        if (!IsVisible || _leaving || Whole.Opacity < 0.9 || SecureScreen.IsShown || CameToTheFront()) _askedAt = DateTime.UtcNow;
         if (_askedAt - _opened > AnswerWithin) { Deny(); return; }
         var open = DateTime.UtcNow - _askedAt;
         Second.IsEnabled = open >= ReadFirst;

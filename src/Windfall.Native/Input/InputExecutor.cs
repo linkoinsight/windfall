@@ -218,6 +218,13 @@ public sealed partial class InputExecutor
                 if (isRoutine && step.Kind == ActionKind.OpenUrl && string.IsNullOrWhiteSpace(step.AppOrTitle))
                     step = step with { AppOrTitle = RiskPolicyEngine.BrowserProgram(request.Steps.Skip(i + 1).Select(s => s.Program).FirstOrDefault(p => p is not null) ?? "") };
 
+                // Nothing gets through then, and a question of Windfall's own would lie where nobody can see it.
+                if (effectiveMode != SafetyMode.DryRun && step.Kind is not (ActionKind.WaitMs or ActionKind.WaitUiChange) && SecureScreen.IsShown)
+                {
+                    outcomes.Add(InputBlocked(i, step.Kind));
+                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, AssistantPrompt.ShutOut, outcomes);
+                }
+
                 // Keys and text without a target go to the window the user was in when they asked, not to whatever came up since.
                 if (effectiveMode != SafetyMode.DryRun && await BringBackAsync(step, expectedWindow, config, ct) is { } lost)
                 {
