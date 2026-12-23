@@ -68,6 +68,12 @@ public sealed class RiskPolicyEngineTests
         Assert.False(_engine.Evaluate(click with { TargetName = "Cirkeln" }, Element("Custom", "Ritområde"), NormalWindow(), SafetyMode.TieredLive, _config).RequiresConfirmation);
         // And the other way round.
         Assert.True(_engine.Evaluate(click with { TargetName = "Cirkeln" }, Element("Button", "Betala nu"), NormalWindow(), SafetyMode.TieredLive, _config).RequiresConfirmation);
+        // Two that lie at the same place: the more careful answer counts, whichever of them is in front.
+        RiskDecision Two(UiElementNode one, UiElementNode other) => _engine.Evaluate(click with { TargetName = "Cirkeln" }, one, NormalWindow(), SafetyMode.TieredLive, _config, new ActionContext(AlsoThere: other));
+        Assert.True(Two(Element("Button", "Betala nu"), Element("Text", "Om oss")).RequiresConfirmation);
+        Assert.True(Two(Element("Button", "Cirkeln"), Element("Button", "Betala nu")).RequiresConfirmation);
+        Assert.False(Two(Element("Button", "Cirkeln"), Element("Text", "Om oss")).RequiresConfirmation);
+        Assert.True(Two(Element("Button", "Betala nu"), Element("Edit", "Lösenord") with { IsPassword = true }).HardBlocked);
     }
 
     [Fact]

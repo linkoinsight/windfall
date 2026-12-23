@@ -605,6 +605,12 @@ public sealed partial class InputExecutor
             if (under is null && RiskPolicyEngine.UsesKeyboard(step))
                 return Target.Refuse("element_not_found", $"Nothing typed: the program does not say what is at ({x},{y}). Click there first, then type without coordinates.");
 
+            // A program can tell about what lies behind its own question. Whoever saw the place in a picture has said what is there, and when there is a control that is called
+            // just that, it is the one that is meant. The other is still judged too.
+            UiElementNode? behind = null;
+            if (under is { Node.IsPassword: false } told && IsClick(step.Kind) && step.TargetName is { Length: > 0 } seen && !LocalIntentRouter.NamesAgree(seen, told.Node) &&
+                LiveElementReader.CalledAt(told.TopWindow, seen, x, y) is { } meant) (behind, under) = (told.Node, meant);
+
             var top = under?.TopWindow ?? LiveElementReader.RootWindowAt(x, y);
             var from = WindowEnumerator.GetWindowInfo(top, config) ?? WindowEnumerator.GetForegroundWindowInfo(config);
             if (from is null && RiskPolicyEngine.UsesKeyboard(step)) return Target.Refuse("window_unknown", NoWindow);
@@ -618,7 +624,7 @@ public sealed partial class InputExecutor
             {
                 // An "OK" that is only drawn answers a question too.
                 var node = under?.Node is { } drawn && !LiveElementReader.IsPressable(drawn.ControlType) && RiskLexicon.IsPlainYes(step.TargetName ?? "") ? drawn with { Name = step.TargetName! } : under?.Node;
-                return new Target(under?.Node, from, WithQuestion(new ActionContext(), node, under?.Handle));
+                return new Target(under?.Node, from, WithQuestion(new ActionContext(AlsoThere: behind), node, under?.Handle));
             }
 
             // Where something is dropped is held to the same rules as where it was taken.

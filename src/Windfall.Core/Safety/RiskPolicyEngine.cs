@@ -17,7 +17,8 @@ public sealed record ActionContext(
     bool IsEnterKnown = false,
     RunBoxText? RunBox = null,
     IReadOnlyList<string>? SelectedNames = null,
-    int SelectedCount = 0);
+    int SelectedCount = 0,
+    UiElementNode? AlsoThere = null);
 
 /// <summary>What is written in the box that Win+R opens.</summary>
 /// <param name="Text">Null when it cannot be read.</param>
@@ -134,6 +135,14 @@ public sealed partial class RiskPolicyEngine
         WindfallConfig config,
         ActionContext context)
     {
+        // Two controls lie at the place, and it is not certain which of them is in front. Then the more careful answer of the two counts.
+        if (context.AlsoThere is { } also)
+        {
+            var alone = context with { AlsoThere = null };
+            var (seen, told) = (Evaluate(step, targetElement, targetWindow, mode, config, alone), Evaluate(step, also, targetWindow, mode, config, alone));
+            return told.HardBlocked || (seen.AllowedWithoutConfirm && !seen.HardBlocked) ? told : seen;
+        }
+
         // 1. Read-only / wait steps are always safe.
         if (step.Kind is ActionKind.WaitMs or ActionKind.WaitUiChange)
         {

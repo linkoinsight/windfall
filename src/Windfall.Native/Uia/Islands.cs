@@ -11,6 +11,8 @@ namespace Windfall.Native.Uia;
 /// </summary>
 internal static class Islands
 {
+    static Islands() => StandIns.UseWindowsOwn();
+
     // Whoever waits for this has said how long, and a program that answers slowly is not to be asked for longer than that.
     private const int LongestMs = 900;
 

@@ -25,6 +25,8 @@ public sealed class UiTreeInspector
 
     private readonly ElementRegistry _registry;
 
+    static UiTreeInspector() => StandIns.UseWindowsOwn();
+
     public UiTreeInspector(ElementRegistry registry)
     {
         _registry = registry;
