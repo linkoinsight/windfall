@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Windfall.Core.Formatting;
 using Windfall.Core.Models;
 
 namespace Windfall.Core.Assistants;
@@ -77,7 +78,7 @@ public static class AssistantPrompt
         if (world.IsShutOut) return text.Append(ShutOut).ToString();
         text.AppendLine(world.ActiveWindow is { IsPrivacyExcluded: true } ? "Window in front: a private one, which can be neither read nor controlled"
             : world.ActiveWindow is { } window
-            ? $"Window in front: \"{SingleLine(window.Title, 200)}\" ({SingleLine(window.ProcessName, 80)}, windowHandle={window.Handle}{(window.IsElevated ? ", runs as administrator and cannot be controlled" : "")})"
+            ? $"Window in front: \"{SingleLine(window.Title, 200)}\" ({SingleLine(window.ProcessName, 80)}, windowHandle={window.Handle}{(window.IsElevated ? ", runs as administrator and cannot be controlled" : "")}{(window.IsNotAnswering ? $", {UiTreeFormatter.NotAnswering}" : "")})"
             : "Window in front: none, the desktop is showing");
         if (hasPicture) text.AppendLine("A picture of that window is attached.");
         if (!string.IsNullOrWhiteSpace(world.SelectedText)) text.AppendLine($"Selected text: \"{PlainText(world.SelectedText, 1500)}\"");

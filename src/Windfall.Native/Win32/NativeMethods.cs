@@ -367,8 +367,22 @@ public static class NativeMethods
     [DllImport("user32.dll")]
     public static extern bool IsIconic(nint hWnd);
 
+    [DllImport("user32.dll", EntryPoint = "GetForegroundWindow")]
+    private static extern nint GetInFront();
+
+    /// <summary>The window in front, always the whole of it. After a program was stuck, Windows can name one of its buttons instead.</summary>
+    public static nint GetForegroundWindow()
+    {
+        var front = GetInFront();
+        return front != nint.Zero && GetAncestor(front, GA_ROOT) is var whole && whole != nint.Zero ? whole : front;
+    }
+
     [DllImport("user32.dll")]
-    public static extern nint GetForegroundWindow();
+    public static extern bool IsHungAppWindow(nint hWnd);
+
+    // Not in Microsoft's documentation, but in every Windows since Vista. Whoever calls it is ready for it to be gone.
+    [DllImport("user32.dll")]
+    public static extern nint HungWindowFromGhostWindow(nint hWnd);
 
     [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(nint hWnd);

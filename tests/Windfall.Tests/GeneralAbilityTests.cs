@@ -195,6 +195,20 @@ public sealed class GeneralAbilityTests
         Assert.DoesNotContain(told.Split('\n'), row => row.StartsWith("The user said", StringComparison.Ordinal));
     }
 
+    /// <summary>Paint was stuck for some seconds, and the assistant was told that an administrator's window was in the way, so it gave up.</summary>
+    [Fact]
+    public void AProgramThatIsStuck_IsToldAsThat()
+    {
+        var stuck = new WindowInfo(7, "Untitled - Paint", "mspaint", 1, new ScreenRect(0, 0, 800, 600), true, false, false, false) { IsNotAnswering = true };
+        foreach (var (window, isTold) in new[] { (stuck, true), (stuck with { IsNotAnswering = false }, false) })
+        {
+            Assert.Equal(isTold, AssistantPrompt.OnTheScreen(new WorldSnapshot(DateTimeOffset.UtcNow, window, [window], null, null, [])).Contains(UiTreeFormatter.NotAnswering, StringComparison.Ordinal));
+            Assert.Equal(isTold, UiTreeFormatter.ToCompactText(new UiTreeSnapshot(1, DateTimeOffset.UtcNow, window, [], 0, false)).Contains(UiTreeFormatter.NotAnswering, StringComparison.Ordinal));
+        }
+        Assert.True((stuck with { IsPrivacyExcluded = true }).ToDiscreet() is { IsNotAnswering: true, Title: WindowInfo.Private });
+        Assert.False(WindowEnumerator.IsStandIn(nint.Zero, out var its) || its != nint.Zero);
+    }
+
     [Fact]
     public void AnAssistantThatRunsSomewhereElse_IsToldWhereTheUsersFoldersAre()
     {

@@ -220,6 +220,14 @@ public sealed partial class InputExecutor
 
                 if (ShutOut(step) is { } behind) return behind;
 
+                // What is pressed or typed while a program is stuck is lost. Most come back by themselves.
+                if (effectiveMode != SafetyMode.DryRun && IsInputMutation(step.Kind) && await IsNotAnsweringAsync(step, config, () => Halted() is not null) is { } silent)
+                {
+                    if (Halted() is { } whileStuck) return whileStuck;
+                    outcomes.Add(Refusal(i, step, "not_answering", silent));
+                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, silent, outcomes);
+                }
+
                 // Keys and text without a target go to the window the user was in when they asked, not to whatever came up since.
                 if (effectiveMode != SafetyMode.DryRun && await BringBackAsync(step, expectedWindow, config, ct) is { } lost)
                 {
@@ -943,6 +951,21 @@ public sealed partial class InputExecutor
 
     [GeneratedRegex(@"[(\[]\s*\d+\+?\s*[)\]]|\d+(?:[.,]\d+)?\s*%|\d{1,2}:\d{2}(?::\d{2})?")]
     private static partial Regex Counter();
+
+    /// <summary>Waits for a program that is stuck, as somebody at the computer would.</summary>
+    /// <returns>Null when it answers, otherwise why nothing was done.</returns>
+    private static async Task<string?> IsNotAnsweringAsync(ActionStep step, WindfallConfig config, Func<bool> isStopped)
+    {
+        for (var waited = Stopwatch.StartNew(); ; await Task.Delay(200))
+        {
+            var window = step.WindowHandle is > 0 and var named && NativeMethods.IsWindowVisible(new nint(named)) ? new nint(named) : NativeMethods.GetForegroundWindow();
+            if (!WindowEnumerator.IsStandIn(window, out _)) return null;
+            if (waited.ElapsedMilliseconds >= NotAnsweringPatienceMs || isStopped())
+                return $"Nothing done: '{WindowEnumerator.GetTitleToTell(window, config)}' is not answering just now, and has been given {NotAnsweringPatienceMs / 1000} seconds. That often passes: wait (WaitMs) and look again. Do not close it unasked, since what is not saved would be lost.";
+        }
+    }
+
+    private const int NotAnsweringPatienceMs = 10_000;
 
     /// <returns>Null when the right window is in front, otherwise why nothing may be typed.</returns>
     private static async Task<string?> BringBackAsync(ActionStep step, nint expectedWindow, WindfallConfig config, CancellationToken ct)

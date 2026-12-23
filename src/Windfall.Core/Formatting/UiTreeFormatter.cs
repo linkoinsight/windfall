@@ -14,7 +14,7 @@ public static class UiTreeFormatter
     {
         var sb = new StringBuilder(2048);
         var w = snapshot.TargetWindow;
-        sb.AppendLine($"Window: \"{Truncate(w.Title, 200)}\" | proc={Truncate(w.ProcessName, 80)} | hwnd={w.Handle} | bounds=({w.Bounds.X},{w.Bounds.Y},{w.Bounds.Width}x{w.Bounds.Height}) | elevated={w.IsElevated}");
+        sb.AppendLine($"Window: \"{Truncate(w.Title, 200)}\" | proc={Truncate(w.ProcessName, 80)} | hwnd={w.Handle} | bounds=({w.Bounds.X},{w.Bounds.Y},{w.Bounds.Width}x{w.Bounds.Height}) | elevated={w.IsElevated}{(w.IsNotAnswering ? $" | {NotAnswering}" : "")}");
         sb.AppendLine($"Snapshot: #{snapshot.SnapshotId} | elements={snapshot.Elements.Count} (visited={snapshot.TotalVisited}, truncated={snapshot.Truncated})");
         sb.AppendLine("---");
 
@@ -36,7 +36,7 @@ public static class UiTreeFormatter
     {
         var sb = new StringBuilder(1024);
         var w = snapshot.TargetWindow;
-        sb.AppendLine($"New window: \"{Truncate(w.Title, 200)}\" | proc={Truncate(w.ProcessName, 80)} | hwnd={w.Handle} | bounds=({w.Bounds.X},{w.Bounds.Y},{w.Bounds.Width}x{w.Bounds.Height}) | elevated={w.IsElevated}");
+        sb.AppendLine($"New window: \"{Truncate(w.Title, 200)}\" | proc={Truncate(w.ProcessName, 80)} | hwnd={w.Handle} | bounds=({w.Bounds.X},{w.Bounds.Y},{w.Bounds.Width}x{w.Bounds.Height}) | elevated={w.IsElevated}{(w.IsNotAnswering ? $" | {NotAnswering}" : "")}");
         AppendElements(sb, snapshot.Elements, maxElements, snapshot.Truncated, snapshot.RanOutOfTime);
         if (snapshot.IsMenuOpen) sb.AppendLine(MenuIsOpen);
         AppendOutOfSight(sb, snapshot, 15);
@@ -57,7 +57,7 @@ public static class UiTreeFormatter
     {
         var sb = new StringBuilder(1536);
         var w = snapshot.TargetWindow;
-        sb.AppendLine($"{header}: \"{Truncate(w.Title, 200)}\" | proc={Truncate(w.ProcessName, 80)} | hwnd={w.Handle} | bounds=({w.Bounds.X},{w.Bounds.Y},{w.Bounds.Width}x{w.Bounds.Height}) | elevated={w.IsElevated}");
+        sb.AppendLine($"{header}: \"{Truncate(w.Title, 200)}\" | proc={Truncate(w.ProcessName, 80)} | hwnd={w.Handle} | bounds=({w.Bounds.X},{w.Bounds.Y},{w.Bounds.Width}x{w.Bounds.Height}) | elevated={w.IsElevated}{(w.IsNotAnswering ? $" | {NotAnswering}" : "")}");
         AppendElements(sb, snapshot.Elements, maxElements, snapshot.Truncated, snapshot.RanOutOfTime);
         if (snapshot.IsMenuOpen) sb.AppendLine(MenuIsOpen);
         AppendOutOfSight(sb, snapshot, 15);
@@ -72,6 +72,7 @@ public static class UiTreeFormatter
         sb.AppendLine($"out of sight (ClickSemantic with the name scrolls to it): {string.Join(", ", hidden.Take(max).Select(h => $"{h.ControlType} \"{Truncate(h.Name, 60)}\""))}{(more > 0 ? $", and at least {more} more" : "")}");
     }
 
+    internal const string NotAnswering = "NOT ANSWERING just now: wait a few seconds (WaitMs) and look again";
     internal const string OnTop = "-- open on top of the window (a menu, a list or a small window) --";
     internal const string MenuIsOpen = "-- the menu is open: choose in it, or press Escape to go back to the window under it --";
     internal const string Under = "-- the window under it --";
