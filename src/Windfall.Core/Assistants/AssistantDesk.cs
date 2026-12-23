@@ -70,15 +70,32 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
     public async Task<Said> TellAsync(string text)
     {
         CancellationTokenSource? request;
-        AssistantClient? client;
-        lock (_gate) (request, client) = (_request, _askedOf);
-        if (request is null || client is null) return Said.NotHeard;
+        lock (_gate) request = _request;
+        if (request is null) return Said.NotHeard;
         try
         {
-            var isHeard = await client.TellAsync(text, request.Token);
-            return request.IsCancellationRequested ? Said.Overtaken : isHeard ? Said.Heard : Said.NotHeard;
+            while (IsGoingOn(out var client))
+            {
+                if (client?.CanBeTold(request.Token) is { } can)
+                {
+                    var isHeard = can && await client.TellAsync(text, request.Token);
+                    return request.IsCancellationRequested ? Said.Overtaken : isHeard ? Said.Heard : Said.NotHeard;
+                }
+                // What was asked is still on its way there: the screen is read, or a conversation is opened first. That is no reason to forget it for what is said now.
+                await Task.Delay(25, request.Token);
+            }
+            return request.IsCancellationRequested ? Said.Overtaken : Said.NotHeard;
         }
         catch (OperationCanceledException) { return Said.Overtaken; }
+
+        bool IsGoingOn(out AssistantClient? client)
+        {
+            lock (_gate)
+            {
+                client = _askedOf;
+                return _request == request;
+            }
+        }
     }
 
     /// <summary>Asks. Something asked while an answer is on its way takes its place.</summary>

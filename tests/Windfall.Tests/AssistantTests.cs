@@ -288,19 +288,47 @@ public sealed class AssistantTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => answer);
     }
 
-    [Fact]
-    public async Task WhatIsSaidBeforeTheRequestHasGoneOff_ComesAfterIt()
+    [Theory]
+    [InlineData("it is being got ready")]
+    [InlineData("the screen is being read")]
+    [InlineData("the one before is being stopped")]
+    public async Task WhatIsSaidBeforeTheRequestHasGoneOff_ComesAfterIt(string meanwhile)
     {
-        var (awake, told) = (new TaskCompletionSource(), new TaskCompletionSource());
-        await using var client = Client(async (a, c, _) => { await told.Task; a.Says(c, "Four it is."); }, wakes: awake.Task, told: (_, _) => { told.SetResult(); return "injected"; });
-        var answer = client.AskAsync(Ask("open three notes"));
-        var late = client.TellAsync("make it four");
+        var (awake, told, read) = (new TaskCompletionSource(), new TaskCompletionSource(), new ManualResetEventSlim());
+        await using var desk = new AssistantDesk("Windfall.Mcp.exe", _folder, () => new AssistantChoice("antigravity"), _ => Someone, (_, _) =>
+        {
+            var actor = new Actor(async (a, p) =>
+            {
+                // It takes its time to stop.
+                if (TextOf(p).Contains("the one before")) { await a.Cancelled.Task; await Task.Delay(200); }
+                else { await told.Task; a.Says(p["sessionId"]!.ToString(), "Four it is."); }
+                return EndTurn.DeepClone();
+            }, null) { Wakes = awake.Task, Told = (_, _) => { told.SetResult(); return "injected"; } };
+            _started.Add(actor);
+            return actor.Line;
+        });
+
+        Task before = Task.CompletedTask;
+        if (meanwhile.StartsWith("it is being")) desk.GetReady();
+        else awake.SetResult();
+        if (meanwhile.StartsWith("the one before"))
+        {
+            before = desk.AskAsync(() => Ask("the one before"));
+            await Until(() => _started is [var one] && one.Sent("session/prompt").Length == 1);
+        }
+        if (!meanwhile.StartsWith("the screen")) read.Set();
+        var answer = Task.Run(() => desk.AskAsync(() => { read.Wait(); return Ask("open three notes"); }));
+        await Until(() => desk.IsBusy && (before.IsCompleted || _started[0].Cancelled.Task.IsCompleted));
+
+        var late = desk.TellAsync("make it four");
         await Task.Delay(60);
         Assert.False(late.IsCompleted);
-        awake.SetResult();
-        Assert.True(await late);
-        Assert.Equal("Four it is.", (await answer).Text);
-        Assert.Equal(["session/prompt", "_session/steering"], _started[0].Methods.Where(m => m is "session/prompt" or "_session/steering"));
+        read.Set();
+        awake.TrySetResult();
+        Assert.Equal(Said.Heard, await late);
+        Assert.Equal("Four it is.", (await answer).Reply.Text);
+        Assert.Equal(["session/prompt", "_session/steering"], _started[0].Methods.Where(m => m is "session/prompt" or "_session/steering").TakeLast(2));
+        if (!before.IsCompletedSuccessfully) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => before);
     }
 
     [Fact]

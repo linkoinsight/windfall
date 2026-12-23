@@ -72,7 +72,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private volatile string? _conversation;
     private int _asked;
     private volatile bool _startOver;
-    private volatile bool _seesPictures, _takesRules, _hearsMeanwhile, _hasSaidHello, _isAsked;
+    private volatile bool _seesPictures, _takesRules, _hearsMeanwhile, _hasSaidHello;
     // Some are signed in by way of their settings, and then it has to come with those after all.
     private bool _withTheirSettings;
     private bool _knowsTheRules;
@@ -129,7 +129,6 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     {
         return OneAtATimeAsync(async () =>
         {
-            _isAsked = true;
             try { return await PutAsync(request, ct); }
             catch (AcpException ex) when (ex.Code == AcpException.SignInNeeded && _assistant.Afresh is not null && !_withTheirSettings)
             {
@@ -144,17 +143,18 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 // It was not that. Once somebody has signed in, it can come without them again.
                 finally { _withTheirSettings = isBetter; }
             }
-            finally { _isAsked = false; }
         }, ct);
     }
 
+    /// <summary>Whether it can be told something about the request that goes by this token. Null while the request is still on its way to it.</summary>
+    public bool? CanBeTold(CancellationToken request) => _hasSaidHello && !_hearsMeanwhile ? false : _turn is { IsPut: true } turn && turn.Stopped == request ? true : null;
+
     /// <summary>Tells it something the user says while it works. It hears it as soon as the step it is on is done, and goes on from there.</summary>
+    /// <param name="ct">The token of the request it is about.</param>
     /// <returns>False when it is not one that can be told, or has just finished. What was said is then a request like any other.</returns>
     public async Task<bool> TellAsync(string text, CancellationToken ct = default)
     {
-        // What was asked is still on its way there, perhaps because a conversation has to be opened first. That is no reason to forget it for what is said now.
-        while (_isAsked && _turn is not { IsPut: true } && (_hearsMeanwhile || !_hasSaidHello)) await Task.Delay(25, ct);
-        if (!_hearsMeanwhile || _turn is not { IsPut: true, Stopped.IsCancellationRequested: false } || _connection is not { } connection || _conversation is not { } conversation) return false;
+        if (CanBeTold(ct) != true || ct.IsCancellationRequested || _connection is not { } connection || _conversation is not { } conversation) return false;
         try
         {
             var came = await connection.CallAsync("_session/steering", new JsonObject
