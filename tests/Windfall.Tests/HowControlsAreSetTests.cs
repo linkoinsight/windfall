@@ -353,6 +353,19 @@ public sealed class HowControlsAreSetTests
         if (part is not null) Assert.True(LiveElementReader.IsSetInSilence(AutomationElement.FromHandle(Windfall.Native.Win32.NativeMethods.FindWindowEx(old.Field, 0, part, null))));
     }
 
+    /// <summary>Those of the .NET library stand in for old-style controls as soon as it starts, and are up to nine times as slow. They call the parts of a slider just this.</summary>
+    [Fact]
+    public void AnOldStyleControl_IsToldAboutByWindowsOwnStandIns()
+    {
+        using var old = new OldTree("Rad", ("msctls_trackbar32", 0x50000000));
+        var told = new UiTreeInspector(new ElementRegistry()).InspectWindow(old.Handle, new WindfallConfig()).Elements;
+        Assert.Contains(told, e => e.ControlType == "Slider");
+        Assert.Contains(told, e => e is { ControlType: "TreeItem", Name: "Rad" });
+        var parts = AutomationElement.FromHandle(old.Field).FindAll(TreeScope.Children, System.Windows.Automation.Condition.TrueCondition).Cast<AutomationElement>().Select(p => p.Current.Name).ToList();
+        Assert.NotEmpty(parts);
+        Assert.DoesNotContain(parts, p => p.Contains("by small amount", StringComparison.Ordinal) || p.Contains("by large amount", StringComparison.Ordinal));
+    }
+
     private static string Row(string told, string name) => told.Split('\n').Single(r => r.Contains($"\"{name}\"", StringComparison.Ordinal)).TrimEnd();
 
     private static StackPanel Stack(params UIElement[] what)
