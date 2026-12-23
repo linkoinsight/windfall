@@ -363,6 +363,11 @@ public sealed class HowControlsAreSetTests
         Assert.Contains(told, e => e is { ControlType: "TreeItem", Name: "Rad" });
         var parts = AutomationElement.FromHandle(old.Field).FindAll(TreeScope.Children, System.Windows.Automation.Condition.TrueCondition).Cast<AutomationElement>().Select(p => p.Current.Name).ToList();
         Assert.NotEmpty(parts);
+        // What a program does with a box in a tree, and what may never be read, hang on these.
+        var line = Assert.Single(told, e => e.ControlType == "TreeItem");
+        Assert.True(line.Capabilities.HasFlag(UiaCapabilities.Toggle), $"{line.Capabilities}, {line.State}");
+        using var secret = new OldTree("Rad", ("Edit", 0x50000020));
+        Assert.True(AutomationElement.FromHandle(secret.Field).Current.IsPassword);
         Assert.DoesNotContain(parts, p => p.Contains("by small amount", StringComparison.Ordinal) || p.Contains("by large amount", StringComparison.Ordinal));
     }
 

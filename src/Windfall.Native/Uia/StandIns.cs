@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows.Automation;
 
@@ -10,26 +9,19 @@ namespace Windfall.Native.Uia;
 /// </summary>
 internal static class StandIns
 {
-    /// <summary>True when Windows' own are the ones that are asked.</summary>
-    internal static bool AreWindowsOwn { get; private set; }
-
-    // Before the first window is read, whoever reads it. The library puts its own in place once, when it starts, so it has to have started.
-#pragma warning disable CA2255 // Every way in to this library reads windows, and one that was forgotten would be slow without anybody noticing.
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void UseWindowsOwn()
+    private static readonly Lazy<bool> Done = new(() =>
     {
-        try
-        {
-            _ = AutomationElement.RootElement;
-            UiaRegisterProviderCallback(0);
-            AreWindowsOwn = true;
-        }
-        catch
-        {
-            // Then the ones of the library stand in: slower, but they tell the same.
-        }
-    }
+        // The library puts its own in place once, when it starts, so it has to have started. It has done so even when it has no answer to give yet.
+        try { _ = AutomationElement.RootElement; } catch { /* The next one who asks gets the answer. */ }
+        try { UiaRegisterProviderCallback(0); } catch { /* Then the ones of the library stand in: slower, but they tell the same. */ }
+        return true;
+    });
+
+    /// <summary>
+    /// For every class that reads windows, before it reads the first one. Not as the program starts: that would be before it has told Windows how it draws on screens
+    /// of different sizes.
+    /// </summary>
+    internal static void UseWindowsOwn() => _ = Done.Value;
 
     [DllImport("UIAutomationCore.dll")]
     private static extern void UiaRegisterProviderCallback(nint callback);

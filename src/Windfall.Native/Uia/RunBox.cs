@@ -9,6 +9,8 @@ namespace Windfall.Native.Uia;
 /// </summary>
 internal static class RunBox
 {
+    static RunBox() => StandIns.UseWindowsOwn();
+
     // The list that holds what is written, in the box as Windows has had it since 1995. It has no name that is the same in every language.
     private const int Contents = 12298;
 

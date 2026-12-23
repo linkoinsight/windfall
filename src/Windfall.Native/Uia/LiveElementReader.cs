@@ -10,6 +10,8 @@ public sealed record LiveElement(UiElementNode Node, AutomationElement Handle, n
 /// <summary>Reads single controls as they are right now: the one with the keyboard, the one under a point, the text in a field.</summary>
 public static class LiveElementReader
 {
+    static LiveElementReader() => StandIns.UseWindowsOwn();
+
     private static readonly HashSet<string> Pressable = new(StringComparer.OrdinalIgnoreCase)
     {
         "Button", "SplitButton", "MenuItem", "Hyperlink", "TabItem", "ListItem", "TreeItem", "DataItem", "CheckBox", "RadioButton", "Edit", "ComboBox", "Slider", "Spinner"
