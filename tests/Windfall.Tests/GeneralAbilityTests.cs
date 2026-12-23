@@ -185,6 +185,19 @@ public sealed class GeneralAbilityTests
     }
 
     [Fact]
+    public void AnAssistantThatRunsSomewhereElse_IsToldWhereTheUsersFoldersAre()
+    {
+        Assert.Equal(@"The user's own folders: C:\Users\Eva with Desktop, Documents, Downloads",
+            UserFolders.InWords(@"C:\Users\Eva", [("Desktop", @"C:\Users\Eva\Desktop"), ("Documents", @"c:\users\eva\documents\"), ("Downloads", @"C:\Users\Eva\Downloads")]));
+        // Windows moves these two into OneDrive when its backup is on, and calls them what the language calls them.
+        Assert.Equal(@"The user's own folders: C:\Users\Eva with Downloads; Desktop is C:\Users\Eva\OneDrive\Skrivbord; Documents is D:\Dokument",
+            UserFolders.InWords(@"C:\Users\Eva", [("Desktop", @"C:\Users\Eva\OneDrive\Skrivbord"), ("Documents", @"D:\Dokument"), ("Downloads", @"C:\Users\Eva\Downloads")]));
+        Assert.Contains(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), UserFolders.InWords(), StringComparison.Ordinal);
+        var told = AssistantPrompt.OnTheScreen(new WorldSnapshot(DateTimeOffset.UtcNow, null, [], null, null, []), folders: UserFolders.InWords());
+        Assert.StartsWith("The user's own folders: ", told, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AProgramThatAnswersSlowly_IsSaidToBe_AndIsGivenLessTimeTheNextTime()
     {
         var window = new WindowInfo(7, "Film", "vlc", 1, new ScreenRect(0, 0, 800, 600), true, false, false, false);
