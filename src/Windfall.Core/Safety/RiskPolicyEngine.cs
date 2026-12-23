@@ -168,8 +168,8 @@ public sealed partial class RiskPolicyEngine
                 Reason: $"Hard-blocked: '{secret.Name}' is a password or secret field. Fill it in yourself.");
         }
 
-        // 3. Hard block: privacy-excluded windows (password managers, credential dialogs).
-        if (targetWindow is not null &&
+        // 3. Hard block: privacy-excluded windows (password managers, credential dialogs). Going from one to something else neither reads nor touches it.
+        if (targetWindow is not null && step.Kind is not (ActionKind.FocusWindow or ActionKind.OpenOrFocusApp or ActionKind.LaunchApp or ActionKind.OpenUrl) &&
             (targetWindow.IsPrivacyExcluded || ConfigLoader.IsWindowPrivacyExcluded(targetWindow.ProcessName, targetWindow.Title, config)))
         {
             return new RiskDecision(

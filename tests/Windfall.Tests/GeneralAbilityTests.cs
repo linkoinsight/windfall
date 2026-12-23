@@ -195,6 +195,28 @@ public sealed class GeneralAbilityTests
         Assert.DoesNotContain(told.Split('\n'), row => row.StartsWith("The user said", StringComparison.Ordinal));
     }
 
+    /// <summary>With a password manager in front, "open the calculator" was refused, as if it had been done to the password manager.</summary>
+    [Theory]
+    [InlineData(ActionKind.FocusWindow, false)]
+    [InlineData(ActionKind.OpenOrFocusApp, false)]
+    [InlineData(ActionKind.LaunchApp, false)]
+    [InlineData(ActionKind.OpenUrl, false)]
+    [InlineData(ActionKind.TypeText, true)]
+    [InlineData(ActionKind.KeyCombo, true)]
+    [InlineData(ActionKind.ClickXy, true)]
+    [InlineData(ActionKind.Scroll, true)]
+    [InlineData(ActionKind.SnapWindow, true)]
+    public void FromAPrivateWindow_OneCanGoSomewhereElse_AndNothingIsDoneInIt(ActionKind kind, bool isBlocked)
+    {
+        var step = new ActionStep(kind, AppOrTitle: kind == ActionKind.OpenUrl ? null : "calc", Text: kind == ActionKind.OpenUrl ? "https://example.com" : kind == ActionKind.TypeText ? "x" : null, Keys: kind == ActionKind.KeyCombo ? "Ctrl+C" : null, X: 5, Y: 5);
+        var window = new WindowInfo(7, "Mine - KeePass", "keepass", 1, new ScreenRect(0, 0, 800, 600), true, false, false, true);
+        foreach (var front in new[] { window, window.ToDiscreet() })
+            Assert.Equal(isBlocked, new RiskPolicyEngine().Evaluate(step, null, front, SafetyMode.TieredLive, new WindfallConfig()).HardBlocked);
+        // An administrator's window is no reason to ask before going elsewhere either.
+        if (!isBlocked)
+            Assert.False(new RiskPolicyEngine().Evaluate(step, null, window with { Title = "Settings", ProcessName = "mmc", IsPrivacyExcluded = false, IsElevated = true }, SafetyMode.TieredLive, new WindfallConfig()).RequiresConfirmation);
+    }
+
     /// <summary>Paint was stuck for some seconds, and the assistant was told that an administrator's window was in the way, so it gave up.</summary>
     [Fact]
     public void AProgramThatIsStuck_IsToldAsThat()
