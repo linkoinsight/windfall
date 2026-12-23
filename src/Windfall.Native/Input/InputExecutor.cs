@@ -1983,7 +1983,7 @@ public sealed partial class InputExecutor
                     return await LaunchAsync(index, step, hasFollowUp, config, ct);
 
                 var focus = await FocusAndCheckAsync(index, step.Kind, existing, "focused_existing", config, ct);
-                if (focus.Executed && step.OpenNewTabIfRunning)
+                if (focus.Executed && step.OpenNewTabIfRunning && WindowEnumerator.GetWindowInfo(existing, config) is { IsPrivacyExcluded: false })
                 {
                     if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
                     if (!SendKeyCombo("ctrl+n")) return InputBlocked(index, step.Kind);
@@ -2565,7 +2565,8 @@ public sealed partial class InputExecutor
             try
             {
                 WindowEnumerator.EarnTheFront();
-                Process.Start(new ProcessStartInfo { FileName = browser + ".exe", UseShellExecute = true });
+                // The only one that is open can be a private one, and nothing is to be put in that.
+                Process.Start(new ProcessStartInfo { FileName = browser + ".exe", Arguments = NewWindow, UseShellExecute = true });
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException)
             {
@@ -2631,11 +2632,16 @@ public sealed partial class InputExecutor
         var browserExe = Is("mailto:") && string.IsNullOrWhiteSpace(step.AppOrTitle) ? null : ResolveBrowserExecutable(step.AppOrTitle, config);
         var before = NativeMethods.GetForegroundWindow();
         var title = WindowEnumerator.GetWindowTitle(before);
+        // A page is put beside the one that was used last. Beside the bank or in a private browser window it does not belong, so there it gets a window of its own.
+        var closed = WindowEnumerator.GetWindowInfo(before, config) is { IsPrivacyExcluded: true } ? RiskPolicyEngine.BrowserProgram(WindowEnumerator.GetProgramShownIn(before)) : null;
+        if (closed is not null) browserExe ??= closed;
+        var isApart = closed is not null && closed.Equals(browserExe, StringComparison.OrdinalIgnoreCase);
         while (true)
         {
             try
             {
                 var psi = new ProcessStartInfo { FileName = browserExe ?? finalUrl, UseShellExecute = true };
+                if (isApart) psi.ArgumentList.Add(NewWindow);
                 if (browserExe is not null) psi.ArgumentList.Add(finalUrl);
                 WindowEnumerator.EarnTheFront();
                 Process.Start(psi);
@@ -2644,7 +2650,7 @@ public sealed partial class InputExecutor
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException)
             {
                 // Not every browser that is open can be started by its name. Unless it was asked for, Windows chooses.
-                if (browserExe is null || !string.IsNullOrWhiteSpace(step.AppOrTitle)) return new ActionStepOutcome(index, step.Kind, false, false, false, "open_failed", $"Could not open {finalUrl}: {ex.Message}");
+                if (browserExe is null || closed is not null || !string.IsNullOrWhiteSpace(step.AppOrTitle)) return new ActionStepOutcome(index, step.Kind, false, false, false, "open_failed", $"Could not open {finalUrl}: {ex.Message}");
                 browserExe = null;
             }
         }
@@ -2677,6 +2683,8 @@ public sealed partial class InputExecutor
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException) { return ex.Message; }
         });
 
+    // Edge, Chrome, Firefox and the browsers built like them all know this one.
+    private const string NewWindow = "--new-window";
     private const string SettingsPage = "ms-settings:";
     // Settings that was in front already shows another page in the same window, and nothing at all when that page was there before.
     private const int SamePageMs = 1000;

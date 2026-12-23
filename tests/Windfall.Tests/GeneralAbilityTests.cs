@@ -212,6 +212,8 @@ public sealed class GeneralAbilityTests
         var window = new WindowInfo(7, "Mine - KeePass", "keepass", 1, new ScreenRect(0, 0, 800, 600), true, false, false, true);
         foreach (var front in new[] { window, window.ToDiscreet() })
             Assert.Equal(isBlocked, new RiskPolicyEngine().Evaluate(step, null, front, SafetyMode.TieredLive, new WindfallConfig()).HardBlocked);
+        // What is asked about otherwise is asked about here as well.
+        Assert.True(new RiskPolicyEngine().Evaluate(new ActionStep(ActionKind.LaunchApp, AppOrTitle: "powershell"), null, window, SafetyMode.TieredLive, new WindfallConfig()).RequiresConfirmation);
         // An administrator's window is no reason to ask before going elsewhere either.
         if (!isBlocked)
             Assert.False(new RiskPolicyEngine().Evaluate(step, null, window with { Title = "Settings", ProcessName = "mmc", IsPrivacyExcluded = false, IsElevated = true }, SafetyMode.TieredLive, new WindfallConfig()).RequiresConfirmation);
