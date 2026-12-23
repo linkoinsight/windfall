@@ -140,7 +140,7 @@ public static class LiveElementReader
         nint At()
         {
             var hWnd = NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = x, Y = y });
-            return hWnd == nint.Zero ? nint.Zero : NativeMethods.GetAncestor(hWnd, NativeMethods.GA_ROOT);
+            return hWnd == nint.Zero ? nint.Zero : WindowEnumerator.Behind(NativeMethods.GetAncestor(hWnd, NativeMethods.GA_ROOT));
         }
     }
 

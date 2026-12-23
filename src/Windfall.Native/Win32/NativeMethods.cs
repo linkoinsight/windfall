@@ -59,6 +59,8 @@ public static class NativeMethods
     public const uint WM_GETOBJECT = 0x003D;
     public const nint OBJID_CLIENT = -4;
     public const uint SMTO_ABORTIFHUNG = 0x0002;
+    public const uint WM_NULL = 0x0000;
+    public const int ERROR_TIMEOUT = 1460;
 
     // Hooks
     public const int WH_KEYBOARD_LL = 13;
@@ -370,19 +372,24 @@ public static class NativeMethods
     [DllImport("user32.dll", EntryPoint = "GetForegroundWindow")]
     private static extern nint GetInFront();
 
-    /// <summary>The window in front, always the whole of it. After a program was stuck, Windows can name one of its buttons instead.</summary>
+    /// <summary>
+    /// The window in front, always the whole of it: after a program was stuck, Windows can name one of its buttons instead. And always the program's own, also while it is stuck.
+    /// </summary>
     public static nint GetForegroundWindow()
     {
         var front = GetInFront();
-        return front != nint.Zero && GetAncestor(front, GA_ROOT) is var whole && whole != nint.Zero ? whole : front;
+        return front == nint.Zero ? front : WindowEnumerator.Behind(GetAncestor(front, GA_ROOT) is var whole && whole != nint.Zero ? whole : front);
     }
 
     [DllImport("user32.dll")]
     public static extern bool IsHungAppWindow(nint hWnd);
 
-    // Not in Microsoft's documentation, but in every Windows since Vista. Whoever calls it is ready for it to be gone.
+    // These two are not in Microsoft's documentation, but in every Windows since Vista. Whoever calls them is ready for them to be gone.
     [DllImport("user32.dll")]
     public static extern nint HungWindowFromGhostWindow(nint hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern nint GhostWindowFromHungWindow(nint hWnd);
 
     [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(nint hWnd);
@@ -394,6 +401,9 @@ public static class NativeMethods
 
     [DllImport("user32.dll")]
     public static extern bool ShowWindow(nint hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    public static extern bool ShowWindowAsync(nint hWnd, int nCmdShow);
 
     [DllImport("user32.dll", SetLastError = true)]
     public static extern bool SetWindowPos(nint hWnd, nint hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);

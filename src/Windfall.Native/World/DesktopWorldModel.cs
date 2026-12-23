@@ -141,7 +141,7 @@ public sealed class DesktopWorldModel : IDisposable
             }
 
             // A program that is still busy with the last question is not asked two more.
-            var isBusy = !isRead || tree is { RanOutOfTime: true };
+            var isBusy = !isRead || tree is { RanOutOfTime: true } || active is { IsNotAnswering: true };
             var selected = isBusy ? null : UiTreeInspector.TryReadSelectedTextSafe(cfg);
             var focusedInput = isBusy ? null : UiTreeInspector.TryReadFocusedInputSafe(cfg);
             var hotwords = BuildDynamicHotwords(visible, tree);

@@ -55,7 +55,7 @@ public sealed record WindowInfo(
     bool IsElevated,
     bool IsPrivacyExcluded)
 {
-    /// <summary>Its program is stuck just now. Windows shows a picture of it, and nothing that is pressed or typed gets there.</summary>
+    /// <summary>Its program is stuck just now. Windows shows a picture in its place, and nothing that is pressed or typed gets there.</summary>
     public bool IsNotAnswering { get; init; }
 
     /// <summary>What a private window is called. Its own title can hold the name of a page, a bank or an account, and titles go to the assistant and the log.</summary>

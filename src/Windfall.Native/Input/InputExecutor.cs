@@ -221,7 +221,7 @@ public sealed partial class InputExecutor
                 if (ShutOut(step) is { } behind) return behind;
 
                 // What is pressed or typed while a program is stuck is lost. Most come back by themselves.
-                if (effectiveMode != SafetyMode.DryRun && IsInputMutation(step.Kind) && await IsNotAnsweringAsync(step, config, () => Halted() is not null) is { } silent)
+                if (effectiveMode != SafetyMode.DryRun && await WaitWhileStuckAsync(step, expectedWindow, config, () => Halted() is not null, ct) is { } silent)
                 {
                     if (Halted() is { } whileStuck) return whileStuck;
                     outcomes.Add(Refusal(i, step, "not_answering", silent));
@@ -705,8 +705,11 @@ public sealed partial class InputExecutor
         // It can also take a moment before it says where the cursor is.
         var looking = Stopwatch.StartNew();
         var focused = LiveElementReader.Focused();
-        while (focused is null && looking.ElapsedMilliseconds < 300)
+        // One that has just got stuck says nothing at all, and that is no reason to ask the user whether it could be a password. It is asked once more when it is back.
+        var isSilent = true;
+        while (focused is null && !CheckInterrupted() && (looking.ElapsedMilliseconds < 300 || (isSilent && looking.ElapsedMilliseconds < StuckPatienceMs)))
         {
+            isSilent = fg is not null && !WindowEnumerator.Answers(new nint(fg.Handle), 200);
             Thread.Sleep(80);
             focused = LiveElementReader.Focused();
         }
@@ -954,18 +957,35 @@ public sealed partial class InputExecutor
 
     /// <summary>Waits for a program that is stuck, as somebody at the computer would.</summary>
     /// <returns>Null when it answers, otherwise why nothing was done.</returns>
-    private static async Task<string?> IsNotAnsweringAsync(ActionStep step, WindfallConfig config, Func<bool> isStopped)
+    private async Task<string?> WaitWhileStuckAsync(ActionStep step, nint expectedWindow, WindfallConfig config, Func<bool> isStopped, CancellationToken ct)
     {
-        for (var waited = Stopwatch.StartNew(); ; await Task.Delay(200))
+        // Going to another window, and looking at this one, is possible all the time. A step of a routine waits for its program in its own way.
+        if ((!IsInputMutation(step.Kind) && step.Kind != ActionKind.SnapWindow) || step.Kind is ActionKind.HoverId or ActionKind.HoverXy || step.Program is not null ||
+            (step.Kind == ActionKind.KeyCombo && RiskPolicyEngine.IsForWindows(step.Keys))) return null;
+
+        var wasStuck = false;
+        for (var waited = Stopwatch.StartNew(); ; await Task.Delay(200, ct))
         {
-            var window = step.WindowHandle is > 0 and var named && NativeMethods.IsWindowVisible(new nint(named)) ? new nint(named) : NativeMethods.GetForegroundWindow();
-            if (!WindowEnumerator.IsStandIn(window, out _)) return null;
-            if (waited.ElapsedMilliseconds >= NotAnsweringPatienceMs || isStopped())
-                return $"Nothing done: '{WindowEnumerator.GetTitleToTell(window, config)}' is not answering just now, and has been given {NotAnsweringPatienceMs / 1000} seconds. That often passes: wait (WaitMs) and look again. Do not close it unasked, since what is not saved would be lost.";
+            var window = AimedAt();
+            var isStuck = WindowEnumerator.IsStuck(window) || !WindowEnumerator.Answers(window, 200);
+            // For a moment between the picture and the program itself nothing is in front.
+            if (!isStuck && (window != nint.Zero || !wasStuck)) return null;
+            // These are not Windfall's to use whether they answer or not, and that is what is told.
+            if (!wasStuck && WindowEnumerator.GetWindowInfo(window, config) is var its && (its is null or { IsPrivacyExcluded: true } || (its.IsElevated && !IsCurrentProcessElevated()))) return null;
+            wasStuck = true;
+            if (waited.ElapsedMilliseconds >= StuckPatienceMs || isStopped())
+                return $"Nothing done: '{WindowEnumerator.GetTitleToTell(window, config)}' is not answering just now, and has been given {StuckPatienceMs / 1000} seconds. That often passes: wait (WaitMs) and look again. Do not close it unasked, since what is not saved would be lost.";
         }
+
+        nint AimedAt() =>
+            step.WindowHandle is > 0 and var named ? new nint(named)
+            : step is { X: int x, Y: int y } ? LiveElementReader.RootWindowAt(x, y)
+            : step.ElementId is int id && _registry.SeenIn(id) is > 0 and var seenIn ? new nint(seenIn)
+            : expectedWindow != nint.Zero && RiskPolicyEngine.UsesKeyboard(step) && string.IsNullOrWhiteSpace(step.TargetName) ? expectedWindow
+            : NativeMethods.GetForegroundWindow();
     }
 
-    private const int NotAnsweringPatienceMs = 10_000;
+    private const int StuckPatienceMs = 10_000;
 
     /// <returns>Null when the right window is in front, otherwise why nothing may be typed.</returns>
     private static async Task<string?> BringBackAsync(ActionStep step, nint expectedWindow, WindfallConfig config, CancellationToken ct)

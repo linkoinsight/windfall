@@ -22,7 +22,6 @@ public static class WindowEnumerator
         var list = new List<WindowInfo>();
         var fg = NativeMethods.GetForegroundWindow();
         var currentPid = Environment.ProcessId;
-        var stuck = new HashSet<long>();
 
         NativeMethods.EnumWindows((hWnd, _) =>
         {
@@ -33,10 +32,12 @@ public static class WindowEnumerator
             if (NativeMethods.DwmGetWindowAttribute(hWnd, NativeMethods.DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0)
                 return true;
 
+            // A program that is stuck is told about once, as itself.
+            if (Behind(hWnd) != hWnd)
+                return true;
+
             // The newer menus of Windows have a title that nobody sees. They are a part of the window they are open over.
-            var isStandIn = IsStandIn(hWnd, out var its);
-            if (isStandIn && its != hWnd) stuck.Add(its.ToInt64());
-            var title = GetWindowTitle(its);
+            var title = GetWindowTitle(hWnd);
             if (string.IsNullOrWhiteSpace(title) || IsDesktop(hWnd) || Uia.Islands.IsMenuWindow(hWnd))
                 return true;
 
@@ -44,13 +45,13 @@ public static class WindowEnumerator
             if (bounds.Width < 40 || bounds.Height < 20)
                 return true;
 
-            NativeMethods.GetWindowThreadProcessId(its, out var pid);
+            NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
             if (!includeOwnProcess && pid == currentPid)
                 return true; // Skip Windfall's own windows.
 
             var procName = GetProcessName((int)pid);
-            var elevated = !(isStandIn && its == hWnd) && IsProcessElevated(pid);
-            var excluded = IsPrivate(its, procName, title, config);
+            var elevated = IsProcessElevated(pid);
+            var excluded = IsPrivate(hWnd, procName, title, config);
 
             list.Add(new WindowInfo(
                 Handle: hWnd.ToInt64(),
@@ -61,13 +62,11 @@ public static class WindowEnumerator
                 IsForeground: hWnd == fg,
                 IsMinimized: NativeMethods.IsIconic(hWnd),
                 IsElevated: elevated,
-                IsPrivacyExcluded: excluded) { IsNotAnswering = isStandIn }.ToDiscreet());
+                IsPrivacyExcluded: excluded) { IsNotAnswering = IsStuck(hWnd) }.ToDiscreet());
 
             return true;
         }, nint.Zero);
 
-        // The one that is stuck is told about once, as what can be seen of it.
-        list.RemoveAll(w => stuck.Contains(w.Handle));
         return list;
     }
 
@@ -88,13 +87,13 @@ public static class WindowEnumerator
         if (hWnd == nint.Zero || !NativeMethods.IsWindowVisible(hWnd))
             return null;
 
-        var isStandIn = IsStandIn(hWnd, out var its);
-        var title = GetWindowTitle(its);
+        hWnd = Behind(hWnd);
+        var title = GetWindowTitle(hWnd);
         var bounds = GetAccurateWindowBounds(hWnd);
-        NativeMethods.GetWindowThreadProcessId(its, out var pid);
+        NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
         var procName = GetProcessName((int)pid);
-        var elevated = !(isStandIn && its == hWnd) && IsProcessElevated(pid);
-        var excluded = IsPrivate(its, procName, title, config);
+        var elevated = IsProcessElevated(pid);
+        var excluded = IsPrivate(hWnd, procName, title, config);
 
         return new WindowInfo(
             Handle: hWnd.ToInt64(),
@@ -105,30 +104,37 @@ public static class WindowEnumerator
             IsForeground: hWnd == NativeMethods.GetForegroundWindow(),
             IsMinimized: NativeMethods.IsIconic(hWnd),
             IsElevated: elevated,
-            IsPrivacyExcluded: excluded) { IsNotAnswering = isStandIn }.ToDiscreet();
+            IsPrivacyExcluded: excluded) { IsNotAnswering = IsStuck(hWnd) }.ToDiscreet();
     }
 
     /// <summary>
-    /// When a program has been stuck for five seconds, Windows hides its window and shows a picture of it in one of its own. That one belongs to Windows itself, which
+    /// When a program has been stuck for five seconds, Windows shows a picture of it in a window of its own, in front of the real one. That one belongs to Windows itself, which
     /// makes it look like an administrator's, and what is pressed or typed there is lost.
     /// </summary>
-    /// <param name="its">The window it stands in for. The window itself when it is no stand-in, or when Windows does not say.</param>
-    public static bool IsStandIn(nint hWnd, out nint its)
+    /// <returns>The window of the program itself. The same window when it is no such picture, or when Windows does not say whose it is.</returns>
+    public static nint Behind(nint hWnd) => IsPictureOfAnother(hWnd) && Ask(NativeMethods.HungWindowFromGhostWindow, hWnd) is var real && real != nint.Zero ? real : hWnd;
+
+    /// <summary>The program does not answer, or Windows still shows its picture.</summary>
+    public static bool IsStuck(nint hWnd) => hWnd != nint.Zero && (NativeMethods.IsHungAppWindow(hWnd) || Ask(NativeMethods.GhostWindowFromHungWindow, hWnd) != nint.Zero);
+
+    /// <summary>Asks the program for a sign of life. Windows itself takes five seconds to see that one is stuck, and what is read from it in that time is wrong.</summary>
+    /// <returns>False only when it was asked and did not answer in time: a window that may not be asked is no reason to wait.</returns>
+    public static bool Answers(nint hWnd, uint withinMs)
     {
-        its = hWnd;
+        if (hWnd == nint.Zero || NativeMethods.SendMessageTimeout(hWnd, NativeMethods.WM_NULL, nint.Zero, nint.Zero, NativeMethods.SMTO_ABORTIFHUNG, withinMs, out _) != nint.Zero) return true;
+        return Marshal.GetLastWin32Error() != NativeMethods.ERROR_TIMEOUT;
+    }
+
+    private static bool IsPictureOfAnother(nint hWnd)
+    {
         var name = new StringBuilder(16);
-        if (hWnd == nint.Zero || NativeMethods.GetClassName(hWnd, name, name.Capacity) <= 0 || name.ToString() != "Ghost") return false;
-        NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
-        if (!GetProcessName((int)pid).Equals("dwm", StringComparison.OrdinalIgnoreCase)) return false;
-        try
-        {
-            if (NativeMethods.HungWindowFromGhostWindow(hWnd) is var hidden && hidden != nint.Zero) its = hidden;
-        }
-        catch (EntryPointNotFoundException)
-        {
-            // Then it is told about by its place and its own title.
-        }
-        return true;
+        return hWnd != nint.Zero && NativeMethods.GetClassName(hWnd, name, name.Capacity) > 0 && name.ToString() == "Ghost";
+    }
+
+    private static nint Ask(Func<nint, nint> windows, nint hWnd)
+    {
+        try { return windows(hWnd); }
+        catch (EntryPointNotFoundException) { return nint.Zero; }
     }
 
     /// <summary>The windows that lie over a window, menus and messages among them.</summary>
@@ -139,7 +145,7 @@ public static class WindowEnumerator
         // Windows names them from the top down.
         NativeMethods.EnumWindows((hWnd, _) =>
         {
-            if (hWnd == window) return false;
+            if (hWnd == window || Behind(hWnd) == window) return false;
             if (NativeMethods.IsWindowVisible(hWnd) && !NativeMethods.IsIconic(hWnd) &&
                 !(NativeMethods.DwmGetWindowAttribute(hWnd, NativeMethods.DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0) &&
                 GetAccurateWindowBounds(hWnd) is { IsEmpty: false } at && at.Intersects(place)) over.Add((hWnd.ToInt64(), at));
@@ -167,7 +173,7 @@ public static class WindowEnumerator
             if (!NativeMethods.IsWindowVisible(hWnd) || NativeMethods.IsIconic(hWnd)) return true;
             if (NativeMethods.DwmGetWindowAttribute(hWnd, NativeMethods.DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
             // A picture of a private window that is stuck shows as much as the window did.
-            IsStandIn(hWnd, out var its);
+            var its = Behind(hWnd);
             NativeMethods.GetWindowThreadProcessId(its, out var pid);
             if (pid == Environment.ProcessId || !IsPrivate(its, GetProcessName((int)pid), GetWindowTitle(its), config)) return true;
             if (GetAccurateWindowBounds(hWnd) is { IsEmpty: false } place) places.Add(place);
@@ -180,6 +186,8 @@ public static class WindowEnumerator
     private static bool IsPrivate(nint hWnd, string program, string title, WindfallConfig config)
     {
         if (ConfigLoader.IsWindowPrivacyExcluded(program, title, config)) return true;
+        // A picture of a program that nobody can say which it is.
+        if (program.Equals("dwm", StringComparison.OrdinalIgnoreCase) && IsPictureOfAnother(hWnd)) return true;
         // The window a menu was opened in can be a dialog of the private one.
         return IsOwnedByPrivate(hWnd) || (MenuOpenedIn(hWnd) is var opened && opened != nint.Zero && (Belongs(opened) || IsOwnedByPrivate(opened)));
 
@@ -293,8 +301,10 @@ public static class WindowEnumerator
         if (its != inFront && !IsPanel(hWnd)) PutAwayPanel();
         EarnTheFront();
 
+        // Whoever waits for a program that is stuck, or ties itself to it, gets stuck with it.
+        var isStuck = IsStuck(hWnd);
         if (NativeMethods.IsIconic(hWnd))
-            NativeMethods.ShowWindow(hWnd, NativeMethods.SW_RESTORE);
+            _ = isStuck ? NativeMethods.ShowWindowAsync(hWnd, NativeMethods.SW_RESTORE) : NativeMethods.ShowWindow(hWnd, NativeMethods.SW_RESTORE);
 
         var fg = NativeMethods.GetForegroundWindow();
         var fgThread = fg != nint.Zero ? NativeMethods.GetWindowThreadProcessId(fg, out _) : 0;
@@ -305,13 +315,12 @@ public static class WindowEnumerator
         var attachedTarget = false;
         try
         {
-            // Whoever ties itself to a program that is stuck gets stuck with it.
-            if (fgThread != 0 && fgThread != currentThread && !NativeMethods.IsHungAppWindow(fg))
+            if (fgThread != 0 && fgThread != currentThread && !IsStuck(fg))
                 attachedFg = NativeMethods.AttachThreadInput(currentThread, fgThread, true);
-            if (targetThread != 0 && targetThread != currentThread && !NativeMethods.IsHungAppWindow(hWnd))
+            if (targetThread != 0 && targetThread != currentThread && !isStuck)
                 attachedTarget = NativeMethods.AttachThreadInput(currentThread, targetThread, true);
 
-            NativeMethods.BringWindowToTop(hWnd);
+            if (!isStuck) NativeMethods.BringWindowToTop(hWnd);
             return NativeMethods.SetForegroundWindow(hWnd);
         }
         finally

@@ -206,7 +206,8 @@ public sealed class GeneralAbilityTests
             Assert.Equal(isTold, UiTreeFormatter.ToCompactText(new UiTreeSnapshot(1, DateTimeOffset.UtcNow, window, [], 0, false)).Contains(UiTreeFormatter.NotAnswering, StringComparison.Ordinal));
         }
         Assert.True((stuck with { IsPrivacyExcluded = true }).ToDiscreet() is { IsNotAnswering: true, Title: WindowInfo.Private });
-        Assert.False(WindowEnumerator.IsStandIn(nint.Zero, out var its) || its != nint.Zero);
+        Assert.False(WindowEnumerator.IsStuck(nint.Zero));
+        Assert.Equal(nint.Zero, WindowEnumerator.Behind(nint.Zero));
     }
 
     [Fact]

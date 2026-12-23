@@ -208,7 +208,7 @@ public sealed class UiTreeInspector
     }
 
     private static bool IsPageMissing(Reading reading, nint window) =>
-        reading is { HasPage: false, IsMenuOpen: false, IsFull: false, GoesDeeper: false, RanOut: false, Window: { IsPrivacyExcluded: false, IsMinimized: false } } && IsChromiumOrElectronWindow(window, reading.Window.ProcessName);
+        reading is { HasPage: false, IsMenuOpen: false, IsFull: false, GoesDeeper: false, RanOut: false, Window: { IsPrivacyExcluded: false, IsMinimized: false, IsNotAnswering: false } } && IsChromiumOrElectronWindow(window, reading.Window.ProcessName);
 
     private static nint WindowOf(long? handle) => handle is > 0 ? new nint(handle.Value) : NativeMethods.GetForegroundWindow();
 
@@ -256,7 +256,8 @@ public sealed class UiTreeInspector
         var patience = PatienceMs(slow, isLookedFor, LastWhole.TryGetValue(winInfo.ProcessName, out var whole) ? whole : null);
         var until = Environment.TickCount64 + patience;
         var reading = new Reading(winInfo, until);
-        if (winInfo.IsPrivacyExcluded) return reading;
+        // A program that is stuck can not be asked anything, and is not a slow one for that.
+        if (winInfo.IsPrivacyExcluded || winInfo.IsNotAnswering) return reading;
 
         Reading fresh;
         Task asking;

@@ -154,6 +154,12 @@ public sealed class ElementRegistry
         lock (_gate) return _entries.GetValueOrDefault(id)?.Handle;
     }
 
+    /// <summary>The window a control was seen in, without asking anybody.</summary>
+    public long? SeenIn(int id)
+    {
+        lock (_gate) return _entries.GetValueOrDefault(id)?.Window.Handle;
+    }
+
     /// <summary>Asks the control itself whether it is still what the number was given to.</summary>
     public ElementLookup Check(int id)
     {
