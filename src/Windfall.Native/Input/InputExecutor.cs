@@ -506,18 +506,20 @@ public sealed partial class InputExecutor
         {
             if (ct.IsCancellationRequested || CheckInterrupted()) return "Stopped.";
             if (SecureScreen.IsShown) return AssistantPrompt.ShutOut;
-            if (WindowEnumerator.GetForegroundWindowInfo(config) is { IsPrivacyExcluded: false, IsNotAnswering: false } front && front.ProcessName.Equals(program, StringComparison.OrdinalIgnoreCase)) return null;
+            if (WindowEnumerator.GetForegroundWindowInfo(config) is { IsPrivacyExcluded: false } front && front.ProcessName.Equals(program, StringComparison.OrdinalIgnoreCase) && Answers(front)) return null;
             // One that was just started comes by itself. After a moment it is looked for among the others.
             if (!fetched && (!mayBeStarting || waited.ElapsedMilliseconds >= Math.Min(700, patienceMs)))
             {
                 fetched = true;
                 if (!IsRunning(program)) return $"Nothing done: {program} is not open, and that is where this step belongs.";
                 if (WindowEnumerator.OfProgram(WindowEnumerator.ListVisibleWindows(config), w => !w.IsPrivacyExcluded && w.ProcessName.Equals(program, StringComparison.OrdinalIgnoreCase)) is { } there &&
-                    WindowEnumerator.FocusWindow(new nint(there.Handle)) && await WaitUntilForegroundAsync(new nint(there.Handle), 500, ct)) return null;
+                    WindowEnumerator.FocusWindow(new nint(there.Handle)) && await WaitUntilForegroundAsync(new nint(there.Handle), 500, ct) && Answers(there)) return null;
             }
-            if (waited.ElapsedMilliseconds >= patienceMs) return $"Nothing done: {program} is not in front, and that is where this step belongs.";
+            if (waited.ElapsedMilliseconds >= patienceMs) return $"Nothing done: {program} is not in front and answering, and that is where this step belongs.";
             await Task.Delay(120, ct);
         }
+
+        static bool Answers(WindowInfo window) => !WindowEnumerator.IsStuckOrSilent(new nint(window.Handle));
     }
 
     private static bool IsRunning(string program)
@@ -706,7 +708,7 @@ public sealed partial class InputExecutor
         var looking = Stopwatch.StartNew();
         var focused = LiveElementReader.Focused();
         // One that has just got stuck says nothing at all, and that is no reason to ask the user whether it could be a password. It is asked once more when it is back.
-        var isSilent = fg is { IsPrivacyExcluded: false };
+        var isSilent = fg is { IsPrivacyExcluded: false } && !(step.Kind == ActionKind.KeyCombo && RiskPolicyEngine.IsForWindows(step.Keys));
         while (focused is null && !CheckInterrupted() && (looking.ElapsedMilliseconds < 300 || (isSilent && looking.ElapsedMilliseconds < StuckPatienceMs)))
         {
             isSilent = isSilent && WindowEnumerator.IsStuckOrSilent(new nint(fg!.Handle));
