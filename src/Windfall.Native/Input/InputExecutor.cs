@@ -218,12 +218,7 @@ public sealed partial class InputExecutor
                 if (isRoutine && step.Kind == ActionKind.OpenUrl && string.IsNullOrWhiteSpace(step.AppOrTitle))
                     step = step with { AppOrTitle = RiskPolicyEngine.BrowserProgram(request.Steps.Skip(i + 1).Select(s => s.Program).FirstOrDefault(p => p is not null) ?? "") };
 
-                // Nothing gets through then, and a question of Windfall's own would lie where nobody can see it.
-                if (effectiveMode != SafetyMode.DryRun && step.Kind is not (ActionKind.WaitMs or ActionKind.WaitUiChange) && SecureScreen.IsShown)
-                {
-                    outcomes.Add(InputBlocked(i, step.Kind));
-                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, AssistantPrompt.ShutOut, outcomes);
-                }
+                if (ShutOut(step) is { } behind) return behind;
 
                 // Keys and text without a target go to the window the user was in when they asked, not to whatever came up since.
                 if (effectiveMode != SafetyMode.DryRun && await BringBackAsync(step, expectedWindow, config, ct) is { } lost)
@@ -269,8 +264,10 @@ public sealed partial class InputExecutor
                     pollAttempt++;
                     await Task.Delay(120, ct);
                     if (Halted() is { } meanwhile) return meanwhile;
+                    if (ShutOut(step) is { } behindNow) return behindNow;
                 }
                 if (Halted() is { } byNow) return byNow;
+                if (ShutOut(step) is { } behindIt) return behindIt;
                 if (target.Refusal is not null)
                 {
                     StandBack?.Invoke();
@@ -462,6 +459,14 @@ public sealed partial class InputExecutor
             _guard.EndAgentActionWindow();
             StandBack?.Invoke();
             GlobalInputGuard.ReleaseAllModifierKeys();
+        }
+
+        // Nothing gets through while Windows shows a screen of its own, and a question of Windfall's would lie where nobody can see it.
+        ActionBatchResult? ShutOut(ActionStep step)
+        {
+            if (effectiveMode == SafetyMode.DryRun || step.Kind is ActionKind.WaitMs or ActionKind.WaitUiChange || !SecureScreen.IsShown) return null;
+            outcomes.Add(InputBlocked(i, step.Kind));
+            return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, AssistantPrompt.ShutOut, outcomes);
         }
 
         ActionBatchResult? Halted() =>
