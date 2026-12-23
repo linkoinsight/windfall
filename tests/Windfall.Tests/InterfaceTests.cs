@@ -421,7 +421,8 @@ public sealed class CapsuleOnRealWindowTests
         var words = (System.Windows.Controls.TextBlock)capsule.FindName("Words");
         var below = (FrameworkElement)capsule.FindName("BodyPlace");
         string First() => string.Concat(words.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text));
-        capsule.WorkingOn = () => "Comparing prices";
+        string? work = "Comparing prices";
+        capsule.WorkingOn = () => work;
         capsule.Say(Face.Working, "Comparing prices");
         Assert.True(await Until(() => IsSeen(capsule)));
         Assert.False(below.IsVisible);
@@ -438,15 +439,23 @@ public sealed class CapsuleOnRealWindowTests
         capsule.Say(Face.Working, "Comparing prices");
         Assert.Equal("Two of three are done.", capsule.BodyText);
 
-        capsule.Say(Face.Done, "Written in the note");
-        Assert.Equal("", capsule.BodyText);
-        capsule.Say(Face.Working, "Something new");
-        Assert.Equal("", capsule.BodyText);
-
         // Said while something else is shown, it comes with the work.
         capsule.Say(Face.Listening);
         capsule.Remark("I will look at three shops first.", "Comparing prices");
         Assert.Equal((Face.Working, "Comparing prices", "I will look at three shops first."), (capsule.Face, First(), capsule.BodyText));
+
+        // Something else has been asked instead.
+        work = "Something new";
+        capsule.Say(Face.Working, work);
+        Assert.Equal("", capsule.BodyText);
+        capsule.Remark("Three of three are done.", "Comparing prices");
+        Assert.Equal(("Something new", ""), (First(), capsule.BodyText));
+
+        // Too late, when the work is over.
+        work = null;
+        capsule.Say(Face.Done, "Written in the note");
+        capsule.Remark("Three of three are done.", "Something new");
+        Assert.Equal((Face.Done, ""), (capsule.Face, capsule.BodyText));
     });
 
     [Fact]

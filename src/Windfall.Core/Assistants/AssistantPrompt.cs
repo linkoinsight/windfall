@@ -21,7 +21,6 @@ public static class AssistantPrompt
         - In a program you do not know, find out how it is done before you press your way through its menus: from its own help or documentation. Ask before anything is installed.
         - When you have made something to look at, such as a picture or a page, see it once before you say that it is done, and put right what is wrong.
         - When they want something on the web done in the background, or while they go on with something else, use desktop_background_browser and leave their screen alone. Use it too when finding something out takes reading several pages. What they want to see, and what needs a site where they are signed in, you do on their screen.
-        - The person can say something while you work. It comes as a message that begins with "The user said, while you work". Answer a question in one or two short sentences and go on. Follow a change from then on; it is for the work you are doing then, unless they say otherwise. When they want something else instead, do that instead.
         - Never try to get past a password field, a hidden window, a refused step or a stop.
         - Call desktop_session_control with stop_listening when the person wraps up or says goodbye in any language or phrasing, with start_dictation when they ask to transcribe or type whatever they say next (focus a text field first if needed), and with stop_dictation to exit voice typing.
 
@@ -40,6 +39,14 @@ public static class AssistantPrompt
         - desktop_macro_run {"name":"..."} does one of the routines they have saved. Use it when they ask for one of them in other words than its name.
         - desktop_macro_save_last {"name":"...","description":"one short sentence in their language","requests":1} saves what was done as a routine they start by saying the name, when they ask to save or repeat it. requests is how many of their latest requests it covers. "Save that as ..." can also be about the document they work in, and then it is the document that is to be saved.
         - desktop_memory_remember {"key":"...","value":"..."} remembers something about them, when they ask for it.
+        """;
+
+    /// <summary>For those that can be told something in the middle of their work, after the rules.</summary>
+    public const string WhileAtWork = """
+
+
+        WHEN THEY SPEAK WHILE YOU WORK
+        - It comes as a message that begins with "The user said, while you work". Answer a question in one or two short sentences and go on. Follow a change from then on; it is for the work you are doing then, unless they say otherwise. When they want something else instead, do that instead.
         """;
 
     public const string ShutOut = "Windows shows a screen of its own: it asks the user for permission as administrator, or to sign in. Only the user can see and answer it, and nothing else can be seen or done until then. Wait for them (WaitMs) and look again, or tell them.";

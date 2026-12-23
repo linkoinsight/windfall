@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Windfall.Core.Assistants;
 
@@ -17,11 +19,28 @@ public sealed record Assistant(string Id, string Name, string File, IReadOnlyLis
 /// </summary>
 public static class AssistantCatalog
 {
-    private sealed record Known(string Id, string Name, string[] Commands, string[] Arguments, string? Needs = null, (string Name, string Value)? AskFirst = null, (string Name, Version Oldest)? Uses = null, string? Afresh = null);
+    private sealed record Known(string Id, string Name, string[] Commands, string[] Arguments, string? Needs = null, (string Name, string Value)? AskFirst = null, (string Name, Version Oldest)? Uses = null, Func<string>? Afresh = null);
 
     // Somebody's hooks, plugins and notes for writing code take seconds of every answer here, and say nothing about how to use a computer. What they have allowed there has not
     // been allowed here either. The tools are those that are of use beside Windfall's own, all told of from the start, or finding them would take a turn of its own.
     private const string PlainClaude = """{"claudeCode":{"options":{"settingSources":[],"strictMcpConfig":true,"tools":["Read","Write","Edit","Bash","PowerShell","WebSearch","WebFetch"]}}}""";
+
+    /// <summary>Claude Code as it comes, except that what the user has forbidden it is forbidden here too.</summary>
+    internal static string ClaudeAfresh(string settings)
+    {
+        var plain = JsonNode.Parse(PlainClaude)!;
+        try
+        {
+            if (File.Exists(settings) && JsonNode.Parse(File.ReadAllText(settings), documentOptions: new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }).At("permissions").At("deny") is JsonArray { Count: > 0 } forbidden)
+                plain["claudeCode"]!["options"]!["disallowedTools"] = forbidden.DeepClone();
+        }
+        // It cannot be read by Claude Code either.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        return plain.ToJsonString();
+    }
+
+    private static string ClaudeSettings() => Path.Combine(
+        Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } own ? own : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude"), "settings.json");
 
     // In the order they are tried when nothing has been chosen.
     private static readonly Known[] All =
@@ -33,7 +52,7 @@ public static class AssistantCatalog
         new("codex", "Codex", ["npx"], ["-y", "@agentclientprotocol/codex-acp@2.16.1"], Needs: "codex"),
         // The copy of Claude Code that comes with the adapter is looked through by Windows every time it is started, which is at every request: two and a half seconds, against
         // 20 ms for the user's own (measured on 23 December 2026). An older one than this can not be used by the adapter.
-        new("claude", "Claude Code", ["npx"], ["-y", "@agentclientprotocol/claude-agent-acp@0.119.2"], Needs: "claude", Uses: ("CLAUDE_CODE_EXECUTABLE", new Version(2, 1, 327)), Afresh: PlainClaude),
+        new("claude", "Claude Code", ["npx"], ["-y", "@agentclientprotocol/claude-agent-acp@0.119.2"], Needs: "claude", Uses: ("CLAUDE_CODE_EXECUTABLE", new Version(2, 1, 327)), Afresh: () => ClaudeAfresh(ClaudeSettings())),
         new("gemini", "Gemini CLI", ["gemini"], ["--acp"]),
         // Unless told otherwise, these two do everything without asking.
         new("goose", "Goose", ["goose"], ["acp"], AskFirst: ("GOOSE_MODE", "approve")),
@@ -55,7 +74,7 @@ public static class AssistantCatalog
             {
                 var own = k.Known.Needs is { } needs ? Find(needs, folders) : k.File;
                 return new Assistant(k.Known.Id, k.Known.Name, k.File!, k.Known.Arguments, own, k.Known.AskFirst,
-                    k.Known.Uses is { } uses && Itself(own!, uses.Oldest) is { } program ? (uses.Name, program) : null, k.Known.Afresh);
+                    k.Known.Uses is { } uses && Itself(own!, uses.Oldest) is { } program ? (uses.Name, program) : null, k.Known.Afresh?.Invoke());
             })];
 
     /// <summary>The user's own Claude Code as a program, which npm hides behind a script, or null when it is too old or cannot be told.</summary>

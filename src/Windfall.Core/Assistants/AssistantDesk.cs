@@ -1,5 +1,16 @@
 namespace Windfall.Core.Assistants;
 
+/// <summary>What became of something said while the assistant worked.</summary>
+public enum Said
+{
+    /// <summary>It has heard it.</summary>
+    Heard,
+    /// <summary>Nothing was going on, or it is one that cannot be told. It has to be asked.</summary>
+    NotHeard,
+    /// <summary>The work was stopped at that moment, or something else was asked, and that is what counts.</summary>
+    Overtaken
+}
+
 /// <summary>Which assistant to use. Two that are equal can share the same running program.</summary>
 public sealed record AssistantChoice(string? Id = null, string? Command = null, string? Model = null);
 
@@ -56,15 +67,18 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
     public void GetReady() => _ = Task.Run(ModelsAsync);
 
     /// <summary>Tells the assistant something while it works, so that it can answer or change what it does without beginning again.</summary>
-    /// <returns>False when nothing is going on, or when it is one that cannot be told. What was said has to be asked, then.</returns>
-    public async Task<bool> TellAsync(string text)
+    public async Task<Said> TellAsync(string text)
     {
         CancellationTokenSource? request;
         AssistantClient? client;
         lock (_gate) (request, client) = (_request, _askedOf);
-        if (request is null || client is null) return false;
-        try { return await client.TellAsync(text, request.Token) && !request.IsCancellationRequested; }
-        catch (OperationCanceledException) { return false; }
+        if (request is null || client is null) return Said.NotHeard;
+        try
+        {
+            var isHeard = await client.TellAsync(text, request.Token);
+            return request.IsCancellationRequested ? Said.Overtaken : isHeard ? Said.Heard : Said.NotHeard;
+        }
+        catch (OperationCanceledException) { return Said.Overtaken; }
     }
 
     /// <summary>Asks. Something asked while an answer is on its way takes its place.</summary>

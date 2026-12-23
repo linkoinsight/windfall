@@ -271,6 +271,7 @@ public partial class App : Application, ISettingsHost
             if (!reason.StartsWith(VoiceStop, StringComparison.Ordinal)) _stoppedByVoice = false;
             _lastInterruptReason = reason;
             _visualState = AgentVisualState.EmergencyStopped;
+            Volatile.Write(ref _work, null);
             Interlocked.Exchange(ref _routine, null)?.Cancel();
             _assistant.Cancel();
             Interlocked.Exchange(ref _halt, new CancellationTokenSource()).Cancel();
@@ -288,6 +289,7 @@ public partial class App : Application, ISettingsHost
             _dictation.Stop();
             _lastInterruptReason = reason;
             _visualState = AgentVisualState.Paused;
+            Volatile.Write(ref _work, null);
             Interlocked.Exchange(ref _routine, null)?.Cancel();
             _assistant.Cancel();
             Say(Face.Paused, "Stopped because you took over");
@@ -411,7 +413,8 @@ public partial class App : Application, ISettingsHost
     private void Remark(string text, bool aloud = false)
     {
         if (text.Length == 0 || Volatile.Read(ref _work) is not { } work) return;
-        if (aloud && _tts.Enabled) _tts.SpeakAsync(text);
+        // Nothing else can be heard while it is read aloud, not even "stop", so a long one is only shown.
+        if (aloud && _tts.Enabled && text.Length <= 160 && _visualState != AgentVisualState.AwaitingConfirmation) _tts.SpeakAsync(text);
         Dispatcher.BeginInvoke(() => _capsule.Remark(text, work.Text));
     }
 
@@ -550,9 +553,9 @@ public partial class App : Application, ISettingsHost
             SaveRoutine(called, _macros.LastSteps(isAskedFor: false), world);
             return;
         }
-        _macros.NewRequest();
         if (_macros.MatchVoiceTrigger(evt.Transcript) is { } routine)
         {
+            _macros.NewRequest();
             await RunRoutineAsync(routine, evt.Transcript);
             return;
         }
@@ -560,6 +563,7 @@ public partial class App : Application, ISettingsHost
         // 2. Something everyday that needs no model.
         if (LocalIntentRouter.TryMatch(evt.Transcript, world.VisibleWindows, world.ActiveUiTree, _memory, _apps.Current) is { } known)
         {
+            _macros.NewRequest();
             using var timing = _timings.BeginTask("fastpath", hasAi: false, initialReading: worldRead);
             ActionBatchResult result;
             using (_timings.Measure(TaskTimeKind.WindfallActing))
@@ -576,19 +580,23 @@ public partial class App : Application, ISettingsHost
         // 3. "Start the morning report". A program that is called that comes first.
         if (_macros.MatchStarted(evt.Transcript) is { } started)
         {
+            _macros.NewRequest();
             await RunRoutineAsync(started, evt.Transcript);
             return;
         }
 
-        // 4. The assistant. While it works it is told, and answers or changes what it does. One that can not be told begins again with this.
-        if (await _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world)))
+        // 4. The assistant. While it works it is told, and answers or changes what it does. One that can not be told begins again with this, and so does
+        // one that waits for the user to answer a question: it hears nothing until then, and to talk of something else is a no.
+        var said = _visualState == AgentVisualState.AwaitingConfirmation ? Said.NotHeard : await _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world));
+        if (said == Said.Overtaken) return;
+        if (said == Said.Heard)
         {
             // Seen at once, since the answer has to wait for the step it is on.
             Remark($"“{PlainWords.Short(evt.Transcript, 90)}”");
-            _macros.SameRequest();
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "assistant_told", _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "", evt.Transcript, true, $"{clock.ElapsedMilliseconds}ms"));
             return;
         }
+        _macros.NewRequest();
         await AskAssistantAsync(evt.Transcript, world, initialReading: worldRead);
     }
 

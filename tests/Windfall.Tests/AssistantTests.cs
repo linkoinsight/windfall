@@ -262,13 +262,58 @@ public sealed class AssistantTests : IDisposable
             return actor.Line;
         }) { Remarked = heard.Add };
 
-        Assert.False(await desk.TellAsync("nobody is there"));
+        Assert.Equal(Said.NotHeard, await desk.TellAsync("nobody is there"));
         Assert.Empty(_started);
         var answer = desk.AskAsync(() => Ask("something long"));
         await working.Task;
-        Assert.True(await desk.TellAsync("make it four"));
+        Assert.Equal(Said.Heard, await desk.TellAsync("make it four"));
         await answer;
         Assert.Equal(["Fine."], heard);
+    }
+
+    [Fact]
+    public async Task WhatIsSaidWhileTheWorkIsStopped_IsNotAskedAnew()
+    {
+        await using var desk = new AssistantDesk("Windfall.Mcp.exe", _folder, () => new AssistantChoice("antigravity"), _ => Someone, (_, _) =>
+        {
+            var actor = new Actor(async (a, _) => { await a.Cancelled.Task; return EndTurn.DeepClone(); }, null) { Wakes = new TaskCompletionSource().Task, Told = (_, _) => "injected" };
+            _started.Add(actor);
+            return actor.Line;
+        });
+        var answer = desk.AskAsync(() => Ask("something long"));
+        await Until(() => _started.Count == 1);
+        var told = desk.TellAsync("make it four");
+        desk.Cancel();
+        Assert.Equal(Said.Overtaken, await told);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => answer);
+    }
+
+    [Fact]
+    public async Task WhatIsSaidBeforeTheRequestHasGoneOff_ComesAfterIt()
+    {
+        var (awake, told) = (new TaskCompletionSource(), new TaskCompletionSource());
+        await using var client = Client(async (a, c, _) => { await told.Task; a.Says(c, "Four it is."); }, wakes: awake.Task, told: (_, _) => { told.SetResult(); return "injected"; });
+        var answer = client.AskAsync(Ask("open three notes"));
+        var late = client.TellAsync("make it four");
+        await Task.Delay(60);
+        Assert.False(late.IsCompleted);
+        awake.SetResult();
+        Assert.True(await late);
+        Assert.Equal("Four it is.", (await answer).Text);
+        Assert.Equal(["session/prompt", "_session/steering"], _started[0].Methods.Where(m => m is "session/prompt" or "_session/steering"));
+    }
+
+    [Fact]
+    public void WhatTheUserHasForbiddenClaude_IsForbiddenHereToo_AndNothingElseComesAlong()
+    {
+        var settings = Path.Combine(_folder, "settings.json");
+        Assert.DoesNotContain("disallowedTools", AssistantCatalog.ClaudeAfresh(settings));
+        File.WriteAllText(settings, """{"permissions":{"allow":["Bash(*)"],"deny":["Read(**/.env)","WebFetch"],"defaultMode":"auto"},"hooks":{"Stop":[]}}""");
+        var options = JsonNode.Parse(AssistantCatalog.ClaudeAfresh(settings))!["claudeCode"]!["options"]!.AsObject();
+        Assert.Equal(["Read(**/.env)", "WebFetch"], options["disallowedTools"]!.AsArray().Select(r => r!.ToString()));
+        Assert.Equal(["disallowedTools", "settingSources", "strictMcpConfig", "tools"], options.Select(o => o.Key).Order());
+        File.WriteAllText(settings, "{ not json");
+        Assert.DoesNotContain("disallowedTools", AssistantCatalog.ClaudeAfresh(settings));
     }
 
     [Fact]
@@ -284,6 +329,7 @@ public sealed class AssistantTests : IDisposable
         var opened = Assert.Single(_started[0].Sent("session/new"));
         Assert.Equal("override", opened["systemPrompt"]!["mode"]!.ToString());
         Assert.Equal(AssistantPrompt.Rules, opened["systemPrompt"]!["content"]![0]!["text"]!.ToString());
+        Assert.DoesNotContain("while you work", AssistantPrompt.Rules);
         var options = opened["_meta"]!["claudeCode"]!["options"]!;
         Assert.Empty(options["settingSources"]!.AsArray());
         Assert.True((bool)options["strictMcpConfig"]!);

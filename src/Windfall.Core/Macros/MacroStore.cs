@@ -35,9 +35,6 @@ public sealed class MacroStore
     /// <summary>The user has asked for something new. What is done from now on belongs to that.</summary>
     public void NewRequest() { lock (_gate) Begin(asked: true); }
 
-    /// <summary>What the user just said belongs to what is being done already, and was no request of its own.</summary>
-    public void SameRequest() { lock (_gate) if (_done is [.., _, { Asked: true, Steps.Count: 0 }]) _done.RemoveAt(_done.Count - 1); }
-
     private void Begin(bool asked)
     {
         _done.Add(new Work(asked));

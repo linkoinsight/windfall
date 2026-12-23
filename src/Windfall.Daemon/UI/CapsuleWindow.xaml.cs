@@ -41,7 +41,7 @@ public partial class CapsuleWindow : Window
     private (Face Face, string Text) _behind = (Face.Rest, "");
     private (string? Title, string Body, TimeSpan AtLeast)? _unread;
     // What is said while the work goes on stays below what is being done until it has been read, whatever is done meanwhile.
-    private string _remark = "";
+    private string _remark = "", _remarkOn = "";
     private readonly DispatcherTimer _remarked = new();
     private (string Label, Action Do)? _help;
     private string _yes = "";
@@ -190,7 +190,7 @@ public partial class CapsuleWindow : Window
         // Trouble that can be helped, and what can be taken back, is a card: what it is, and below it what can be done.
         var end = help is null ? -1 : text.IndexOf(". ", StringComparison.Ordinal);
         // The work is over, or something is said that matters more.
-        if (face is not (Face.Working or Face.Hearing or Face.Listening)) ForgetRemark();
+        if (face is not (Face.Working or Face.Hearing or Face.Listening) || WorkingOn?.Invoke() != _remarkOn) ForgetRemark();
         if (end < 0) Draw(face, text, face == Face.Working ? _remark : "", lead);
         else Draw(face, text[..end], text[(end + 2)..], lead);
         if (help is not null) stay ??= TimeSpan.FromSeconds(20);
@@ -207,11 +207,11 @@ public partial class CapsuleWindow : Window
     }
 
     /// <summary>Something said while the work goes on. The work, with its Stop button, stays in the first line.</summary>
-    /// <param name="work">What is being worked on, for when something else is shown just now.</param>
+    /// <param name="work">What it was said about. That can be over by now, and something else begun.</param>
     public void Remark(string text, string work)
     {
-        if (IsStopped?.Invoke() == true) return;
-        _remark = text.Trim();
+        if (IsStopped?.Invoke() == true || WorkingOn?.Invoke() != work) return;
+        (_remark, _remarkOn) = (text.Trim(), work);
         _remarked.Stop();
         _remarked.Interval = ReadingTime(_remark);
         _remarked.Start();
@@ -571,6 +571,8 @@ public partial class CapsuleWindow : Window
         Words.VerticalAlignment = isCard ? VerticalAlignment.Top : VerticalAlignment.Center;
         Trail.Margin = isCard ? new Thickness(0, 10, 12, 0) : new Thickness(0, 5, 5, 5);
         // Below the work it stands close to the first line, and is the last thing there is.
+        // A page can be shown under it as well, and the Stop button has to have room above both.
+        BodyPlace.MaxHeight = face == Face.Working ? 120 : 400;
         BodyPlace.Margin = face == Face.Working ? new Thickness(0, -3, 16, 11) : new Thickness(0, asks ? 2 : 6, 16, 0);
 
         Grid.SetRow(Answers, beside ? 0 : 3);

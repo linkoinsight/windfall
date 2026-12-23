@@ -20,24 +20,6 @@ public sealed class RoutineHealingTests : IDisposable
 
     public RoutineHealingTests() => _store = new MacroStore(_folder);
 
-    [Fact]
-    public void WhatIsSaidWhileTheWorkGoesOn_DoesNotPartItInTwo()
-    {
-        ActionStep Step(string name) => new(ActionKind.ClickSemantic, TargetName: name);
-        _store.NewRequest();
-        _store.RecordSuccessfulSteps([Step("One")]);
-        _store.NewRequest();
-        _store.SameRequest();
-        _store.RecordSuccessfulSteps([Step("Two")]);
-        Assert.Equal(["One", "Two"], _store.LastSteps(isAskedFor: false).Select(s => s.TargetName));
-
-        // Something was done for it already, so it was one after all.
-        _store.NewRequest();
-        _store.RecordSuccessfulSteps([Step("Three")]);
-        _store.SameRequest();
-        Assert.Equal(["Three"], _store.LastSteps(isAskedFor: false).Select(s => s.TargetName));
-    }
-
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     private static ActionStep Press(string name, int? id = null) =>

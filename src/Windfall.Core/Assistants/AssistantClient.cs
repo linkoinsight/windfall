@@ -72,10 +72,10 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private volatile string? _conversation;
     private int _asked;
     private volatile bool _startOver;
-    private volatile bool _seesPictures, _takesRules, _hearsMeanwhile;
+    private volatile bool _seesPictures, _takesRules, _hearsMeanwhile, _hasSaidHello, _isAsked;
     // Some are signed in by way of their settings, and then it has to come with those after all.
     private bool _withTheirSettings;
-    private string? _knows;
+    private bool _knowsTheRules;
     private volatile JsonArray _options = [];
     private volatile JsonObject? _modes;
     private string? _ownModel;
@@ -129,18 +129,22 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     {
         return OneAtATimeAsync(async () =>
         {
+            _isAsked = true;
             try { return await PutAsync(request, ct); }
             catch (AcpException ex) when (ex.Code == AcpException.SignInNeeded && _assistant.Afresh is not null && !_withTheirSettings)
             {
                 (_withTheirSettings, _startOver) = (true, true);
-                try { return await PutAsync(request, ct); }
-                catch (AcpException again) when (again.Code == AcpException.SignInNeeded)
+                var isBetter = false;
+                try
                 {
-                    // Nobody is signed in at all. Once somebody is, it can come without them again.
-                    _withTheirSettings = false;
-                    throw;
+                    var reply = await PutAsync(request, ct);
+                    isBetter = true;
+                    return reply;
                 }
+                // It was not that. Once somebody has signed in, it can come without them again.
+                finally { _withTheirSettings = isBetter; }
             }
+            finally { _isAsked = false; }
         }, ct);
     }
 
@@ -148,7 +152,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     /// <returns>False when it is not one that can be told, or has just finished. What was said is then a request like any other.</returns>
     public async Task<bool> TellAsync(string text, CancellationToken ct = default)
     {
-        if (!_hearsMeanwhile || _turn is not { Stopped.IsCancellationRequested: false } || _connection is not { } connection || _conversation is not { } conversation) return false;
+        // What was asked is still on its way there, perhaps because a conversation has to be opened first. That is no reason to forget it for what is said now.
+        while (_isAsked && _turn is not { IsPut: true } && (_hearsMeanwhile || !_hasSaidHello)) await Task.Delay(25, ct);
+        if (!_hearsMeanwhile || _turn is not { IsPut: true, Stopped.IsCancellationRequested: false } || _connection is not { } connection || _conversation is not { } conversation) return false;
         try
         {
             var came = await connection.CallAsync("_session/steering", new JsonObject
@@ -168,7 +174,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         await MakeItAskAsync(connection, ct);
         await SetThoughtAsync(connection, request.Thought, ct);
 
-        var content = new JsonArray { Text(_asked == 0 && _knows != request.Rules ? $"{request.Rules}\n\n{request.Text}" : request.Text) };
+        var content = new JsonArray { Text(_asked == 0 && !_knowsTheRules ? $"{request.Rules}{(_hearsMeanwhile ? AssistantPrompt.WhileAtWork : "")}\n\n{request.Text}" : request.Text) };
         if (request.Picture is { } picture && _seesPictures)
             content.Add(new JsonObject { ["type"] = "image", ["mimeType"] = "image/jpeg", ["data"] = Convert.ToBase64String(picture) });
 
@@ -176,6 +182,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         _turn = turn;
         _asked++;
         var answer = connection.CallAsync("session/prompt", new JsonObject { ["sessionId"] = _conversation, ["prompt"] = content }, CancellationToken.None);
+        turn.IsPut = true;
         Forgive(answer);
         try
         {
@@ -267,6 +274,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         _seesPictures = Is(hello.At("agentCapabilities").At("promptCapabilities").At("image"));
         _takesRules = hello.At("agentCapabilities").At("sessionCapabilities").At("systemPrompt").At("mode").At("override") is JsonObject;
         _hearsMeanwhile = Is(hello.At("_meta").At("steering").At("supported"));
+        _hasSaidHello = true;
 
         static bool Is(JsonNode? said) => said is JsonValue value && value.TryGetValue<bool>(out var can) && can;
     }
@@ -295,11 +303,11 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             ["mcpServers"] = new JsonArray(new JsonObject { ["name"] = "windfall", ["command"] = _toolsFile, ["args"] = new JsonArray(), ["env"] = new JsonArray() })
         };
         // Told this way, the rules take the place of its own for writing code, and stay when a long conversation is made shorter.
-        if (_takesRules) wanted["systemPrompt"] = new JsonObject { ["mode"] = "override", ["content"] = new JsonArray(Text(AssistantPrompt.Rules)) };
+        if (_takesRules) wanted["systemPrompt"] = new JsonObject { ["mode"] = "override", ["content"] = new JsonArray(Text(AssistantPrompt.Rules + (_hearsMeanwhile ? AssistantPrompt.WhileAtWork : ""))) };
         if (_assistant.Afresh is { } afresh && !_withTheirSettings) wanted["_meta"] = JsonNode.Parse(afresh);
         var opened = await connection.CallAsync("session/new", wanted, ct).WaitAsync(TimeSpan.FromSeconds(45), ct);
         var conversation = opened.At("sessionId").Text() ?? throw new IOException("It did not open a conversation.");
-        (_asked, _knows) = (0, _takesRules ? AssistantPrompt.Rules : null);
+        (_asked, _knowsTheRules) = (0, _takesRules);
         KeepOptions(opened.At("configOptions") as JsonArray);
         _modes = opened.At("modes") as JsonObject;
         _conversation = conversation;
@@ -362,8 +370,10 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
         // Read again: another model can have other levels.
         var levels = Values(Option("thought_level")).Select(v => v.Id).ToArray();
-        // "Default" is what its maker recommends for the model.
-        string[] wanted = thought == Thought.Quick ? ["low", "minimal", "none", "off", "medium"] : ["default", "high", "xhigh", "max", "medium"];
+        string[] wanted = thought == Thought.Quick ? ["low", "minimal", "none", "off", "medium"]
+            // Claude's strongest does best at the level its maker recommends, and takes much longer above that.
+            : _assistant.Id == "claude" ? ["default", "high"]
+            : ["high", "xhigh", "max", "medium"];
         await ChooseAsync(connection, "thought_level", wanted.FirstOrDefault(w => levels.Contains(w, StringComparer.OrdinalIgnoreCase)), ct);
     }
 
@@ -451,6 +461,11 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         private string? _message;
 
         public CancellationToken Stopped { get; } = stopped;
+
+        /// <summary>True when the request is on its way, so that nothing said after it can come before it.</summary>
+        public bool IsPut { get => _isPut; set => _isPut = value; }
+
+        private volatile bool _isPut;
 
         /// <summary>True while the user is thinking about a question, which is no silence of the assistant's.</summary>
         public bool IsAsking { set { lock (_gate) { _asking += value ? 1 : -1; _heardAt = Environment.TickCount64; } } }
