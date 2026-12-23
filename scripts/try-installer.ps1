@@ -60,7 +60,7 @@ try {
     Check "There is a window to look at" ($window -ne 0)
     Start-Sleep -Milliseconds 700
     Check "It sees which windows are open" ((Ask "desktop_list_windows").text -match "`"handle`":$window\b")
-    Check "It knows what is going on" ((Ask "desktop_get_world" '{"forceRefresh":true}').text -match '"visibleWindows"')
+    Check "It knows what is going on" ((Ask "desktop_get_world" '{"forceRefresh":true}').text -match "windowHandle=$window\b")
     Check "It can read a window" ((Ask "desktop_inspect" "{`"windowHandle`":$window,`"maxDepth`":20,`"includeText`":true}").text -match '\[\d+\] Button')
     Check "It can take a picture of one" ((Ask "desktop_screenshot" "{`"windowHandle`":$window,`"skipIfUnchanged`":false}").type -contains "image")
     Check "It can do something" ((Ask "desktop_act_batch" '{"steps":[{"kind":"WaitMs","timeoutMs":50}]}').text -match '"succeeded":true')
