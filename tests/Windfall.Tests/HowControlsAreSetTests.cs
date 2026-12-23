@@ -371,6 +371,32 @@ public sealed class HowControlsAreSetTests
         Assert.DoesNotContain(parts, p => p.Contains("by small amount", StringComparison.Ordinal) || p.Contains("by large amount", StringComparison.Ordinal));
     }
 
+    /// <summary>Windows' own stand-in tells of an old-style slider in whole hundredths of the way. Whoever looks at it, and the program it is in, go by the numbers it has.</summary>
+    [Theory]
+    [InlineData(0, 0, 255, "200", 200, "0114:200 0114:8")]
+    [InlineData(0, 0, 10, "5", 5, "0114:5 0114:8")]
+    [InlineData(0, -10, 10, "-4", -4, "0114:-4 0114:8")]
+    [InlineData(0, 0, 10, "50", 3, "")]
+    [InlineData(2, 0, 10, "7", 7, "0115:7 0115:8")]         // One that stands up.
+    [InlineData(0x202, 0, 100, "80", 20, "0115:20 0115:8")] // And one that is loudest at the top, where the program has its zero.
+    public async Task AnOldStyleSlider_GoesByItsOwnNumbers(int style, int from, int to, string asked, int stands, string heard)
+    {
+        using var old = new OldTree("Rad", ("msctls_trackbar32", 0x50000000 | (uint)style));
+        long Tell(uint what, nint first = 0, nint second = 0) => Windfall.Native.Win32.NativeMethods.SendMessageTimeout(old.Field, what, first, second, 0, 2000, out var said) == 0 ? throw new TimeoutException() : unchecked((int)said);
+        Tell(0x0407, 0, from); Tell(0x0408, 1, to); Tell(0x0405, 1, 3);
+        var (executor, inspector, audit) = Hands();
+        try
+        {
+            var slider = inspector.InspectWindow(old.Handle, new WindfallConfig()).Elements.Single(e => e.ControlType == "Slider");
+            Assert.Equal($"{(style == 0x202 ? to - 3 : 3)} ({from} to {to})", slider.Value);
+            var done = (await executor.ExecuteBatchAsync(new ActionBatchRequest([new ActionStep(ActionKind.SetValueOrType, slider.Id, Text: asked)]), SafetyMode.TieredLive, new WindfallConfig())).Outcomes[0];
+            Assert.Equal(stands, Tell(0x0400));
+            Assert.Contains(heard.Length == 0 ? $"from {from} to {to}" : $"stands at {asked}.", done.Detail, StringComparison.Ordinal);
+            Assert.Equal(heard, string.Join(' ', old.Heard));
+        }
+        finally { File.Delete(audit); }
+    }
+
     /// <summary>Windows says of the field in its Run box that it can not have the keyboard, also while it has it. What had been written there was then said not to show.</summary>
     [Fact]
     public void AFieldThatRefusesTheKeyboard_StopsNothing()
@@ -554,8 +580,17 @@ public sealed class HowControlsAreSetTests
         public long Handle { get; private set; }
         public nint Field { get; private set; }
 
+        /// <summary>What a slider has told the window it is in: where it was let go, and that it was.</summary>
+        public System.Collections.Concurrent.ConcurrentQueue<string> Heard { get; } = [];
+        private readonly Hear _hear;
+
         public OldTree(string line, (string Kind, uint Style)? field = null)
         {
+            _hear = (window, message, w, l, _, _) =>
+            {
+                if (message is 0x0114 or 0x0115) Heard.Enqueue($"{message:X4}:{((w & 0xFFFF) == 4 ? (short)(w >> 16) : (int)(w & 0xFFFF))}");
+                return DefSubclassProc(window, message, w, l);
+            };
             using var ready = new ManualResetEventSlim();
             _thread = new Thread(() =>
             {
@@ -567,6 +602,7 @@ public sealed class HowControlsAreSetTests
                 var item = new Item { After = -0xFFFE, What = new ItemText { Mask = 1, Text = line, Max = line.Length } };
                 SendMessage(tree, 0x1132, 0, ref item);
                 if (field is { } also) Field = CreateWindowEx(0, also.Kind, "", also.Style, 5, 170, 200, 60, frame, 0, 0, 0);
+                SetWindowSubclass(frame, _hear, 1, 0);
                 Handle = frame;
                 ready.Set();
                 Dispatcher.Run();
@@ -589,6 +625,9 @@ public sealed class HowControlsAreSetTests
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         private struct Item { public nint Parent, After; public ItemText What; }
 
+        private delegate nint Hear(nint window, uint message, nint w, nint l, nuint id, nuint own);
+        [DllImport("comctl32.dll")] private static extern bool SetWindowSubclass(nint window, Hear hear, nuint id, nuint own);
+        [DllImport("comctl32.dll")] private static extern nint DefSubclassProc(nint window, uint message, nint w, nint l);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern nint LoadLibrary(string name);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint CreateWindowEx(int ex, string kind, string title, uint style, int x, int y, int w, int h, nint parent, nint menu, nint instance, nint param);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint SendMessage(nint window, uint message, nint w, ref Item item);

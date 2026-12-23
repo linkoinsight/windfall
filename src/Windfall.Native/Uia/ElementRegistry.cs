@@ -260,17 +260,21 @@ public sealed class ElementRegistry
         try
         {
             var scale = range.Current;
-            if (scale.Maximum <= scale.Minimum) return null;
+            var window = new nint(live.Current.NativeWindowHandle);
+            var old = OldSlider.Read(window);
+            var (least, most) = old is { } its ? (its.From, its.To) : (scale.Minimum, scale.Maximum);
+            if (most <= least) return null;
             if (scale.IsReadOnly || !live.Current.IsEnabled) return (null, "is switched off, and cannot be moved.");
             static string Number(double d) => d.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-            if (NumberIn(text, scale.Maximum) is not { } wanted || wanted < scale.Minimum || wanted > scale.Maximum)
-                return (null, $"goes from {Number(scale.Minimum)} to {Number(scale.Maximum)}. Give a number between them.");
+            if (NumberIn(text, most) is not { } wanted || wanted < least || wanted > most)
+                return (null, $"goes from {Number(least)} to {Number(most)}. Give a number between them.");
             // Some programs do not say how far one step goes.
-            var near = Math.Max(double.IsFinite(scale.SmallChange) ? Math.Abs(scale.SmallChange) : 0, (scale.Maximum - scale.Minimum) / 100);
-            var said = Carefully("RangeValuePattern", () => range.SetValue(wanted), () => null);
+            var near = old is not null ? 0.5 : Math.Max(double.IsFinite(scale.SmallChange) ? Math.Abs(scale.SmallChange) : 0, (most - least) / 100);
+            double At() => old is null ? range.Current.Value : OldSlider.Read(window)?.At ?? double.NaN;
+            var said = Carefully("RangeValuePattern", () => { if (old is { } from) OldSlider.Move(window, from, (int)Math.Round(wanted, MidpointRounding.AwayFromZero)); else range.SetValue(wanted); }, () => null);
             if (said.Outcome == InvokeOutcome.Refused) return (null, $"could not be moved. {said.Detail}");
             // A slow program can have moved it without having answered, so where it stands is read in any case.
-            var at = LiveElementReader.Bounded(() => { WaitFor(() => Math.Abs(range.Current.Value - wanted) <= near); return Number(range.Current.Value); });
+            var at = LiveElementReader.Bounded(() => { WaitFor(() => Math.Abs(At() - wanted) <= near); return At() is var stands && double.IsNaN(stands) ? null : Number(stands); });
             return at is null ? (false, "was moved, but the program does not say where it stands.") : (Math.Abs(double.Parse(at, System.Globalization.CultureInfo.InvariantCulture) - wanted) <= near + 0.01, $"stands at {at}.");
         }
         catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or InvalidOperationException) { return null; }
