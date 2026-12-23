@@ -63,6 +63,12 @@ Anything that takes thought goes to an assistant you already have. Windfall uses
 
 Antigravity and Claude Code have been tried with real requests. The others follow the same protocol but have not been tried yet; please [tell us](https://github.com/linkoinsight/windfall/issues) how they do.
 
+**Quick and thorough.** Small things are done with little thought and at once, bigger ones with more of it; Claude Code, for example, uses Sonnet for the first and the strongest model of your plan for the second. Say *"use quick mode"*, *"thorough"* or *"automatic"* to choose yourself.
+
+**Talk while it works.** Ask *"how is it going?"* or say *"make it four instead"*, and Claude Code answers or changes what it does without beginning again. The other assistants cannot be told anything in the middle of their work yet, and take what you say as something new to do instead.
+
+**Claude Code comes as it is,** without the hooks, plugins and notes you have set up for writing code: they would take seconds of every answer. Your sign-in is the same.
+
 **A model on your own computer:** install Goose or OpenCode and choose a local model there.
 
 **Another assistant:** anything that speaks the protocol works. Put how to start it in `%LOCALAPPDATA%\Windfall\config.json`:

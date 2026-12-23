@@ -191,7 +191,8 @@ public partial class App : Application, ISettingsHost
             AssistantDesk.ToolsFile(AppContext.BaseDirectory), WindfallPaths.WorkDir, () => new AssistantChoice(_config.Assistant, _config.AssistantCommand, _config.AssistantModel))
         {
             MayDo = MayDoAsync,
-            Doing = what => Say(Face.Working, PlainWords.Short(what, 60))
+            Doing = what => Say(Face.Working, PlainWords.Short(what, 60)),
+            Remarked = text => Remark(PlainWords.Reading(text), aloud: true)
         };
 
         _overlay = new OverlayWindow();
@@ -406,6 +407,14 @@ public partial class App : Application, ISettingsHost
         else Say(Face.Trouble, result.Summary);
     }
 
+    /// <summary>Something to read while the work goes on, below what is being done.</summary>
+    private void Remark(string text, bool aloud = false)
+    {
+        if (text.Length == 0 || Volatile.Read(ref _work) is not { } work) return;
+        if (aloud && _tts.Enabled) _tts.SpeakAsync(text);
+        Dispatcher.BeginInvoke(() => _capsule.Remark(text, work.Text));
+    }
+
     private void Answer(string? title, string body, int atLeastMs = 0)
     {
         _visualState = RestingState;
@@ -571,7 +580,15 @@ public partial class App : Application, ISettingsHost
             return;
         }
 
-        // 4. The assistant.
+        // 4. The assistant. While it works it is told, and answers or changes what it does. One that can not be told begins again with this.
+        if (await _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world)))
+        {
+            // Seen at once, since the answer has to wait for the step it is on.
+            Remark($"“{PlainWords.Short(evt.Transcript, 90)}”");
+            _macros.SameRequest();
+            _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "assistant_told", _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "", evt.Transcript, true, $"{clock.ElapsedMilliseconds}ms"));
+            return;
+        }
         await AskAssistantAsync(evt.Transcript, world, initialReading: worldRead);
     }
 

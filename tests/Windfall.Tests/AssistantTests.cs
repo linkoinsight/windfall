@@ -56,9 +56,20 @@ public sealed class AssistantTests : IDisposable
                 var (id, parameters) = (message["id"]!.DeepClone(), (JsonObject)message["params"]!);
                 JsonNode? result = message["method"]!.ToString() switch
                 {
-                    "initialize" => await Awake(new JsonObject { ["protocolVersion"] = 1, ["agentCapabilities"] = new JsonObject { ["promptCapabilities"] = new JsonObject { ["image"] = SeesPictures } } }),
+                    "initialize" => await Awake(new JsonObject
+                    {
+                        ["protocolVersion"] = 1,
+                        ["agentCapabilities"] = new JsonObject
+                        {
+                            ["promptCapabilities"] = new JsonObject { ["image"] = SeesPictures },
+                            ["sessionCapabilities"] = TakesRules ? new JsonObject { ["systemPrompt"] = new JsonObject { ["mode"] = new JsonObject { ["override"] = new JsonObject() } } } : new JsonObject()
+                        },
+                        ["_meta"] = Told is null ? null : new JsonObject { ["steering"] = new JsonObject { ["supported"] = true } }
+                    }),
+                    "_session/steering" => new JsonObject { ["outcome"] = Told!(this, parameters) },
                     "session/new" => NeedsSignIn ? null : new JsonObject { ["sessionId"] = $"talk-{++_conversations}", ["configOptions"] = options?.DeepClone(), ["modes"] = Modes?.DeepClone() },
                     "session/set_mode" => new JsonObject(),
+                    "session/prompt" when IsSignedOut?.Invoke(Sent("session/new")[^1]) == true => null,
                     "session/prompt" => await prompt(this, parameters),
                     "session/set_config_option" => Refuses ? null : Chosen(options!, parameters),
                     _ => null
@@ -74,6 +85,11 @@ public sealed class AssistantTests : IDisposable
         public TaskCompletionSource Cancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool SeesPictures { get; init; } = true;
         public bool NeedsSignIn { get; init; }
+        /// <summary>Whether it can answer in a conversation that was opened like that.</summary>
+        public Func<JsonObject, bool>? IsSignedOut { get; init; }
+        public bool TakesRules { get; init; }
+        /// <summary>What comes of it when it is told something while it works. Null for one that cannot be told.</summary>
+        public Func<Actor, JsonObject, string>? Told { get; init; }
         public Task Wakes { get; init; } = Task.CompletedTask;
         public JsonNode? Modes { get; init; }
         public bool Refuses { get; init; }
@@ -103,8 +119,8 @@ public sealed class AssistantTests : IDisposable
         public void Tell(string conversation, JsonObject update) =>
             Send(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = "session/update", ["params"] = new JsonObject { ["sessionId"] = conversation, ["update"] = update } });
 
-        public void Says(string conversation, string words) =>
-            Tell(conversation, new JsonObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JsonObject { ["type"] = "text", ["text"] = words } });
+        public void Says(string conversation, string words, string? message = null) =>
+            Tell(conversation, new JsonObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JsonObject { ["type"] = "text", ["text"] = words }, ["messageId"] = message });
 
         public async Task<string> MayI(string conversation, JsonObject call)
         {
@@ -144,10 +160,11 @@ public sealed class AssistantTests : IDisposable
         return call;
     }
 
-    private AssistantClient Client(Func<Actor, string, JsonObject, Task> play, JsonNode? options = null, string? model = null, int perConversation = 25, Assistant? who = null, bool seesPictures = true, bool needsSignIn = false, Task? wakes = null, TimeSpan? silence = null, JsonNode? modes = null, bool refuses = false) =>
+    private AssistantClient Client(Func<Actor, string, JsonObject, Task> play, JsonNode? options = null, string? model = null, int perConversation = 25, Assistant? who = null, bool seesPictures = true, bool needsSignIn = false, Task? wakes = null, TimeSpan? silence = null, JsonNode? modes = null, bool refuses = false,
+        Func<Actor, JsonObject, string>? told = null, bool takesRules = false, Func<JsonObject, bool>? isSignedOut = null) =>
         new(who ?? Someone, "Windfall.Mcp.exe", _folder, model, perConversation, (_, _) =>
         {
-            var actor = new Actor(async (a, p) => { await play(a, p["sessionId"]!.ToString(), p); return EndTurn.DeepClone(); }, options) { SeesPictures = seesPictures, NeedsSignIn = needsSignIn, Wakes = wakes ?? Task.CompletedTask, Modes = modes, Refuses = refuses };
+            var actor = new Actor(async (a, p) => { await play(a, p["sessionId"]!.ToString(), p); return EndTurn.DeepClone(); }, options) { SeesPictures = seesPictures, NeedsSignIn = needsSignIn, Wakes = wakes ?? Task.CompletedTask, Modes = modes, Refuses = refuses, Told = told, TakesRules = takesRules, IsSignedOut = isSignedOut };
             _started.Add(actor);
             return actor.Line;
         }, silence);
@@ -161,6 +178,167 @@ public sealed class AssistantTests : IDisposable
     private static AssistantRequest Ask(string text, Thought thought = Thought.Quick, byte[]? picture = null) => new(text, "THE RULES", thought, picture);
 
     private static string TextOf(JsonObject prompt) => prompt["prompt"]![0]!["text"]!.ToString();
+
+    [Fact]
+    public async Task WhatIsSaidWhileItWorks_ReachesIt_AndWhatItSaysBeforeGoingOnIsHeard()
+    {
+        var (working, told) = (new TaskCompletionSource(), new TaskCompletionSource());
+        await using var client = Client(async (a, c, _) =>
+        {
+            a.Tell(c, Call("1", "mcp__windfall__desktop_act_batch"));
+            working.SetResult();
+            await told.Task;
+            a.Says(c, "Paint is open, ");
+            a.Says(c, "Word is next.");
+            a.Tell(c, Call("2", "mcp__windfall__desktop_act_batch"));
+            a.Tell(c, Call("2", "mcp__windfall__desktop_act_batch", title: "Open Word"));
+            a.Says(c, "Both are open.");
+        }, told: (_, _) => { told.SetResult(); return "injected"; });
+        var remarks = new List<string>();
+        client.Remarked += remarks.Add;
+
+        var answer = client.AskAsync(Ask("open Paint and Word"));
+        await working.Task;
+        Assert.True(await client.TellAsync("The user said, while you work: \"how is it going?\""));
+        Assert.Equal("Both are open.", (await answer).Text);
+        Assert.Equal(["Paint is open, Word is next."], remarks);
+
+        var sent = Assert.Single(_started[0].Sent("_session/steering"));
+        Assert.Equal("talk-1", sent["sessionId"]!.ToString());
+        Assert.Equal("The user said, while you work: \"how is it going?\"", TextOf(sent));
+        Assert.Equal("promptRequired", sent["_meta"]!["steering"]!["idleBehavior"]!.ToString());
+        Assert.False(_started[0].Cancelled.Task.IsCompleted);
+        // Nothing is going on any more, so there is nothing to tell it about.
+        Assert.False(await client.TellAsync("thanks"));
+    }
+
+    [Fact]
+    public async Task TwoMessagesInARow_AreNotRunTogether()
+    {
+        await using var client = Client((a, c, _) =>
+        {
+            a.Tell(c, Call("1", "mcp__windfall__desktop_act_batch"));
+            a.Says(c, "Both are ", "m1");
+            a.Says(c, "open.", "m1");
+            a.Says(c, "Lima is ", "m2");
+            a.Says(c, "the capital of Peru.", "m2");
+            return Task.CompletedTask;
+        });
+        Assert.Equal("Both are open.\n\nLima is the capital of Peru.", (await client.AskAsync(Ask("open Paint and Word"))).Text);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OneThatCannotBeTold_OrHasJustFinished_IsNotTold(bool canBeTold)
+    {
+        var (working, done) = (new TaskCompletionSource(), new TaskCompletionSource());
+        await using var client = Client(async (_, _, _) => { working.SetResult(); await done.Task; }, told: canBeTold ? (_, _) => "promptRequired" : null);
+        Assert.False(await client.TellAsync("too early"));
+        var answer = client.AskAsync(Ask("something long"));
+        await working.Task;
+        Assert.False(await client.TellAsync("make it four"));
+        Assert.Equal(canBeTold ? 1 : 0, _started[0].Sent("_session/steering").Length);
+        done.SetResult();
+        await answer;
+    }
+
+    [Fact]
+    public async Task TheDesk_TellsTheOneThatIsAtWork_AndNobodyElse()
+    {
+        var (working, told) = (new TaskCompletionSource(), new TaskCompletionSource());
+        var heard = new List<string>();
+        await using var desk = new AssistantDesk("Windfall.Mcp.exe", _folder, () => new AssistantChoice("antigravity"), _ => Someone, (_, _) =>
+        {
+            var actor = new Actor(async (a, p) =>
+            {
+                working.SetResult();
+                await told.Task;
+                a.Says(p["sessionId"]!.ToString(), "Fine.");
+                a.Tell(p["sessionId"]!.ToString(), Call("1", "mcp__windfall__desktop_act_batch"));
+                return EndTurn.DeepClone();
+            }, null) { Told = (_, _) => { told.SetResult(); return "injected"; } };
+            _started.Add(actor);
+            return actor.Line;
+        }) { Remarked = heard.Add };
+
+        Assert.False(await desk.TellAsync("nobody is there"));
+        Assert.Empty(_started);
+        var answer = desk.AskAsync(() => Ask("something long"));
+        await working.Task;
+        Assert.True(await desk.TellAsync("make it four"));
+        await answer;
+        Assert.Equal(["Fine."], heard);
+    }
+
+    [Fact]
+    public async Task ClaudeComesAfresh_WithWindfallsRulesInPlaceOfItsOwn()
+    {
+        File.WriteAllText(Path.Combine(_folder, "npx.cmd"), "");
+        File.WriteAllText(Path.Combine(_folder, "claude.cmd"), "");
+        var claude = Assert.Single(AssistantCatalog.Installed([_folder]), a => a.Id == "claude");
+        await using var client = Client((a, c, _) => { a.Says(c, "Yes."); return Task.CompletedTask; }, who: claude, takesRules: true);
+        await client.AskAsync(new AssistantRequest("question 1", AssistantPrompt.Rules, Thought.Quick));
+        await client.AskAsync(new AssistantRequest("question 2", AssistantPrompt.Rules, Thought.Quick));
+
+        var opened = Assert.Single(_started[0].Sent("session/new"));
+        Assert.Equal("override", opened["systemPrompt"]!["mode"]!.ToString());
+        Assert.Equal(AssistantPrompt.Rules, opened["systemPrompt"]!["content"]![0]!["text"]!.ToString());
+        var options = opened["_meta"]!["claudeCode"]!["options"]!;
+        Assert.Empty(options["settingSources"]!.AsArray());
+        Assert.True((bool)options["strictMcpConfig"]!);
+        Assert.Equal(["question 1", "question 2"], _started[0].Sent("session/prompt").Select(TextOf));
+    }
+
+    [Fact]
+    public async Task OneWhoseSignInIsInTheirSettings_ComesWithThoseAfterAll()
+    {
+        var who = Someone with { Afresh = """{"claudeCode":{}}""" };
+        await using var client = Client((a, c, _) => { a.Says(c, "Yes."); return Task.CompletedTask; }, who: who, isSignedOut: opened => opened["_meta"] is not null);
+        Assert.Equal("Yes.", (await client.AskAsync(Ask("question 1"))).Text);
+        Assert.Equal("Yes.", (await client.AskAsync(Ask("question 2"))).Text);
+        Assert.Equal([true, false], _started[0].Sent("session/new").Select(o => o["_meta"] is not null));
+        // Asked again with the rules, since it has not heard them.
+        Assert.Equal("THE RULES\n\nquestion 1", TextOf(_started[0].Sent("session/prompt")[1]));
+    }
+
+    [Fact]
+    public async Task OneThatNobodyIsSignedInTo_SaysSo_AndIsTriedAfreshTheNextTime()
+    {
+        var signedOut = true;
+        var who = Someone with { Afresh = """{"claudeCode":{}}""" };
+        await using var client = Client((a, c, _) => { a.Says(c, "Yes."); return Task.CompletedTask; }, who: who, isSignedOut: _ => signedOut);
+        var problem = await Assert.ThrowsAsync<AssistantProblem>(() => client.AskAsync(Ask("question 1")));
+        Assert.Equal(who, problem.SignInTo);
+        signedOut = false;
+        Assert.Equal("Yes.", (await client.AskAsync(Ask("question 2"))).Text);
+        Assert.NotNull(_started[^1].Sent("session/new")[^1]["_meta"]);
+    }
+
+    [Fact]
+    public void ClaudesOwnProgram_IsUsedWhenItIsNewEnough()
+    {
+        // Any program that says which version it is will do.
+        var program = Path.Combine(_folder, "claude.exe");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "where.exe"), program);
+        Assert.Equal(program, AssistantCatalog.Itself(program, new Version(1, 0)));
+        Assert.Null(AssistantCatalog.Itself(program, new Version(99, 0)));
+
+        File.WriteAllText(Path.Combine(_folder, "npx.cmd"), "");
+        var claude = Assert.Single(AssistantCatalog.Installed([_folder]), a => a.Id == "claude");
+        Assert.Equal(("CLAUDE_CODE_EXECUTABLE", program), claude.Uses);
+
+        // What npm puts in the PATH is a script beside the folder where the program is.
+        var npm = Path.Combine(_folder, "npm");
+        Directory.CreateDirectory(Path.Combine(npm, "node_modules", "@anthropic-ai", "claude-code", "bin"));
+        var hidden = Path.Combine(npm, "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe");
+        Assert.Null(AssistantCatalog.Itself(Path.Combine(npm, "claude.cmd"), new Version(1, 0)));
+        File.Copy(program, hidden);
+        Assert.Equal(hidden, AssistantCatalog.Itself(Path.Combine(npm, "claude.cmd"), new Version(1, 0)));
+        // One that is not a real program says nothing.
+        File.WriteAllText(hidden, "placeholder");
+        Assert.Null(AssistantCatalog.Itself(Path.Combine(npm, "claude.cmd"), new Version(1, 0)));
+    }
 
     [Fact]
     public async Task TheRules_AreToldOnceInAConversation_AndItHasWindfallsTools()

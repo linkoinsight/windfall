@@ -44,6 +44,9 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
     /// <summary>The answer so far.</summary>
     public Action<string>? Writing { get; init; }
 
+    /// <summary>What it said before it went on with the work.</summary>
+    public Action<string>? Remarked { get; init; }
+
     public bool IsBusy { get { lock (_gate) return _request is not null; } }
 
     /// <summary>Goes off when what the assistant is doing just now is stopped or replaced.</summary>
@@ -51,6 +54,18 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
 
     /// <summary>Starts the program in the background. Nobody waits for it, so what goes wrong is told when something is asked.</summary>
     public void GetReady() => _ = Task.Run(ModelsAsync);
+
+    /// <summary>Tells the assistant something while it works, so that it can answer or change what it does without beginning again.</summary>
+    /// <returns>False when nothing is going on, or when it is one that cannot be told. What was said has to be asked, then.</returns>
+    public async Task<bool> TellAsync(string text)
+    {
+        CancellationTokenSource? request;
+        AssistantClient? client;
+        lock (_gate) (request, client) = (_request, _askedOf);
+        if (request is null || client is null) return false;
+        try { return await client.TellAsync(text, request.Token) && !request.IsCancellationRequested; }
+        catch (OperationCanceledException) { return false; }
+    }
 
     /// <summary>Asks. Something asked while an answer is on its way takes its place.</summary>
     /// <param name="make">Puts the request together. Done when it can already be stopped, so that a stop while the screen is being read is not lost.</param>
@@ -141,6 +156,7 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
         };
         client.Doing += what => Doing?.Invoke(what);
         client.Writing += text => Writing?.Invoke(text);
+        client.Remarked += text => Remarked?.Invoke(text);
 
         AssistantClient? old;
         CancellationTokenSource? orphan;

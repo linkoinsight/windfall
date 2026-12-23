@@ -49,8 +49,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     /// <summary>The two ends of the conversation, and the program behind them.</summary>
     public sealed record Line(Stream To, Stream From, IDisposable Program);
 
-    // Quick enough for "press Save", in the order they were measured on 19 December 2026. Other assistants choose for themselves.
-    private static readonly string[] Quickest = ["gemini-helium", "gemini-4-hydrogen"];
+    // Quick enough for "press Save", in the order they were measured on 19 December 2026, and Claude's on the 23rd. Other assistants choose for themselves.
+    private static readonly string[] Quickest = ["gemini-helium", "gemini-4-hydrogen", "sonnet"];
 
     // What the assistants call it when they ask before they change something: Antigravity, Claude, Gemini and Qwen; Goose; Codex.
     private static readonly string[] AsksFirst = ["default", "approve", "read-only"];
@@ -72,7 +72,10 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private volatile string? _conversation;
     private int _asked;
     private volatile bool _startOver;
-    private volatile bool _seesPictures;
+    private volatile bool _seesPictures, _takesRules, _hearsMeanwhile;
+    // Some are signed in by way of their settings, and then it has to come with those after all.
+    private bool _withTheirSettings;
+    private string? _knows;
     private volatile JsonArray _options = [];
     private volatile JsonObject? _modes;
     private string? _ownModel;
@@ -103,6 +106,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     /// <summary>The answer so far, while it is being written.</summary>
     public event Action<string>? Writing;
 
+    /// <summary>What it said before it went on with the work: what it is about to do, or an answer to something the user said meanwhile.</summary>
+    public event Action<string>? Remarked;
+
     /// <summary>The models the assistant offers. Empty until it has been started.</summary>
     public IReadOnlyList<AssistantModel> Models { get; private set; } = [];
 
@@ -123,42 +129,74 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     {
         return OneAtATimeAsync(async () =>
         {
-            var connection = await OpenConversationAsync(ct);
-            await MakeItAskAsync(connection, ct);
-            await SetThoughtAsync(connection, request.Thought, ct);
-
-            var content = new JsonArray { Text(_asked == 0 ? $"{request.Rules}\n\n{request.Text}" : request.Text) };
-            if (request.Picture is { } picture && _seesPictures)
-                content.Add(new JsonObject { ["type"] = "image", ["mimeType"] = "image/jpeg", ["data"] = Convert.ToBase64String(picture) });
-
-            var turn = new Turn(_assistant.Id == "codex", ct);
-            _turn = turn;
-            _asked++;
-            var answer = connection.CallAsync("session/prompt", new JsonObject { ["sessionId"] = _conversation, ["prompt"] = content }, CancellationToken.None);
-            Forgive(answer);
-            try
+            try { return await PutAsync(request, ct); }
+            catch (AcpException ex) when (ex.Code == AcpException.SignInNeeded && _assistant.Afresh is not null && !_withTheirSettings)
             {
-                while (await Task.WhenAny(answer, Task.Delay(_silence / 4, ct)) != answer)
+                (_withTheirSettings, _startOver) = (true, true);
+                try { return await PutAsync(request, ct); }
+                catch (AcpException again) when (again.Code == AcpException.SignInNeeded)
                 {
-                    ct.ThrowIfCancellationRequested();
-                    if (turn.SilentFor < _silence) continue;
-                    _ = Close();
-                    throw new AssistantProblem($"{Name} stopped answering. Try again.");
+                    // Nobody is signed in at all. Once somebody is, it can come without them again.
+                    _withTheirSettings = false;
+                    throw;
                 }
-                await answer;
             }
-            catch (OperationCanceledException)
-            {
-                // It has a moment to stop by itself. One that does not is started afresh, or the next request would have to wait for this one.
-                await Task.WhenAny(TellToStopAsync(), Task.Delay(1000));
-                if (await Task.WhenAny(answer, Task.Delay(4000)) != answer) _ = Close();
-                throw;
-            }
-            finally { _turn = null; }
-            return turn.Reply();
         }, ct);
+    }
 
-        static JsonObject Text(string text) => new() { ["type"] = "text", ["text"] = text };
+    /// <summary>Tells it something the user says while it works. It hears it as soon as the step it is on is done, and goes on from there.</summary>
+    /// <returns>False when it is not one that can be told, or has just finished. What was said is then a request like any other.</returns>
+    public async Task<bool> TellAsync(string text, CancellationToken ct = default)
+    {
+        if (!_hearsMeanwhile || _turn is not { Stopped.IsCancellationRequested: false } || _connection is not { } connection || _conversation is not { } conversation) return false;
+        try
+        {
+            var came = await connection.CallAsync("_session/steering", new JsonObject
+            {
+                ["sessionId"] = conversation, ["prompt"] = new JsonArray(Text(text)), ["_meta"] = new JsonObject { ["steering"] = new JsonObject { ["idleBehavior"] = "promptRequired" } }
+            }, ct).WaitAsync(TimeSpan.FromSeconds(5), ct);
+            return came.At("outcome").Text() == "injected";
+        }
+        catch (Exception ex) when (ex is AcpException or IOException or TimeoutException) { return false; }
+    }
+
+    private static JsonObject Text(string text) => new() { ["type"] = "text", ["text"] = text };
+
+    private async Task<AssistantReply> PutAsync(AssistantRequest request, CancellationToken ct)
+    {
+        var connection = await OpenConversationAsync(ct);
+        await MakeItAskAsync(connection, ct);
+        await SetThoughtAsync(connection, request.Thought, ct);
+
+        var content = new JsonArray { Text(_asked == 0 && _knows != request.Rules ? $"{request.Rules}\n\n{request.Text}" : request.Text) };
+        if (request.Picture is { } picture && _seesPictures)
+            content.Add(new JsonObject { ["type"] = "image", ["mimeType"] = "image/jpeg", ["data"] = Convert.ToBase64String(picture) });
+
+        var turn = new Turn(_assistant.Id == "codex", ct);
+        _turn = turn;
+        _asked++;
+        var answer = connection.CallAsync("session/prompt", new JsonObject { ["sessionId"] = _conversation, ["prompt"] = content }, CancellationToken.None);
+        Forgive(answer);
+        try
+        {
+            while (await Task.WhenAny(answer, Task.Delay(_silence / 4, ct)) != answer)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (turn.SilentFor < _silence) continue;
+                _ = Close();
+                throw new AssistantProblem($"{Name} stopped answering. Try again.");
+            }
+            await answer;
+        }
+        catch (OperationCanceledException)
+        {
+            // It has a moment to stop by itself. One that does not is started afresh, or the next request would have to wait for this one.
+            await Task.WhenAny(TellToStopAsync(), Task.Delay(1000));
+            if (await Task.WhenAny(answer, Task.Delay(4000)) != answer) _ = Close();
+            throw;
+        }
+        finally { _turn = null; }
+        return turn.Reply();
     }
 
     private async Task<T> OneAtATimeAsync<T>(Func<Task<T>> work, CancellationToken ct)
@@ -226,7 +264,11 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             _ = Close(line);
             throw;
         }
-        _seesPictures = hello.At("agentCapabilities").At("promptCapabilities").At("image") is JsonValue sees && sees.TryGetValue<bool>(out var can) && can;
+        _seesPictures = Is(hello.At("agentCapabilities").At("promptCapabilities").At("image"));
+        _takesRules = hello.At("agentCapabilities").At("sessionCapabilities").At("systemPrompt").At("mode").At("override") is JsonObject;
+        _hearsMeanwhile = Is(hello.At("_meta").At("steering").At("supported"));
+
+        static bool Is(JsonNode? said) => said is JsonValue value && value.TryGetValue<bool>(out var can) && can;
     }
 
     private async Task<AcpConnection> OpenConversationAsync(CancellationToken ct)
@@ -247,13 +289,17 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         (_startOver, _conversation) = (false, null);
         Directory.CreateDirectory(_folder);
         await ToolsProgram.ReadyAsync(_toolsFile).WaitAsync(ct);
-        var opened = await connection.CallAsync("session/new", new JsonObject
+        var wanted = new JsonObject
         {
             ["cwd"] = _folder,
             ["mcpServers"] = new JsonArray(new JsonObject { ["name"] = "windfall", ["command"] = _toolsFile, ["args"] = new JsonArray(), ["env"] = new JsonArray() })
-        }, ct).WaitAsync(TimeSpan.FromSeconds(45), ct);
+        };
+        // Told this way, the rules take the place of its own for writing code, and stay when a long conversation is made shorter.
+        if (_takesRules) wanted["systemPrompt"] = new JsonObject { ["mode"] = "override", ["content"] = new JsonArray(Text(AssistantPrompt.Rules)) };
+        if (_assistant.Afresh is { } afresh && !_withTheirSettings) wanted["_meta"] = JsonNode.Parse(afresh);
+        var opened = await connection.CallAsync("session/new", wanted, ct).WaitAsync(TimeSpan.FromSeconds(45), ct);
         var conversation = opened.At("sessionId").Text() ?? throw new IOException("It did not open a conversation.");
-        _asked = 0;
+        (_asked, _knows) = (0, _takesRules ? AssistantPrompt.Rules : null);
         KeepOptions(opened.At("configOptions") as JsonArray);
         _modes = opened.At("modes") as JsonObject;
         _conversation = conversation;
@@ -316,7 +362,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
         // Read again: another model can have other levels.
         var levels = Values(Option("thought_level")).Select(v => v.Id).ToArray();
-        string[] wanted = thought == Thought.Quick ? ["low", "minimal", "none", "off", "medium"] : ["high", "xhigh", "max", "medium"];
+        // "Default" is what its maker recommends for the model.
+        string[] wanted = thought == Thought.Quick ? ["low", "minimal", "none", "off", "medium"] : ["default", "high", "xhigh", "max", "medium"];
         await ChooseAsync(connection, "thought_level", wanted.FirstOrDefault(w => levels.Contains(w, StringComparer.OrdinalIgnoreCase)), ct);
     }
 
@@ -347,11 +394,13 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             case "agent_message_chunk":
                 var words = update["content"].At("text").Text();
                 if (turn is null || string.IsNullOrEmpty(words)) break;
-                var soFar = turn.Add(words);
+                var soFar = turn.Add(words, update["messageId"].Text());
                 Writing?.Invoke(soFar);
                 break;
             case "tool_call" or "tool_call_update":
-                if (turn?.Add(update) is { } outside) Doing?.Invoke(outside);
+                if (turn?.Add(update) is not { } begun) break;
+                if (begun.Remark.Length > 0) Remarked?.Invoke(begun.Remark);
+                if (begun.Outside is { } outside) Doing?.Invoke(outside);
                 break;
             case "current_mode_update" when update["currentModeId"].Text() is { } mode:
                 KeepMode(mode);
@@ -399,6 +448,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         private readonly Lock _gate = new();
         private long _heardAt = Environment.TickCount64;
         private int _asking;
+        private string? _message;
 
         public CancellationToken Stopped { get; } = stopped;
 
@@ -407,18 +457,25 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
         public TimeSpan SilentFor { get { lock (_gate) return _asking > 0 ? TimeSpan.Zero : TimeSpan.FromMilliseconds(Environment.TickCount64 - _heardAt); } }
 
-        public string Add(string words)
+        /// <param name="message">Which message the words are part of, from those that tell.</param>
+        public string Add(string words, string? message = null)
         {
             lock (_gate)
             {
                 _heardAt = Environment.TickCount64;
+                // The answer to something said at the last moment comes right after the answer to the request.
+                if (message is not null && _message is not null && message != _message)
+                    foreach (var text in new[] { _all, _last }.Where(t => t.Length > 0)) text.Append("\n\n");
+                _message = message ?? _message;
                 _all.Append(words);
                 return _last.Append(words).ToString();
             }
         }
 
-        /// <returns>What to show, when the assistant has begun on something that is not one of Windfall's tools.</returns>
-        public string? Add(JsonObject update)
+        /// <returns>
+        /// When it has begun on something new: what it said before that, and what to show when it is not one of Windfall's tools.
+        /// </returns>
+        public (string Remark, string? Outside)? Add(JsonObject update)
         {
             lock (_gate)
             {
@@ -426,9 +483,10 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 var step = Keep(update);
                 if (!isNew) return null;
                 // "I'll open it now" was said before the work and is not the answer.
+                var remark = _last.ToString().Trim();
                 _last.Clear();
                 // Its own housekeeping is nothing to show.
-                return step.IsWindfalls || step.Title.Length == 0 || step.Kind is "other" or "think" ? null : step.Title;
+                return (remark, step.IsWindfalls || step.Title.Length == 0 || step.Kind is "other" or "think" ? null : step.Title);
             }
         }
 
@@ -556,6 +614,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         };
         foreach (var argument in assistant.Arguments) start.ArgumentList.Add(argument);
         if (assistant.AskFirst is { } told) start.Environment[told.Name] = told.Value;
+        // Somebody who has already said which one to use has a reason for it.
+        if (assistant.Uses is { } uses) start.Environment.TryAdd(uses.Name, uses.Value);
         var process = Process.Start(start) ?? throw new IOException("Windows did not start it.");
         // What it writes to its log has to go somewhere, or it stops when the pipe is full.
         process.ErrorDataReceived += (_, _) => { };

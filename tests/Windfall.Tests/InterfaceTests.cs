@@ -416,6 +416,40 @@ public sealed class CapsuleOnRealWindowTests
     });
 
     [Fact]
+    public Task WhatIsSaidWhileItWorks_StaysBelowTheWork_UntilTheWorkIsOver() => OnScreen(async capsule =>
+    {
+        var words = (System.Windows.Controls.TextBlock)capsule.FindName("Words");
+        var below = (FrameworkElement)capsule.FindName("BodyPlace");
+        string First() => string.Concat(words.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text));
+        capsule.WorkingOn = () => "Comparing prices";
+        capsule.Say(Face.Working, "Comparing prices");
+        Assert.True(await Until(() => IsSeen(capsule)));
+        Assert.False(below.IsVisible);
+
+        capsule.Remark("Two of three are done.", "Comparing prices");
+        capsule.Say(Face.Working, "Opening the third shop");
+        Assert.Equal(("Opening the third shop", "Two of three are done."), (First(), capsule.BodyText));
+        Assert.True(await Until(() => below.IsVisible && below.ActualHeight > 10));
+        Assert.Equal("Stop", Find(capsule, "Trail").ToolTip);
+
+        // The user speaks again, and goes back to it.
+        capsule.Say(Face.Hearing, "and the fourth");
+        Assert.False(below.IsVisible);
+        capsule.Say(Face.Working, "Comparing prices");
+        Assert.Equal("Two of three are done.", capsule.BodyText);
+
+        capsule.Say(Face.Done, "Written in the note");
+        Assert.Equal("", capsule.BodyText);
+        capsule.Say(Face.Working, "Something new");
+        Assert.Equal("", capsule.BodyText);
+
+        // Said while something else is shown, it comes with the work.
+        capsule.Say(Face.Listening);
+        capsule.Remark("I will look at three shops first.", "Comparing prices");
+        Assert.Equal((Face.Working, "Comparing prices", "I will look at three shops first."), (capsule.Face, First(), capsule.BodyText));
+    });
+
+    [Fact]
     public Task WhatIsWrong_AndWhatToDo_AreToldApart() => OnScreen(async capsule =>
     {
         capsule.Say(Face.Trouble, "It cannot hear you. Windows does not allow it.", help: ("Turn it on", () => { }));

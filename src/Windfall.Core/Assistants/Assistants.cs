@@ -1,10 +1,15 @@
+using System.Diagnostics;
+
 namespace Windfall.Core.Assistants;
 
 /// <summary>A program that can do the thinking, and how to start it so that Windfall can talk to it.</summary>
 /// <param name="File">The full path of the program.</param>
 /// <param name="SignIn">The program that signs the user in when it is opened.</param>
 /// <param name="AskFirst">A name and a value among its surroundings that make it ask before it does something, for those that are told that way.</param>
-public sealed record Assistant(string Id, string Name, string File, IReadOnlyList<string> Arguments, string? SignIn = null, (string Name, string Value)? AskFirst = null);
+/// <param name="Uses">A name and a value among its surroundings that have an adapter use the program the user already has, and not a copy it brings along.</param>
+/// <param name="Afresh">What an adapter is told in "_meta" when a conversation is opened, so that it comes without what the user has set up for other work.</param>
+public sealed record Assistant(string Id, string Name, string File, IReadOnlyList<string> Arguments, string? SignIn = null, (string Name, string Value)? AskFirst = null,
+    (string Name, string Value)? Uses = null, string? Afresh = null);
 
 /// <summary>
 /// The assistants Windfall knows how to start. Each is the user's own, with the sign-in and the plan they already have. The commands are those of the
@@ -12,7 +17,11 @@ public sealed record Assistant(string Id, string Name, string File, IReadOnlyLis
 /// </summary>
 public static class AssistantCatalog
 {
-    private sealed record Known(string Id, string Name, string[] Commands, string[] Arguments, string? Needs = null, (string Name, string Value)? AskFirst = null);
+    private sealed record Known(string Id, string Name, string[] Commands, string[] Arguments, string? Needs = null, (string Name, string Value)? AskFirst = null, (string Name, Version Oldest)? Uses = null, string? Afresh = null);
+
+    // Somebody's hooks, plugins and notes for writing code take seconds of every answer here, and say nothing about how to use a computer. What they have allowed there has not
+    // been allowed here either. The tools are those that are of use beside Windfall's own, all told of from the start, or finding them would take a turn of its own.
+    private const string PlainClaude = """{"claudeCode":{"options":{"settingSources":[],"strictMcpConfig":true,"tools":["Read","Write","Edit","Bash","PowerShell","WebSearch","WebFetch"]}}}""";
 
     // In the order they are tried when nothing has been chosen.
     private static readonly Known[] All =
@@ -22,7 +31,9 @@ public static class AssistantCatalog
         new("cursor", "Cursor", ["cursor-agent"], ["acp"]),
         // These two are spoken to through an adapter made by the protocol's own project, run with Node.
         new("codex", "Codex", ["npx"], ["-y", "@agentclientprotocol/codex-acp@2.16.1"], Needs: "codex"),
-        new("claude", "Claude Code", ["npx"], ["-y", "@agentclientprotocol/claude-agent-acp@0.118.1"], Needs: "claude"),
+        // The copy of Claude Code that comes with the adapter is looked through by Windows every time it is started, which is at every request: two and a half seconds, against
+        // 20 ms for the user's own (measured on 23 December 2026). An older one than this can not be used by the adapter.
+        new("claude", "Claude Code", ["npx"], ["-y", "@agentclientprotocol/claude-agent-acp@0.119.2"], Needs: "claude", Uses: ("CLAUDE_CODE_EXECUTABLE", new Version(2, 1, 327)), Afresh: PlainClaude),
         new("gemini", "Gemini CLI", ["gemini"], ["--acp"]),
         // Unless told otherwise, these two do everything without asking.
         new("goose", "Goose", ["goose"], ["acp"], AskFirst: ("GOOSE_MODE", "approve")),
@@ -40,7 +51,23 @@ public static class AssistantCatalog
         [.. All.Where(k => k.Needs is null || Find(k.Needs, folders) is not null)
             .Select(k => (Known: k, File: k.Commands.Select(c => Find(c, folders)).FirstOrDefault(f => f is not null)))
             .Where(k => k.File is not null)
-            .Select(k => new Assistant(k.Known.Id, k.Known.Name, k.File!, k.Known.Arguments, k.Known.Needs is { } needs ? Find(needs, folders) : k.File, k.Known.AskFirst))];
+            .Select(k =>
+            {
+                var own = k.Known.Needs is { } needs ? Find(needs, folders) : k.File;
+                return new Assistant(k.Known.Id, k.Known.Name, k.File!, k.Known.Arguments, own, k.Known.AskFirst,
+                    k.Known.Uses is { } uses && Itself(own!, uses.Oldest) is { } program ? (uses.Name, program) : null, k.Known.Afresh);
+            })];
+
+    /// <summary>The user's own Claude Code as a program, which npm hides behind a script, or null when it is too old or cannot be told.</summary>
+    internal static string? Itself(string file, Version oldest)
+    {
+        if (!Path.GetExtension(file).Equals(".exe", StringComparison.OrdinalIgnoreCase))
+            file = Path.Combine(Path.GetDirectoryName(file)!, "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe");
+        if (!File.Exists(file)) return null;
+        // One that does not say is 0.0.0.
+        try { return FileVersionInfo.GetVersionInfo(file) is var its && new Version(its.FileMajorPart, its.FileMinorPart, its.FileBuildPart) >= oldest ? file : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
 
     /// <summary>What a known assistant is called, also when it is not on the computer.</summary>
     public static string NameOf(string id) => All.FirstOrDefault(k => k.Id.Equals(id, StringComparison.OrdinalIgnoreCase))?.Name ?? id;

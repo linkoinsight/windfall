@@ -40,6 +40,9 @@ public partial class CapsuleWindow : Window
     private readonly DispatcherTimer _asking = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private (Face Face, string Text) _behind = (Face.Rest, "");
     private (string? Title, string Body, TimeSpan AtLeast)? _unread;
+    // What is said while the work goes on stays below what is being done until it has been read, whatever is done meanwhile.
+    private string _remark = "";
+    private readonly DispatcherTimer _remarked = new();
     private (string Label, Action Do)? _help;
     private string _yes = "";
     private string _cancel = "Cancel";
@@ -80,6 +83,11 @@ public partial class CapsuleWindow : Window
         _asking.Tick += (_, _) => OnAsking();
         _looking.Tick += (_, _) => LookThrough();
         _comingBack.Tick += (_, _) => StandBack();
+        _remarked.Tick += (_, _) =>
+        {
+            ForgetRemark();
+            if (Face == Face.Working) Draw(Face.Working, TextNow, "");
+        };
         IsVisibleChanged += (_, _) => { if (IsVisible) _looking.Start(); else { _looking.Stop(); _behindIt = null; } };
         DpiChanged += (_, _) => { if (!_placing && _grip is null) Dispatcher.BeginInvoke(PutInPlace); };
         // It lasts as long as Windfall does. Somebody who closes it means what is in it.
@@ -181,7 +189,9 @@ public partial class CapsuleWindow : Window
         _help = help;
         // Trouble that can be helped, and what can be taken back, is a card: what it is, and below it what can be done.
         var end = help is null ? -1 : text.IndexOf(". ", StringComparison.Ordinal);
-        if (end < 0) Draw(face, text, "", lead);
+        // The work is over, or something is said that matters more.
+        if (face is not (Face.Working or Face.Hearing or Face.Listening)) ForgetRemark();
+        if (end < 0) Draw(face, text, face == Face.Working ? _remark : "", lead);
         else Draw(face, text[..end], text[(end + 2)..], lead);
         if (help is not null) stay ??= TimeSpan.FromSeconds(20);
         StayFor(stay ?? face switch
@@ -196,13 +206,33 @@ public partial class CapsuleWindow : Window
         });
     }
 
+    /// <summary>Something said while the work goes on. The work, with its Stop button, stays in the first line.</summary>
+    /// <param name="work">What is being worked on, for when something else is shown just now.</param>
+    public void Remark(string text, string work)
+    {
+        if (IsStopped?.Invoke() == true) return;
+        _remark = text.Trim();
+        _remarked.Stop();
+        _remarked.Interval = ReadingTime(_remark);
+        _remarked.Start();
+        if (_question is null) Say(Face.Working, Face == Face.Working ? TextNow : work);
+    }
+
+    private void ForgetRemark()
+    {
+        _remarked.Stop();
+        _remark = "";
+    }
+
+    private static TimeSpan ReadingTime(string text) => TimeSpan.FromSeconds(Math.Min(60, 4 + text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length * 0.3));
+
     public void Answer(string? title, string body, TimeSpan atLeast)
     {
         if (IsStopped?.Invoke() == true) return;
+        ForgetRemark();
         if (_question is not null) { _unread = (title, body, atLeast); return; }
         Draw(Face.Answer, string.IsNullOrWhiteSpace(title) ? "Windfall" : title.Trim(), body.Trim());
-        var reading = 4 + body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length * 0.3;
-        StayFor(TimeSpan.FromSeconds(Math.Min(60, Math.Max(reading, atLeast.TotalSeconds))));
+        StayFor(TimeSpan.FromSeconds(Math.Min(60, Math.Max(ReadingTime(body).TotalSeconds, atLeast.TotalSeconds))));
     }
 
     /// <summary>Asks, and waits for a click. Esc, a minute without an answer, or a newer question is a no.</summary>
@@ -498,7 +528,7 @@ public partial class CapsuleWindow : Window
         Words.SetResourceReference(TextBlock.ForegroundProperty, face == Face.Answer ? "Soft" : "Ink");
 
         Write(body);
-        BodyPlace.Visibility = isCard && Body.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        BodyPlace.Visibility = (isCard || face == Face.Working) && Body.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         BodyPlace.ScrollToTop();
 
         Mark.Show(face switch
@@ -540,7 +570,8 @@ public partial class CapsuleWindow : Window
         Words.Margin = isCard ? new Thickness(0, 14, asks ? 16 : 10, 0) : new Thickness(0, 8, Trail.IsVisible || Trail.Visibility == Visibility.Visible ? 10 : 16, 9);
         Words.VerticalAlignment = isCard ? VerticalAlignment.Top : VerticalAlignment.Center;
         Trail.Margin = isCard ? new Thickness(0, 10, 12, 0) : new Thickness(0, 5, 5, 5);
-        BodyPlace.Margin = new Thickness(0, asks ? 2 : 6, 16, 0);
+        // Below the work it stands close to the first line, and is the last thing there is.
+        BodyPlace.Margin = face == Face.Working ? new Thickness(0, -3, 16, 11) : new Thickness(0, asks ? 2 : 6, 16, 0);
 
         Grid.SetRow(Answers, beside ? 0 : 3);
         Grid.SetColumn(Answers, beside ? 2 : 0);
