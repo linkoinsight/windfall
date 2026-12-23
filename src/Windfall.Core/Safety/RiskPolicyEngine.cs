@@ -18,7 +18,10 @@ public sealed record ActionContext(
     RunBoxText? RunBox = null,
     IReadOnlyList<string>? SelectedNames = null,
     int SelectedCount = 0,
-    UiElementNode? AlsoThere = null);
+    AlsoThere? AlsoThere = null);
+
+/// <summary>Another control at the place that is pressed, with the question that stands next to it.</summary>
+public sealed record AlsoThere(UiElementNode Node, string? NearbyText = null, bool NearbyUnknown = false);
 
 /// <summary>What is written in the box that Win+R opens.</summary>
 /// <param name="Text">Null when it cannot be read.</param>
@@ -138,9 +141,10 @@ public sealed partial class RiskPolicyEngine
         // Two controls lie at the place, and it is not certain which of them is in front. Then the more careful answer of the two counts.
         if (context.AlsoThere is { } also)
         {
-            var alone = context with { AlsoThere = null };
-            var (seen, told) = (Evaluate(step, targetElement, targetWindow, mode, config, alone), Evaluate(step, also, targetWindow, mode, config, alone));
-            return told.HardBlocked || (seen.AllowedWithoutConfirm && !seen.HardBlocked) ? told : seen;
+            var seen = Evaluate(step, targetElement, targetWindow, mode, config, context with { AlsoThere = null });
+            var told = Evaluate(step, also.Node, targetWindow, mode, config, context with { AlsoThere = null, NearbyText = also.NearbyText, NearbyUnknown = also.NearbyUnknown });
+            static int Weight(RiskDecision d) => (d.HardBlocked ? 100 : d.RequiresConfirmation ? 10 : 0) + (int)d.Tier;
+            return Weight(told) > Weight(seen) ? told : seen;
         }
 
         // 1. Read-only / wait steps are always safe.

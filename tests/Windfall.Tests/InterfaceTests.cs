@@ -278,6 +278,11 @@ public sealed class CapsuleOnRealWindowTests
         capsule.Press(x, y + 400);
         await Task.Delay(100);
         Assert.False(first.IsCompleted);
+        // Begun on no and let go on yes is nothing either.
+        Assert.True(capsule.TakesPress(Middle("First").X, Middle("First").Y));
+        capsule.Press(x, y);
+        await Task.Delay(100);
+        Assert.False(first.IsCompleted);
         Assert.True(capsule.TakesPress(x, y));
         capsule.Press(x, y);
         Assert.True(await first);
@@ -287,6 +292,9 @@ public sealed class CapsuleOnRealWindowTests
         var second = capsule.AskAsync("Second?", "");
         Assert.True(await Until(() => Find(capsule, "Second").IsEnabled && capsule.TakesPress(Middle("Second").X, Middle("Second").Y)));
         var third = capsule.AskAsync("Third?", "");
+        // Nor can anybody say yes before there was time to read it.
+        Assert.True(await Until(() => capsule.TakesPress(Middle("First").X, Middle("First").Y)));
+        if (!Find(capsule, "Second").IsEnabled) Assert.False(capsule.TakesPress(Middle("Second").X, Middle("Second").Y));
         capsule.Press(Middle("Second").X, Middle("Second").Y);
         Assert.False(await second);
         await Task.Delay(100);

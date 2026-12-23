@@ -69,11 +69,15 @@ public sealed class RiskPolicyEngineTests
         // And the other way round.
         Assert.True(_engine.Evaluate(click with { TargetName = "Cirkeln" }, Element("Button", "Betala nu"), NormalWindow(), SafetyMode.TieredLive, _config).RequiresConfirmation);
         // Two that lie at the same place: the more careful answer counts, whichever of them is in front.
-        RiskDecision Two(UiElementNode one, UiElementNode other) => _engine.Evaluate(click with { TargetName = "Cirkeln" }, one, NormalWindow(), SafetyMode.TieredLive, _config, new ActionContext(AlsoThere: other));
+        RiskDecision Two(UiElementNode one, UiElementNode other, string? about = null) => _engine.Evaluate(click with { TargetName = "Cirkeln" }, one, NormalWindow(), SafetyMode.TieredLive, _config, new ActionContext(AlsoThere: new AlsoThere(other, about)));
         Assert.True(Two(Element("Button", "Betala nu"), Element("Text", "Om oss")).RequiresConfirmation);
         Assert.True(Two(Element("Button", "Cirkeln"), Element("Button", "Betala nu")).RequiresConfirmation);
         Assert.False(Two(Element("Button", "Cirkeln"), Element("Text", "Om oss")).RequiresConfirmation);
         Assert.True(Two(Element("Button", "Betala nu"), Element("Edit", "Lösenord") with { IsPassword = true }).HardBlocked);
+        // Each with the question that stands next to it, and the graver of two questions is the one that is asked.
+        Assert.True(Two(Element("Button", "Cirkeln"), Element("Button", "OK"), "Ta bort alla filer?").RequiresConfirmation);
+        Assert.False(Two(Element("Button", "Cirkeln"), Element("Button", "OK"), "Klart.").RequiresConfirmation);
+        Assert.Equal(Two(Element("Button", "Radera allt"), Element("Text", "Om oss")).Tier, Two(Element("Button", "Skicka"), Element("Button", "Radera allt")).Tier);
     }
 
     [Fact]

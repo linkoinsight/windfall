@@ -607,9 +607,14 @@ public sealed partial class InputExecutor
 
             // A program can tell about what lies behind its own question. Whoever saw the place in a picture has said what is there, and when there is a control that is called
             // just that, it is the one that is meant. The other is still judged too.
-            UiElementNode? behind = null;
+            AlsoThere? behind = null;
             if (under is { Node.IsPassword: false } told && IsClick(step.Kind) && step.TargetName is { Length: > 0 } seen && !LocalIntentRouter.NamesAgree(seen, told.Node) &&
-                LiveElementReader.CalledAt(told.TopWindow, seen, x, y) is { } meant) (behind, under) = (told.Node, meant);
+                WindowEnumerator.GetWindowInfo(told.TopWindow, config) is { IsPrivacyExcluded: false } its && IsOwnWindow?.Invoke(its) != true &&
+                LiveElementReader.CalledAt(told.TopWindow, seen, x, y) is { } meant)
+            {
+                var next = WithQuestion(new ActionContext(), told.Node, told.Handle);
+                (behind, under) = (new AlsoThere(told.Node, next.NearbyText, next.NearbyUnknown), meant);
+            }
 
             var top = under?.TopWindow ?? LiveElementReader.RootWindowAt(x, y);
             var from = WindowEnumerator.GetWindowInfo(top, config) ?? WindowEnumerator.GetForegroundWindowInfo(config);
