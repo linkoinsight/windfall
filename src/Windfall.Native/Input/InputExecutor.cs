@@ -486,7 +486,8 @@ public sealed partial class InputExecutor
         var fetched = false;
         while (true)
         {
-            if (ct.IsCancellationRequested || CheckInterrupted() || SecureScreen.IsShown) return "Stopped.";
+            if (ct.IsCancellationRequested || CheckInterrupted()) return "Stopped.";
+            if (SecureScreen.IsShown) return AssistantPrompt.ShutOut;
             if (WindowEnumerator.GetForegroundWindowInfo(config) is { IsPrivacyExcluded: false } front && front.ProcessName.Equals(program, StringComparison.OrdinalIgnoreCase)) return null;
             // One that was just started comes by itself. After a moment it is looked for among the others.
             if (!fetched && (!mayBeStarting || waited.ElapsedMilliseconds >= Math.Min(700, patienceMs)))
