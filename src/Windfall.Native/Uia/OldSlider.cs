@@ -27,7 +27,7 @@ internal static class OldSlider
         var at = Turned(window, now.From, now.To, to);
         if (Ask(window, Go, 1, at) is null || NativeMethods.GetAncestor(window, NativeMethods.GA_PARENT) is not (var owner and not 0)) return;
         var moved = Has(window, Standing) ? MovedUpOrDown : MovedAcross;
-        Ask(owner, moved, LetGo | ((at & 0xFFFF) << 16), window);
+        Ask(owner, moved, (nint)(uint)(LetGo | (at << 16)), window);
         Ask(owner, moved, Done, window);
     }
 

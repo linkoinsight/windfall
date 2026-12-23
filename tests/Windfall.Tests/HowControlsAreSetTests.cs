@@ -381,6 +381,8 @@ public sealed class HowControlsAreSetTests
     [InlineData(0x202, 0, 100, "80", 20, "0115:20 0115:8")] // And one that is loudest at the top, where the program has its zero.
     public async Task AnOldStyleSlider_GoesByItsOwnNumbers(int style, int from, int to, string asked, int stands, string heard)
     {
+        // In Swedish a minus is another sign than the one an assistant writes.
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("sv-SE");
         using var old = new OldTree("Rad", ("msctls_trackbar32", 0x50000000 | (uint)style));
         long Tell(uint what, nint first = 0, nint second = 0) => Windfall.Native.Win32.NativeMethods.SendMessageTimeout(old.Field, what, first, second, 0, 2000, out var said) == 0 ? throw new TimeoutException() : unchecked((int)said);
         Tell(0x0407, 0, from); Tell(0x0408, 1, to); Tell(0x0405, 1, 3);
@@ -388,7 +390,7 @@ public sealed class HowControlsAreSetTests
         try
         {
             var slider = inspector.InspectWindow(old.Handle, new WindfallConfig()).Elements.Single(e => e.ControlType == "Slider");
-            Assert.Equal($"{(style == 0x202 ? to - 3 : 3)} ({from} to {to})", slider.Value);
+            Assert.Equal(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(style == 0x202 ? to - 3 : 3)} ({from} to {to})"), slider.Value);
             var done = (await executor.ExecuteBatchAsync(new ActionBatchRequest([new ActionStep(ActionKind.SetValueOrType, slider.Id, Text: asked)]), SafetyMode.TieredLive, new WindfallConfig())).Outcomes[0];
             Assert.Equal(stands, Tell(0x0400));
             Assert.Contains(heard.Length == 0 ? $"from {from} to {to}" : $"stands at {asked}.", done.Detail, StringComparison.Ordinal);
@@ -588,7 +590,7 @@ public sealed class HowControlsAreSetTests
         {
             _hear = (window, message, w, l, _, _) =>
             {
-                if (message is 0x0114 or 0x0115) Heard.Enqueue($"{message:X4}:{((w & 0xFFFF) == 4 ? (short)(w >> 16) : (int)(w & 0xFFFF))}");
+                if (message is 0x0114 or 0x0115) Heard.Enqueue(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{message:X4}:{((w & 0xFFFF) == 4 && w >> 32 == 0 ? (short)(w >> 16) : (int)(w & 0xFFFF))}"));
                 return DefSubclassProc(window, message, w, l);
             };
             using var ready = new ManualResetEventSlim();
