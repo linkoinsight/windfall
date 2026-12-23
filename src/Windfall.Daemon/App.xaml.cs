@@ -112,6 +112,7 @@ public partial class App : Application, ISettingsHost
     private sealed record RoutineRescue(MacroDefinition Routine, string Name, int RecordedBeforeRescue);
     private Work? _work;
     private CancellationTokenSource? _routine;
+    private CancellationTokenSource? _quick;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -501,6 +502,8 @@ public partial class App : Application, ISettingsHost
         if (_inputGuard.IsEmergencyStopped) return;
         // A routine that is waiting for something gives way to what the user asks for now.
         Interlocked.Exchange(ref _routine, null)?.Cancel();
+        // To talk of something else while Windfall asks is a no, whoever it asks for.
+        if (_visualState == AgentVisualState.AwaitingConfirmation) Interlocked.Exchange(ref _quick, null)?.Cancel();
 
         if (_dictation.IsActive)
         {
@@ -566,9 +569,18 @@ public partial class App : Application, ISettingsHost
         {
             _macros.NewRequest();
             using var timing = _timings.BeginTask("fastpath", hasAi: false, initialReading: worldRead);
+            var quick = new CancellationTokenSource();
+            Interlocked.Exchange(ref _quick, quick);
             ActionBatchResult result;
-            using (_timings.Measure(TaskTimeKind.WindfallActing))
-                result = await _executor.ExecuteBatchAsync(new ActionBatchRequest(known.Steps, IntentSummary: known.Description), _safetyMode, _config);
+            try
+            {
+                using (_timings.Measure(TaskTimeKind.WindfallActing))
+                    result = await _executor.ExecuteBatchAsync(new ActionBatchRequest(known.Steps, IntentSummary: known.Description), _safetyMode, _config, quick.Token);
+            }
+            catch (OperationCanceledException) { return; }
+            finally { Interlocked.CompareExchange(ref _quick, null, quick); }
+            // What was asked for instead is on the leaf now.
+            if (quick.IsCancellationRequested) return;
             timing.Complete(result.Succeeded ? "done" : "failed", result.Succeeded);
             _audit.Log(new AuditEntry(
                 DateTimeOffset.UtcNow, "voice_tier1_fastpath", _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "",

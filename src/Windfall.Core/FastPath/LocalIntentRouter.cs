@@ -610,7 +610,7 @@ public static partial class LocalIntentRouter
     [GeneratedRegex(@"^(?:type|write|dictate|insert)\s+(?<text>.+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex TypeOnlyRegex();
 
-    [GeneratedRegex(@"^(?:type|insert)\b|^(?:open|launch|start)\s.+?\s(?:and|then)\s+type\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    [GeneratedRegex(@"^type\b|^(?:open|launch|start)\s(?:(?!\s(?:and|then)\s).)+\s(?:and|then)\s+type\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex SaysToTypeRegex();
 
     [GeneratedRegex(@"^(?:it\s+)?(?:in|into|inside|on|at|there\b|here\b)\s+(?:this|that|the|my|your)\s+(?:window|box|field|input|chat|app|tab|page)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)]

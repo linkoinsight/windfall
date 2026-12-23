@@ -202,21 +202,31 @@ public static class WindowEnumerator
     /// The Start menu, the search and what else Windows itself lays over everything until something else is chosen. As long as one is open, no program gets a window to the front.
     /// It is asked to go away, which is what a press beside it does.
     /// </summary>
-    public static void PutAwayPanel()
+    public static void PutAwayPanel(Func<bool>? isStopped = null)
     {
         var panel = NativeMethods.GetForegroundWindow();
         if (!IsPanel(panel) || !NativeMethods.PostMessage(panel, NativeMethods.WM_CLOSE, nint.Zero, nint.Zero)) return;
-        for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < 800 && (NativeMethods.GetForegroundWindow() is var now && (now == panel || now == nint.Zero));) Thread.Sleep(10);
+        // For a moment nothing is in front. On an empty desktop it can stay that way.
+        long? gone = null;
+        for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < 800 && isStopped?.Invoke() is not true; Thread.Sleep(10))
+        {
+            var now = NativeMethods.GetForegroundWindow();
+            if (now != panel) gone ??= clock.ElapsedMilliseconds;
+            if (now != panel && (now != nint.Zero || clock.ElapsedMilliseconds - gone > 150)) return;
+        }
     }
 
-    // The window of an app from the Store lies inside another one, so one that lies in front by itself is Windows' own. The lock screen is one as well, and stays.
     private static bool IsPanel(nint hWnd)
     {
         var name = new StringBuilder(64);
-        if (hWnd == nint.Zero || NativeMethods.GetClassName(hWnd, name, name.Capacity) <= 0 || name.ToString() != "Windows.UI.Core.CoreWindow") return false;
+        if (hWnd == nint.Zero || NativeMethods.GetClassName(hWnd, name, name.Capacity) <= 0) return false;
         NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
-        return !GetProcessName((int)pid).Equals("LockApp", StringComparison.OrdinalIgnoreCase);
+        return IsPanel(name.ToString(), GetProcessName((int)pid));
     }
+
+    /// <summary>Only what is known to come and go. Windows shows questions, sign-ins and the lock screen in windows of the same kind, and those are not Windfall's to close.</summary>
+    internal static bool IsPanel(string windowClass, string process) =>
+        windowClass == "Windows.UI.Core.CoreWindow" && process.ToLowerInvariant() is "startmenuexperiencehost" or "searchhost" or "searchapp" or "searchui" or "shellexperiencehost" or "shellhost";
 
     /// <summary>The question a program has open, which keeps the window behind it switched off until it has been answered. Zero when there is none.</summary>
     public static nint QuestionOver(nint hWnd)
@@ -244,7 +254,10 @@ public static class WindowEnumerator
     {
         if (hWnd == nint.Zero)
             return false;
-        if (hWnd != NativeMethods.GetForegroundWindow()) PutAwayPanel();
+        // A menu of the Start menu's own is a part of it.
+        NativeMethods.GetWindowThreadProcessId(hWnd, out var its);
+        NativeMethods.GetWindowThreadProcessId(NativeMethods.GetForegroundWindow(), out var inFront);
+        if (its != inFront && !IsPanel(hWnd)) PutAwayPanel();
         EarnTheFront();
 
         if (NativeMethods.IsIconic(hWnd))

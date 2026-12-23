@@ -349,6 +349,9 @@ public sealed partial class InputExecutor
                     target = again;
                 }
 
+                // Before anything is remembered of how it was: what lies behind the Start menu is not what the step has opened.
+                if (step.Kind is ActionKind.OpenOrFocusApp or ActionKind.LaunchApp or ActionKind.OpenUrl) WindowEnumerator.PutAwayPanel(CheckInterrupted);
+
                 // The last moment at which a hand on the mouse still counts.
                 if (Halted() is { } last) return last;
                 var canOpenMenu = !isRoutine && CanOpenPopupOrMenu(step, target.Element);
@@ -2506,7 +2509,6 @@ public sealed partial class InputExecutor
         {
             try
             {
-                WindowEnumerator.PutAwayPanel();
                 WindowEnumerator.EarnTheFront();
                 Process.Start(new ProcessStartInfo { FileName = browser + ".exe", UseShellExecute = true });
             }
@@ -2572,7 +2574,6 @@ public sealed partial class InputExecutor
         bool Is(string scheme) => rawUrl.StartsWith(scheme, StringComparison.OrdinalIgnoreCase);
         if (Is(SettingsPage) || RiskPolicyEngine.IsOwnFolder(rawUrl)) return await LaunchAsync(index, step with { AppOrTitle = rawUrl, TargetName = null }, hasFollowUp, config, ct);
         var browserExe = Is("mailto:") && string.IsNullOrWhiteSpace(step.AppOrTitle) ? null : ResolveBrowserExecutable(step.AppOrTitle, config);
-        WindowEnumerator.PutAwayPanel();
         var before = NativeMethods.GetForegroundWindow();
         var title = WindowEnumerator.GetWindowTitle(before);
         while (true)
@@ -2630,7 +2631,6 @@ public sealed partial class InputExecutor
         if (string.IsNullOrWhiteSpace(step.AppOrTitle))
             return new ActionStepOutcome(index, step.Kind, false, false, false, "invalid_args", "AppOrTitle is required.");
 
-        WindowEnumerator.PutAwayPanel();
         var known = WindowEnumerator.ListVisibleWindows(config).Select(w => w.Handle).ToHashSet();
         var previous = NativeMethods.GetForegroundWindow();
         var isSettings = step.AppOrTitle.StartsWith(SettingsPage, StringComparison.OrdinalIgnoreCase);

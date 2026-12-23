@@ -94,6 +94,8 @@ public sealed class SpokenLanguageTests
     [InlineData("write see you at eight", true)]
     [InlineData("skriv hej på dig och tryck på enter", true)]
     [InlineData("Can you write testing and press Enter?", true)]
+    [InlineData("Open Notepad and write a poem and then type my signature", true)]
+    [InlineData("insert today's date", true)]
     [InlineData("Please type see you at eight", false)]
     [InlineData("type hello and press enter", false)]
     [InlineData("Open Notepad and type hello", false)]

@@ -23,6 +23,15 @@ namespace Windfall.Tests;
 [Collection("RealWindow")]
 public sealed class AppearedWindowTests : IDisposable
 {
+    [Theory]
+    [InlineData("Windows.UI.Core.CoreWindow", "SearchHost", true)]
+    [InlineData("Windows.UI.Core.CoreWindow", "StartMenuExperienceHost", true)]
+    [InlineData("Windows.UI.Core.CoreWindow", "LockApp", false)]
+    [InlineData("Windows.UI.Core.CoreWindow", "PickerHost", false)]
+    [InlineData("Windows.UI.Core.CoreWindow", "unknown", false)]
+    [InlineData("Notepad", "Notepad", false)]
+    public void OnlyWhatComesAndGoesByItself_IsPutAway(string windowClass, string process, bool isPanel) => Assert.Equal(isPanel, WindowEnumerator.IsPanel(windowClass, process));
+
     private readonly MenuTestWindow _window = new();
     private readonly ElementRegistry _registry = new();
     private readonly UiTreeInspector _inspector;
