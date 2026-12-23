@@ -240,7 +240,7 @@ public sealed class UiTreeInspector
     {
         var reading = ReadOnce(hWnd, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor, underMenu);
         // While a slow window was still telling, the menu that somebody is waiting for can have come up over it.
-        if (!isLookedFor || underMenu || reading.IsMenuOpen || reading.IsGivenUp || reading.Window.IsPrivacyExcluded ||
+        if (!isLookedFor || underMenu || reading.IsMenuOpen || reading.IsGivenUp || reading.Window is { IsPrivacyExcluded: true } or { IsNotAnswering: true } ||
             !Islands.PopupsOf(hWnd, reading.Window.ProcessId).Any(p => Islands.IsMenuWindow(p) && !Islands.IsKeyHint(p) && !reading.WasOpen.Contains(p))) return reading;
         // Not in line behind the window: that may still be busy with the last question about it.
         var menu = new Reading(reading.Window, Environment.TickCount64 + ReadingMs) { IsOnlyMenu = true };

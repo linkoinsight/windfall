@@ -117,9 +117,12 @@ public static class WindowEnumerator
     /// <summary>The program does not answer, or Windows still shows its picture.</summary>
     public static bool IsStuck(nint hWnd) => hWnd != nint.Zero && (NativeMethods.IsHungAppWindow(hWnd) || Ask(NativeMethods.GhostWindowFromHungWindow, hWnd) != nint.Zero);
 
+    /// <summary>Also in the first seconds, before Windows has seen it.</summary>
+    public static bool IsStuckOrSilent(nint hWnd) => IsStuck(hWnd) || !Answers(hWnd, 200);
+
     /// <summary>Asks the program for a sign of life. Windows itself takes five seconds to see that one is stuck, and what is read from it in that time is wrong.</summary>
     /// <returns>False only when it was asked and did not answer in time: a window that may not be asked is no reason to wait.</returns>
-    public static bool Answers(nint hWnd, uint withinMs)
+    private static bool Answers(nint hWnd, uint withinMs)
     {
         if (hWnd == nint.Zero || NativeMethods.SendMessageTimeout(hWnd, NativeMethods.WM_NULL, nint.Zero, nint.Zero, NativeMethods.SMTO_ABORTIFHUNG, withinMs, out _) != nint.Zero) return true;
         return Marshal.GetLastWin32Error() != NativeMethods.ERROR_TIMEOUT;
@@ -302,7 +305,7 @@ public static class WindowEnumerator
         EarnTheFront();
 
         // Whoever waits for a program that is stuck, or ties itself to it, gets stuck with it.
-        var isStuck = IsStuck(hWnd);
+        var isStuck = IsStuckOrSilent(hWnd);
         if (NativeMethods.IsIconic(hWnd))
             _ = isStuck ? NativeMethods.ShowWindowAsync(hWnd, NativeMethods.SW_RESTORE) : NativeMethods.ShowWindow(hWnd, NativeMethods.SW_RESTORE);
 
@@ -315,7 +318,7 @@ public static class WindowEnumerator
         var attachedTarget = false;
         try
         {
-            if (fgThread != 0 && fgThread != currentThread && !IsStuck(fg))
+            if (fgThread != 0 && fgThread != currentThread && !IsStuckOrSilent(fg))
                 attachedFg = NativeMethods.AttachThreadInput(currentThread, fgThread, true);
             if (targetThread != 0 && targetThread != currentThread && !isStuck)
                 attachedTarget = NativeMethods.AttachThreadInput(currentThread, targetThread, true);
