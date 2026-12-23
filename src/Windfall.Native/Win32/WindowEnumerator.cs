@@ -198,6 +198,26 @@ public static class WindowEnumerator
     public static void EarnTheFront() =>
         NativeMethods.SendInput(1, [new NativeMethods.INPUT { Type = NativeMethods.INPUT_MOUSE }], System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.INPUT>());
 
+    /// <summary>
+    /// The Start menu, the search and what else Windows itself lays over everything until something else is chosen. As long as one is open, no program gets a window to the front.
+    /// It is asked to go away, which is what a press beside it does.
+    /// </summary>
+    public static void PutAwayPanel()
+    {
+        var panel = NativeMethods.GetForegroundWindow();
+        if (!IsPanel(panel) || !NativeMethods.PostMessage(panel, NativeMethods.WM_CLOSE, nint.Zero, nint.Zero)) return;
+        for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < 800 && (NativeMethods.GetForegroundWindow() is var now && (now == panel || now == nint.Zero));) Thread.Sleep(10);
+    }
+
+    // The window of an app from the Store lies inside another one, so one that lies in front by itself is Windows' own. The lock screen is one as well, and stays.
+    private static bool IsPanel(nint hWnd)
+    {
+        var name = new StringBuilder(64);
+        if (hWnd == nint.Zero || NativeMethods.GetClassName(hWnd, name, name.Capacity) <= 0 || name.ToString() != "Windows.UI.Core.CoreWindow") return false;
+        NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
+        return !GetProcessName((int)pid).Equals("LockApp", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>The question a program has open, which keeps the window behind it switched off until it has been answered. Zero when there is none.</summary>
     public static nint QuestionOver(nint hWnd)
     {
@@ -224,6 +244,7 @@ public static class WindowEnumerator
     {
         if (hWnd == nint.Zero)
             return false;
+        if (hWnd != NativeMethods.GetForegroundWindow()) PutAwayPanel();
         EarnTheFront();
 
         if (NativeMethods.IsIconic(hWnd))

@@ -560,8 +560,9 @@ public partial class App : Application, ISettingsHost
             return;
         }
 
-        // 2. Something everyday that needs no model.
-        if (LocalIntentRouter.TryMatch(evt.Transcript, world.VisibleWindows, world.ActiveUiTree, _memory, _apps.Current) is { } known)
+        // 2. Something everyday that needs no model. What it would have to guess is for the assistant, when there is one.
+        if (LocalIntentRouter.TryMatch(evt.Transcript, world.VisibleWindows, world.ActiveUiTree, _memory, _apps.Current) is { } known &&
+            (!known.IsGuess || AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is null))
         {
             _macros.NewRequest();
             using var timing = _timings.BeginTask("fastpath", hasAi: false, initialReading: worldRead);

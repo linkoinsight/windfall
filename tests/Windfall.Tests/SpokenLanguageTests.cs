@@ -89,6 +89,23 @@ public sealed class SpokenLanguageTests
     public void WhatNeedsThinking_IsLeftToTheAssistant(string said) => Assert.Null(LocalIntentRouter.TryMatch(said, [], null, null, Apps));
 
     [Theory]
+    [InlineData("Open Notepad and write three lines about winter, one line at a time", true)]
+    [InlineData("öppna Word och skriv tre rader om vintern", true)]
+    [InlineData("write see you at eight", true)]
+    [InlineData("skriv hej på dig och tryck på enter", true)]
+    [InlineData("Can you write testing and press Enter?", true)]
+    [InlineData("Please type see you at eight", false)]
+    [InlineData("type hello and press enter", false)]
+    [InlineData("Open Notepad and type hello", false)]
+    [InlineData("skriv: tre rader om vintern", false)]
+    [InlineData("diktera tre rader om vintern", false)]
+    [InlineData("Dictate three lines about winter", false)]
+    [InlineData("öppna Word", false)]
+    [InlineData("search Google for how to write a letter", false)]
+    public void WhatFollowsWrite_IsOnlyAGuess_WhenItMayAsWellSayWhatToWrite(string said, bool isGuess) =>
+        Assert.Equal(isGuess, LocalIntentRouter.TryMatch(said, [], null, null, Apps)!.IsGuess);
+
+    [Theory]
     [InlineData("stopp", true)]
     [InlineData("Avbryt!", true)]
     [InlineData("arrête", true)]

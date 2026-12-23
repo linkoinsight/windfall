@@ -5,9 +5,11 @@ using Windfall.Core.Models;
 
 namespace Windfall.Core.FastPath;
 
+/// <param name="IsGuess">The words after "write" are taken as they are, though they can just as well say what to write ("write three lines about winter"). For when there is no assistant to ask.</param>
 public sealed record LocalFastPathMatch(
     string Description,
-    IReadOnlyList<ActionStep> Steps);
+    IReadOnlyList<ActionStep> Steps,
+    bool IsGuess = false);
 
 /// <summary>
 /// Tier 1 Semantic UIA & Conversational Reflex Engine (<50-150ms, 0 cloud tokens).
@@ -113,6 +115,9 @@ public static partial class LocalIntentRouter
         if (string.IsNullOrWhiteSpace(clean) || AsksForWriting(clean) || AsksForWriting(NormalizeConversationalIntent(rawTranscript)))
             return null;
 
+        // "Type" is what is done with the keys, and the words that follow are the ones to put down. "Write" is as often a request for a text, and so is its like in other languages.
+        var isGuess = !SaysToTypeRegex().IsMatch(NormalizeConversationalIntent(rawTranscript));
+
         // 0A. Web Search Reflex: "search YouTube for <q>", "search Google for <q>"
         var searchMatch = WebSearchRegex().Match(clean);
         if (searchMatch.Success)
@@ -217,10 +222,11 @@ public static partial class LocalIntentRouter
                             OpenNewTabIfRunning: isEditor,
                             TimeoutMs: 1200),
                         new ActionStep(ActionKind.SetValueOrType, Text: text)
-                    ]);
+                    ],
+                    isGuess);
             }
             if (KnownApp.Find(appKey, apps) is { } installed && !string.IsNullOrEmpty(text))
-                return new LocalFastPathMatch($"{installed.Name} · Type \"{Truncate(text, 24)}\"", [Start(installed), new ActionStep(ActionKind.SetValueOrType, Text: text)]);
+                return new LocalFastPathMatch($"{installed.Name} · Type \"{Truncate(text, 24)}\"", [Start(installed), new ActionStep(ActionKind.SetValueOrType, Text: text)], isGuess);
         }
 
         // 4. "open/launch <app>"
@@ -321,7 +327,8 @@ public static partial class LocalIntentRouter
                     [
                         new ActionStep(ActionKind.SetValueOrType, Text: text),
                         new ActionStep(ActionKind.KeyCombo, Keys: keyName)
-                    ]);
+                    ],
+                    isGuess);
             }
         }
 
@@ -334,7 +341,8 @@ public static partial class LocalIntentRouter
             {
                 return new LocalFastPathMatch(
                     $"Type \"{Truncate(text, 28)}\"",
-                    [new ActionStep(ActionKind.SetValueOrType, Text: text)]);
+                    [new ActionStep(ActionKind.SetValueOrType, Text: text)],
+                    isGuess);
             }
         }
 
@@ -601,6 +609,9 @@ public static partial class LocalIntentRouter
 
     [GeneratedRegex(@"^(?:type|write|dictate|insert)\s+(?<text>.+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex TypeOnlyRegex();
+
+    [GeneratedRegex(@"^(?:type|insert)\b|^(?:open|launch|start)\s.+?\s(?:and|then)\s+type\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex SaysToTypeRegex();
 
     [GeneratedRegex(@"^(?:it\s+)?(?:in|into|inside|on|at|there\b|here\b)\s+(?:this|that|the|my|your)\s+(?:window|box|field|input|chat|app|tab|page)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex SpatialWriteInstructionRegex();
