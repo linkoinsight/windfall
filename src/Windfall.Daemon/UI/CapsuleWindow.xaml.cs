@@ -11,6 +11,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Windfall.Core.Models;
+using Windfall.Native.Uia;
 using Windfall.Native.Win32;
 using Brushes = System.Windows.Media.Brushes;
 using FlowDirection = System.Windows.FlowDirection;
@@ -344,7 +345,7 @@ public partial class CapsuleWindow : Window
     private void Reply(bool yes)
     {
         if (_question is not { } question) return;
-        (_question, _about) = (null, null);
+        (_question, _about, _places) = (null, null, null);
         _asking.Stop();
         question.TrySetResult(yes);
         var (face, text) = _behind;
@@ -358,20 +359,50 @@ public partial class CapsuleWindow : Window
         if (!yes && face is not (Face.Stopped or Face.Paused)) Answer(unread.Title, unread.Body, unread.AtLeast);
     }
 
+    // Where the open question is, for the thread that sees the mouse before any other program does.
+    private sealed record Places(Task<bool> Question, ScreenRect Card, ScreenRect Yes, ScreenRect No, bool IsOverMenu);
+    private volatile Places? _places;
+    private volatile Places? _pressed;
+
+    /// <summary>
+    /// Whether a press of the mouse is meant for the question. A program with a menu open hears of every press, on whatever window it is, and takes one on the question for
+    /// one on the line of the menu that lies below it. So nobody else gets to hear of it, and the menu that the question is about stays open.
+    /// </summary>
+    public bool TakesPress(int x, int y)
+    {
+        _pressed = _places is { } p && (p.Yes.Contains(x, y) || p.No.Contains(x, y) || (p.IsOverMenu && p.Card.Contains(x, y))) ? p : null;
+        return _pressed is not null;
+    }
+
+    /// <summary>Such a press was let go here. It counts for the question it was meant for, on the button it was on.</summary>
+    public void Press(int x, int y) => Dispatcher.BeginInvoke(() =>
+    {
+        if (_pressed is not { } pressed || _question?.Task != pressed.Question) return;
+        if (pressed.No.Contains(x, y)) Deny();
+        else if (pressed.Yes.Contains(x, y) && Second.IsEnabled) Reply(true);
+    });
+
+    private static ScreenRect PlaceOf(FrameworkElement part)
+    {
+        if (!part.IsVisible) return default;
+        var (from, to) = (part.PointToScreen(new Point(0, 0)), part.PointToScreen(new Point(part.ActualWidth, part.ActualHeight)));
+        return new ScreenRect((int)from.X, (int)from.Y, (int)(to.X - from.X), (int)(to.Y - from.Y));
+    }
+
     /// <summary>Puts the question in front of what lies over its buttons, such as a menu that was open when it came.</summary>
     /// <returns>True when something did.</returns>
     private bool CameToTheFront()
     {
         var own = new WindowInteropHelper(this).Handle;
-        if (!IsCovered(First) && !IsCovered(Second)) return false;
-        NativeMethods.SetWindowPos(own, -1, 0, 0, 0, 0, NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOACTIVATE);
-        return true;
+        var (yes, no) = (PlaceOf(Second), PlaceOf(First));
+        var wasCovered = IsCovered(yes) || IsCovered(no);
+        _places = wasCovered || _question is not { } open ? null : new Places(open.Task, PlaceOf(Surface), yes, no, LiveElementReader.HasMenuOpen(NativeMethods.GetForegroundWindow()));
+        if (wasCovered) NativeMethods.SetWindowPos(own, -1, 0, 0, 0, 0, NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOACTIVATE);
+        return wasCovered;
 
-        bool IsCovered(FrameworkElement button)
+        bool IsCovered(ScreenRect button)
         {
-            if (!button.IsVisible) return false;
-            var middle = button.PointToScreen(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
-            var there = NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = (int)middle.X, Y = (int)middle.Y });
+            var there = button.IsEmpty ? nint.Zero : NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = button.CenterX, Y = button.CenterY });
             return there != nint.Zero && NativeMethods.GetAncestor(there, NativeMethods.GA_ROOT) != own;
         }
     }

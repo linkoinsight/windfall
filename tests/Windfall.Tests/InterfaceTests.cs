@@ -263,6 +263,61 @@ public sealed class CapsuleOnRealWindowTests
         Assert.False(await second);
     });
 
+    /// <summary>A browser with its menu open takes a press on the question for one in the menu below it, so the press is taken before anybody else sees it.</summary>
+    [Fact]
+    public Task APressOnTheQuestion_CountsForThatQuestionOnly() => OnScreen(async capsule =>
+    {
+        (int X, int Y) Middle(string name) { var b = Find(capsule, name); var p = b.PointToScreen(new Point(b.ActualWidth / 2, b.ActualHeight / 2)); return ((int)p.X, (int)p.Y); }
+        Assert.False(capsule.TakesPress(1, 1));
+        var first = capsule.AskAsync("First?", "");
+        Assert.True(await Until(() => Find(capsule, "Second").IsEnabled && capsule.TakesPress(Middle("Second").X, Middle("Second").Y)));
+        var (x, y) = Middle("Second");
+        Assert.False(capsule.TakesPress(x, y + 400));
+        // Pressed there and let go somewhere else is nothing.
+        Assert.True(capsule.TakesPress(x, y));
+        capsule.Press(x, y + 400);
+        await Task.Delay(100);
+        Assert.False(first.IsCompleted);
+        Assert.True(capsule.TakesPress(x, y));
+        capsule.Press(x, y);
+        Assert.True(await first);
+        Assert.False(capsule.TakesPress(x, y));
+
+        // One that was begun on a question does not answer the next.
+        var second = capsule.AskAsync("Second?", "");
+        Assert.True(await Until(() => Find(capsule, "Second").IsEnabled && capsule.TakesPress(Middle("Second").X, Middle("Second").Y)));
+        var third = capsule.AskAsync("Third?", "");
+        capsule.Press(Middle("Second").X, Middle("Second").Y);
+        Assert.False(await second);
+        await Task.Delay(100);
+        Assert.False(third.IsCompleted);
+        Assert.True(await Until(() => capsule.TakesPress(Middle("First").X, Middle("First").Y)));
+        capsule.Press(Middle("First").X, Middle("First").Y);
+        Assert.False(await third);
+    });
+
+    [Fact]
+    public async Task APressMeantForWindfall_IsHeardByNobodyElse_AndNeitherIsTheSecondOfTwo()
+    {
+        using var guard = new GlobalInputGuard();
+        var (isOpen, let) = (true, new System.Collections.Concurrent.ConcurrentQueue<int>());
+        guard.TakesPress = (x, _) => isOpen && x < 100;
+        guard.PressTaken += (x, _) => let.Enqueue(x);
+        Assert.False(guard.IsForWindfall(isDown: true, 200, 5));
+        Assert.False(guard.IsForWindfall(isDown: false, 200, 5));
+        Assert.True(guard.IsForWindfall(isDown: true, 50, 5));
+        Assert.True(guard.IsForWindfall(isDown: false, 52, 5));
+        isOpen = false;
+        Assert.True(guard.IsForWindfall(isDown: true, 51, 5));
+        Assert.True(guard.IsForWindfall(isDown: false, 51, 5));
+        Assert.False(guard.IsForWindfall(isDown: true, 80, 5));
+        Assert.False(guard.IsForWindfall(isDown: false, 80, 5));
+        Assert.True(await Until(() => let.Count == 1));
+        await Task.Delay(700);
+        Assert.Equal([52], let);
+        Assert.False(guard.IsForWindfall(isDown: true, 51, 5));
+    }
+
     [Fact]
     public Task ANewQuestion_IsANoToTheOldOne_AndNothingElseTakesItsPlace() => OnScreen(async capsule =>
     {

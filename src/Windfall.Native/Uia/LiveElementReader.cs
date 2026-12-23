@@ -107,6 +107,9 @@ public static class LiveElementReader
     /// </summary>
     public static Func<nint, bool>? StandAside { get; set; }
 
+    /// <summary>True when the program in this window has a menu open.</summary>
+    public static bool HasMenuOpen(nint window) => window != nint.Zero && Islands.MenusOf(window).Count > 0;
+
     public static nint RootWindowAt(int x, int y)
     {
         var top = At();
