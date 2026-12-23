@@ -676,7 +676,7 @@ public sealed partial class InputExecutor
 
         // A new window has the keyboard some hundredths of a second before Windows shows it, and nothing can be told about it in that time. Whether it is a terminal, a chat or
         // a private window decides what may be typed, so nothing is typed until that is known.
-        fg ??= WaitForFront(() => WindowEnumerator.GetForegroundWindowInfo(config), 1500);
+        fg ??= WaitForFront(() => WindowEnumerator.GetForegroundWindowInfo(config), 1500, CheckInterrupted);
         if (fg is null && !(step.Kind == ActionKind.KeyCombo && RiskPolicyEngine.IsForWindows(step.Keys)))
             return Target.Refuse("window_unknown", NoWindow);
 
@@ -696,7 +696,8 @@ public sealed partial class InputExecutor
             focused = LiveElementReader.Focused();
         }
         // In a message from an older program a letter alone presses the button it stands for: the n in a sentence says No.
-        if (step.Kind is ActionKind.TypeText or ActionKind.SetValueOrType && step.EffectiveText.Trim().Length > 1 && focused is { Node: { ControlType: "Button" } button } && Islands.IsDialog(focused.TopWindow))
+        if (step.Kind is ActionKind.TypeText or ActionKind.SetValueOrType && step.EffectiveText.Trim().Length > 1 && focused is { Node: { ControlType: "Button" } button } &&
+            fg is not { IsPrivacyExcluded: true } && Islands.IsDialog(focused.TopWindow) && !RunBox.Is(focused.TopWindow))
             return Target.Refuse("not_a_text_field", $"Nothing typed: the cursor is on the button '{Label(button)}' in a message, where letters can press buttons. Answer it, or click the field that is meant.", button, fg);
         var context = new ActionContext(focused?.Node, FocusUnknown: focused is null);
         if (step.Kind == ActionKind.KeyCombo &&
@@ -719,8 +720,8 @@ public sealed partial class InputExecutor
     /// <summary>The desktop or the taskbar has the keyboard, and no icon there is being given a name.</summary>
     private static bool IsNowhereToWrite() => Islands.IsOfTheDesktop(NativeMethods.GetForegroundWindow()) && !RiskPolicyEngine.IsTextField(LiveElementReader.Focused(250)?.Node);
 
-    // When a window last came because something was started.
-    private long _startedAt = -60_000;
+    // The window that last came because something was started, and when.
+    private (long Window, long At) _started;
 
     private const string NoWindow = "Nothing typed: no window is in front, so nobody can tell where it would end up. Open or focus a window first.";
 
@@ -2295,7 +2296,9 @@ public sealed partial class InputExecutor
         var look = before is null ? null : ScreenWait.Look.Now();
 
         // What a terminal writes while it starts is its own, and no sign that it has taken anything in.
-        var isStarting = before is not null && RiskPolicyEngine.IsTerminal(target.Window, field!.Node) && (Squeeze(before).Length == 0 || Environment.TickCount64 - _startedAt < 10_000);
+        var seen = Squeeze(text);
+        var isStarting = before is not null && RiskPolicyEngine.IsTerminal(target.Window, field!.Node) &&
+            (Squeeze(before).Length == 0 || (target.Window?.Handle == _started.Window && Environment.TickCount64 - _started.At < 10_000));
         var stands = before;
 
         bool? Arrived()
@@ -2303,9 +2306,10 @@ public sealed partial class InputExecutor
             if (field is null || before is null) return null;
             stands = LiveElementReader.ReadText(field.Handle, readLimit, out var cut);
             if (stands is null) return null;
-            if (stands != before && Squeeze(stands).Contains(Squeeze(text), StringComparison.Ordinal)) return true;
+            // A line break alone has nothing in it that can be found again.
+            if (stands != before && (seen.Length > 0 ? Squeeze(stands).Contains(seen, StringComparison.Ordinal) : !isStarting)) return true;
             if (cut || cutBefore) return null;
-            return stands == before || (isStarting && !ShowsSomeOf(stands, text)) ? false : null;
+            return stands == before || (isStarting && seen.Length > 0 && !ShowsSomeOf(stands, text)) ? false : null;
         }
 
         // One that has only just opened takes in what was typed when it is ready. Where something has happened, all of it is over and the text still is not there, it will not come.
@@ -2356,7 +2360,7 @@ public sealed partial class InputExecutor
             if (now.Front == look.Front && now.Front != nint.Zero && WindowEnumerator.GetWindowInfo(now.Front, config) is { IsPrivacyExcluded: false })
             {
                 if (LiveElementReader.Focused(400) is { } other && other.TopWindow == now.Front && !RiskPolicyEngine.IsPasswordTarget(other.Node) &&
-                    LiveElementReader.ReadText(other.Handle, readLimit, out _) is { } there && Squeeze(there).Contains(Squeeze(text), StringComparison.Ordinal))
+                    seen.Length > 0 && LiveElementReader.ReadText(other.Handle, readLimit, out _) is { } there && Squeeze(there).Contains(seen, StringComparison.Ordinal))
                     (arrived, where) = (true, other.Node.Name.Length > 0 ? $"'{other.Node.Name}'" : where);
                 else if (!isStarting && now.DiffersFrom(look))
                     arrived = null;
@@ -2664,8 +2668,8 @@ public sealed partial class InputExecutor
 
         if (opened)
         {
-            _startedAt = Environment.TickCount64;
             await Task.Delay(75, ct);
+            _started = (NativeMethods.GetForegroundWindow().ToInt64(), Environment.TickCount64);
             return new ActionStepOutcome(index, step.Kind, true, false, false, "launched_new",
                 $"'{WindowEnumerator.GetTitleToTell(NativeMethods.GetForegroundWindow(), config)}' opened in {sw.ElapsedMilliseconds} ms.", null, true);
         }
@@ -2687,7 +2691,7 @@ public sealed partial class InputExecutor
         var goesToTheFront = next is not null && GoesWhereverThingsAre(next);
         var clock = Stopwatch.StartNew();
         // One of these comes forward by itself when the box closes. Any other window comes because of the command, also one that was open before.
-        var behind = openBefore.Where(w => w.Handle == RunBox.CameOver.ToInt64()).Concat(openBefore.Where(w => !w.IsMinimized && w.Handle != box.ToInt64()).Take(1)).ToList();
+        var behind = openBefore.Where(w => w.Handle == RunBox.CameOver(box).ToInt64()).Concat(openBefore.Where(w => !w.IsMinimized && w.Handle != box.ToInt64()).Take(1)).ToList();
         (nint Window, long Since)? unnamed = null;
         bool HasCome()
         {
@@ -2704,8 +2708,8 @@ public sealed partial class InputExecutor
 
         if (await WaitForAsync(() => CheckInterrupted() || SecureScreen.IsShown || HasCome(), goesToTheFront ? 6000 : 1500, ct) && !CheckInterrupted() && !SecureScreen.IsShown)
         {
-            _startedAt = Environment.TickCount64;
             await Task.Delay(75, ct);
+            _started = (NativeMethods.GetForegroundWindow().ToInt64(), Environment.TickCount64);
             return outcome with { Detail = $"{outcome.Detail} '{WindowEnumerator.GetTitleToTell(NativeMethods.GetForegroundWindow(), config)}' came in front after {clock.ElapsedMilliseconds} ms.", Verified = true };
         }
         return !goesToTheFront || CheckInterrupted() || SecureScreen.IsShown ? outcome

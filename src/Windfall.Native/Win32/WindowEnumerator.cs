@@ -353,7 +353,7 @@ public static class WindowEnumerator
     }
 
     /// <summary>The title as it can be told to the assistant.</summary>
-    public static string GetTitleToTell(nint hWnd, WindfallConfig config) => GetWindowInfo(hWnd, config)?.Title ?? "the window";
+    public static string GetTitleToTell(nint hWnd, WindfallConfig config) => GetWindowInfo(hWnd, config) is { Title: { Length: > 0 } title } ? title : "the window";
 
     /// <summary>The title as it is, also that of a private window: to compare with, not to pass on.</summary>
     public static string GetWindowTitle(nint hWnd)
