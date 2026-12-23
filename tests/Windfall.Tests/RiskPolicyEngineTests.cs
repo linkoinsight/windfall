@@ -74,6 +74,9 @@ public sealed class RiskPolicyEngineTests
         Assert.True(Two(Element("Button", "Cirkeln"), Element("Button", "Betala nu")).RequiresConfirmation);
         Assert.False(Two(Element("Button", "Cirkeln"), Element("Text", "Om oss")).RequiresConfirmation);
         Assert.True(Two(Element("Button", "Betala nu"), Element("Edit", "Lösenord") with { IsPassword = true }).HardBlocked);
+        // The question is about the one it is asked for.
+        Assert.Equal("Betala nu", Two(Element("Button", "Cirkeln"), Element("Button", "Betala nu")).About?.Name);
+        Assert.Null(Two(Element("Button", "Betala nu"), Element("Text", "Om oss")).About);
         // Each with the question that stands next to it, and the graver of two questions is the one that is asked.
         Assert.True(Two(Element("Button", "Cirkeln"), Element("Button", "OK"), "Ta bort alla filer?").RequiresConfirmation);
         Assert.False(Two(Element("Button", "Cirkeln"), Element("Button", "OK"), "Klart.").RequiresConfirmation);

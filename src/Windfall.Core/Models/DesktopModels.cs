@@ -352,6 +352,9 @@ public sealed record RiskDecision(
 {
     /// <summary>The command that is about to start, to be shown exactly as it is.</summary>
     public string? Command { get; init; }
+
+    /// <summary>The control that it was decided for, when that is another one than the step is meant for.</summary>
+    public UiElementNode? About { get; init; }
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]

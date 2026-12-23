@@ -144,7 +144,7 @@ public sealed partial class RiskPolicyEngine
             var seen = Evaluate(step, targetElement, targetWindow, mode, config, context with { AlsoThere = null });
             var told = Evaluate(step, also.Node, targetWindow, mode, config, context with { AlsoThere = null, NearbyText = also.NearbyText, NearbyUnknown = also.NearbyUnknown });
             static int Weight(RiskDecision d) => (d.HardBlocked ? 100 : d.RequiresConfirmation ? 10 : 0) + (int)d.Tier;
-            return Weight(told) > Weight(seen) ? told : seen;
+            return Weight(told) > Weight(seen) ? told with { About = also.Node } : seen;
         }
 
         // 1. Read-only / wait steps are always safe.

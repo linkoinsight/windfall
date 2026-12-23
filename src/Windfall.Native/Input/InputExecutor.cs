@@ -312,7 +312,7 @@ public sealed partial class InputExecutor
 
                 if (decision.RequiresConfirmation)
                 {
-                    var approved = await AskUserAsync(step, decision, PlainWords.Ask(step, targetEl, window, decision, QuestionLanguage?.Invoke()), ct);
+                    var approved = await AskUserAsync(step, decision, PlainWords.Ask(step, decision.About ?? targetEl, window, decision, QuestionLanguage?.Invoke()), ct);
 
                     if (_guard.IsEmergencyStopped)
                         return Finish(false, false, true, false, false, batchClock.ElapsedMilliseconds, "Halted by emergency stop (Esc x2).", outcomes);
@@ -879,6 +879,8 @@ public sealed partial class InputExecutor
         var same = now.Window?.Handle == before.Window?.Handle && SameTitle(now.Window?.Title, before.Window?.Title) &&
                    now.Element?.Name == before.Element?.Name && now.Element?.ControlType == before.Element?.ControlType &&
                    now.Context.Focused?.Name == before.Context.Focused?.Name && now.Context.Focused?.ControlType == before.Context.Focused?.ControlType &&
+                   now.Context.AlsoThere?.Node.Name == before.Context.AlsoThere?.Node.Name && now.Context.AlsoThere?.Node.ControlType == before.Context.AlsoThere?.Node.ControlType &&
+                   SameTitle(now.Context.AlsoThere?.NearbyText, before.Context.AlsoThere?.NearbyText) &&
                    now.Context.DropTarget?.Name == before.Context.DropTarget?.Name && SameTitle(now.Context.NearbyText, before.Context.NearbyText) &&
                    now.Context.SelectedCount == before.Context.SelectedCount &&
                    (before.Context.SelectedNames ?? []).SequenceEqual(now.Context.SelectedNames ?? [], StringComparer.Ordinal);

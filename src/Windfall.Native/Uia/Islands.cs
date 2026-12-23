@@ -153,6 +153,9 @@ internal static class Islands
 
     private static double ScaleOf(nint window) => NativeMethods.GetDpiForWindow(window) is > 0 and var dpi ? dpi / 96.0 : 1;
 
+    /// <summary>The desktop itself and the taskbar belong to File Explorer, and are there all the time.</summary>
+    public static bool IsOfTheDesktop(nint window) => ClassOf(window) is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";
+
     private static string ClassOf(nint window)
     {
         var name = new System.Text.StringBuilder(128);
