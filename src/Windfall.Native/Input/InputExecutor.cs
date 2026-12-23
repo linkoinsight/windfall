@@ -250,6 +250,7 @@ public sealed partial class InputExecutor
                     if (program is not null && await ComeToAsync(program, i > 0, Math.Max(0, request.PatienceMs - (int)waited.ElapsedMilliseconds), config, ct) is { } elsewhere)
                     {
                         if (Halted() is { } there) return there;
+                        if (ShutOut(step) is { } behindThere) return behindThere;
                         outcomes.Add(Refusal(i, step, "wrong_window", elsewhere));
                         return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, elsewhere, outcomes);
                     }
@@ -485,7 +486,7 @@ public sealed partial class InputExecutor
         var fetched = false;
         while (true)
         {
-            if (ct.IsCancellationRequested || CheckInterrupted()) return "Stopped.";
+            if (ct.IsCancellationRequested || CheckInterrupted() || SecureScreen.IsShown) return "Stopped.";
             if (WindowEnumerator.GetForegroundWindowInfo(config) is { IsPrivacyExcluded: false } front && front.ProcessName.Equals(program, StringComparison.OrdinalIgnoreCase)) return null;
             // One that was just started comes by itself. After a moment it is looked for among the others.
             if (!fetched && (!mayBeStarting || waited.ElapsedMilliseconds >= Math.Min(700, patienceMs)))
