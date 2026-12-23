@@ -108,7 +108,8 @@ public static class LiveElementReader
     public static Func<nint, bool>? StandAside { get; set; }
 
     /// <summary>True when the program in this window has a menu open that reaches into this place.</summary>
-    public static bool HasMenuOver(nint window, ScreenRect place) => window != nint.Zero && Islands.MenusOf(window).Any(menu => WindowEnumerator.GetAccurateWindowBounds(menu).Intersects(place));
+    public static bool HasMenuOver(nint window, ScreenRect place) => window != nint.Zero &&
+        Islands.MenusOf(window).Any(menu => menu != window && !Islands.IsOfTheDesktop(menu) && WindowEnumerator.GetAccurateWindowBounds(menu).Intersects(place));
 
     public static nint RootWindowAt(int x, int y)
     {

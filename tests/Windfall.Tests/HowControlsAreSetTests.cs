@@ -388,6 +388,14 @@ public sealed class HowControlsAreSetTests
             Assert.Null(LiveElementReader.CalledAt(new nint(window.Handle), "Skicka", at.X + 2, at.Y + 2));
             Assert.Equal("confirmation_denied", await Click("Skicka"));
             Assert.Contains("Skicka", Assert.Single(asked), StringComparison.Ordinal);
+
+            // The other way round: what is called that is harmless and lies behind, and the user is asked about what would be pressed.
+            using var pay = new TestWindow(() => new Grid { Children = { new Button { Content = "Inställningar" }, new Button { Content = "Betala nu" } } });
+            at = Windfall.Native.Win32.WindowEnumerator.GetWindowInfo(new nint(pay.Handle), new WindfallConfig())!.Bounds;
+            Assert.Equal("Betala nu", LiveElementReader.FromPoint(at.CenterX, at.CenterY)?.Node.Name);
+            asked.Clear();
+            Assert.Equal("confirmation_denied", await Click("Inställningar"));
+            Assert.Contains("Betala nu", Assert.Single(asked), StringComparison.Ordinal);
         }
         finally { File.Delete(audit); }
     }
