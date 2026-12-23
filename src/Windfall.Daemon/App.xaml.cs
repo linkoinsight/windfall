@@ -112,7 +112,9 @@ public partial class App : Application, ISettingsHost
     private sealed record RoutineRescue(MacroDefinition Routine, string Name, int RecordedBeforeRescue);
     private Work? _work;
     private CancellationTokenSource? _routine;
-    private CancellationTokenSource? _quick;
+    // The quick command that is being done, for what is called on its way, and the one whose question is on the screen.
+    private readonly AsyncLocal<CancellationTokenSource?> _quick = new();
+    private CancellationTokenSource? _quickAsks;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -502,8 +504,9 @@ public partial class App : Application, ISettingsHost
         if (_inputGuard.IsEmergencyStopped) return;
         // A routine that is waiting for something gives way to what the user asks for now.
         Interlocked.Exchange(ref _routine, null)?.Cancel();
-        // To talk of something else while Windfall asks is a no, whoever it asks for.
-        if (_visualState == AgentVisualState.AwaitingConfirmation) Interlocked.Exchange(ref _quick, null)?.Cancel();
+        // To talk of something else while a quick command asks is a no to it.
+        var givesWay = Interlocked.Exchange(ref _quickAsks, null);
+        givesWay?.Cancel();
 
         if (_dictation.IsActive)
         {
@@ -569,8 +572,7 @@ public partial class App : Application, ISettingsHost
         {
             _macros.NewRequest();
             using var timing = _timings.BeginTask("fastpath", hasAi: false, initialReading: worldRead);
-            var quick = new CancellationTokenSource();
-            Interlocked.Exchange(ref _quick, quick);
+            var quick = _quick.Value = new CancellationTokenSource();
             ActionBatchResult result;
             try
             {
@@ -578,7 +580,6 @@ public partial class App : Application, ISettingsHost
                     result = await _executor.ExecuteBatchAsync(new ActionBatchRequest(known.Steps, IntentSummary: known.Description), _safetyMode, _config, quick.Token);
             }
             catch (OperationCanceledException) { return; }
-            finally { Interlocked.CompareExchange(ref _quick, null, quick); }
             // What was asked for instead is on the leaf now.
             if (quick.IsCancellationRequested) return;
             timing.Complete(result.Succeeded ? "done" : "failed", result.Succeeded);
@@ -600,7 +601,7 @@ public partial class App : Application, ISettingsHost
 
         // 4. The assistant. While it works it is told, and answers or changes what it does. One that can not be told begins again with this, and so does
         // one that waits for the user to answer a question: it hears nothing until then, and to talk of something else is a no.
-        var said = _visualState == AgentVisualState.AwaitingConfirmation ? Said.NotHeard : await _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world));
+        var said = givesWay is null && _visualState == AgentVisualState.AwaitingConfirmation ? Said.NotHeard : await _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world));
         if (said == Said.Overtaken) return;
         if (said == Said.Heard)
         {
@@ -946,7 +947,10 @@ public partial class App : Application, ISettingsHost
         if (!answer.Asked) return false;
         using var _ = ct.Register(() => Dispatcher.BeginInvoke(() => _capsule.Deny(answer.Task)));
         using var waiting = _timings.MeasureWaitingForUser();
-        return await answer.Task;
+        var quick = _quick.Value;
+        if (quick is not null) Volatile.Write(ref _quickAsks, quick);
+        try { return await answer.Task; }
+        finally { if (quick is not null) Interlocked.CompareExchange(ref _quickAsks, null, quick); }
     }
 
     /// <summary>Whether the user, or whoever looks after the computer, has switched the microphone off for all programs.</summary>

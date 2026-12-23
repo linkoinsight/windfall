@@ -202,18 +202,20 @@ public static class WindowEnumerator
     /// The Start menu, the search and what else Windows itself lays over everything until something else is chosen. As long as one is open, no program gets a window to the front.
     /// It is asked to go away, which is what a press beside it does.
     /// </summary>
-    public static void PutAwayPanel(Func<bool>? isStopped = null)
+    /// <returns>True when one was in front, so that what was known about the window in front no longer holds.</returns>
+    public static bool PutAwayPanel(Func<bool>? isStopped = null)
     {
         var panel = NativeMethods.GetForegroundWindow();
-        if (!IsPanel(panel) || !NativeMethods.PostMessage(panel, NativeMethods.WM_CLOSE, nint.Zero, nint.Zero)) return;
+        if (!IsPanel(panel) || !NativeMethods.PostMessage(panel, NativeMethods.WM_CLOSE, nint.Zero, nint.Zero)) return false;
         // For a moment nothing is in front. On an empty desktop it can stay that way.
         long? gone = null;
         for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < 800 && isStopped?.Invoke() is not true; Thread.Sleep(10))
         {
             var now = NativeMethods.GetForegroundWindow();
             if (now != panel) gone ??= clock.ElapsedMilliseconds;
-            if (now != panel && (now != nint.Zero || clock.ElapsedMilliseconds - gone > 150)) return;
+            if (now != panel && (now != nint.Zero || clock.ElapsedMilliseconds - gone > 150)) break;
         }
+        return true;
     }
 
     private static bool IsPanel(nint hWnd)

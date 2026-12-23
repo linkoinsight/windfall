@@ -350,7 +350,11 @@ public sealed partial class InputExecutor
                 }
 
                 // Before anything is remembered of how it was: what lies behind the Start menu is not what the step has opened.
-                if (step.Kind is ActionKind.OpenOrFocusApp or ActionKind.LaunchApp or ActionKind.OpenUrl) WindowEnumerator.PutAwayPanel(CheckInterrupted);
+                if (step.Kind is ActionKind.OpenOrFocusApp or ActionKind.LaunchApp or ActionKind.OpenUrl && WindowEnumerator.PutAwayPanel(CheckInterrupted))
+                {
+                    target = target with { Window = WindowEnumerator.GetForegroundWindowInfo(config) };
+                    lastWindowHandle = target.Window?.Handle ?? 0;
+                }
 
                 // The last moment at which a hand on the mouse still counts.
                 if (Halted() is { } last) return last;
