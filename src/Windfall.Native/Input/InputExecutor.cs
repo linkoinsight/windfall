@@ -1195,6 +1195,8 @@ public sealed partial class InputExecutor
     /// </summary>
     private long ResolveLookWindow(long fallbackWindowHandle, BeforeUi? before, WindfallConfig config)
     {
+        // The windows behind such a screen are still there, and nothing in them can be used.
+        if (SecureScreen.IsShown) return 0;
         var fg = NativeMethods.GetForegroundWindow();
         WindowInfo? fgInfo = null;
         if (fg != nint.Zero && NativeMethods.IsWindowVisible(fg))
@@ -2565,8 +2567,6 @@ public sealed partial class InputExecutor
         var starting = StartAsync(step.AppOrTitle);
         await WaitForAsync(() => starting.IsCompleted || SecureScreen.IsShown || CheckInterrupted(), 8000, ct);
         if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
-        if (!starting.IsCompleted && SecureScreen.IsShown)
-            return new ActionStepOutcome(index, step.Kind, false, false, false, "launch_pending", $"{called} has not started yet. {AssistantPrompt.ShutOut}", null, false);
         if (starting.IsCompleted && await starting is { } unknown)
             return new ActionStepOutcome(index, step.Kind, false, false, false, "launch_failed", $"Could not start {called}: {unknown}");
 
@@ -2574,10 +2574,13 @@ public sealed partial class InputExecutor
         // was already running may show a window it had open before.
         var maxWait = Math.Clamp(step.TimeoutMs ?? (hasFollowUp ? 6000 : 1400), 150, 10000);
         var opened = false;
-        await WaitForAsync(() => CheckInterrupted() || starting is { IsCompletedSuccessfully: true, Result: not null } || (opened = HasOpened()), maxWait, ct);
+        await WaitForAsync(() => CheckInterrupted() || SecureScreen.IsShown || starting is { IsCompletedSuccessfully: true, Result: not null } || (opened = HasOpened()), maxWait, ct);
         if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
         if (starting.IsCompleted && await starting is { } failed)
             return new ActionStepOutcome(index, step.Kind, false, false, false, "launch_failed", $"Could not start {called}: {failed}");
+        // Either Windows asks before it starts, or what was started asks a moment later.
+        if (!opened && SecureScreen.IsShown)
+            return new ActionStepOutcome(index, step.Kind, false, false, false, "launch_pending", $"{called} is not open yet. {AssistantPrompt.ShutOut}", null, false);
 
         bool HasOpened()
         {
