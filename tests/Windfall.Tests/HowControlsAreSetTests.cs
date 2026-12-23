@@ -371,6 +371,16 @@ public sealed class HowControlsAreSetTests
         Assert.DoesNotContain(parts, p => p.Contains("by small amount", StringComparison.Ordinal) || p.Contains("by large amount", StringComparison.Ordinal));
     }
 
+    /// <summary>Windows says of the field in its Run box that it can not have the keyboard, also while it has it. What had been written there was then said not to show.</summary>
+    [Fact]
+    public void AFieldThatRefusesTheKeyboard_StopsNothing()
+    {
+        using var window = new TestWindow(() => new TextBox { Focusable = false });
+        var field = AutomationElement.FromHandle(new nint(window.Handle)).FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
+        Assert.Throws<InvalidOperationException>(field.SetFocus);
+        Assert.False(LiveElementReader.GiveKeyboard(field));
+    }
+
     /// <summary>VS Code tells about the page behind its own dialog. The question has to be about the button that whoever looks at the screen sees there.</summary>
     [Fact]
     public async Task APlaceWhereTheProgramTellsAboutAnotherControl_IsTheOneThatIsSeenThere()

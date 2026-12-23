@@ -107,6 +107,27 @@ public static class LiveElementReader
     /// </summary>
     public static Func<nint, bool>? StandAside { get; set; }
 
+    /// <summary>
+    /// Gives a control the keyboard, if it has not got it already. Of the field in a list box Windows' own stand-in says that it can not have it, also while it does, and
+    /// refuses. The Run box is one of those.
+    /// </summary>
+    /// <returns>False when the control refused and does not have it either.</returns>
+    internal static bool GiveKeyboard(AutomationElement control)
+    {
+        if (HasKeyboard(control)) return true;
+        try { control.SetFocus(); return true; }
+        catch (InvalidOperationException) { return HasKeyboard(control); }
+    }
+
+    internal static bool HasKeyboard(AutomationElement control)
+    {
+        if (control.Current.HasKeyboardFocus) return true;
+        var window = new nint(control.Current.NativeWindowHandle);
+        var typing = new NativeMethods.GUITHREADINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.GUITHREADINFO>() };
+        // 0 is whoever is in front.
+        return window != nint.Zero && NativeMethods.GetGUIThreadInfo(0, ref typing) && typing.hwndFocus == window;
+    }
+
     /// <summary>True when the program in this window has a menu open that reaches into this place. Windfall's own windows are nobody's menu.</summary>
     public static bool HasMenuOver(nint window, ScreenRect place) => window != nint.Zero &&
         NativeMethods.GetWindowThreadProcessId(window, out var owner) != 0 && owner != Environment.ProcessId && Islands.MenusOf(window).Any(menu => menu != window && !Islands.IsOfTheDesktop(menu) && WindowEnumerator.GetAccurateWindowBounds(menu).Intersects(place));

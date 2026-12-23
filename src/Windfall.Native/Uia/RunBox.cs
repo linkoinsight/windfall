@@ -42,8 +42,8 @@ internal static class RunBox
         if (Field(window) is not { } field || !field.TryGetCurrentPattern(ValuePattern.Pattern, out var value)) return null;
         ((ValuePattern)value).SetValue(command);
         TellThatItWasWritten(window);
-        field.SetFocus();
-        return SpinWait.SpinUntil(() => field.Current.HasKeyboardFocus && ((ValuePattern)value).Current.Value == command, 400) ? "written" : null;
+        LiveElementReader.GiveKeyboard(field);
+        return SpinWait.SpinUntil(() => LiveElementReader.HasKeyboard(field) && ((ValuePattern)value).Current.Value == command, 400) ? "written" : null;
     }) is not null;
 
     /// <summary>

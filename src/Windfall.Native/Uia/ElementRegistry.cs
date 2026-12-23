@@ -314,8 +314,7 @@ public sealed class ElementRegistry
 
         try
         {
-            live.SetFocus();
-            return true;
+            return LiveElementReader.GiveKeyboard(live);
         }
         catch
         {
