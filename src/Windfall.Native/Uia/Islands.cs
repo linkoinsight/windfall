@@ -159,6 +159,9 @@ internal static class Islands
     /// <summary>A dialog as Windows itself makes them, also the box with a message and a few buttons.</summary>
     public static bool IsDialog(nint window) => ClassOf(window) == "#32770";
 
+    /// <summary>A window of File Explorer, or the desktop.</summary>
+    public static bool ShowsFiles(nint window) => ClassOf(window) is "CabinetWClass" or "Progman" or "WorkerW";
+
     private static string ClassOf(nint window)
     {
         var name = new System.Text.StringBuilder(128);

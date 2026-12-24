@@ -39,8 +39,8 @@ internal static class OldControls
         var whole = NativeMethods.GetAncestor(field, NativeMethods.GA_PARENT) is var list && list != 0 && KindOf(list) == "ComboBox" ? list : field;
         var before = NativeMethods.GetWindow(whole, NativeMethods.GW_HWNDPREV);
         var label = before != 0 && KindOf(before) == "Static" && !IsPainted(before) ? TextOf(before) : "";
-        // In a dialog every field has such words. Where there are none, it is not known what is asked for.
-        if (label.Length == 0 && Islands.IsDialog(window)) return null;
+        // Only a file or a folder that is given a name has none. Anywhere else it is then not known what is asked for.
+        if (label.Length == 0 && !Islands.ShowsFiles(window)) return null;
         if (!NativeMethods.GetWindowRect(field, out var at)) return null;
         return new UiElementNode(0, "Edit", label, null, null, new ScreenRect(at.Left, at.Top, at.Right - at.Left, at.Bottom - at.Top), true, true, IsPassword: Has(field, HidesWhatIsWritten), false, 0, null);
     }
