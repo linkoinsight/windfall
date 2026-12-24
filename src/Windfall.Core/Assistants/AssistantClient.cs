@@ -170,8 +170,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     public async Task<bool> TellAsync(string text, CancellationToken ct = default)
     {
         if (CanBeTold(ct) != true || ct.IsCancellationRequested || _connection is not { } connection || _conversation is not { } conversation) return false;
-        // What it says next is about this, and not whether it waits.
-        _turn?.AskAgain();
+        // What it says next is about this, and not whether it is done.
+        if (_turn is { IsAnswering: true } asked) asked.AskAgain();
         try
         {
             var came = await connection.CallAsync("_session/steering", new JsonObject
@@ -244,6 +244,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         // Asked about it, it has said its last words once more: the work is done, and what is still on is left on.
         if (turn.IsAnswering && !turn.IsWaiting && !_running.Values.Any(r => r.IsTurn)) return null;
         turn.IsAnswering = false;
+        if (turn.IsWaiting) turn.IsAskedWhy = true;
         turn.Hold();
         if (turn.PutAside() is { Length: > 0 } remark) Remarked?.Invoke(remark);
         for (var quietSince = Awake.Ms; ; await Task.Delay(100, ct))
@@ -263,6 +264,13 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             // Only it knows whether it waits for that or has left it behind, such as a server it tried a page with.
             if (!turn.IsAskedWhy && !_running.Values.Any(r => r.IsTurn))
             {
+                // Sometimes it says so without being asked.
+                if (turn.IsWaiting)
+                {
+                    turn.IsAskedWhy = true;
+                    if (turn.PutAside() is { Length: > 0 } news) Remarked?.Invoke(news);
+                    continue;
+                }
                 // What the user has just said comes first, and then it is asked afterwards.
                 if (turn.LetGo() is { } said) return said;
                 turn.Ask();

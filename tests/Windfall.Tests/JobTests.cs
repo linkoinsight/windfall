@@ -210,8 +210,10 @@ public sealed partial class AssistantTests
     [InlineData("WAITING for the film to be put together.", true, "")]
     [InlineData("The film is still being put together.\n\nWAITING", true, "The film is still being put together.")]
     [InlineData("The film is still being put together. WAITING", true, "The film is still being put together.")]
-    [InlineData("WAITING\n\nThe film is ready.", false, "The film is ready.")]
-    [InlineData("First part.\n\nWAITING\n\nThe film is ready.", false, "First part.\n\nThe film is ready.")]
+    [InlineData("WAITING for the film.\n", true, "")]
+    [InlineData("WAITING\n\nIt takes about ten minutes more.", true, "It takes about ten minutes more.")]
+    [InlineData("WAITING for the film.\n\nAbout ten minutes.", true, "About ten minutes.")]
+    [InlineData("First part.\n\nWAITING\n\nThe film is ready.", true, "First part.\n\nThe film is ready.")]
     [InlineData("The film is ready. It says \"Waiting for spring\" at the end.", false, "The film is ready. It says \"Waiting for spring\" at the end.")]
     [InlineData("I am still waiting for the bank to answer.", false, "I am still waiting for the bank to answer.")]
     public void TheWordForWaiting_IsHeardAndNeverPassedOn(string said, bool waits, string rest)
@@ -240,6 +242,46 @@ public sealed partial class AssistantTests
         }, finished.SetResult);
         desk.Begin("Film", "Make a film", []);
         Assert.Equal("It is nearly there.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(20))).Answer);
+    }
+
+    [Fact]
+    public async Task NewsRightAfterTheWord_IsTheAnswer()
+    {
+        var finished = new TaskCompletionSource<Job>();
+        await using var desk = Desk((a, c, p) =>
+        {
+            if (_started[0].Sent("session/prompt").Length == 1) { a.Says(c, "I am putting it together.", "1"); a.Tell(c, Begun("film", "bash make.sh")); return Task.CompletedTask; }
+            a.Says(c, "WAITING", "2");
+            a.Tell(c, Over("film"));
+            a.Says(c, "The film is ready.", "3");
+            return Task.CompletedTask;
+        }, finished.SetResult);
+        desk.Begin("Film", "Make a film", []);
+        Assert.Equal("The film is ready.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(30))).Answer);
+        Assert.Equal(2, _started[0].Sent("session/prompt").Length);
+    }
+
+    [Fact]
+    public async Task OneThatSaysItWaitsByItself_IsNotAsked()
+    {
+        var finished = new TaskCompletionSource<Job>();
+        await using var desk = Desk((a, c, p) =>
+        {
+            a.Tell(c, Begun("film", "bash make.sh"));
+            a.Says(c, "WAITING", "1");
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(500);
+                a.Tell(c, Over("film"));
+                a.Tell(c, Begun("autonomous-turn-1", "The film is done", "turn"));
+                a.Says(c, "The film is ready.", "2");
+                a.Tell(c, Over("autonomous-turn-1"));
+            });
+            return Task.CompletedTask;
+        }, finished.SetResult);
+        desk.Begin("Film", "Make a film", []);
+        Assert.Equal("The film is ready.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(20))).Answer);
+        Assert.Single(_started[0].Sent("session/prompt"));
     }
 
     [Fact]
@@ -329,7 +371,7 @@ public sealed partial class AssistantTests
         {
             if (TextOf(p).Contains("In colour")) a.Tell(c, Over("film", "stopped"));
             else if (!TextOf(p).Contains("still running")) a.Tell(c, Begun("film", "bash make.sh"));
-            a.Says(c, TextOf(p).Contains("In colour") ? "In colour now." : "WAITING", Guid.NewGuid().ToString());
+            a.Says(c, TextOf(p).Contains("In colour") ? "In colour now." : TextOf(p).Contains("still running") ? "WAITING" : "I am making it.", Guid.NewGuid().ToString());
             return Task.CompletedTask;
         }, finished.SetResult, told: (_, _) => "promptRequired");
         desk.Begin("Film", "Make a film", []);
