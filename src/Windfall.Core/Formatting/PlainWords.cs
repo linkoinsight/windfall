@@ -71,6 +71,14 @@ public static partial class PlainWords
         return new Question(text, why, yes, step.Kind is "execute" or "delete", AsWritten(step.What), Cancel: pack.Cancel, CancelIn: pack.CancelIn);
     }
 
+    /// <summary>Whether work in the background may use the screen for a while.</summary>
+    /// <param name="title">What the work is called.</param>
+    public static Question AskScreen(string title, string? language = null)
+    {
+        var pack = QuestionWords.For(language);
+        return new Question(QuestionWords.Format(pack.Ask.UseScreen, Short(title, 60)), pack.Why["useScreen"], pack.Yes.Let, IsSerious: false, Cancel: pack.Cancel, CancelIn: pack.CancelIn);
+    }
+
     /// <summary>Asks to open Windfall's own browser so the user can sign in to a site once.</summary>
     public static Question AskSignIn(string host, string? language = null)
     {

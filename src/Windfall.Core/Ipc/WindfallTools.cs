@@ -6,6 +6,24 @@ public static class WindfallTools
     public static readonly IReadOnlySet<string> Names = new HashSet<string>(StringComparer.Ordinal)
     {
         "desktop_get_world", "desktop_list_windows", "desktop_inspect", "desktop_screenshot", "desktop_act_batch", "desktop_background_browser", "desktop_overlay_guide", "desktop_overlay_clear", "desktop_show_card",
-        "desktop_safety_status", "desktop_speak", "desktop_session_control", "desktop_macro_list", "desktop_macro_run", "desktop_macro_save_last", "desktop_memory_list", "desktop_memory_remember", "desktop_memory_forget"
+        "desktop_safety_status", "desktop_speak", "desktop_session_control", "desktop_macro_list", "desktop_macro_run", "desktop_macro_save_last", "desktop_memory_list", "desktop_memory_remember", "desktop_memory_forget",
+        Job
+    };
+
+    /// <summary>For the assistant that talks with the user, and nobody else: hands a piece of work to one that does it in the background.</summary>
+    public const string Job = "desktop_job";
+
+    /// <summary>Tells the program with the tools what the assistant that started it is for (<see cref="Assistants.AssistantRole"/>). Without it, it is an app that Windfall did not start.</summary>
+    public const string RoleVariable = "WINDFALL_ROLE";
+
+    // About the talk with the user, which goes on somewhere else than in the background.
+    private static readonly HashSet<string> OnlyInTalk = ["desktop_session_control", "desktop_show_card", "desktop_speak", "desktop_macro_save_last"];
+
+    /// <summary>Whether an assistant with that role has any use for the tool.</summary>
+    public static bool IsFor(string tool, string? role) => role switch
+    {
+        nameof(Assistants.AssistantRole.Talk) => true,
+        nameof(Assistants.AssistantRole.Work) => tool != Job && !OnlyInTalk.Contains(tool),
+        _ => tool != Job
     };
 }

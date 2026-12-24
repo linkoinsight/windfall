@@ -30,10 +30,12 @@ public static class Goodbyes
     private static readonly Dictionary<string, Dictionary<string, string[]>> All = Load();
 
     // "Da" is yes in one language and a filler in another, so a sentence has to make sense in one language at a time. These are said everywhere.
-    private static readonly string[] Everywhere = ["ok", "okay", "okej", "okey", "okei", "oké"];
+    internal static readonly string[] Everywhere = ["ok", "okay", "okej", "okey", "okei", "oké"];
     private static readonly (string[] Words, Says Says)[][] Phrases = [.. All.Select(l => InOneLanguage(l.Key, l.Value))];
 
     public static IEnumerable<string> Languages => All.Keys;
+
+    internal static IReadOnlyDictionary<string, Dictionary<string, string[]>> Lists => All;
 
     public static Goodbye Read(string? transcript)
     {
@@ -76,7 +78,7 @@ public static class Goodbyes
             }
             .SelectMany(kind => kind.Phrases.Select(p => (Words: Split(p), kind.Says))).DistinctBy(p => (string.Join(' ', p.Words), p.Says))];
 
-    private static string[] Split(string? text) => [.. Letters.Words(text).Select(w => Letters.Fold(w.Text))];
+    internal static string[] Split(string? text) => [.. Letters.Words(text).Select(w => Letters.Fold(w.Text))];
 
     private static Dictionary<string, Dictionary<string, string[]>> Load()
     {

@@ -49,6 +49,9 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
     /// <summary>Asked before the assistant does something by itself, such as running a command.</summary>
     public Func<string, OutsideStep, CancellationToken, Task<bool>>? MayDo { get; init; }
 
+    /// <summary>Whether it may judge by itself what is safe, for those that can.</summary>
+    public Func<bool>? MayJudge { get; init; }
+
     /// <summary>What the assistant is doing by itself, in its own words.</summary>
     public Action<string>? Doing { get; init; }
 
@@ -126,7 +129,7 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
         }
     }
 
-    private static AssistantProblem Missing(AssistantChoice choice) =>
+    internal static AssistantProblem Missing(AssistantChoice choice) =>
         !string.IsNullOrWhiteSpace(choice.Command) ? new AssistantProblem("The assistant in your configuration file was not found.")
         : !string.IsNullOrWhiteSpace(choice.Id) ? new AssistantProblem($"{AssistantCatalog.NameOf(choice.Id)} was not found on this computer. Choose another in the settings.") { ChosenIsGone = true }
         : new AssistantProblem("Windfall needs an assistant for this, such as Antigravity, GitHub Copilot or Claude Code.") { NothingInstalled = true };
@@ -183,7 +186,7 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
         if (_find(choice) is not { } assistant) return null;
         var client = new AssistantClient(assistant, _toolsFile, _folder, choice.Model, start: _start)
         {
-            MayDo = async (step, ct) => MayDo is { } ask && await ask(assistant.Name, step, ct)
+            MayDo = async (step, ct) => MayDo is { } ask && await ask(assistant.Name, step, ct), MayJudge = MayJudge
         };
         client.Doing += what => Doing?.Invoke(what);
         client.Writing += text => Writing?.Invoke(text);

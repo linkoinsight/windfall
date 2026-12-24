@@ -39,6 +39,8 @@ public sealed class GlobalInputGuard : IDisposable
     private int _takenX;
     private int _takenY;
     private bool _disposed;
+    private long _touchedMs = Environment.TickCount64;
+    private long _usedMs;
 
     public event Action<string>? EmergencyStopTriggered;
     public event Action<string>? HumanInterruptTriggered;
@@ -70,6 +72,12 @@ public sealed class GlobalInputGuard : IDisposable
     public bool IsEmergencyStopped => _emergencyStopLatched;
     public bool IsHumanInterrupted => _humanInterrupted;
     public bool IsAgentActing => _isAgentActing;
+
+    /// <summary>How long nobody has touched the mouse or the keyboard. What Windfall does itself does not count.</summary>
+    public TimeSpan Untouched => TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref _touchedMs));
+
+    /// <summary>When somebody last typed, clicked or scrolled, in <see cref="Environment.TickCount64"/>. Answering Windfall, or talking to it, does not count.</summary>
+    public long UsedAtMs => Volatile.Read(ref _usedMs);
 
     public GlobalInputGuard(int doubleEscWindowMs = 900, int mouseInterruptDeltaPx = 14)
     {
@@ -217,6 +225,7 @@ public sealed class GlobalInputGuard : IDisposable
             if (!isInjected && (msg == NativeMethods.WM_KEYDOWN || msg == NativeMethods.WM_SYSKEYDOWN))
             {
                 var now = Environment.TickCount64;
+                Volatile.Write(ref _touchedMs, now);
 
                 // 1. One Escape closes an answer or says no to a question; two stop everything.
                 if (info.vkCode == NativeMethods.VK_ESCAPE)
@@ -248,6 +257,8 @@ public sealed class GlobalInputGuard : IDisposable
                         return new nint(1);
                     }
 
+                    if (!IsModifierOnly(info.vkCode)) Volatile.Write(ref _usedMs, now);
+
                     // 3. "Human Wins" physical keyboard override during agent execution.
                     if (_isAgentActing && !IsModifierOnly(info.vkCode))
                     {
@@ -270,8 +281,10 @@ public sealed class GlobalInputGuard : IDisposable
             var info = Marshal.PtrToStructure<NativeMethods.MSLLHOOKSTRUCT>(lParam);
             var isInjected = (info.flags & NativeMethods.LLMHF_INJECTED) != 0;
             var msg = (int)wParam;
+            if (!isInjected) Volatile.Write(ref _touchedMs, Environment.TickCount64);
 
             if (!isInjected && msg is NativeMethods.WM_LBUTTONDOWN or NativeMethods.WM_LBUTTONUP && IsForWindfall(msg == NativeMethods.WM_LBUTTONDOWN, info.pt.X, info.pt.Y)) return new nint(1);
+            if (!isInjected && msg is NativeMethods.WM_LBUTTONDOWN or NativeMethods.WM_RBUTTONDOWN or NativeMethods.WM_MBUTTONDOWN or NativeMethods.WM_MOUSEWHEEL) Volatile.Write(ref _usedMs, Environment.TickCount64);
 
             if (!isInjected && msg == NativeMethods.WM_LBUTTONDOWN && !_isAgentActing)
             {

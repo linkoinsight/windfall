@@ -19,7 +19,7 @@ public static class QuestionWords
         string Drag, string PointHere, string PointAt, string Scroll,
         string SwitchWindow, string MinimizeWindow, string MaximizeWindow, string RestoreWindow, string MoveWindow,
         string Wait, string ClickHere, string Press,
-        string OpenAddress, string Search, string Read, string Edit, string Delete, string Move, string Other, string SignIn);
+        string OpenAddress, string Search, string Read, string Edit, string Delete, string Move, string Other, string SignIn, string UseScreen);
 
     public sealed record Pack(
         string Cancel, string CancelIn, string InPlace, string OnSite, string ThisProgram,

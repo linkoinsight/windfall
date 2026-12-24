@@ -11,9 +11,12 @@ public sealed class WindfallPipeClient
     private readonly string? _daemonExePath;
     private readonly string _name;
     private readonly int _connectMs;
+    private readonly string? _role;
 
-    public WindfallPipeClient(string? daemonExePath = null, string name = IpcConstants.PipeName, int connectMs = 1200)
+    /// <param name="role">What the assistant is for, when Windfall started it (<see cref="WindfallTools.RoleVariable"/>).</param>
+    public WindfallPipeClient(string? daemonExePath = null, string name = IpcConstants.PipeName, int connectMs = 1200, string? role = null)
     {
+        _role = role;
         _name = name;
         _connectMs = connectMs;
         _daemonExePath = daemonExePath ?? FindSiblingDaemonExe();
@@ -21,7 +24,7 @@ public sealed class WindfallPipeClient
 
     public async Task<IpcResponse> CallAsync(string method, JsonNode? parameters = null, CancellationToken ct = default)
     {
-        var req = new IpcRequest(Guid.NewGuid().ToString("N")[..8], method, parameters);
+        var req = new IpcRequest(Guid.NewGuid().ToString("N")[..8], method, parameters, _role);
 
         try
         {

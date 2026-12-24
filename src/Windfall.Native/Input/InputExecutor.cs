@@ -2424,11 +2424,17 @@ public sealed partial class InputExecutor
                     arrived = null;
             }
         }
+        if (arrived is null && stands is not null && !cutBefore && !RiskPolicyEngine.IsTerminal(target.Window, field!.Node) &&
+            KeyWriter.CameThrough(Squeeze(before!), Squeeze(stands), seen) is { } share and < 0.9)
+            return new ActionStepOutcome(index, step.Kind, false, false, false, "text_differs",
+                $"Typed {text.Length} characters in {where}, but only about {share * 100:F0} % of them stand there in the right order: the program mixed them up, or wrote them its own way. Read the field. If it is wrong, clear it and write the text again.", targetEl?.Bounds, false);
         return arrived switch
         {
             true => new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Typed {text.Length} characters in {where} and read them back.", targetEl?.Bounds, true),
             false => new ActionStepOutcome(index, step.Kind, false, false, false, "text_not_seen", $"Typed in {where}, but the text does not show there. Look at the window before trying again.", targetEl?.Bounds, false),
-            null => new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Typed {text.Length} characters in {where}; this program does not show its text, so it was not read back.", targetEl?.Bounds)
+            null => new ActionStepOutcome(index, step.Kind, true, false, false, "ok", stands is null || cutBefore
+                ? $"Typed {text.Length} characters in {where}; this program does not show its text, so it was not read back."
+                : $"Typed {text.Length} characters in {where}. Something was written there, but not found word for word: read it before going on.", targetEl?.Bounds)
         };
 
         // Of a long document only the beginning is read, and that is not the field being full.
@@ -2946,6 +2952,8 @@ public sealed partial class InputExecutor
             return pasted;
 
         var justEnter = text.Trim('\r', '\n').Length == 0;
+        var layout = LayoutInFront();
+        var capsLock = layout != nint.Zero && KeyWriter.CapsLockIsOn();
 
         foreach (var ch in text)
         {
@@ -2965,29 +2973,30 @@ public sealed partial class InputExecutor
                 continue;
             }
 
-            var pair = new[]
+            if (KeyWriter.KeyFor(ch, layout, capsLock) is { } key)
             {
-                new NativeMethods.INPUT
-                {
-                    Type = NativeMethods.INPUT_KEYBOARD,
-                    U = new NativeMethods.InputUnion
-                    {
-                        ki = new NativeMethods.KEYBDINPUT { wVk = 0, wScan = ch, dwFlags = NativeMethods.KEYEVENTF_UNICODE }
-                    }
-                },
-                new NativeMethods.INPUT
-                {
-                    Type = NativeMethods.INPUT_KEYBOARD,
-                    U = new NativeMethods.InputUnion
-                    {
-                        ki = new NativeMethods.KEYBDINPUT { wVk = 0, wScan = ch, dwFlags = NativeMethods.KEYEVENTF_UNICODE | NativeMethods.KEYEVENTF_KEYUP }
-                    }
-                }
-            };
-            if (!Send(pair)) return false;
-            Thread.Sleep(4);
+                var (down, up) = (MakeKey(key.Vk, false, key.Scan), MakeKey(key.Vk, true, key.Scan));
+                if (!Send(key.Shift ? [MakeKey(NativeMethods.VK_SHIFT, false), down, up, MakeKey(NativeMethods.VK_SHIFT, true)] : [down, up])) return false;
+                Thread.Sleep(4);
+                continue;
+            }
+
+            if (!Send([MakeCharacter(ch, false), MakeCharacter(ch, true)])) return false;
+            // Without a key of its own it has to be taken in before the next one comes, or some programs mix them up.
+            Thread.Sleep(layout == nint.Zero ? 4 : 15);
         }
         return true;
+    }
+
+    /// <returns>The keyboard of the field that has the cursor, or 0 where characters are better sent without keys.</returns>
+    private static nint LayoutInFront()
+    {
+        var front = NativeMethods.GetForegroundWindow();
+        // A console window says it belongs to the program that runs in it, whose keyboard may be another.
+        var name = new System.Text.StringBuilder(64);
+        if (NativeMethods.GetClassName(front, name, name.Capacity) > 0 && name.ToString() == "ConsoleWindowClass") return nint.Zero;
+        var typing = new NativeMethods.GUITHREADINFO { cbSize = Marshal.SizeOf<NativeMethods.GUITHREADINFO>() };
+        return KeyWriter.LayoutOf(NativeMethods.GetGUIThreadInfo(0, ref typing) && typing.hwndFocus != nint.Zero ? typing.hwndFocus : front);
     }
 
     /// <returns>Null when the clipboard could not be borrowed and nothing was sent.</returns>
@@ -3035,7 +3044,16 @@ public sealed partial class InputExecutor
     private static bool IsModifier(ushort vk) =>
         vk is NativeMethods.VK_CONTROL or NativeMethods.VK_SHIFT or NativeMethods.VK_MENU or NativeMethods.VK_LWIN;
 
-    private static NativeMethods.INPUT MakeKey(ushort vk, bool keyUp) => new()
+    private static NativeMethods.INPUT MakeCharacter(char ch, bool keyUp) => new()
+    {
+        Type = NativeMethods.INPUT_KEYBOARD,
+        U = new NativeMethods.InputUnion
+        {
+            ki = new NativeMethods.KEYBDINPUT { wScan = ch, dwFlags = NativeMethods.KEYEVENTF_UNICODE | (keyUp ? NativeMethods.KEYEVENTF_KEYUP : 0) }
+        }
+    };
+
+    private static NativeMethods.INPUT MakeKey(ushort vk, bool keyUp, ushort scan = 0) => new()
     {
         Type = NativeMethods.INPUT_KEYBOARD,
         U = new NativeMethods.InputUnion
@@ -3043,6 +3061,7 @@ public sealed partial class InputExecutor
             ki = new NativeMethods.KEYBDINPUT
             {
                 wVk = vk,
+                wScan = scan,
                 dwFlags = keyUp ? NativeMethods.KEYEVENTF_KEYUP : 0
             }
         }

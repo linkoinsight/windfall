@@ -138,6 +138,10 @@ public static class WindfallPaths
     // Where the assistant is started, so that it does not take one of the user's own folders for its project.
     public static string WorkDir => Path.Combine(DataDir, "work");
     public static string MemoryPath => Path.Combine(DataDir, "memory.json");
+    public static string JobPath => Path.Combine(DataDir, "job.json");
+
+    /// <summary>Where work in the background puts what it makes. Not among the documents: many keep those in step with the cloud, and there can be thousands of small files.</summary>
+    public static string JobsDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Windfall");
 
     // What Windfall's own browser has saved, such as where the user has signed in there.
     public static string BrowserDir => Path.Combine(DataDir, "browser");

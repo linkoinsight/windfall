@@ -32,12 +32,15 @@ public static class IpcMethods
     public const string MemoryList = "memory_list";
     public const string MemoryRemember = "memory_remember";
     public const string MemoryForget = "memory_forget";
+    public const string Job = "job";
 }
 
+/// <param name="Role">What the assistant that asks is for, when Windfall started it itself.</param>
 public sealed record IpcRequest(
     string Id,
     string Method,
-    JsonNode? Params = null);
+    JsonNode? Params = null,
+    string? Role = null);
 
 public sealed record IpcResponse(
     string Id,

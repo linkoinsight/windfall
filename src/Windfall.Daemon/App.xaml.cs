@@ -80,6 +80,7 @@ public partial class App : Application, ISettingsHost
     private Forms.NotifyIcon _trayIcon = null!;
     private Forms.ToolStripMenuItem _listenItem = null!;
     private Forms.ToolStripMenuItem _wakeItem = null!;
+    private Forms.ToolStripMenuItem _jobItem = null!;
 
     // Stopped by voice: the next thing asked for lifts it.
     private volatile bool _stoppedByVoice;
@@ -188,15 +189,18 @@ public partial class App : Application, ISettingsHost
             EndAfterSilence = TimeSpan.FromSeconds(_config.EndSessionAfterSeconds),
             IsBusy = () => _visualState is AgentVisualState.Thinking or AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode,
             HasAsked = () => _hasAsked,
-            IsDictating = () => _dictation.IsActive
+            IsDictating = () => _dictation.IsActive,
+            Answers = (said, took) => _capsule.Hear(said, took)
         };
         _assistant = new AssistantDesk(
             AssistantDesk.ToolsFile(AppContext.BaseDirectory), WindfallPaths.WorkDir, () => new AssistantChoice(_config.Assistant, _config.AssistantCommand, _config.AssistantModel))
         {
-            MayDo = MayDoAsync,
+            MayDo = (name, step, ct) => MayDoAsync(name, step, ct),
+            MayJudge = () => _safetyMode != SafetyMode.DryRun,
             Doing = what => Say(Face.Working, PlainWords.Short(what, 60)),
             Remarked = text => Remark(PlainWords.Reading(text), aloud: true)
         };
+        SetUpJobs();
 
         _overlay = new OverlayWindow();
         _pointer = new PointerWindow();
@@ -227,6 +231,7 @@ public partial class App : Application, ISettingsHost
         else if (_config.EnableWakeWord) _ = Task.Run(() => _voice.SetWakeWordEnabledAsync(true));
         else if (!_config.Introduced) Introduce();
         _capsule.Say(Face.Rest);
+        GoOnWithJob();
         _updates = new Updates(() => _config.KeepUpToDate);
         if (_updates.IsInstalled) _ = Task.Run(Program.Apps.FollowAsync);
         // The first time takes longer than the others, and somebody will be waiting then.
@@ -271,7 +276,10 @@ public partial class App : Application, ISettingsHost
         _inputGuard.EmergencyStopTriggered += reason =>
         {
             _dictation.Stop();
-            if (!reason.StartsWith(VoiceStop, StringComparison.Ordinal)) _stoppedByVoice = false;
+            var byVoice = reason.StartsWith(VoiceStop, StringComparison.Ordinal);
+            if (!byVoice) _stoppedByVoice = false;
+            if (IsAboutJob(byVoice)) StopJob();
+            Interlocked.Exchange(ref _jobAsks, null)?.Cancel();
             _lastInterruptReason = reason;
             _visualState = AgentVisualState.EmergencyStopped;
             Volatile.Write(ref _work, null);
@@ -289,6 +297,14 @@ public partial class App : Application, ISettingsHost
         };
         _inputGuard.HumanInterruptTriggered += reason =>
         {
+            if (_jobActs)
+            {
+                _screen.TakenBack();
+                _visualState = RestingState;
+                Say(Face.Paused, "The screen is yours again");
+                _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "screen_taken_back", _safetyMode.ToString(), "", "", reason, true));
+                return;
+            }
             _dictation.Stop();
             _lastInterruptReason = reason;
             _visualState = AgentVisualState.Paused;
@@ -507,6 +523,8 @@ public partial class App : Application, ISettingsHost
         // To talk of something else while a quick command asks is a no to it.
         var givesWay = Interlocked.Exchange(ref _quickAsks, null);
         givesWay?.Cancel();
+        var jobGivesWay = Interlocked.Exchange(ref _jobAsks, null);
+        jobGivesWay?.Cancel();
 
         if (_dictation.IsActive)
         {
@@ -601,7 +619,8 @@ public partial class App : Application, ISettingsHost
 
         // 4. The assistant. While it works it is told, and answers or changes what it does. One that can not be told begins again with this, and so does
         // one that waits for the user to answer a question: it hears nothing until then, and to talk of something else is a no.
-        var said = givesWay is null && _visualState == AgentVisualState.AwaitingConfirmation ? Said.NotHeard : await _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world));
+        var said = givesWay is null && jobGivesWay is null && _visualState == AgentVisualState.AwaitingConfirmation
+            ? Said.NotHeard : await _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now)));
         if (said == Said.Overtaken) return;
         if (said == Said.Heard)
         {
@@ -817,7 +836,9 @@ public partial class App : Application, ISettingsHost
             // Few controls to read means that what matters is drawn and not described. Of a private window there is nothing to see.
             var controls = world.ActiveUiTree is { } tree && (tree.Elements.Count > 0 || tree.RanOutOfTime) ? UiTreeFormatter.ToCompactText(tree) : null;
             var picture = world.ActiveWindow is { IsPrivacyExcluded: false } && (Questions.IsAboutLooks(said) || world.ActiveUiTree is not { Elements.Count: >= 6, RanOutOfTime: false }) ? Photograph() : null;
-            return new AssistantRequest(AssistantPrompt.Request(said, world, _memory.FormatCompactPromptHeader(), controls, picture is not null, [.. _macros.ListAll().Select(m => MacroStore.Phrases(m)[0])]) + (more is null ? "" : $"\n\n{more}"), AssistantPrompt.Rules, thought, picture);
+            var request = AssistantPrompt.Request(said, world, _memory.FormatCompactPromptHeader(), controls, picture is not null, [.. _macros.ListAll().Select(m => MacroStore.Phrases(m)[0])],
+                AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now));
+            return new AssistantRequest(request + (more is null ? "" : $"\n\n{more}"), AssistantPrompt.Rules, thought, picture, EarlierTalk());
         }
 
         void Log(string what, bool well, string came) => _audit.Log(new AuditEntry(
@@ -828,6 +849,7 @@ public partial class App : Application, ISettingsHost
             var (name, reply) = await _assistant.AskAsync(Make);
             timing.Complete("answered", true, assistant: name);
             Log("assistant_answered", true, $"{name}, {thought}{(reply.Acted ? ", acted" : "")}");
+            Remember(said, reply.Text.Length > 0 ? reply.Text : _lastDone?.What ?? "");
             // Something else has been asked since, and that is what the screen is for now.
             if (Interlocked.CompareExchange(ref _work, null, work) != work) return;
             Show(name, said, reply, rescue);
@@ -907,7 +929,8 @@ public partial class App : Application, ISettingsHost
     }
 
     /// <summary>Windfall's own tools ask for themselves, step by step. Anything else the assistant wants to do is asked about here, in full.</summary>
-    private async Task<bool> MayDoAsync(string name, OutsideStep step, CancellationToken ct)
+    /// <param name="forJob">True for the work in the background.</param>
+    private async Task<bool> MayDoAsync(string name, OutsideStep step, CancellationToken ct, bool forJob = false)
     {
         bool Log(bool yes, string how)
         {
@@ -917,30 +940,37 @@ public partial class App : Application, ISettingsHost
 
         if (_safetyMode == SafetyMode.DryRun) return Log(false, "does nothing in this mode");
         if (step.Kind == "think") return true;
-        // Looking things up changes nothing, and the user has chosen to be asked only about what does.
-        if (_safetyMode == SafetyMode.FullLive && step.Kind is "read" or "search" or "fetch") return Log(true, "not asked about in this mode");
+        // Looking things up changes nothing. An address the assistant has thought of itself can tell somebody something, so that is asked about unless the user has chosen
+        // to be asked only about what is serious. What its own judge would not let through is always asked about.
+        if (!step.IsDoubted && (step.Kind is "read" or "search" || (_safetyMode == SafetyMode.FullLive && step.Kind == "fetch"))) return Log(true, "only looks something up");
 
-        var yes = await AskAloneAsync(PlainWords.Ask(name, step, _spokenLanguage), AgentVisualState.Thinking, ct);
+        var question = PlainWords.Ask(name, step, _spokenLanguage);
+        var yes = forJob ? await AskForJobAsync(question, ct) : await AskAloneAsync(question, AgentVisualState.Thinking, ct);
         return Log(yes, yes ? "the user said yes" : "no yes");
     }
 
     /// <summary>Asks about something that is done elsewhere than on the screen, while nothing moves there.</summary>
-    /// <param name="after">What goes on again when it has been answered.</param>
-    private async Task<bool> AskAloneAsync(Question question, AgentVisualState after, CancellationToken ct)
+    /// <param name="after">What goes on again when it has been answered. Null for the work in the background, which has nothing to do with what goes on here.</param>
+    private async Task<bool> AskAloneAsync(Question question, AgentVisualState? after, CancellationToken ct)
     {
         var yes = await _executor.AskAloneAsync(async () =>
         {
             _visualState = AgentVisualState.AwaitingConfirmation;
             try { return await AskOnScreenAsync(question, ct); }
-            finally { if (_visualState == AgentVisualState.AwaitingConfirmation) _visualState = after; }
+            finally { if (_visualState == AgentVisualState.AwaitingConfirmation) _visualState = after ?? (_assistant.IsBusy ? AgentVisualState.Thinking : RestingState); }
         }, ct);
-        if (!yes && !ct.IsCancellationRequested) _saidNo = true;
+        if (!yes && after is not null && !ct.IsCancellationRequested) _saidNo = true;
         return yes;
     }
 
-    /// <summary>Asks on the screen and waits for a click. What has been stopped already is not asked about.</summary>
+    // What to say instead of pressing the button, when Windfall can hear it.
+    private string? SayYes => YesOrNo.Yes(_spokenLanguage) is var yes && _voice.IsSessionActive ? yes : _voice.IsWakeWordEnabled && _voice.IsHearing ? $"{_config.WakePhrase}, {yes}" : null;
+
+    /// <summary>Asks on the screen and waits for the answer. What has been stopped already is not asked about.</summary>
     private async Task<bool> AskOnScreenAsync(Question question, CancellationToken ct)
     {
+        // Something the work in the background does on the screen while the user is away. It can wait for them.
+        if (_forJob.Value) await SomeoneAsync(ct);
         // Known before it can be seen, so that what is said in between is not missed.
         var quick = _quick.Value;
         if (quick is not null) Volatile.Write(ref _quickAsks, quick);
@@ -948,7 +978,7 @@ public partial class App : Application, ISettingsHost
         {
             var answer = await Dispatcher.InvokeAsync(() => ct.IsCancellationRequested || _inputGuard.IsEmergencyStopped
                 ? (Asked: false, Task: Task.FromResult(false))
-                : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page, question.Cancel, question.CancelIn)));
+                : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page, question.Cancel, question.CancelIn, SayYes)));
             if (!answer.Asked) return false;
             using var _ = ct.Register(() => Dispatcher.BeginInvoke(() => _capsule.Deny(answer.Task)));
             using var waiting = _timings.MeasureWaitingForUser();
@@ -1005,12 +1035,13 @@ public partial class App : Application, ISettingsHost
 
     private async Task<WebResult> WorkBesideAsync(WebRequest request, string? workspace, CancellationToken gone)
     {
-        var stopping = _assistant.Stopping;
+        var forJob = _forJob.Value;
+        var stopping = forJob ? _jobs.Stopping : _assistant.Stopping;
         var what = string.IsNullOrWhiteSpace(request.Label) ? "Working in the background" : PlainWords.Short(request.Label, 60);
         // One at a time is worked on, and a second one that has to wait does not change what is said about the first.
         var isFirst = Interlocked.Increment(ref _besideNow) == 1;
         using var either = CancellationTokenSource.CreateLinkedTokenSource(gone, stopping, _halt.Token);
-        if (isFirst && !_inputGuard.IsEmergencyStopped)
+        if (isFirst && !_inputGuard.IsEmergencyStopped && !(forJob && _assistant.IsBusy))
         {
             _besideWhat = what;
             _visualState = AgentVisualState.Acting;
@@ -1024,13 +1055,13 @@ public partial class App : Application, ISettingsHost
             else if (_assistant.IsBusy)
             {
                 // Pages that were only looked at are no news. What was found there is told by the assistant.
-                if (result is { Changed: true }) _lastDone = (result.Succeeded ? what : "That could not be done on the page", result.Succeeded);
+                if (!forJob && result is { Changed: true }) _lastDone = (result.Succeeded ? what : "That could not be done on the page", result.Succeeded);
                 if (_visualState == AgentVisualState.Acting) _visualState = AgentVisualState.Thinking;
             }
             else if (!stopping.IsCancellationRequested && !_inputGuard.IsEmergencyStopped)
             {
                 _visualState = RestingState;
-                _voice.KeepAwake();
+                if (!forJob) _voice.KeepAwake();
                 // An app that uses Windfall looks at one page after the other, and thinks in between. That is one piece of work to whoever sees it.
                 // After a no, or when it could not be done, there is nothing more to see. While the user signs in, it goes on saying so.
                 var goesOn = result is { Succeeded: true } && !gone.IsCancellationRequested;
@@ -1168,7 +1199,8 @@ public partial class App : Application, ISettingsHost
             _listenItem,
             _wakeItem,
             new Forms.ToolStripSeparator(),
-            new Forms.ToolStripMenuItem("Start over with the assistant", null, (_, _) => { _assistant.StartOver(); Say(Face.Done, "The next thing you ask starts afresh"); }),
+            _jobItem = new Forms.ToolStripMenuItem("", null, (_, _) => OnJobItem()),
+            new Forms.ToolStripMenuItem("Start over with the assistant", null, (_, _) => { _assistant.StartOver(); lock (_talk) _talk.Clear(); Say(Face.Done, "The next thing you ask starts afresh"); }),
             new Forms.ToolStripMenuItem("Settings…", null, (_, _) => OpenSettings()),
             new Forms.ToolStripSeparator(),
             new Forms.ToolStripMenuItem("Quit Windfall", null, (_, _) => Shutdown(0))
@@ -1188,14 +1220,20 @@ public partial class App : Application, ISettingsHost
         _listenItem.ShortcutKeyDisplayString = TalkKeysText;
         _wakeItem.Text = $"Wake when I say “{_config.WakePhrase}”";
         _wakeItem.Checked = wakes;
-        var state = _voice.IsSessionActive ? "Listening" : wakes ? $"Say “{_config.WakePhrase}”" : "Microphone off";
+        var job = _jobs.Latest is { } last && (_jobs.IsWorking || DateTimeOffset.Now - last.Ended < TimeSpan.FromHours(24)) ? last : null;
+        _jobItem.Visible = job is not null;
+        _jobItem.Text = job is null ? "" : $"{(_jobs.IsWorking ? "Stop" : "Open")} “{job.Title}”";
+        var state = _jobs.IsWorking ? $"Working on “{job!.Title}”" : _voice.IsSessionActive ? "Listening" : wakes ? $"Say “{_config.WakePhrase}”" : "Microphone off";
         // Windows allows 127 characters here.
         _trayIcon.Text = PlainWords.Short($"Windfall. {state}", 120);
     }
 
     private async Task<IpcResponse> HandleIpcRequestAsync(IpcRequest req, CancellationToken ct)
     {
-        using var ipcTiming = _timings.TrackIpc(req.Method);
+        // Work in the background is no part of what the user has asked for just now, and neither is the time it takes.
+        var forJob = _forJob.Value = req.Role == nameof(AssistantRole.Work);
+        if (forJob && await MayNotAsync(req.Method, ct) is { } mayNot) return new IpcResponse(req.Id, false, null, mayNot);
+        using var ipcTiming = forJob ? null : _timings.TrackIpc(req.Method);
         using var inUse = req.Method is IpcMethods.ActBatch or IpcMethods.Inspect or IpcMethods.Screenshot or IpcMethods.MacroRun ? _worldModel.InUse() : null;
         try
         {
@@ -1250,6 +1288,12 @@ public partial class App : Application, ISettingsHost
                         return new IpcResponse(req.Id, false, null, "ActionBatchRequest requires at least one step.");
 
                     var cfg = ConfigLoader.LoadEffective(breq.WorkspacePath);
+                    if (forJob)
+                    {
+                        var done = await ActForJobAsync(breq with { ExpectedWindow = null }, cfg, ct);
+                        _ = Task.Run(() => _worldModel.ForceRefreshNow(inBackground: true));
+                        return new IpcResponse(req.Id, true, IpcSerializer.ToNode(done));
+                    }
                     var asked = _askedIn;
                     _askedIn = null;
                     breq = breq with { ExpectedWindow = asked is { } a && Environment.TickCount64 - a.AtMs < 45_000 ? a.Window : null };
@@ -1405,13 +1449,11 @@ public partial class App : Application, ISettingsHost
                     var argsDict = IpcSerializer.FromNode<Dictionary<string, string>>(req.Params?["args"]);
                     var boundSteps = MacroStore.BindParameters(macro, argsDict);
                     var cfg = ConfigLoader.LoadEffective(ws);
+                    var steps = new ActionBatchRequest(boundSteps, IntentSummary: MacroStore.Phrases(macro)[0], WorkspacePath: ws, PatienceMs: MacroStore.PatienceMs);
+                    if (forJob) return new IpcResponse(req.Id, true, IpcSerializer.ToNode(await ActForJobAsync(steps, cfg, ct)));
                     var stopping = _assistant.Stopping;
                     using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, stopping);
-                    var res = await _executor.ExecuteBatchAsync(
-                        new ActionBatchRequest(boundSteps, IntentSummary: MacroStore.Phrases(macro)[0], WorkspacePath: ws, PatienceMs: MacroStore.PatienceMs),
-                        _safetyMode,
-                        cfg,
-                        either.Token);
+                    var res = await _executor.ExecuteBatchAsync(steps, _safetyMode, cfg, either.Token);
                     Came(res, MacroStore.Phrases(macro)[0], stopping, ct);
                     return new IpcResponse(req.Id, true, IpcSerializer.ToNode(res));
                 }
@@ -1459,6 +1501,9 @@ public partial class App : Application, ISettingsHost
                     var removed = _memory.ForgetFact(key);
                     return new IpcResponse(req.Id, true, new JsonObject { ["removed"] = removed });
                 }
+
+                case IpcMethods.Job:
+                    return await HandJobAsync(req);
 
                 default:
                     return new IpcResponse(req.Id, false, null, $"Unknown method '{req.Method}'.");
@@ -1558,6 +1603,7 @@ public partial class App : Application, ISettingsHost
         SystemEvents.UserPreferenceChanged -= OnLooksChanged;
         _updates?.Dispose();
         _assistant?.Dispose();
+        _jobs?.Dispose();
         _pipeServer?.Dispose();
         _timings?.Dispose();
         // It goes when Windfall goes in any case. Given a moment, it saves what the user has signed in to.

@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Windfall.Core.Languages;
 using Windfall.Core.Models;
 using Windfall.Native.Uia;
 using Windfall.Native.Win32;
@@ -25,8 +26,8 @@ public enum Face { Rest, Listening, Hearing, Working, Done, Notice, Trouble, Pau
 
 /// <summary>
 /// Everything Windfall has to say, in one place: a capsule that is there while something goes on and gone when nothing does. It grows
-/// into an answer or a question and back. A question is answered by a click and nothing else: the window never takes the keyboard, so
-/// an Enter the user was typing, or one Windfall sends itself, cannot answer it.
+/// into an answer or a question and back. A question is answered by a click, or by saying yes or no when nothing serious can come of it. The window never takes the
+/// keyboard, so an Enter the user was typing, or one Windfall sends itself, cannot answer it.
 /// </summary>
 public partial class CapsuleWindow : Window
 {
@@ -39,7 +40,7 @@ public partial class CapsuleWindow : Window
     private readonly DispatcherTimer _later = new();
     private readonly DispatcherTimer _asking = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private (Face Face, string Text) _behind = (Face.Rest, "");
-    private (string? Title, string Body, TimeSpan AtLeast)? _unread;
+    private (string? Title, string Body, TimeSpan AtLeast, (string Label, Action Do)? Help)? _unread;
     // What is said while the work goes on stays below what is being done until it has been read, whatever is done meanwhile.
     private string _remark = "", _remarkOn = "";
     private readonly DispatcherTimer _remarked = new();
@@ -49,7 +50,10 @@ public partial class CapsuleWindow : Window
     private string _cancelIn = "Cancels itself in {0} s";
     private string? _code;
     private bool _serious;
+    private string? _aloud;
     private TaskCompletionSource<bool>? _question;
+    // The open question and what its button says, for the thread that hears the user.
+    private volatile Tuple<Task<bool>, string>? _open;
     private DateTime _askedAt, _opened;
     private string _reason = "";
     private Point? _spot;
@@ -226,26 +230,29 @@ public partial class CapsuleWindow : Window
 
     private static TimeSpan ReadingTime(string text) => TimeSpan.FromSeconds(Math.Min(60, 4 + text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length * 0.3));
 
-    public void Answer(string? title, string body, TimeSpan atLeast)
+    /// <param name="help">A button for what can be done with it, such as opening what it is about.</param>
+    public void Answer(string? title, string body, TimeSpan atLeast, (string Label, Action Do)? help = null)
     {
         if (IsStopped?.Invoke() == true) return;
         ForgetRemark();
-        if (_question is not null) { _unread = (title, body, atLeast); return; }
+        if (_question is not null) { _unread = (title, body, atLeast, help); return; }
+        _help = help;
         Draw(Face.Answer, string.IsNullOrWhiteSpace(title) ? "Windfall" : title.Trim(), body.Trim());
         StayFor(TimeSpan.FromSeconds(Math.Min(60, Math.Max(ReadingTime(body).TotalSeconds, atLeast.TotalSeconds))));
     }
 
-    /// <summary>Asks, and waits for a click. Esc, a minute without an answer, or a newer question is a no.</summary>
+    /// <summary>Asks, and waits for an answer. Esc, a minute without one, or a newer question is a no.</summary>
     /// <param name="yes">What the button that goes ahead says, which is what it does.</param>
     /// <param name="serious">True when it cannot be undone or costs money.</param>
     /// <param name="code">A command, a file or an address, shown exactly as it is.</param>
     /// <param name="about">The page in the background that it is about, which then has to be seen.</param>
-    public Task<bool> AskAsync(string question, string reason, string yes = "Go ahead", bool serious = false, string? code = null, WebView? about = null, string cancel = "Cancel", string? cancelIn = null)
+    /// <param name="aloud">What the user can say instead of pressing the button, when they can be heard. What is serious always takes a click.</param>
+    public Task<bool> AskAsync(string question, string reason, string yes = "Go ahead", bool serious = false, string? code = null, WebView? about = null, string cancel = "Cancel", string? cancelIn = null, string? aloud = null)
     {
         // Stopped is stopped, and "Resume" stays where it is.
         if (IsStopped?.Invoke() == true) return Task.FromResult(false);
         // An answer the question comes in the way of is shown again afterwards.
-        var unread = Face == Face.Answer ? (TextNow, BodyText, TimeSpan.Zero) : _unread;
+        var unread = Face == Face.Answer ? (TextNow, BodyText, TimeSpan.Zero, _help) : _unread;
         _unread = null;
         Deny();
         _unread = unread;
@@ -253,6 +260,8 @@ public partial class CapsuleWindow : Window
         _question = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         StandBack();
         (_reason, _yes, _cancel, _cancelIn, _serious, _code, _about) = (reason, yes, string.IsNullOrWhiteSpace(cancel) ? "Cancel" : cancel, string.IsNullOrWhiteSpace(cancelIn) ? "Cancels itself in {0} s" : cancelIn, serious, code, about);
+        _aloud = serious ? null : aloud;
+        _open = Tuple.Create(_question.Task, yes);
         _ending = null;
         _askedAt = _opened = DateTime.UtcNow;
         _later.Stop();
@@ -366,6 +375,24 @@ public partial class CapsuleWindow : Window
         return picture;
     }
 
+    /// <summary>Whether what the user said is an answer to the open question. Can be called from any thread.</summary>
+    /// <param name="took">How long it took to say. What was begun before the question could be read is not about it.</param>
+    public bool Hear(string said, TimeSpan took)
+    {
+        if (_open is not (var question, var button) || YesOrNo.Read(said, button) is not { } yes) return false;
+        // That somebody has finished talking is only known a moment later.
+        var begun = DateTime.UtcNow - took - TimeSpan.FromMilliseconds(400);
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_question?.Task != question) return;
+            if (!yes) Reply(false);
+            else if (!_serious && Second.IsEnabled && begun > _askedAt) Reply(true);
+            // It was heard, and this one takes a click: the button says so.
+            else Second.BeginAnimation(OpacityProperty, new DoubleAnimation(0.3, 1, TimeSpan.FromMilliseconds(260)) { RepeatBehavior = new RepeatBehavior(3), FillBehavior = FillBehavior.Stop });
+        });
+        return true;
+    }
+
     /// <summary>Closes the question with a no. Safe to call at any time.</summary>
     public void Deny() => Reply(false);
 
@@ -375,7 +402,7 @@ public partial class CapsuleWindow : Window
     private void Reply(bool yes)
     {
         if (_question is not { } question) return;
-        (_question, _about, _places) = (null, null, null);
+        (_question, _about, _places, _open) = (null, null, null, null);
         _asking.Stop();
         question.TrySetResult(yes);
         var (face, text) = _behind;
@@ -386,7 +413,7 @@ public partial class CapsuleWindow : Window
         if (_unread is not { } unread) return;
         _unread = null;
         // After a yes there is work going on, and its Stop button matters more.
-        if (!yes && face is not (Face.Stopped or Face.Paused)) Answer(unread.Title, unread.Body, unread.AtLeast);
+        if (!yes && face is not (Face.Stopped or Face.Paused)) Answer(unread.Title, unread.Body, unread.AtLeast, unread.Help);
     }
 
     private enum Part { None, Card, No, Yes }
@@ -549,7 +576,7 @@ public partial class CapsuleWindow : Window
         Trail.ToolTip = face == Face.Working ? "Stop" : "Close";
         AutomationProperties.SetName(Trail, face == Face.Working ? "Stop" : "Close");
 
-        (First.Content, Second.Content) = face switch { Face.Question => (_cancel, (object?)_yes), Face.Answer => ("Copy", null), Face.Stopped => (null, "Resume"), Face.Trouble or Face.Done => (null, _help?.Label), _ => (null, null) };
+        (First.Content, Second.Content) = face switch { Face.Question => (_cancel, (object?)_yes), Face.Answer => ("Copy", _help?.Label), Face.Stopped => (null, "Resume"), Face.Trouble or Face.Done => (null, _help?.Label), _ => (null, null) };
         First.Visibility = First.Content is null ? Visibility.Collapsed : Visibility.Visible;
         Second.Visibility = Second.Content is null ? Visibility.Collapsed : Visibility.Visible;
         Answers.Visibility = First.Content is null && Second.Content is null ? Visibility.Collapsed : Visibility.Visible;
@@ -625,6 +652,13 @@ public partial class CapsuleWindow : Window
             box.SetResourceReference(Border.BackgroundProperty, "Wash");
             box.SetResourceReference(Border.BorderBrushProperty, "Line");
             Body.Children.Add(box);
+        }
+        if (Face == Face.Question && _aloud is { } aloud)
+        {
+            var microphone = new Run("\uE720") { FontFamily = new System.Windows.Media.FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 12 };
+            var line = new TextBlock { FontSize = 13, LineHeight = 19, Margin = new Thickness(0, 9, 8, 0), Inlines = { microphone, new Run($"  “{aloud}”") } };
+            line.SetResourceReference(TextBlock.ForegroundProperty, "Soft");
+            Body.Children.Add(line);
         }
         if (ending is not null) Add(ending, "Soft");
 
@@ -845,7 +879,7 @@ public partial class CapsuleWindow : Window
     private void OnSecond(object sender, RoutedEventArgs e)
     {
         if (Face == Face.Question) Reply(true);
-        else if (CanBeHelped(Face) && _help is { } help) { Dismiss(); help.Do(); }
+        else if ((CanBeHelped(Face) || Face == Face.Answer) && _help is { } help) { Dismiss(); help.Do(); }
         else ResumeClicked?.Invoke();
     }
 }

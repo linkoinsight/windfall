@@ -1,7 +1,9 @@
+using Windfall.Core.Ipc;
 using Windfall.Mcp;
 
-var pipeClient = new WindfallPipeClient();
-var server = new McpStdioServer(pipeClient);
+var role = Environment.GetEnvironmentVariable(WindfallTools.RoleVariable);
+var pipeClient = new WindfallPipeClient(role: role);
+var server = new McpStdioServer(pipeClient, role);
 using var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) =>
 {

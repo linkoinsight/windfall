@@ -86,6 +86,7 @@ public static class NativeMethods
     public const ushort VK_TAB = 0x09;
     public const ushort VK_RETURN = 0x0D;
     public const ushort VK_SHIFT = 0x10;
+    public const ushort VK_CAPITAL = 0x14;
     public const ushort VK_CONTROL = 0x11;
     public const ushort VK_MENU = 0x12; // Alt
     public const ushort VK_ESCAPE = 0x1B;
@@ -477,6 +478,23 @@ public static class NativeMethods
 
     [DllImport("user32.dll")]
     public static extern short GetAsyncKeyState(int vKey);
+
+    [DllImport("user32.dll")]
+    public static extern short GetKeyState(int vKey);
+
+    [DllImport("user32.dll")]
+    public static extern nint GetKeyboardLayout(uint idThread);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "VkKeyScanExW")]
+    public static extern short VkKeyScanEx(char ch, nint dwhkl);
+
+    public const uint MAPVK_VK_TO_VSC = 0;
+
+    [DllImport("user32.dll", EntryPoint = "MapVirtualKeyExW")]
+    public static extern uint MapVirtualKeyEx(uint uCode, uint uMapType, nint dwhkl);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int ToUnicodeEx(uint wVirtKey, uint wScanCode, byte[] lpKeyState, [Out] char[] pwszBuff, int cchBuff, uint wFlags, nint dwhkl);
 
     [DllImport("user32.dll", SetLastError = true)]
     public static extern nint SetWindowsHookEx(int idHook, LowLevelHookProc lpfn, nint hMod, uint dwThreadId);

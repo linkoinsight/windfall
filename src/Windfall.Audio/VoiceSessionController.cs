@@ -85,6 +85,9 @@ public sealed class VoiceSessionController : IDisposable
     /// <summary>Tells whether the last thing Windfall said was a question, so that "no thanks" and "that's all" can be the answer to it.</summary>
     public Func<bool>? HasAsked { get; set; }
 
+    /// <summary>Whether what was said, and how long it took to say, answers a question that is on the screen. Then there is nothing more to do with it.</summary>
+    public Func<string, TimeSpan, bool>? Answers { get; set; }
+
     /// <summary>True while continuous offline voice typing is active: everything spoken is passed through verbatim until a stop phrase is heard.</summary>
     public Func<bool>? IsDictating { get; set; }
 
@@ -614,6 +617,7 @@ public sealed class VoiceSessionController : IDisposable
         }
 
         if (IsLocalStopWord(said)) { Stop(text); return; }
+        if (Answers?.Invoke(said, duration) == true) return;
         if (IsHideCommand(said) || (addressed && NamedHide.Contains(Letters.Fold(Letters.Plain(said))))) { HideUiRequested?.Invoke(); return; }
         var isSleep = IsSleepCommand(said) || (addressed && NamedSleep.Contains(Letters.Fold(Letters.Plain(said))));
         if (IsGoodbye(isSleep ? Goodbye.Farewell : Read(said), said, woken || addressed, duration)) return;

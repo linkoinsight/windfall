@@ -14,7 +14,11 @@ public enum Thought { Quick, Thorough }
 /// <param name="Text">What the user said and what is on the screen.</param>
 /// <param name="Rules">What the assistant has to know before the first request of a conversation.</param>
 /// <param name="Picture">The window as a JPEG picture, when the question is about how something looks.</param>
-public sealed record AssistantRequest(string Text, string Rules, Thought Thought, byte[]? Picture = null);
+/// <param name="Earlier">What was said in the conversation before this one. Told only when a new one begins.</param>
+public sealed record AssistantRequest(string Text, string Rules, Thought Thought, byte[]? Picture = null, string? Earlier = null);
+
+/// <summary>What an assistant is wanted for: to talk with and do what is asked at once, or to do a piece of work that takes its time.</summary>
+public enum AssistantRole { Talk, Work }
 
 /// <param name="Text">What the assistant wrote last, after everything it did.</param>
 /// <param name="Acted">True when it used Windfall's tools to do something.</param>
@@ -23,7 +27,8 @@ public sealed record AssistantReply(string Text, bool Acted, bool ShowedAnswer);
 
 /// <summary>Something the assistant wants to do by other means than Windfall's own tools.</summary>
 /// <param name="What">The command, file or address, in full.</param>
-public sealed record OutsideStep(string Kind, string What);
+/// <param name="IsDoubted">A judge of the assistant's own has looked at it and would not let it through.</param>
+public sealed record OutsideStep(string Kind, string What, bool IsDoubted = false);
 
 public sealed record AssistantModel(string Id, string Name);
 
@@ -59,8 +64,11 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private readonly string _toolsFile, _folder, _version;
     private readonly string? _model;
     private readonly int _requestsPerConversation;
+    private readonly AssistantRole _role;
     private readonly Func<Assistant, string, Line> _start;
     private readonly TimeSpan _silence;
+    // It has a judge of its own look at each step, so that what it asks about is what that one would not let through.
+    private volatile bool _isJudged;
     private readonly SemaphoreSlim _one = new(1, 1);
 
     // The program, and whether there may be one. Somebody can let go of this while it is being started.
@@ -85,10 +93,11 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     /// <param name="folder">The folder the assistant works in. Not one with the user's own files.</param>
     /// <param name="model">The model the user has chosen, or null to let Windfall choose.</param>
     /// <param name="silence">How long it may be quiet in the middle of a request before it is given up.</param>
-    public AssistantClient(Assistant assistant, string toolsFile, string folder, string? model = null, int requestsPerConversation = 25, Func<Assistant, string, Line>? start = null, TimeSpan? silence = null)
+    public AssistantClient(Assistant assistant, string toolsFile, string folder, string? model = null, int requestsPerConversation = 25, Func<Assistant, string, Line>? start = null, TimeSpan? silence = null,
+        AssistantRole role = AssistantRole.Talk)
     {
         _silence = silence ?? TimeSpan.FromMinutes(10);
-        (_assistant, _toolsFile, _folder, _model, _start) = (assistant, toolsFile, folder, model, start ?? Start);
+        (_assistant, _toolsFile, _folder, _model, _start, _role) = (assistant, toolsFile, folder, model, start ?? Start, role);
         _requestsPerConversation = Math.Max(1, requestsPerConversation);
         _version = typeof(AssistantClient).Assembly.GetName().Version?.ToString(3) ?? "0";
     }
@@ -99,6 +108,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
     /// <summary>Asked before the assistant does something by itself, such as running a command. Windfall's own tools have their own questions.</summary>
     public Func<OutsideStep, CancellationToken, Task<bool>>? MayDo { get; set; }
+
+    /// <summary>Whether it may judge by itself what is safe, for those that can, and ask only about the rest. Otherwise it asks about everything.</summary>
+    public Func<bool>? MayJudge { get; set; }
 
     /// <summary>What the assistant is doing by itself just now, in its own words.</summary>
     public event Action<string>? Doing;
@@ -174,7 +186,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         await MakeItAskAsync(connection, ct);
         await SetThoughtAsync(connection, request.Thought, ct);
 
-        var content = new JsonArray { Text(_asked == 0 && !_knowsTheRules ? $"{request.Rules}{(_hearsMeanwhile ? AssistantPrompt.WhileAtWork : "")}\n\n{request.Text}" : request.Text) };
+        var said = _asked == 0 && request.Earlier is { Length: > 0 } earlier ? $"{request.Text}\n\n{earlier}" : request.Text;
+        var content = new JsonArray { Text(_asked == 0 && !_knowsTheRules ? $"{request.Rules}{(_hearsMeanwhile ? AssistantPrompt.WhileAtWork : "")}\n\n{said}" : said) };
         if (request.Picture is { } picture && _seesPictures)
             content.Add(new JsonObject { ["type"] = "image", ["mimeType"] = "image/jpeg", ["data"] = Convert.ToBase64String(picture) });
 
@@ -300,11 +313,16 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         var wanted = new JsonObject
         {
             ["cwd"] = _folder,
-            ["mcpServers"] = new JsonArray(new JsonObject { ["name"] = "windfall", ["command"] = _toolsFile, ["args"] = new JsonArray(), ["env"] = new JsonArray() })
+            ["mcpServers"] = new JsonArray(new JsonObject
+            {
+                ["name"] = "windfall", ["command"] = _toolsFile, ["args"] = new JsonArray(), ["env"] = new JsonArray(new JsonObject { ["name"] = WindfallTools.RoleVariable, ["value"] = _role.ToString() })
+            })
         };
-        // Told this way, the rules take the place of its own for writing code, and stay when a long conversation is made shorter.
-        if (_takesRules) wanted["systemPrompt"] = new JsonObject { ["mode"] = "override", ["content"] = new JsonArray(Text(AssistantPrompt.Rules + (_hearsMeanwhile ? AssistantPrompt.WhileAtWork : ""))) };
-        if (_assistant.Afresh is { } afresh && !_withTheirSettings) wanted["_meta"] = JsonNode.Parse(afresh);
+        // Told this way, the rules take the place of its own for writing code, and stay when a long conversation is made shorter. For work that takes its time its own are good, and Windfall's are added.
+        if (_takesRules) wanted["systemPrompt"] = _role == AssistantRole.Work
+            ? new JsonObject { ["mode"] = "append", ["content"] = new JsonArray(Text(AssistantPrompt.WorkRules)) }
+            : new JsonObject { ["mode"] = "override", ["content"] = new JsonArray(Text(AssistantPrompt.Rules + (_hearsMeanwhile ? AssistantPrompt.WhileAtWork : ""))) };
+        if ((_role == AssistantRole.Work ? _assistant.AfreshForWork : _assistant.Afresh) is { } afresh && !_withTheirSettings) wanted["_meta"] = JsonNode.Parse(afresh);
         var opened = await connection.CallAsync("session/new", wanted, ct).WaitAsync(TimeSpan.FromSeconds(45), ct);
         var conversation = opened.At("sessionId").Text() ?? throw new IOException("It did not open a conversation.");
         (_asked, _knowsTheRules) = (0, _takesRules);
@@ -328,13 +346,15 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     /// <summary>
     /// Many have been told to go on without asking, for work with code where that is safe. It is not when what they read on the screen is somebody else's words.
     /// Looked at before every request, since they can change it themselves. One that offers it and does not do it is not used. One that has no such thing follows
-    /// its own settings.
+    /// its own settings. One that has a second model judge each step, and asks when that says no, may do so: the user was asked about every harmless command otherwise.
     /// </summary>
     private async Task MakeItAskAsync(AcpConnection connection, CancellationToken ct)
     {
         var option = Option("mode");
         var offered = option is not null ? [.. Values(option).Select(v => v.Id)] : (_modes?["availableModes"] as JsonArray ?? []).Select(m => m.At("id").Text()).ToArray();
-        if (AsksFirst.FirstOrDefault(m => offered.Contains(m)) is not { } mode || (option is not null ? option["currentValue"] : _modes?["currentModeId"]).Text() == mode) return;
+        var judges = _assistant.Judges is { } own && offered.Contains(own) && MayJudge?.Invoke() == true ? own : null;
+        _isJudged = judges is not null;
+        if ((judges ?? AsksFirst.FirstOrDefault(m => offered.Contains(m))) is not { } mode || (option is not null ? option["currentValue"] : _modes?["currentModeId"]).Text() == mode) return;
         try
         {
             if (option?["id"].Text() is { } id)
@@ -434,7 +454,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         if (!allowed && MayDo is { } ask)
         {
             turn.IsAsking = true;
-            try { allowed = await ask(step.Outside(), turn.Stopped); }
+            try { allowed = await ask(step.Outside() with { IsDoubted = _isJudged }, turn.Stopped); }
             catch (OperationCanceledException) { return Outcome(null); }
             finally { turn.IsAsking = false; }
         }

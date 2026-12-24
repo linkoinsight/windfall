@@ -13,7 +13,7 @@ using Xunit;
 namespace Windfall.Tests;
 
 /// <summary>Windfall's side of the conversation, held with an assistant that says what the test wants it to say.</summary>
-public sealed class AssistantTests : IDisposable
+public sealed partial class AssistantTests : IDisposable
 {
     private static readonly Assistant Someone = new("antigravity", "Antigravity", "agy.exe", ["acp"]);
     private readonly string _folder = Directory.CreateTempSubdirectory("windfall-assistant").FullName;
@@ -340,7 +340,14 @@ public sealed class AssistantTests : IDisposable
         File.WriteAllText(settings, """{"permissions":{"allow":["Bash(*)"],"deny":["Read(**/.env)","WebFetch"],"defaultMode":"auto"},"hooks":{"Stop":[]}}""");
         var options = JsonNode.Parse(AssistantCatalog.ClaudeAfresh(settings))!["claudeCode"]!["options"]!.AsObject();
         Assert.Equal(["Read(**/.env)", "WebFetch"], options["disallowedTools"]!.AsArray().Select(r => r!.ToString()));
-        Assert.Equal(["disallowedTools", "settingSources", "strictMcpConfig", "tools"], options.Select(o => o.Key).Order());
+        Assert.Equal(["allowedTools", "disallowedTools", "settings", "settingSources", "strictMcpConfig", "tools"], options.Select(o => o.Key).Order(StringComparer.OrdinalIgnoreCase));
+        // What they have allowed elsewhere is not allowed here. Windfall's own tools are judged by Windfall.
+        Assert.Equal("mcp__windfall", Assert.Single(options["allowedTools"]!.AsArray())!.ToString());
+        Assert.Equal(["autoMode"], options["settings"]!.AsObject().Select(o => o.Key));
+        // Work that takes its time has every tool there is, and the same is forbidden there.
+        var forWork = JsonNode.Parse(AssistantCatalog.ClaudeAfresh(settings, forWork: true))!["claudeCode"]!["options"]!.AsObject();
+        Assert.False(forWork.ContainsKey("tools"));
+        Assert.Equal(options["disallowedTools"]!.ToJsonString(), forWork["disallowedTools"]!.ToJsonString());
         File.WriteAllText(settings, "{ not json");
         Assert.DoesNotContain("disallowedTools", AssistantCatalog.ClaudeAfresh(settings));
     }
