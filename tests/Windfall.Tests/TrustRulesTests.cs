@@ -656,13 +656,22 @@ public sealed class TrustRulesTests
 
     [Theory]
     [InlineData("File name:", "File name", true)]
-    [InlineData("Print…", "print", true)]
-    [InlineData("Print...", "Print…", true)]
+    [InlineData("Print…", "Print", false)]
+    [InlineData("Print...", "Print", false)]
     [InlineData("Nom du fichier :", "Nom du fichier", true)]
-    [InlineData("...", "…", false)]
+    [InlineData(":", "：", false)]
     [InlineData("Save as…", "Save", false)]
     [InlineData("Send feedback", "Send", false)]
-    public void AColonOrDotsAfterAName_AreNotPartOfIt(string name, string wanted, bool isCalled) => Assert.Equal(isCalled, LocalIntentRouter.IsCalled(name, wanted));
+    public void AColonAfterAName_IsNotPartOfIt(string name, string wanted, bool isCalled) => Assert.Equal(isCalled, LocalIntentRouter.IsCalled(name, wanted));
+
+    [Fact]
+    public void TheWholeName_IsBetterThanOneWithAColon()
+    {
+        var tree = new UiTreeSnapshot(1, DateTimeOffset.UtcNow, Window(),
+            [El("Text", "Email", id: 1) with { Capabilities = UiaCapabilities.None }, El("Edit", "Email:", id: 2, bounds: new ScreenRect(10, 80, 120, 30)) with { Capabilities = UiaCapabilities.Value }], 2, false);
+        Assert.Equal(1, LocalIntentRouter.FindMatchingUiaElement("Email", tree)?.Id);
+        Assert.Equal(2, LocalIntentRouter.FindMatchingUiaElement("Email", tree, "Edit")?.Id);
+    }
 
     [Fact]
     public void ARowAndTheButtonInsideIt_AreOneThing()
