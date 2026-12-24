@@ -110,6 +110,21 @@ public sealed class MidBatchWaitTests : IDisposable
     }
 
     [Fact]
+    public async Task MidBatchWait_FindsAFieldWithoutTheColonOfItsLabel()
+    {
+        Look();
+        // As in the Run box, whose arrow is called just that.
+        _window.RevealLater("Öppna", delayMs: 50);
+        _window.RevealFieldLater("Öppna:", delayMs: 300);
+
+        var res = await Do(SafetyMode.TieredLive, CancellationToken.None,
+            new ActionStep(ActionKind.SetValueOrType, TargetName: "Öppna", ControlType: "Edit", Text: "vinter", WaitMs: 3000));
+
+        Assert.True(res.Succeeded, res.Summary);
+        Assert.Equal("vinter", Find(Look(), "Öppna:").Value);
+    }
+
+    [Fact]
     public async Task MidBatchWait_FindsAndClicksControlInDelayedOwnedDialog()
     {
         var openDialogId = Find(Look(), "Visa dialog").Id;
@@ -348,6 +363,13 @@ public sealed class MidBatchWaitTests : IDisposable
             var btn = new Button { Content = label, Height = 28, Margin = new Thickness(0, 4, 0, 0) };
             btn.Click += (_, _) => { lock (_pressed) _pressed.Add(label); _status.Text = $"Pressed {label}"; };
             _dynamicHost.Children.Add(btn);
+        }));
+
+        public void RevealFieldLater(string label, int delayMs) => _window.Dispatcher.Invoke(() => After(delayMs, () =>
+        {
+            var field = new TextBox { Height = 28 };
+            System.Windows.Automation.AutomationProperties.SetName(field, label);
+            _dynamicHost.Children.Add(field);
         }));
 
         private void After(int delayMs, Action action)

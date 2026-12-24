@@ -654,6 +654,16 @@ public sealed class TrustRulesTests
         Assert.Equal(2, LocalIntentRouter.FindBestMatches("Ta bort", tree).Count);
     }
 
+    [Theory]
+    [InlineData("File name:", "File name", true)]
+    [InlineData("Print…", "print", true)]
+    [InlineData("Print...", "Print…", true)]
+    [InlineData("Nom du fichier :", "Nom du fichier", true)]
+    [InlineData("...", "…", false)]
+    [InlineData("Save as…", "Save", false)]
+    [InlineData("Send feedback", "Send", false)]
+    public void AColonOrDotsAfterAName_AreNotPartOfIt(string name, string wanted, bool isCalled) => Assert.Equal(isCalled, LocalIntentRouter.IsCalled(name, wanted));
+
     [Fact]
     public void ARowAndTheButtonInsideIt_AreOneThing()
     {

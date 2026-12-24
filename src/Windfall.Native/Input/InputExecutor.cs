@@ -875,7 +875,7 @@ public sealed partial class InputExecutor
     {
         var wantedName = name.Trim();
         var matches = LocalIntentRouter.FindBestMatches(name, snapshot, controlType)
-            .Where(m => !exactly || ((m.Name.Equals(wantedName, StringComparison.OrdinalIgnoreCase) || m.AutomationId == wantedName) && (controlType is null || m.ControlType.Equals(controlType, StringComparison.OrdinalIgnoreCase))))
+            .Where(m => !exactly || ((LocalIntentRouter.IsCalled(m.Name, wantedName) || m.AutomationId == wantedName) && (controlType is null || m.ControlType.Equals(controlType, StringComparison.OrdinalIgnoreCase))))
             .Select(m => _registry.Check(m.Id))
             .Where(c => c.State == ElementState.Present)
             .ToArray();

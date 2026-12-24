@@ -481,6 +481,14 @@ public static partial class LocalIntentRouter
             new string(s.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : ' ').ToArray()).Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
 
+    /// <summary>Whether it is called just that. The colon after "File name:" and the dots after "Print…" say what kind of thing it is, and nobody says them.</summary>
+    public static bool IsCalled(string name, string wanted)
+    {
+        return Bare(name).Equals(Bare(wanted), StringComparison.OrdinalIgnoreCase);
+
+        static string Bare(string s) => s.Trim().TrimEnd(':', '…', '.', ' ', '\u00a0', '：') is { Length: > 0 } bare ? bare : s.Trim();
+    }
+
     private static IReadOnlyList<string> CandidateNames(string query) =>
         UiControlSynonyms.TryGetValue(query.Trim(), out var syns) ? syns : [query.Trim()];
 
@@ -493,6 +501,8 @@ public static partial class LocalIntentRouter
             {
                 if (el.Name.Equals(cand, StringComparison.OrdinalIgnoreCase))
                     score = Math.Max(score, 100);
+                else if (IsCalled(el.Name, cand))
+                    score = Math.Max(score, 95);
                 else if (el.Name.StartsWith(cand, StringComparison.OrdinalIgnoreCase))
                     score = Math.Max(score, 82);
                 else if (el.Name.Contains(cand, StringComparison.OrdinalIgnoreCase) && cand.Length >= 3)
