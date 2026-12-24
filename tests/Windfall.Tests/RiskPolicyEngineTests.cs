@@ -75,7 +75,8 @@ public sealed class RiskPolicyEngineTests
             Assert.Equal((true, false), (said.RequiresConfirmation, said.TakesClick));
         foreach (var pressed in new[]
         {
-            Press("Run anyway"), Press("Kör ändå"), Press("Delete"), Press("Pay now"), Press("OK", unread: true),
+            Press("Run anyway"), Press("Kör ändå"), Press("Delete"), Press("Pay now"), Press("OK", unread: true), Press("Grant access"),
+            Press("Continue", "Notes wants access to your account. Click Continue to approve."),
             Do(new ActionStep(ActionKind.TypeText, Text: "git push\n"), terminal), Do(new ActionStep(ActionKind.LaunchApp, AppOrTitle: "powershell"), NormalWindow()),
             Do(new ActionStep(ActionKind.OpenUrl, Url: "ms-msdt:/id"), NormalWindow())
         })

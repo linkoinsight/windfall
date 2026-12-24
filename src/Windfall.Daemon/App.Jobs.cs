@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO;
 using System.Text.Json.Nodes;
 using Windfall.Core.Assistants;
@@ -14,7 +15,7 @@ namespace Windfall.Daemon;
 /// <summary>Work in the background: what it may do, when it may use the screen, and what is told about it.</summary>
 public partial class App
 {
-    private static readonly TimeSpan BetweenRemarks = TimeSpan.FromMinutes(4);
+    private static readonly TimeSpan BetweenRemarks = TimeSpan.FromMinutes(4), ForThem = TimeSpan.FromMinutes(1);
 
     private JobDesk _jobs = null!;
     private ScreenLease _screen = null!;
@@ -28,6 +29,13 @@ public partial class App
     private readonly Queue<(DateTimeOffset At, string Said, string Answered)> _talk = new();
     // What was said to the assistant about what it works on now, word for word. It goes with the work that is handed over: only that is what the user has asked for.
     private readonly List<string> _said = [];
+    // Whether the assistant has asked something that has not been answered yet.
+    private volatile bool _isOpen;
+
+    // Nobody was there when it was asked. The next time it waits for them.
+    private readonly ConcurrentDictionary<string, bool> _askedInVain = new();
+    private int _nobodyCame;
+    private const string NobodyCame = "Nobody is at the computer to answer that. Do everything that can be done without it first, and then try this again: the next time it waits until they come.";
 
     private void SetUpJobs()
     {
@@ -75,7 +83,7 @@ public partial class App
         if (action is "start" or "tell" or "stop")
         {
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, $"job_{action}", _safetyMode.ToString(), "", "", Given("title") ?? Given("text") ?? _jobs.Latest?.Title ?? "", problem is null, problem ?? ""));
-            if (action != "tell") _screen.Release();
+            if (action != "tell") { _screen.Release(); _askedInVain.Clear(); }
             if (problem is null) _lastDone = (_jobs.Latest!.Title, true);
             _ = Dispatcher.BeginInvoke(RefreshTray);
         }
@@ -103,6 +111,7 @@ public partial class App
         var result = await _executor.ExecuteBatchAsync(what with { ForWork = true }, _safetyMode, config, either.Token);
         // Before the next step can come, which would take the screen again.
         if (result.InterruptedByHuman) _screen.TakenBack();
+        if (Interlocked.Exchange(ref _nobodyCame, 0) == 1) result = result with { Summary = $"{result.Summary} {NobodyCame}" };
         if (!_assistant.IsBusy && !_inputGuard.IsEmergencyStopped && !result.InterruptedByHuman)
         {
             _visualState = RestingState;
@@ -113,19 +122,34 @@ public partial class App
     }
 
     /// <summary>Asks something for the work in the background. The user may have left: then it waits for them, so that nothing is a no only because nobody was there.</summary>
-    private async Task<bool> AskForJobAsync(Question question, CancellationToken ct)
+    /// <param name="orLater">Whether it can be left for later the first time, so that everything else is done meanwhile.</param>
+    private async Task<bool> AskForJobAsync(Question question, CancellationToken ct, bool orLater = false)
     {
         using var mine = CancellationTokenSource.CreateLinkedTokenSource(ct, _jobs.Stopping);
         try
         {
             // Not while it keeps everything else from being done.
-            await SomeoneAsync(mine.Token);
-            return await AskAloneAsync(question, null, mine.Token);
+            return await SomeoneAsync(orLater ? question.Text : null, mine.Token) && await AskAloneAsync(question, null, mine.Token);
         }
         catch (OperationCanceledException) { return false; }
     }
 
-    private async Task SomeoneAsync(CancellationToken ct) { while (!IsSomeoneHere) await Task.Delay(500, ct); }
+    /// <param name="orLater">What it is about, when it can be left for later the first time.</param>
+    /// <returns>False when nobody came, and it is left for later.</returns>
+    private async Task<bool> SomeoneAsync(string? orLater, CancellationToken ct)
+    {
+        var until = !IsSomeoneHere && orLater is not null && _askedInVain.TryAdd(orLater, true) ? Environment.TickCount64 + (long)ForThem.TotalMilliseconds : long.MaxValue;
+        while (!IsSomeoneHere)
+        {
+            if (Environment.TickCount64 > until)
+            {
+                Volatile.Write(ref _nobodyCame, 1);
+                return false;
+            }
+            await Task.Delay(500, ct);
+        }
+        return true;
+    }
 
     /// <summary>How it goes, now and then, when there is somebody to see it and nothing else is on the screen.</summary>
     private void RemarkOnJob(Job job)
@@ -184,10 +208,12 @@ public partial class App
     /// <param name="goesOn">Whether it answers what the assistant asked, or was said while it worked. Anything else is a new request, and what was wanted before is no part of it.</param>
     private void Heard(string said, bool goesOn)
     {
+        _isOpen = false;
         lock (_said)
         {
             if (!goesOn) _said.Clear();
-            _said.Add(said);
+            if (_said.Count == 0 || _said[^1] != said) _said.Add(said);
+            if (_said.Count > 20) _said.RemoveAt(0);
         }
     }
 

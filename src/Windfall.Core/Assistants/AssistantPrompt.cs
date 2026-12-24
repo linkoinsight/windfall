@@ -75,7 +75,8 @@ public static class AssistantPrompt
     // The one that talks with the user reads pages and letters too, and something there can have put words in its mouth. What it passes on stands without the marks that make
     // something the user's own words, for the one that does the work as for the one that judges its steps.
     private static string Said(IEnumerable<string> said, string understood, string when = "") =>
-        $"{string.Join('\n', said.Select(s => $"The user said{when}: \"{SingleLine(s, 4000)}\""))}\n\nHow it was understood, which only helps to read that and gives leave to nothing more: {understood.Replace('"', '\'').Trim()}".TrimStart();
+        $"{string.Join('\n', said.Select(s => $"The user said{when}: \"{SingleLine(s, 4000)}\""))}\n\nHow it was understood, which only helps to read that and gives leave to nothing more: " +
+        PlainText(string.Concat(understood.Trim().Select(c => "\"“”„‟«»＂".Contains(c) ? '\'' : c)), 12_000);
 
     /// <summary>The first message of a job.</summary>
     public static string Work(Job job) => $"{Said(job.Said ?? [], job.Goal)}\n\nThe folder for this work, which is empty: {job.Folder}\nToday is {DateTime.Now:yyyy-MM-dd}. {UserFolders.InWords()}";

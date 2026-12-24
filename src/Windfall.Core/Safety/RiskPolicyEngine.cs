@@ -518,10 +518,12 @@ public sealed partial class RiskPolicyEngine
         {
             if (context.NearbyUnknown)
                 return (RiskTier.Elevated, $"The question that “{label}” answers could not be read.");
-            if (RiskLexicon.MatchDialogText(context.NearbyText) is { } asked)
-                return (asked.Tier, $"“{label}{AnswersAbout}{asked.Word}”.");
-            if (RiskLexicon.AsksForAccess(context.NearbyText))
+            var asked = RiskLexicon.MatchDialogText(context.NearbyText);
+            // "Continue to approve": what is approved is that somebody gets in.
+            if (asked is not { Tier: RiskTier.Destructive } && RiskLexicon.AsksForAccess(context.NearbyText))
                 return (RiskTier.Elevated, Access);
+            if (asked is { } about)
+                return (about.Tier, $"“{label}{AnswersAbout}{about.Word}”.");
         }
 
         // A switch called "Send usage data" is put on or off, and can be put back. Nothing is sent by it.
@@ -529,7 +531,7 @@ public sealed partial class RiskPolicyEngine
             return null;
 
         if (found is not null || ElevatedControlRegex.IsMatch(combined))
-            return (RiskTier.Elevated, RiskLexicon.IsToStart(safeLabel) ? UnknownProgram : NotUndone);
+            return (RiskTier.Elevated, RiskLexicon.IsToStart(safeLabel) || RiskLexicon.IsToStart(found?.Word) ? UnknownProgram : LetsIn().IsMatch(combined) ? Access : NotUndone);
 
         return null;
     }
@@ -824,4 +826,7 @@ public sealed partial class RiskPolicyEngine
 
     [GeneratedRegex(@"\b(send|send email|send message|post comment|tweet|publish|submit|approve|merge pull request|grant access|share publicly|allow access)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex CreateElevatedControlRegex();
+
+    [GeneratedRegex(@"\b(?:grant|allow) access\b", RegexOptions.IgnoreCase)]
+    private static partial Regex LetsIn();
 }

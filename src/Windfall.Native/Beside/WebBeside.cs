@@ -48,6 +48,9 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
     public string Downloads { get; init; } = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders", "{374DE290-123F-4565-9164-39C4925E467B}", null) as string is { Length: > 0 } chosen
         ? Environment.ExpandEnvironmentVariables(chosen) : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
 
+    /// <summary>Where what Windfall makes itself lies. That can be opened here too.</summary>
+    public string Made { get; init; } = WindfallPaths.JobsDir;
+
     /// <summary>True while the user has Windfall's own browser open to sign in.</summary>
     public bool IsShown => _shown is { } shown && !HasEnded(shown);
 
@@ -148,7 +151,7 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
         (_browser, _hands) = (null, null);
 
         var browser = OwnBrowser.Start(Program, MadeFolder());
-        var hands = new WebHands(browser.Tools, risk, audit) { Asks = (question, stop) => Asks?.Invoke(question, stop) ?? Task.FromResult(false), IsStopped = () => IsStopped?.Invoke() == true, QuestionLanguage = () => QuestionLanguage?.Invoke() ?? "en", Now = (mode, config), Folders = (Path.Combine(folder, "windfall-fetched"), Downloads) };
+        var hands = new WebHands(browser.Tools, risk, audit) { Asks = (question, stop) => Asks?.Invoke(question, stop) ?? Task.FromResult(false), IsStopped = () => IsStopped?.Invoke() == true, QuestionLanguage = () => QuestionLanguage?.Invoke() ?? "en", Now = (mode, config), Folders = (Path.Combine(folder, "windfall-fetched"), Downloads), Made = Made };
         hands.Looks = view => Looks?.Invoke(view);
         try { await hands.BeginAsync(ct); }
         catch (DevToolsProblem)

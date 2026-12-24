@@ -70,7 +70,7 @@ public sealed class ScreenLease(Func<CancellationToken, Task<bool>> ask, Func<Ti
         var asking = ask(over.Token);
         while (await Task.WhenAny(asking, Task.Delay(300, CancellationToken.None)) != asking)
         {
-            if (untouched() < Away) continue;
+            if (untouched() < Away || isTaken()) continue;
             await over.CancelAsync();
             await asking;
             return !ct.IsCancellationRequested;

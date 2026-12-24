@@ -493,6 +493,33 @@ public sealed class VoiceSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task OnlyTheNameWithAGreeting_IsNoAnswer_AndNothingToThinkAbout()
+    {
+        if (_voice is null) return;
+        _voice.OnHeard("OK Windfall.", Moment);
+        Assert.True(_voice.IsSessionActive);
+        Assert.False(await _arrived.WaitAsync(300));
+    }
+
+    [Fact]
+    public async Task ALongRequest_IsWholeAlsoWithPauses_AndIsNotLostWhenTheListeningEnds()
+    {
+        if (_voice is null) return;
+        _voice.OnHeard("Hey Windfall.", Moment);
+        _voice.OnHeard("Can you make a film about yourself, with a voice that is good to listen to.", TimeSpan.FromSeconds(12));
+        _voice.OnHeard("It can be three to ten minutes.", TimeSpan.FromSeconds(3));
+        _voice.StopSession();
+        Assert.True(await _arrived.WaitAsync(2000));
+        Assert.Equal(["Can you make a film about yourself, with a voice that is good to listen to. It can be three to ten minutes."], _said);
+
+        // One that was broken off half-way is not begun on.
+        _voice.OnHeard("Hey Windfall.", Moment);
+        _voice.OnHeard("Skriv i listan att", Moment);
+        _voice.StopSession();
+        Assert.False(await _arrived.WaitAsync(300));
+    }
+
+    [Fact]
     public async Task TheSession_EndsByItself_WhenNobodySpeaks_ButNotInTheMiddleOfSomething()
     {
         if (_voice is null) return;

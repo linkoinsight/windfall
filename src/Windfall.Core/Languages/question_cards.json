@@ -374,7 +374,7 @@
       "move": "Flytte dette?",
       "other": "Tillade dette?",
       "signIn": "Logge ind på {0}?",
-      "useScreen": "Bruge din skærm til ”{0}”?"
+      "useScreen": "Bruge din skærm til “{0}”?"
     },
     "outsideWhy": {
       "execute": "Din assistent {0} vil køre dette på din computer. Annuller, hvis du ikke er sikker på, hvad det gør.",

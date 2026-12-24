@@ -117,8 +117,8 @@ public sealed class WakePhrase
             var heard = Sound(string.Concat(words.Skip(from).Select(w => Letters.Fold(w.Text))));
             if (Letters.Distance(heard, _name, 1) > (_name.Length <= 5 ? 0 : 1)) continue;
             var before = transcript![..words[from - 1].End];
-            // Nothing comes after the name. "Yes, Windfall" is an answer all the same, and "Oh, Windfall" is not.
-            if (isCalled && YesOrNo.Read(before) is null) break;
+            // Nothing comes after the name. "Yes, Windfall" is an answer all the same, and "OK Windfall" only wakes it.
+            if (isCalled && (IsGreeting(before) || YesOrNo.Read(before) is null)) break;
             rest = before;
             return true;
         }

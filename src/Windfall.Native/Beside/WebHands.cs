@@ -86,6 +86,9 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
     /// <summary>Where files go until it is clear whether they are wanted, and where they go then.</summary>
     public required (string First, string Then) Folders { get; init; }
 
+    /// <summary>Where what Windfall makes itself lies.</summary>
+    public required string Made { get; init; }
+
     public (SafetyMode Mode, WindfallConfig Config) Now { get; set; }
 
     public bool IsThere => !tools.IsOver && _pages is { Count: > 0 };
@@ -289,12 +292,21 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
     private async Task<string> OpenAsync(WebStep step, CancellationToken ct)
     {
         var address = (step.Url ?? step.Text ?? "").Trim();
-        if (!address.Contains("://", StringComparison.Ordinal)) address = $"https://{address}";
-        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.Host.Length == 0) throw new Refused("Only web addresses can be opened here.");
+        if (OwnWork(address) is { } made) address = made;
+        else
+        {
+            if (!address.Contains("://", StringComparison.Ordinal)) address = $"https://{address}";
+            if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.Host.Length == 0)
+                throw new Refused($"Only web addresses can be opened here, and pages, pictures and documents that have been made in {Made}.");
+        }
         await AllowAsync(new ActionStep(ActionKind.OpenUrl, Url: address), null, new ActionContext(), Window("", address), null, ct);
         await GoAsync(address, ct);
         return $"Opened {Short(address, 100)}.";
     }
+
+    /// <summary>The address of something Windfall has made itself, or null when it is anything else. That can be looked at here without taking the user's screen for it.</summary>
+    private string? OwnWork(string address) => RiskPolicyEngine.LocalFile(address) is { } file && Path.GetFullPath(file) is var full &&
+        full.StartsWith(Made + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && RiskPolicyEngine.IsToLookAt(full) ? new Uri(full).AbsoluteUri : null;
 
     public async Task GoAsync(string address, CancellationToken ct)
     {

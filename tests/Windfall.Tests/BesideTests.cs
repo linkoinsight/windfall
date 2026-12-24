@@ -135,7 +135,8 @@ public sealed class BesidePages : IAsyncLifetime
         Asks = async (question, ct) => { Asked.Add(question); await Task.Delay(Thinks, ct); return SaysYes; },
         IsStopped = () => IsStopped,
         Looks = view => { if (view is not null) { Interlocked.Increment(ref Pictures); Seen.Enqueue(view); } Latest = view; },
-        Downloads = Downloads
+        Downloads = Downloads,
+        Made = Path.Combine(Downloads, "made")
     };
 
     public Task InitializeAsync()
@@ -772,6 +773,21 @@ public class BesideTests(BesidePages pages) : IClassFixture<BesidePages>
 
         var told = await pages.Web.DoAsync(new WebRequest([new WebStep("open", Url: pages.Site)]), SafetyMode.DryRun, new WindfallConfig(), CancellationToken.None);
         Assert.False(told.Succeeded);
+    }
+
+    /// <summary>Whoever makes a page has to see how it turned out, and the user's screen is not needed for that.</summary>
+    [Fact]
+    public async Task WhatWindfallHasMadeItself_CanBeLookedAt()
+    {
+        if (!WebBeside.IsPossible) return;
+        var card = Path.Combine(Directory.CreateDirectory(Path.Combine(pages.Web.Made, "Grandma's card, 80 years")).FullName, "card.html");
+        File.WriteAllText(card, "<title>Card</title><h1>Many happy returns</h1>");
+        foreach (var address in new[] { card, new Uri(card).AbsoluteUri })
+            Assert.Contains("Many happy returns", (await DoAsync(new WebStep("open", Url: address))).Text);
+        var program = Path.ChangeExtension(card, ".bat");
+        File.WriteAllText(program, "");
+        foreach (var other in new[] { program, Path.Combine(pages.Web.Made, @"..\..\..\..\Windows\win.ini"), pages.Web.Made + "-other\\card.html" })
+            Assert.Contains("NOT DONE", (await DoAsync(new WebStep("open", Url: other))).Text);
     }
 
     [Theory]

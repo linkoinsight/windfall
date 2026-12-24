@@ -161,7 +161,7 @@ public partial class App : Application, ISettingsHost
         {
             IsStopped = () => _inputGuard.IsEmergencyStopped,
             QuestionLanguage = () => _spokenLanguage,
-            Asks = (question, ct) => _beside!.IsActingForWork ? AskForJobAsync(question, ct) : AskAloneAsync(question, AgentVisualState.Acting, ct),
+            Asks = (question, ct) => _beside!.IsActingForWork ? AskForJobAsync(question, ct, orLater: true) : AskAloneAsync(question, AgentVisualState.Acting, ct),
             Looks = view =>
             {
                 // The last picture of a page may come when something is being done on the screen already.
@@ -257,7 +257,7 @@ public partial class App : Application, ISettingsHost
         _inputGuard.PressTaken += _capsule.Press;
         _executor.StandBack = _capsule.StandBack;
         _executor.QuestionLanguage = () => _spokenLanguage;
-        _executor.ConfirmationHandler = (_, _, question, ct) => AskOnScreenAsync(question, _executor.IsActingForWork, ct);
+        _executor.ConfirmationHandler = (_, _, question, ct) => AskOnScreenAsync(question, _executor.IsActingForWork, ct, orLater: true);
         _executor.StateChangedHandler = (state, text) =>
         {
             // What has been taken back ends while the next thing is already being thought about.
@@ -353,7 +353,7 @@ public partial class App : Application, ISettingsHost
             // It takes a moment to start, and that moment is while the user is still talking.
             if (active) _assistant.GetReady();
             // What was asked in the conversation before this one is not what the next "no" is about.
-            _hasAsked = false;
+            _hasAsked = _isOpen = false;
             if (active && _visualState == AgentVisualState.Idle) _visualState = AgentVisualState.Listening;
             if (!active && _visualState == AgentVisualState.Listening) _visualState = AgentVisualState.Idle;
             Dispatcher.BeginInvoke(() =>
@@ -525,7 +525,6 @@ public partial class App : Application, ISettingsHost
     private async Task HandleVoiceUtteranceAsync(VoiceUtteranceEvent evt)
     {
         var clock = Stopwatch.StartNew();
-        var goesOn = _hasAsked || _assistant.IsBusy;
         _hasAsked = false;
         _spokenLanguage = SpokenLanguage.Detect(evt.Transcript, _spokenLanguage, UserLanguages.InWindows.Languages);
 
@@ -628,6 +627,7 @@ public partial class App : Application, ISettingsHost
             if (IsStuck(result) && !_assistant.IsBusy && AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is not null &&
                 _worldModel.ForceRefreshNow() is { ActiveWindow: not { IsPrivacyExcluded: true } } after)
             {
+                Heard(evt.Transcript, goesOn: false);
                 await AskAssistantAsync(evt.Transcript, after, AssistantPrompt.AfterTrying(known.Steps, result.Summary));
                 return;
             }
@@ -646,7 +646,8 @@ public partial class App : Application, ISettingsHost
 
         // 4. The assistant. While it works it is told, and answers or changes what it does. One that can not be told begins again with this, and so does
         // one that waits for the user to answer a question: it hears nothing until then, and to talk of something else is a no.
-        Heard(evt.Transcript, goesOn);
+        var isAnswer = _isOpen;
+        Heard(evt.Transcript, goesOn: isAnswer || _assistant.IsBusy);
         var said = !givesWay && _visualState == AgentVisualState.AwaitingConfirmation
             ? Said.NotHeard : await _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now)));
         if (said == Said.Overtaken) return;
@@ -657,6 +658,8 @@ public partial class App : Application, ISettingsHost
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "assistant_told", _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "", evt.Transcript, true, $"{clock.ElapsedMilliseconds}ms"));
             return;
         }
+        // It did not reach what was going on, so what was taken back with that is no part of it.
+        Heard(evt.Transcript, goesOn: isAnswer);
         _macros.NewRequest();
         await AskAssistantAsync(evt.Transcript, world, initialReading: worldRead);
     }
@@ -766,6 +769,7 @@ public partial class App : Application, ISettingsHost
                 var well = came.Outcomes.TakeWhile(o => o.Executed).Count();
                 int? unsure = came.Outcomes[^1] is { Status: "window_gone" } or { Executed: true, Verified: false } ? came.Outcomes.Count - 1 : null;
                 var rescue = new RoutineRescue(routine, name, _macros.LastSteps(isAskedFor: false).Count);
+                Heard(said, goesOn: false);
                 await AskAssistantAsync(said, now, AssistantPrompt.Rest(name, steps, well, came.Summary, unsure), rescue, rescueRead);
             }
             else Finish(came, name, byVoice: true);
@@ -918,7 +922,7 @@ public partial class App : Application, ISettingsHost
     {
         var guiding = _visualState == AgentVisualState.GuideMode;
         // Known before Windfall counts as ready for the answer to it.
-        _hasAsked = Questions.IsAsked(reply.Text) || (reply.ShowedAnswer && _hasAsked);
+        _hasAsked = _isOpen = Questions.IsAsked(reply.Text) || (reply.ShowedAnswer && _hasAsked);
         _visualState = guiding ? AgentVisualState.GuideMode : RestingState;
         _voice.KeepAwake();
         var text = PlainWords.Reading(reply.Text);
@@ -999,7 +1003,7 @@ public partial class App : Application, ISettingsHost
     private string? SayYes => YesOrNo.Yes(_spokenLanguage) is var yes && _voice.IsSessionActive ? yes : _voice.IsWakeWordEnabled && _voice.IsHearing ? $"{_config.WakePhrase}, {yes}" : null;
 
     /// <summary>Asks on the screen and waits for the answer. What has been stopped already is not asked about.</summary>
-    private async Task<bool> AskOnScreenAsync(Question question, bool forJob, CancellationToken ct)
+    private async Task<bool> AskOnScreenAsync(Question question, bool forJob, CancellationToken ct, bool orLater = false)
     {
         // Known before it can be seen, so that what is said in between is not missed.
         using var job = forJob ? CancellationTokenSource.CreateLinkedTokenSource(ct, _jobs.Stopping) : null;
@@ -1013,7 +1017,7 @@ public partial class App : Application, ISettingsHost
         try
         {
             // The work in the background can wait for somebody to come, and gives way to what the user asks for then.
-            if (forJob) await SomeoneAsync(ct);
+            if (forJob && !await SomeoneAsync(orLater ? question.Text : null, ct)) return false;
             var answer = await Dispatcher.InvokeAsync(() => ct.IsCancellationRequested || _inputGuard.IsEmergencyStopped
                 ? (Asked: false, Task: Task.FromResult(false))
                 : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page, question.Cancel, question.CancelIn, SayYes)));
@@ -1093,7 +1097,11 @@ public partial class App : Application, ISettingsHost
             Say(Face.Working, what);
         }
         WebResult? result = null;
-        try { return result = await _beside.DoAsync(request, _safetyMode, ConfigLoader.LoadEffective(workspace), either.Token); }
+        try
+        {
+            result = await _beside.DoAsync(request, _safetyMode, ConfigLoader.LoadEffective(workspace), either.Token);
+            return forJob && Interlocked.Exchange(ref _nobodyCame, 0) == 1 ? result with { Text = $"{result.Text}\n{NobodyCame}" } : result;
+        }
         finally
         {
             if (forJob) Interlocked.Decrement(ref _besideForJob);

@@ -321,7 +321,7 @@ public sealed class VoiceSessionController : IDisposable
         }
         Touch();
         lock (_audioGate) _pendingAudio = null;
-        DropHeld();
+        LetHeldGo();
         if (_listener is { } listener) listener.OnlyWakePhrase = true;
         StopMicUnlessNeeded();
         // The next time it is the one that was chosen, now that nobody is speaking.
@@ -712,7 +712,7 @@ public sealed class VoiceSessionController : IDisposable
 
             if (_heldText is { } held)
             {
-                transcript = $"{held.TrimEnd('.', ',', '…')} {transcript.Trim()}";
+                transcript = $"{(GetContinuationHoldMs(held) > 0 ? held.TrimEnd('.', ',', '…') : held)} {transcript.Trim()}";
                 duration += _heldDuration;
                 woken |= _heldWake;
                 _heldText = null;
@@ -751,6 +751,18 @@ public sealed class VoiceSessionController : IDisposable
             Emit(ready);
         }
         catch (OperationCanceledException) { /* More was said, or the session ended. */ }
+    }
+
+    /// <summary>The conversation is over. What is whole, and only waited for more, is still wanted.</summary>
+    private void LetHeldGo()
+    {
+        VoiceUtteranceEvent? ready;
+        lock (_holdGate)
+        {
+            ready = _heldText is { } held && GetContinuationHoldMs(held) == 0 ? new VoiceUtteranceEvent(held, _heldWake, _heldDuration) : null;
+            DropHeld();
+        }
+        if (ready is not null) Emit(ready);
     }
 
     private void DropHeld()
