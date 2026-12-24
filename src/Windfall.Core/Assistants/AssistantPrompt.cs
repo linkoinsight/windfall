@@ -94,6 +94,13 @@ public static class AssistantPrompt
     /// <summary>For something the user says while the job goes on.</summary>
     public static string WorkMeanwhile(string text, IReadOnlyList<string> said) => $"{Said(said, text, ", while you work")}\n\nTake it in and go on with all of the work.";
 
+    /// <summary>For one that has said its last word while something it began is still going on.</summary>
+    public static string WorkStillRunning(IEnumerable<string> what) =>
+        $"From Windfall itself, not from the person: this is still running: {string.Join(", ", what.Take(5).Select(w => $"\"{SingleLine(w, 200)}\""))}. If you wait for it, you are told when it has ended and go on then: only say in one short sentence what you wait for. If nothing of the work depends on it, such as a server you tried something with, end it now, and then say your last words to the person once more, all of them.";
+
+    /// <summary>For one that something went wrong with after its last word.</summary>
+    public const string WorkFell = "From Windfall itself, not from the person: something went wrong just now, while you went on by yourself. Look at how far you came and go on with the work.";
+
     /// <summary>For a job that has gone on for so long that it is stopped soon.</summary>
     public static string WorkSoonOver(TimeSpan left) =>
         $"From Windfall itself, not from the person: this work has gone on for long and is stopped in {Math.Max(1, left.TotalMinutes):F0} minutes, so that it does not use up their plan. Begin nothing new. Leave the best finished version you have in the folder, write in NOTES.md what is left, and end by telling them how far it came and that you go on when they say so.";

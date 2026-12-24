@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -88,6 +89,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private volatile JsonObject? _modes;
     private string? _ownModel;
     private volatile Turn? _turn;
+    // What it has begun and not waited for, such as a film that is put together, by the number it goes by. A turn it takes by itself afterwards is one of them.
+    private readonly ConcurrentDictionary<string, (string Name, bool IsTurn)> _running = new();
 
     /// <param name="toolsFile">Windfall.Mcp.exe, which gives the assistant its hands.</param>
     /// <param name="folder">The folder the assistant works in. Not one with the user's own files.</param>
@@ -173,9 +176,11 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             {
                 ["sessionId"] = conversation, ["prompt"] = new JsonArray(Text(text)), ["_meta"] = new JsonObject { ["steering"] = new JsonObject { ["idleBehavior"] = "promptRequired" } }
             }, ct).WaitAsync(TimeSpan.FromSeconds(5), ct);
-            return came.At("outcome").Text() == "injected";
+            if (came.At("outcome").Text() == "injected") return true;
         }
         catch (Exception ex) when (ex is AcpException or IOException or TimeoutException) { return false; }
+        // It waits for something it has begun, and hears it as a request of its own.
+        return _turn is { } waiting && waiting.Stopped == ct && waiting.Say(text);
     }
 
     private static JsonObject Text(string text) => new() { ["type"] = "text", ["text"] = text };
@@ -194,19 +199,25 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         var turn = new Turn(_assistant.Id == "codex", ct);
         _turn = turn;
         _asked++;
-        var answer = connection.CallAsync("session/prompt", new JsonObject { ["sessionId"] = _conversation, ["prompt"] = content }, CancellationToken.None);
-        turn.IsPut = true;
-        Forgive(answer);
+        Task answer = Task.CompletedTask;
         try
         {
-            while (await Task.WhenAny(answer, Task.Delay(_silence / 4, ct)) != answer)
+            while (true)
             {
-                ct.ThrowIfCancellationRequested();
-                if (turn.SilentFor < _silence) continue;
-                _ = Close();
-                throw new AssistantProblem($"{Name} stopped answering. Try again.");
+                answer = connection.CallAsync("session/prompt", new JsonObject { ["sessionId"] = _conversation, ["prompt"] = content }, CancellationToken.None);
+                turn.IsPut = true;
+                Forgive(answer);
+                while (await Task.WhenAny(answer, Task.Delay(_silence / 4, ct)) != answer)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (turn.SilentFor < _silence) continue;
+                    _ = Close();
+                    throw new AssistantProblem($"{Name} stopped answering. Try again.");
+                }
+                await answer;
+                if (await WhatIsLeftAsync(connection, turn, ct) is not { } more) break;
+                content = [Text(more)];
             }
-            await answer;
         }
         catch (OperationCanceledException)
         {
@@ -217,6 +228,38 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         }
         finally { _turn = null; }
         return turn.Reply();
+    }
+
+    /// <summary>
+    /// Its last word is not the end of the work while something it has begun is going on. When that has ended it goes on by itself, and this waits for it to do so.
+    /// </summary>
+    /// <returns>What it is to be told next, or null when it has finished.</returns>
+    private async Task<string?> WhatIsLeftAsync(AcpConnection connection, Turn turn, CancellationToken ct)
+    {
+        if (_role != AssistantRole.Work || !turn.HasBegunSomething && _running.IsEmpty) return null;
+        if (turn.Hold() is { Length: > 0 } remark) Remarked?.Invoke(remark);
+        // It takes a moment to notice that something has ended.
+        for (var quietSince = Awake.Ms; ; await Task.Delay(100, ct))
+        {
+            if (connection.Closed.IsCompleted) throw new IOException("It has closed.");
+            if (turn.IsTold) return turn.LetGo();
+            if (_running.IsEmpty)
+            {
+                if (Awake.Ms - quietSince < 3000) continue;
+                var hasFallen = turn.HasFallen;
+                turn.HasFallen = false;
+                // Asked in the usual way it says what went wrong, such as a plan that is used up.
+                return turn.LetGo() ?? (hasFallen ? AssistantPrompt.WorkFell : null);
+            }
+            quietSince = Awake.Ms;
+            // Only it knows whether it waits for that or has left it behind, such as a server it tried a page with.
+            if (!turn.IsAskedWhy && !_running.Values.Any(r => r.IsTurn))
+            {
+                turn.IsAskedWhy = true;
+                return turn.LetGo() ?? AssistantPrompt.WorkStillRunning(_running.Values.Select(r => r.Name));
+            }
+            if (turn.SilentFor >= _silence) return turn.LetGo();
+        }
     }
 
     private async Task<T> OneAtATimeAsync<T>(Func<Task<T>> work, CancellationToken ct)
@@ -266,10 +309,14 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         }
 
         connection.Open();
+        var can = new JsonObject { ["fs"] = new JsonObject { ["readTextFile"] = false, ["writeTextFile"] = false }, ["terminal"] = false };
+        // Its bridge tells of commands in the background only to those that say they know of them. The words are those of the ones who made that up.
+        if (_role == AssistantRole.Work && _assistant.Id == "claude")
+            can["_meta"] = new JsonObject { ["jetbrains"] = new JsonObject { ["air"] = new JsonObject { ["version"] = 1, ["capabilities"] = new JsonArray("asyncTasks") } } };
         var who = new JsonObject
         {
             ["protocolVersion"] = 1,
-            ["clientCapabilities"] = new JsonObject { ["fs"] = new JsonObject { ["readTextFile"] = false, ["writeTextFile"] = false }, ["terminal"] = false },
+            ["clientCapabilities"] = can,
             ["clientInfo"] = new JsonObject { ["name"] = "windfall", ["title"] = "Windfall", ["version"] = _version }
         };
         JsonNode? hello;
@@ -329,6 +376,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         KeepOptions(opened.At("configOptions") as JsonArray);
         _modes = opened.At("modes") as JsonObject;
         _conversation = conversation;
+        _running.Clear();
         _ownModel = Option("model").At("currentValue").Text();
         Models = [.. Values(Option("model")).Select(v => new AssistantModel(v.Id, v.Name))];
         return connection;
@@ -433,6 +481,17 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 if (begun.Remark.Length > 0) Remarked?.Invoke(begun.Remark);
                 if (begun.Outside is { } outside) Doing?.Invoke(outside);
                 break;
+            case "async_task_spawned" when update["asyncTaskId"].Text() is { } id:
+                _running[id] = (update["description"].Text() is { Length: > 0 } about ? about : update["name"].Text() ?? "a command", update["taskType"].Text() == "turn");
+                turn?.HasBegun();
+                break;
+            case "async_task_progress":
+                turn?.HasBegun();
+                break;
+            case "async_task_state_update" when update["asyncTaskId"].Text() is { } id && update["state"].Text() is "completed" or "failed" or "stopped":
+                if (_running.TryRemove(id, out var was) && was.IsTurn && turn is not null) turn.HasFallen = update["state"].Text() == "failed";
+                turn?.HasBegun();
+                break;
             case "current_mode_update" when update["currentModeId"].Text() is { } mode:
                 KeepMode(mode);
                 break;
@@ -479,7 +538,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         private readonly Lock _gate = new();
         private long _heardAt = Awake.Ms;
         private int _asking;
-        private string? _message;
+        private string? _message, _told;
+        private string _before = "";
+        private bool _isHeld, _hasBegun;
 
         public CancellationToken Stopped { get; } = stopped;
 
@@ -492,6 +553,59 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         public bool IsAsking { set { lock (_gate) { _asking += value ? 1 : -1; _heardAt = Awake.Ms; } } }
 
         public TimeSpan SilentFor { get { lock (_gate) return _asking > 0 ? TimeSpan.Zero : TimeSpan.FromMilliseconds(Awake.Ms - _heardAt); } }
+
+        /// <summary>True when something has gone on beside the request itself.</summary>
+        public bool HasBegunSomething { get { lock (_gate) return _hasBegun; } }
+
+        public void HasBegun() { lock (_gate) (_hasBegun, _heardAt) = (true, Awake.Ms); }
+
+        /// <summary>True when it has been asked why something it began is still going on.</summary>
+        public bool IsAskedWhy { get; set; }
+
+        /// <summary>True when something went wrong in what it did by itself afterwards.</summary>
+        public bool HasFallen { get => _hasFallen; set => _hasFallen = value; }
+
+        private volatile bool _hasFallen;
+
+        /// <summary>It has said its last word for now, and something it began is still going on.</summary>
+        /// <returns>What that word was.</returns>
+        public string Hold()
+        {
+            lock (_gate)
+            {
+                (_isHeld, _heardAt) = (true, Awake.Ms);
+                var said = _last.ToString().Trim();
+                if (said.Length > 0) _before = said;
+                _last.Clear();
+                return said;
+            }
+        }
+
+        /// <summary>Something the user says while it waits.</summary>
+        /// <returns>False when it does not wait any more.</returns>
+        public bool Say(string text)
+        {
+            lock (_gate)
+            {
+                if (!_isHeld) return false;
+                _told = _told is null ? text : $"{_told}\n\n{text}";
+                return true;
+            }
+        }
+
+        public bool IsTold { get { lock (_gate) return _told is not null; } }
+
+        /// <summary>It does not wait any more.</summary>
+        /// <returns>What the user said meanwhile.</returns>
+        public string? LetGo()
+        {
+            lock (_gate)
+            {
+                var told = _told;
+                (_isHeld, _told, _heardAt) = (false, null, Awake.Ms);
+                return told;
+            }
+        }
 
         /// <param name="message">Which message the words are part of, from those that tell.</param>
         public string Add(string words, string? message = null)
@@ -541,8 +655,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             lock (_gate)
             {
                 var tools = _steps.Values.Select(s => s.Tool).OfType<string>().ToArray();
-                var text = _last.Length > 0 ? _last : tools.Length == 0 ? _all : new StringBuilder();
-                return new AssistantReply(text.ToString().Trim(), tools.Any(t => t is "desktop_act_batch" or "desktop_macro_run" or "desktop_overlay_guide"), tools.Contains("desktop_show_card"));
+                var text = _last.Length > 0 ? _last.ToString() : _before.Length > 0 ? _before : tools.Length == 0 ? _all.ToString() : "";
+                return new AssistantReply(text.Trim(), tools.Any(t => t is "desktop_act_batch" or "desktop_macro_run" or "desktop_overlay_guide"), tools.Contains("desktop_show_card"));
             }
         }
     }
@@ -611,6 +725,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             if (which is not null && _line != which) return Task.CompletedTask;
             (connection, line) = (_connection, _line);
             (_connection, _line, _opening, _conversation) = (null, null, null, null);
+            _running.Clear();
         }
         return connection is null || line is null ? Task.CompletedTask : End(connection, line);
     }

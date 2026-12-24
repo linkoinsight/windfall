@@ -13,8 +13,8 @@ public sealed partial class AssistantTests
     private static readonly Assistant Worker = Someone with { Judges = "auto" };
 
     private JobDesk Desk(Func<Actor, string, JsonObject, Task> play, Action<Job>? ended = null, Func<Actor, JsonObject, string>? told = null, bool takesRules = true, JsonNode? modes = null,
-        Func<string, OutsideStep, CancellationToken, Task<bool>>? mayDo = null, TimeSpan? pause = null, TimeSpan? longest = null) =>
-        new("Windfall.Mcp.exe", Path.Combine(_folder, "jobs"), Path.Combine(_folder, "data", "job.json"), () => new AssistantChoice(null, null, null), _ => Worker, (_, _) =>
+        Func<string, OutsideStep, CancellationToken, Task<bool>>? mayDo = null, TimeSpan? pause = null, TimeSpan? longest = null, Assistant? who = null) =>
+        new("Windfall.Mcp.exe", Path.Combine(_folder, "jobs"), Path.Combine(_folder, "data", "job.json"), () => new AssistantChoice(null, null, null), _ => who ?? Worker, (_, _) =>
         {
             var actor = new Actor(async (a, p) => { await play(a, p["sessionId"]!.ToString(), p); return EndTurn.DeepClone(); }, null) { Told = told, TakesRules = takesRules, Modes = modes };
             _started.Add(actor);
@@ -139,6 +139,104 @@ public sealed partial class AssistantTests
             Assert.Equal(JobState.Failed, (await finished.Task.WaitAsync(TimeSpan.FromSeconds(10))).State);
             Assert.Single(_started);
         }
+    }
+
+    private static JsonObject Begun(string id, string about, string kind = "shell") =>
+        new() { ["sessionUpdate"] = "async_task_spawned", ["asyncTaskId"] = id, ["name"] = kind == "turn" ? "Claude is working" : about, ["taskType"] = kind, ["description"] = about };
+
+    private static JsonObject Over(string id, string state = "completed") => new() { ["sessionUpdate"] = "async_task_state_update", ["asyncTaskId"] = id, ["state"] = state };
+
+    [Fact]
+    public async Task AJobWhoseCommandIsStillRunning_IsNotFinished()
+    {
+        var finished = new TaskCompletionSource<Job>();
+        var isRendered = new TaskCompletionSource();
+        await using var desk = Desk((a, c, p) =>
+        {
+            if (TextOf(p).Contains("still running"))
+            {
+                a.Says(c, "I wait for the film.", "2");
+                _ = Task.Run(async () =>
+                {
+                    await isRendered.Task;
+                    a.Tell(c, Over("film"));
+                    // It notices a moment later, and goes on by itself.
+                    await Task.Delay(300);
+                    a.Tell(c, Begun("autonomous-turn-1", "The film is done", "turn"));
+                    a.Tell(c, Call("look", kind: "read", title: "Look at it"));
+                    a.Says(c, "The film is ready.", "3");
+                    a.Tell(c, Over("autonomous-turn-1"));
+                });
+                return Task.CompletedTask;
+            }
+            a.Tell(c, Begun("film", "bash make.sh"));
+            a.Says(c, "The film is being put together. I look at it when it is done.", "1");
+            return Task.CompletedTask;
+        }, finished.SetResult, who: Worker with { Id = "claude" });
+        desk.Begin("Film", "Make a film", []);
+
+        await Until(() => _started.Count == 1 && _started[0].Sent("session/prompt").Length == 2, 10);
+        Assert.Contains("bash make.sh", TextOf(_started[0].Sent("session/prompt")[1]));
+        await Task.Delay(500);
+        Assert.True(desk.IsWorking);
+        isRendered.SetResult();
+
+        var job = await finished.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.Equal((JobState.Done, "The film is ready."), (job.State, job.Answer));
+        Assert.Contains("asyncTasks", _started[0].Sent("initialize")[0].ToJsonString());
+    }
+
+    [Fact]
+    public async Task SomethingItLeftRunning_IsEnded_AndTheLastWordsAreSaidWhole()
+    {
+        var finished = new TaskCompletionSource<Job>();
+        await using var desk = Desk((a, c, p) =>
+        {
+            if (TextOf(p).Contains("still running")) a.Tell(c, Over("server", "stopped"));
+            else a.Tell(c, Begun("server", "npx serve"));
+            a.Says(c, "The page is ready.", TextOf(p).Length.ToString());
+            return Task.CompletedTask;
+        }, finished.SetResult);
+        desk.Begin("Page", "Make a page", []);
+        Assert.Equal("The page is ready.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(15))).Answer);
+        Assert.Equal(2, _started[0].Sent("session/prompt").Length);
+    }
+
+    [Fact]
+    public async Task WhatIsSaidWhileItWaitsForACommand_ReachesItToo()
+    {
+        var finished = new TaskCompletionSource<Job>();
+        await using var desk = Desk((a, c, p) =>
+        {
+            if (TextOf(p).Contains("In colour")) a.Tell(c, Over("film", "stopped"));
+            else if (!TextOf(p).Contains("still running")) a.Tell(c, Begun("film", "bash make.sh"));
+            a.Says(c, TextOf(p).Contains("In colour") ? "In colour now." : "I wait.", Guid.NewGuid().ToString());
+            return Task.CompletedTask;
+        }, finished.SetResult, told: (_, _) => "promptRequired");
+        desk.Begin("Film", "Make a film", []);
+        await Until(() => _started.Count == 1 && _started[0].Sent("session/prompt").Length == 2, 10);
+
+        Assert.Null(await desk.TellAsync("In colour", ["In colour please"]));
+        Assert.Equal("In colour now.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(15))).Answer);
+        Assert.Contains("In colour please", TextOf(_started[0].Sent("session/prompt")[2]));
+    }
+
+    [Fact]
+    public async Task OneThatFallsWhileItGoesOnByItself_IsAskedToGoOn()
+    {
+        var finished = new TaskCompletionSource<Job>();
+        await using var desk = Desk((a, c, p) =>
+        {
+            if (TextOf(p).Contains("went wrong")) { a.Says(c, "The film is ready.", "9"); return Task.CompletedTask; }
+            if (!TextOf(p).Contains("still running")) { a.Tell(c, Begun("film", "bash make.sh")); return Task.CompletedTask; }
+            a.Tell(c, Over("film"));
+            a.Tell(c, Begun("autonomous-turn-1", "The film is done", "turn"));
+            a.Tell(c, Over("autonomous-turn-1", "failed"));
+            return Task.CompletedTask;
+        }, finished.SetResult);
+        desk.Begin("Film", "Make a film", []);
+        Assert.Equal("The film is ready.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(20))).Answer);
+        Assert.Equal(3, _started[0].Sent("session/prompt").Length);
     }
 
     [Fact]
