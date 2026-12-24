@@ -83,8 +83,10 @@ public sealed partial class RiskPolicyEngine
     // What is taken away in a document comes back with Ctrl+Z. The title tells the document from a box such as "Save as", where Delete takes away a file.
     private static bool IsDocument(WindowInfo? window) => window is not null && DocumentProcesses.Contains(window.ProcessName) && DocumentTitle().IsMatch(window.Title);
 
-    // Beside the document, such as the queries of a workbook or recent files, there is nothing to take back.
-    private static bool IsInAList(UiElementNode? focused) => focused?.ControlType is "List" or "ListItem" or "Tree" or "TreeItem" or "TabItem";
+    // Beside the document, such as the queries of a workbook or recent files, there is nothing to take back. Microsoft's programs have such lists and say when the cursor is in one.
+    private static bool IsBeside(UiElementNode? focused, string process) => focused is null
+        ? process.Equals("excel", StringComparison.OrdinalIgnoreCase) || process.Equals("winword", StringComparison.OrdinalIgnoreCase) || process.Equals("powerpnt", StringComparison.OrdinalIgnoreCase)
+        : focused.ControlType is "List" or "ListItem" or "Tree" or "TreeItem" or "TabItem";
 
     private static readonly HashSet<string> DocumentProcesses = new(StringComparer.OrdinalIgnoreCase) { "mspaint", "winword", "excel", "powerpnt", "soffice", "soffice.bin" };
 
@@ -117,8 +119,9 @@ public sealed partial class RiskPolicyEngine
 
     private static readonly HashSet<string> TextControls = new(StringComparer.OrdinalIgnoreCase) { "Edit", "Document", "ComboBox", "Spinner" };
 
-    /// <summary>Documents, Pictures, the Recycle Bin and the others that everybody has, by what Windows calls them. "shell:" with nothing but a name after it is always a folder, and it is only shown.</summary>
-    public static bool IsOwnFolder(string? address) => address is not null && address.TrimStart().StartsWith("shell:", StringComparison.OrdinalIgnoreCase) && WindowsFolder().IsMatch(address.Trim());
+    /// <summary>Documents, Pictures, the Recycle Bin and the others that everybody has, by what Windows calls them. "shell:" with nothing but a name after it is always a folder, and it is only shown. What is put in Startup starts by itself from then on, so that one is asked about.</summary>
+    public static bool IsOwnFolder(string? address) => address?.Trim() is { } name && name.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) && WindowsFolder().IsMatch(name) &&
+        !name.EndsWith("startup", StringComparison.OrdinalIgnoreCase);
 
     private static readonly string[] KnownBrowsers = ["chrome", "msedge", "edge", "firefox", "brave", "opera", "vivaldi", "arc"];
 
@@ -586,7 +589,7 @@ public sealed partial class RiskPolicyEngine
 
         switch (norm)
         {
-            case "delete" when !inTextField && !(IsDocument(window) && !IsInAList(focused)):
+            case "delete" when !inTextField && !(IsDocument(window) && !IsBeside(focused, process)):
             case "ctrl+d" when process.Equals("explorer", StringComparison.OrdinalIgnoreCase) && !inTextField:
                 var selected = FormatSelectedForDelete(focused, context.SelectedNames, context.SelectedCount);
                 return (RiskTier.Destructive, selected is null

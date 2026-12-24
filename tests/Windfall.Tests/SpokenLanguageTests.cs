@@ -258,7 +258,7 @@ public sealed class SpokenLanguageTests
     [InlineData("shell:AppsFolder\\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", true)]
     [InlineData("shell:AppsFolder\\{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\cmd.exe", true)]
     [InlineData("shell:AppsFolder\\{6D809377-6AF0-444B-8957-A3773F02200E}\\Foo\\uninstall.exe", true)]
-    [InlineData("shell:startup", false)] // Shows a folder. Putting something in it is another step.
+    [InlineData("shell:startup", true)]
     public void StartingAProgram_AsksOnlyForTheOnesThatCanDoAnything(string app, bool asks)
     {
         var decision = new RiskPolicyEngine().Evaluate(new ActionStep(ActionKind.LaunchApp, AppOrTitle: app), null, null, SafetyMode.TieredLive, new WindfallConfig());

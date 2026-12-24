@@ -43,18 +43,20 @@ public sealed class SlowDialogTests
     [InlineData("Button", 0u, null)]
     public void TheFieldWithTheCursor_IsKnownFromWindows_AndSoIsWhetherItHidesWhatIsWritten(string kind, uint style, bool? isPassword)
     {
-        using var dialog = new Busy("New name", (kind, style, ""));
+        using var dialog = new Busy("New name", ("Static", 0, "Name:"), (kind, style, ""));
         Assert.Equal(isPassword, OldControls.FieldInUse(dialog.Dialog, dialog.Thread)?.IsPassword);
         Assert.Null(OldControls.FieldInUse(dialog.Dialog + 1, dialog.Thread));
     }
 
     [Theory]
-    [InlineData("Name:", false)]
-    [InlineData("API key:", true)]
-    public void AFieldWithTheCursor_IsKnownByTheWordsBeforeIt(string label, bool isSecret)
+    [InlineData("Name:", 0u, false)]
+    [InlineData("API key:", 0u, true)]
+    [InlineData("", 0u, null)]
+    [InlineData("label1", Painted, null)]
+    public void AFieldWithTheCursor_IsKnownByTheWordsBeforeIt(string label, uint style, bool? isSecret)
     {
-        using var dialog = new Busy("Options", ("Static", 0, label), ("Edit", 0, ""));
-        Assert.Equal(isSecret, RiskPolicyEngine.IsPasswordTarget(OldControls.FieldInUse(dialog.Dialog, dialog.Thread)!));
+        using var dialog = new Busy("Options", ("Static", style, label), ("Edit", 0, ""));
+        Assert.Equal(isSecret, OldControls.FieldInUse(dialog.Dialog, dialog.Thread) is { } field ? RiskPolicyEngine.IsPasswordTarget(field) : null);
     }
 
     private static RiskDecision Ok(string? said) => new RiskPolicyEngine().Evaluate(new ActionStep(ActionKind.InvokeOrClickId, ElementId: 1),

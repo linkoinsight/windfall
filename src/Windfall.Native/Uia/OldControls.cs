@@ -36,8 +36,11 @@ internal static class OldControls
         var typing = new NativeMethods.GUITHREADINFO { cbSize = Marshal.SizeOf<NativeMethods.GUITHREADINFO>() };
         if (!NativeMethods.GetGUIThreadInfo(thread, ref typing) || typing.hwndActive != window || typing.hwndFocus is not (var field and not 0) || KindOf(field) != "Edit") return null;
         // What it is for stands in the words right before it, and those can tell of a secret that is not hidden.
-        var before = NativeMethods.GetWindow(field, NativeMethods.GW_HWNDPREV);
-        var label = before != 0 && KindOf(before) == "Static" ? TextOf(before) : "";
+        var whole = NativeMethods.GetAncestor(field, NativeMethods.GA_PARENT) is var list && list != 0 && KindOf(list) == "ComboBox" ? list : field;
+        var before = NativeMethods.GetWindow(whole, NativeMethods.GW_HWNDPREV);
+        var label = before != 0 && KindOf(before) == "Static" && !IsPainted(before) ? TextOf(before) : "";
+        // In a dialog every field has such words. Where there are none, it is not known what is asked for.
+        if (label.Length == 0 && Islands.IsDialog(window)) return null;
         if (!NativeMethods.GetWindowRect(field, out var at)) return null;
         return new UiElementNode(0, "Edit", label, null, null, new ScreenRect(at.Left, at.Top, at.Right - at.Left, at.Bottom - at.Top), true, true, IsPassword: Has(field, HidesWhatIsWritten), false, 0, null);
     }
@@ -56,7 +59,7 @@ internal static class OldControls
             if (kind is "Static" or "SysLink")
             {
                 // One that its program paints itself can say anything.
-                if (kind == "Static" && (NativeMethods.GetWindowLong(part, NativeMethods.GWL_STYLE) & 0x1F) == PaintedByItsProgram) isAll = false;
+                if (kind == "Static" && IsPainted(part)) isAll = false;
                 else if (TextOf(part) is { Length: > 0 } text) words.Add(text);
             }
             else isAll = Silent.Contains(kind);
@@ -71,6 +74,8 @@ internal static class OldControls
         "#32770", "Button", "Edit", "ComboBox", "ComboBoxEx32", "ComboLBox", "ListBox", "ScrollBar", "SysListView32", "SysHeader32", "SysTreeView32", "SysTabControl32", "msctls_trackbar32",
         "msctls_updown32", "msctls_progress32", "tooltips_class32"
     };
+
+    private static bool IsPainted(nint label) => (NativeMethods.GetWindowLong(label, NativeMethods.GWL_STYLE) & 0x1F) == PaintedByItsProgram;
 
     private static string TextOf(nint window)
     {

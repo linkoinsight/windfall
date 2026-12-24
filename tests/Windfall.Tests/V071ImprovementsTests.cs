@@ -93,8 +93,9 @@ public sealed class V071ImprovementsTests
     [InlineData("explorer", "Pictures - Paint", false)]
     public void DeleteKey_InADocument_IsNotAskedAbout_SinceUndoBringsItBack(string process, string title, bool goesOn)
     {
+        var cell = FocusedListItem with { ControlType = "DataItem", Name = "B7" };
         var window = ExplorerWindow with { ProcessName = process, Title = title };
-        var decision = new RiskPolicyEngine().Evaluate(new ActionStep(ActionKind.KeyCombo, Keys: "Delete"), null, window, SafetyMode.TieredLive, new WindfallConfig(), new ActionContext(Focused: null));
+        var decision = new RiskPolicyEngine().Evaluate(new ActionStep(ActionKind.KeyCombo, Keys: "Delete"), null, window, SafetyMode.TieredLive, new WindfallConfig(), new ActionContext(Focused: cell));
         Assert.Equal(goesOn, decision.AllowedWithoutConfirm);
         // A query in the pane beside a workbook does not come back.
         var beside = new RiskPolicyEngine().Evaluate(new ActionStep(ActionKind.KeyCombo, Keys: "Delete"), null, window, SafetyMode.TieredLive, new WindfallConfig(), new ActionContext(Focused: FocusedListItem));

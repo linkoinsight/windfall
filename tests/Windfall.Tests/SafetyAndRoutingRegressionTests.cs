@@ -40,7 +40,9 @@ public sealed class SafetyAndRoutingRegressionTests
     [Theory]
     [InlineData("shell:Personal", false)]
     [InlineData(" shell:downloads", false)]
-    [InlineData("shell:Startup", false)]
+    [InlineData("shell:Libraries", false)]
+    [InlineData("shell:Startup", true)]
+    [InlineData("shell:Common Startup", true)]
     [InlineData("shell:Personal\\evil.lnk", true)]
     public void OnesOwnFolders_AreShownWithoutAQuestion(string address, bool asks)
     {
