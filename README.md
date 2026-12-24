@@ -102,6 +102,14 @@ Any other app that can use [MCP](https://modelcontextprotocol.io) servers works 
 
 Known limits: a button with no name and no telling id cannot be judged by its words; programs that draw their own controls without describing them to Windows are seen only as pictures; a window that is always moving, such as a playing video, is reported as not checked; windows that run as administrator cannot be controlled.
 
+## How well it does
+
+[Windows Agent Arena](https://arxiv.org/abs/2409.08264) is Microsoft's test of programs that use a computer: 154 tasks in File Explorer, Settings, LibreOffice, VS Code, Chrome, Edge, VLC and others, marked by a program that looks at what came of them. Windfall 0.8 did **105 of the 154 (68 %)** by Microsoft's own marking, in one round in December 2026 with Claude Sonnet 5.5 thinking. In Microsoft's paper from 2024 people did 74.5 % of them, and the agent it was written about 19.5 %. Seven count as done also when nobody does anything.
+
+Of 30 everyday tasks of our own, Windfall 0.9 did all 30, typically in about half a minute each.
+
+What it still gets wrong is most often long work in spreadsheets, and settings that lie deep in a program's menus. No task and no program from these tests is written into Windfall: what helps it there has to help everywhere.
+
 ## How it is built
 
 ```text
