@@ -216,6 +216,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 }
                 await answer;
                 if (await WhatIsLeftAsync(connection, turn, ct) is not { } more) break;
+                // It says its last words anew after this, and they are not to stand there twice.
+                if (turn.PutAside() is { Length: > 0 } meanwhile) Remarked?.Invoke(meanwhile);
                 content = [Text(more)];
             }
         }
@@ -237,15 +239,16 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private async Task<string?> WhatIsLeftAsync(AcpConnection connection, Turn turn, CancellationToken ct)
     {
         if (_role != AssistantRole.Work || !turn.HasBegunSomething && _running.IsEmpty) return null;
-        if (turn.Hold() is { Length: > 0 } remark) Remarked?.Invoke(remark);
-        // It takes a moment to notice that something has ended.
+        turn.Hold();
+        if (turn.PutAside() is { Length: > 0 } remark) Remarked?.Invoke(remark);
         for (var quietSince = Awake.Ms; ; await Task.Delay(100, ct))
         {
             if (connection.Closed.IsCompleted) throw new IOException("It has closed.");
             if (turn.IsTold) return turn.LetGo();
             if (_running.IsEmpty)
             {
-                if (Awake.Ms - quietSince < 3000) continue;
+                // It takes a moment to notice that something has ended, and longer on a computer that has just put a film together.
+                if (Awake.Ms - quietSince < (turn.IsToGoOn ? 15_000 : 3_000)) continue;
                 var hasFallen = turn.HasFallen;
                 turn.HasFallen = false;
                 // Asked in the usual way it says what went wrong, such as a plan that is used up.
@@ -258,7 +261,10 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 turn.IsAskedWhy = true;
                 return turn.LetGo() ?? AssistantPrompt.WorkStillRunning(_running.Values.Select(r => r.Name));
             }
-            if (turn.SilentFor >= _silence) return turn.LetGo();
+            if (turn.SilentFor < _silence) continue;
+            if (_running.Values.Any(r => r.IsTurn)) return turn.LetGo();
+            // A command can take hours without a word. The longest time a job may take ends one that never does.
+            turn.IsAskedWhy = false;
         }
     }
 
@@ -483,13 +489,20 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 break;
             case "async_task_spawned" when update["asyncTaskId"].Text() is { } id:
                 _running[id] = (update["description"].Text() is { Length: > 0 } about ? about : update["name"].Text() ?? "a command", update["taskType"].Text() == "turn");
+                if (_running[id].IsTurn && turn is not null) turn.IsToGoOn = false;
                 turn?.HasBegun();
                 break;
             case "async_task_progress":
                 turn?.HasBegun();
                 break;
             case "async_task_state_update" when update["asyncTaskId"].Text() is { } id && update["state"].Text() is "completed" or "failed" or "stopped":
-                if (_running.TryRemove(id, out var was) && was.IsTurn && turn is not null) turn.HasFallen = update["state"].Text() == "failed";
+                if (_running.TryRemove(id, out var was) && turn is not null)
+                {
+                    if (was.IsTurn) turn.HasFallen = update["state"].Text() == "failed";
+                    // What is left after a turn of its own is asked about anew: the film is done, and the server it was shown with is not needed any more.
+                    if (was.IsTurn) turn.IsAskedWhy = false;
+                    else turn.IsToGoOn = turn.IsHeld && update["state"].Text() != "stopped";
+                }
                 turn?.HasBegun();
                 break;
             case "current_mode_update" when update["currentModeId"].Text() is { } mode:
@@ -560,20 +573,27 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         public void HasBegun() { lock (_gate) (_hasBegun, _heardAt) = (true, Awake.Ms); }
 
         /// <summary>True when it has been asked why something it began is still going on.</summary>
-        public bool IsAskedWhy { get; set; }
+        public bool IsAskedWhy { get => _isAskedWhy; set => _isAskedWhy = value; }
+
+        /// <summary>True when what it waited for has ended and it has not gone on yet.</summary>
+        public bool IsToGoOn { get => _isToGoOn; set => _isToGoOn = value; }
+
+        public bool IsHeld { get { lock (_gate) return _isHeld; } }
 
         /// <summary>True when something went wrong in what it did by itself afterwards.</summary>
         public bool HasFallen { get => _hasFallen; set => _hasFallen = value; }
 
-        private volatile bool _hasFallen;
+        private volatile bool _hasFallen, _isAskedWhy, _isToGoOn;
 
         /// <summary>It has said its last word for now, and something it began is still going on.</summary>
-        /// <returns>What that word was.</returns>
-        public string Hold()
+        public void Hold() { lock (_gate) (_isHeld, _heardAt) = (true, Awake.Ms); }
+
+        /// <summary>What it has said is its answer only if nothing comes after it.</summary>
+        /// <returns>What that was.</returns>
+        public string PutAside()
         {
             lock (_gate)
             {
-                (_isHeld, _heardAt) = (true, Awake.Ms);
                 var said = _last.ToString().Trim();
                 if (said.Length > 0) _before = said;
                 _last.Clear();

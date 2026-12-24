@@ -203,6 +203,34 @@ public sealed partial class AssistantTests
     }
 
     [Fact]
+    public async Task AServerThatIsLeftWhenTheFilmIsDone_IsAskedAboutAgain()
+    {
+        var finished = new TaskCompletionSource<Job>();
+        await using var desk = Desk((a, c, p) =>
+        {
+            var asked = _started[0].Sent("session/prompt").Length;
+            if (asked == 1) { a.Tell(c, Begun("server", "npx serve")); a.Tell(c, Begun("film", "bash make.sh")); }
+            if (asked == 2)
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(200);
+                    a.Tell(c, Over("film"));
+                    a.Tell(c, Begun("autonomous-turn-1", "The film is done", "turn"));
+                    a.Tell(c, Call("look", kind: "read", title: "Look at it"));
+                    a.Says(c, "The film is ready.", "3");
+                    a.Tell(c, Over("autonomous-turn-1"));
+                });
+            if (asked == 3) { a.Tell(c, Over("server", "stopped")); a.Says(c, "The film is ready, all of it.", "4"); }
+            return Task.CompletedTask;
+        }, finished.SetResult);
+        desk.Begin("Film", "Make a film", []);
+        Assert.Equal("The film is ready, all of it.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(20))).Answer);
+        var last = TextOf(_started[0].Sent("session/prompt")[2]);
+        Assert.Contains("npx serve", last);
+        Assert.DoesNotContain("make.sh", last);
+    }
+
+    [Fact]
     public async Task WhatIsSaidWhileItWaitsForACommand_ReachesItToo()
     {
         var finished = new TaskCompletionSource<Job>();
