@@ -13,13 +13,13 @@ public sealed partial class AssistantTests
     private static readonly Assistant Worker = Someone with { Judges = "auto" };
 
     private JobDesk Desk(Func<Actor, string, JsonObject, Task> play, Action<Job>? ended = null, Func<Actor, JsonObject, string>? told = null, bool takesRules = true, JsonNode? modes = null,
-        Func<string, OutsideStep, CancellationToken, Task<bool>>? mayDo = null, TimeSpan? pause = null) =>
+        Func<string, OutsideStep, CancellationToken, Task<bool>>? mayDo = null, TimeSpan? pause = null, TimeSpan? longest = null) =>
         new("Windfall.Mcp.exe", Path.Combine(_folder, "jobs"), Path.Combine(_folder, "data", "job.json"), () => new AssistantChoice(null, null, null), _ => Worker, (_, _) =>
         {
             var actor = new Actor(async (a, p) => { await play(a, p["sessionId"]!.ToString(), p); return EndTurn.DeepClone(); }, null) { Told = told, TakesRules = takesRules, Modes = modes };
             _started.Add(actor);
             return actor.Line;
-        }, pause ?? TimeSpan.FromMilliseconds(1)) { Ended = ended, MayDo = mayDo, MayJudge = () => true };
+        }, pause ?? TimeSpan.FromMilliseconds(1), longest) { Ended = ended, MayDo = mayDo, MayJudge = () => true };
 
     [Fact]
     public async Task AJob_IsDoneInAFolderOfItsOwn_AndToldWhenItIsFinished()
@@ -139,6 +139,48 @@ public sealed partial class AssistantTests
             Assert.Equal(JobState.Failed, (await finished.Task.WaitAsync(TimeSpan.FromSeconds(10))).State);
             Assert.Single(_started);
         }
+    }
+
+    [Fact]
+    public async Task AJobThatGoesOnForTooLong_IsToldFirst_AndCanGoOnAfterwards()
+    {
+        var finished = new TaskCompletionSource<Job>();
+        await using var desk = Desk(async (a, c, p) =>
+        {
+            if (_started.Count == 1) await Task.Delay(Timeout.Infinite);
+            a.Says(c, "Ready.");
+        }, job => finished.TrySetResult(job), told: (_, _) => "injected", longest: TimeSpan.FromSeconds(3));
+        desk.Begin("Film", "Make a film", []);
+
+        var job = await finished.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal(JobState.Failed, job.State);
+        Assert.Contains("go on", job.Answer);
+        // Once, in time, and as Windfall's word and not the user's.
+        var said = _started[0].Sent("_session/steering").Single().ToJsonString();
+        Assert.Contains("NOTES.md", said);
+        Assert.Contains("not from the person", said);
+        Assert.DoesNotContain(desk.Latest!.Said!, s => s.Contains("NOTES.md"));
+
+        finished = new TaskCompletionSource<Job>();
+        Assert.Null(await desk.TellAsync("Go on", ["Go on"]));
+        Assert.Equal(JobState.Done, (await finished.Task.WaitAsync(TimeSpan.FromSeconds(10))).State);
+    }
+
+    [Fact]
+    public async Task AJobTheUserTalksTo_GetsItsTimeAnew()
+    {
+        var (working, finished) = (new TaskCompletionSource(), new TaskCompletionSource<Job>());
+        await using var desk = Desk(async (a, c, _) => { working.TrySetResult(); await Task.Delay(Timeout.Infinite); },
+            job => finished.TrySetResult(job), told: (_, _) => "injected", longest: TimeSpan.FromSeconds(6));
+        var begun = System.Diagnostics.Stopwatch.StartNew();
+        desk.Begin("Film", "Make a film", []);
+        await working.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        var told = begun.Elapsed;
+        Assert.Null(await desk.TellAsync("In colour", ["In colour"]));
+
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.True(begun.Elapsed - told >= TimeSpan.FromSeconds(5.9), $"It got only {begun.Elapsed - told} after it was told.");
     }
 
     [Fact]

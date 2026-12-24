@@ -94,6 +94,10 @@ public static class AssistantPrompt
     /// <summary>For something the user says while the job goes on.</summary>
     public static string WorkMeanwhile(string text, IReadOnlyList<string> said) => $"{Said(said, text, ", while you work")}\n\nTake it in and go on with all of the work.";
 
+    /// <summary>For a job that has gone on for so long that it is stopped soon.</summary>
+    public static string WorkSoonOver(TimeSpan left) =>
+        $"From Windfall itself, not from the person: this work has gone on for long and is stopped in {Math.Max(1, left.TotalMinutes):F0} minutes, so that it does not use up their plan. Begin nothing new. Leave the best finished version you have in the folder, write in NOTES.md what is left, and end by telling them how far it came and that you go on when they say so.";
+
     /// <summary>How a job stands, for the one that talks with the user.</summary>
     public static string? AboutWork(Job? job, DateTimeOffset now)
     {

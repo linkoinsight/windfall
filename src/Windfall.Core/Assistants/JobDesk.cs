@@ -26,16 +26,13 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
 {
     private static readonly JsonSerializerOptions Plain = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
-    // It uses the user's plan, and one that has lost its way would do so for ever.
-    private static readonly TimeSpan Longest = TimeSpan.FromHours(4);
-
     private readonly string _toolsFile, _root, _memo;
     private readonly Func<AssistantChoice> _choice;
     private readonly Func<AssistantChoice, Assistant?> _find;
     private readonly Func<Assistant, string, AssistantClient.Line>? _start;
-    private readonly TimeSpan _pause;
+    private readonly TimeSpan _pause, _longest;
     private readonly Lock _gate = new();
-    private readonly Timer _rest;
+    private readonly Timer _rest, _soonOver;
     private Job? _job;
     private AssistantClient? _client;
     private CancellationTokenSource? _going;
@@ -44,12 +41,14 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     /// <param name="root">The folder that gets a folder for each job.</param>
     /// <param name="memo">The file that remembers the job when Windfall is closed.</param>
     /// <param name="pause">How long to wait before going on after something has gone wrong on the way, such as a lost connection.</param>
+    /// <param name="longest">How long it may go on without a word from the user. It uses their plan, and one that has lost its way would do so for ever.</param>
     public JobDesk(string toolsFile, string root, string memo, Func<AssistantChoice> choice, Func<AssistantChoice, Assistant?>? find = null,
-        Func<Assistant, string, AssistantClient.Line>? start = null, TimeSpan? pause = null)
+        Func<Assistant, string, AssistantClient.Line>? start = null, TimeSpan? pause = null, TimeSpan? longest = null)
     {
-        (_toolsFile, _root, _memo, _choice, _start, _pause) = (toolsFile, root, memo, choice, start, pause ?? TimeSpan.FromSeconds(20));
+        (_toolsFile, _root, _memo, _choice, _start, _pause, _longest) = (toolsFile, root, memo, choice, start, pause ?? TimeSpan.FromSeconds(20), longest ?? TimeSpan.FromHours(4));
         _find = find ?? (c => AssistantCatalog.Choose(c.Id, c.Command));
         _rest = new Timer(_ => LetGo());
+        _soonOver = new Timer(_ => _ = SayThatItIsSoonOverAsync());
         _job = Remembered();
     }
 
@@ -125,7 +124,12 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             if (can == false) return "It cannot be told anything while it works. Wait until it has finished, or stop it and begin again.";
             if (can == true && await client!.TellAsync(AssistantPrompt.WorkMeanwhile(text, said), going))
             {
-                lock (_gate) if (_job is { } job) Keep(job with { Said = [.. job.Said ?? [], .. said] });
+                lock (_gate)
+                {
+                    if (_job is { } job) Keep(job with { Said = [.. job.Said ?? [], .. said] });
+                    // Somebody follows it and wants more of it.
+                    if (!_disposed && _going is { } on && on.Token == going) Wind(on);
+                }
                 return null;
             }
             await Task.Delay(250, CancellationToken.None);
@@ -164,10 +168,42 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     // Called with the gate held.
     private void Go(Job job, string request)
     {
-        var going = _going = new CancellationTokenSource(Longest);
+        var going = _going = new CancellationTokenSource();
+        Wind(going);
         _rest.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         Keep(job);
         _ = Task.Run(() => WorkAsync(job, request, going));
+    }
+
+    /// <summary>The clock for the longest time starts from here. Called with the gate held.</summary>
+    private void Wind(CancellationTokenSource going)
+    {
+        going.CancelAfter(_longest);
+        _soonOver.Change(_longest - Closing, Timeout.InfiniteTimeSpan);
+    }
+
+    // Long enough to put together a version that can be used, such as a film that has to be rendered.
+    private TimeSpan Closing => _longest / 12;
+
+    /// <summary>One that is cut off in the middle of a step leaves half a film. One that knows leaves the best it has.</summary>
+    private async Task SayThatItIsSoonOverAsync()
+    {
+        try
+        {
+            for (var tries = 0; tries < 5; tries++)
+            {
+                AssistantClient? client;
+                CancellationToken going;
+                lock (_gate)
+                {
+                    if (_disposed || _going is null) return;
+                    (client, going) = (_client, _going.Token);
+                }
+                if (client is not null && await client.TellAsync(AssistantPrompt.WorkSoonOver(Closing), going)) return;
+                await Task.Delay(Closing / 15, going);
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException) { /* Then it is over already. */ }
     }
 
     private async Task WorkAsync(Job job, string request, CancellationTokenSource going)
@@ -201,6 +237,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         }
         // Or the clock for the longest time would go on for hours.
         going.CancelAfter(Timeout.InfiniteTimeSpan);
+        lock (_gate) if (_going == going && !_disposed) _soonOver.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
         Job ended;
         lock (_gate)
@@ -217,7 +254,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         Ended?.Invoke(ended);
     }
 
-    private static (JobState, string) TooLong => (JobState.Failed, $"It had been going on for {Longest.TotalHours:F0} hours, and was stopped so that it does not use up your plan. What was done so far is kept.");
+    private (JobState, string) TooLong => (JobState.Failed, $"It worked for {_longest.TotalHours:F0} hours without a word from you, and was stopped so that it does not use up your plan. What was done so far is kept: tell it to go on, and it does.");
 
     private AssistantClient Client(Job job, CancellationTokenSource going)
     {
@@ -314,6 +351,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         CancellationTokenSource? going;
         lock (_gate) (_disposed, client, going, _client) = (true, _client, _going, null);
         _rest.Dispose();
+        _soonOver.Dispose();
         going?.Cancel();
         return client;
     }
