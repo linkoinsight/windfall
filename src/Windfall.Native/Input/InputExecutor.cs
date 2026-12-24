@@ -2634,6 +2634,10 @@ public sealed partial class InputExecutor
         return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", $"Opened {address} in a new tab.", null, shown ? true : null);
     }
 
+    /// <summary>Windows can take "C:\Tools" for "Tools.exe" when both are there. Only a folder ends with a stroke.</summary>
+    internal static string AsFolder(string address) =>
+        RiskPolicyEngine.LocalFile(address) is { } path && !Path.EndsInDirectorySeparator(path) && Directory.Exists(path) ? path + Path.DirectorySeparatorChar : address;
+
     private async Task<ActionStepOutcome> OpenUrlAsync(int index, ActionStep step, bool hasFollowUp, WindfallConfig config, CancellationToken ct)
     {
         if (OpenUrlRunner is not null)
@@ -2648,6 +2652,7 @@ public sealed partial class InputExecutor
 
         if (!Windfall.Core.Memory.WindfallMemoryStore.TryNormalizeUrlOrDomain(rawUrl, out var finalUrl))
             finalUrl = rawUrl;
+        finalUrl = AsFolder(finalUrl);
 
         // A page in Settings and a new mail are opened by Windows, also when a browser is in front. No browser knows a page in Settings, whatever the step says.
         bool Is(string scheme) => rawUrl.StartsWith(scheme, StringComparison.OrdinalIgnoreCase);

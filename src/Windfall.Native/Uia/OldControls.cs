@@ -46,10 +46,10 @@ internal static class OldControls
     }
 
     /// <summary>What is written in a dialog of the older kind, by what Windows itself keeps of it. For when its program is too slow to tell.</summary>
-    /// <returns>Null when it is another kind of window, or has something in it that draws its own words: then there may be a question that nobody has read.</returns>
+    /// <returns>Null when it is another kind of window, has something in it that draws its own words, or waits for a dialog of its own: then there may be a question that nobody has read.</returns>
     public static string? WordsIn(nint dialog)
     {
-        if (!Islands.IsDialog(dialog)) return null;
+        if (!Islands.IsDialog(dialog) || !NativeMethods.IsWindowEnabled(dialog)) return null;
         var words = new List<string> { TextOf(dialog) };
         var isAll = true;
         NativeMethods.EnumChildWindows(dialog, (part, _) =>

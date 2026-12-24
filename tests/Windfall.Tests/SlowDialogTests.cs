@@ -1,6 +1,8 @@
+using System.IO;
 using System.Runtime.InteropServices;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
+using Windfall.Native.Input;
 using Windfall.Native.Uia;
 using Xunit;
 
@@ -25,6 +27,33 @@ public sealed class SlowDialogTests
 
         using var question = new Busy("Delete File", ("Static", 0, "Are you sure you want to permanently delete this file?"), ("Button", 0, "OK"));
         Assert.True(Ok(OldControls.WordsIn(question.Dialog)).RequiresConfirmation);
+    }
+
+    [Fact]
+    public void ADialogThatWaitsForOneOfItsOwn_DoesNotSayWhatThatOneAsks()
+    {
+        (string, uint, string)[] parts = [("Static", 0, "Choose a colour"), ("Button", 0, "OK")];
+        using var alone = new Busy("Options", parts);
+        Assert.NotNull(OldControls.WordsIn(alone.Dialog));
+        // Windows turns the one behind off for as long as the other is open.
+        using var behind = new Busy("Options", isOff: true, parts);
+        Assert.Null(OldControls.WordsIn(behind.Dialog));
+    }
+
+    [Fact]
+    public void AFolder_IsNotTakenForAProgramOfTheSameName()
+    {
+        var root = Directory.CreateTempSubdirectory("windfall-folder").FullName;
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root, "Tools")).FullName;
+            File.WriteAllText(folder + ".exe", "");
+            Assert.Equal(folder + "\\", InputExecutor.AsFolder(folder));
+            Assert.Equal(folder + "\\", InputExecutor.AsFolder(folder + "\\"));
+            Assert.Equal(folder + ".exe", InputExecutor.AsFolder(folder + ".exe"));
+            Assert.Equal("https://example.com/a", InputExecutor.AsFolder("https://example.com/a"));
+        }
+        finally { Directory.Delete(root, true); }
     }
 
     [Theory]
@@ -71,14 +100,16 @@ public sealed class SlowDialogTests
         public nint Dialog { get; private set; }
         public uint Thread { get; private set; }
 
-        public Busy(string title, params (string Kind, uint Style, string Text)[] parts)
+        public Busy(string title, params (string Kind, uint Style, string Text)[] parts) : this(title, false, parts) { }
+
+        public Busy(string title, bool isOff, (string Kind, uint Style, string Text)[] parts)
         {
             using var ready = new ManualResetEventSlim();
             _thread = new Thread(() =>
             {
                 LoadLibrary("comctl32.dll");
                 Thread = GetCurrentThreadId();
-                Dialog = CreateWindowEx(0, "#32770", title, 0x00C80000 | Shown, 40, 40, 300, 240, 0, 0, 0, 0);
+                Dialog = CreateWindowEx(0, "#32770", title, 0x00C80000 | Shown | (isOff ? 0x08000000u : 0), 40, 40, 300, 240, 0, 0, 0, 0);
                 nint first = 0;
                 foreach (var (kind, style, text) in parts)
                 {
