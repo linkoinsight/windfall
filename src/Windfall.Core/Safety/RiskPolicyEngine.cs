@@ -106,9 +106,12 @@ public sealed partial class RiskPolicyEngine
 
     private static readonly HashSet<string> TextControls = new(StringComparer.OrdinalIgnoreCase) { "Edit", "Document", "ComboBox", "Spinner" };
 
-    private static readonly HashSet<string> OwnFolders = new(StringComparer.OrdinalIgnoreCase) { "shell:Downloads", "shell:Personal", "shell:My Pictures", "shell:My Music", "shell:My Video", "shell:Desktop" };
+    private static readonly HashSet<string> OwnFolders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "shell:Downloads", "shell:Personal", "shell:My Pictures", "shell:My Music", "shell:My Video", "shell:Desktop", "shell:RecycleBinFolder", "shell:MyComputerFolder"
+    };
 
-    /// <summary>Documents, Pictures and the others that everybody has, by what Windows calls them.</summary>
+    /// <summary>Documents, Pictures, the Recycle Bin and the others that everybody has, by what Windows calls them.</summary>
     public static bool IsOwnFolder(string? address) => address is not null && OwnFolders.Contains(address.Trim());
 
     private static readonly string[] KnownBrowsers = ["chrome", "msedge", "edge", "firefox", "brave", "opera", "vivaldi", "arc"];
@@ -126,9 +129,22 @@ public sealed partial class RiskPolicyEngine
     // To read, look at or listen to.
     private static readonly HashSet<string> Shown = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".html", ".htm", ".pdf", ".txt", ".md", ".csv", ".json", ".xml", ".log", ".rtf", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".epub",
+        ".html", ".htm", ".pdf", ".txt", ".md", ".csv", ".rtf", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".epub",
         ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".tif", ".tiff", ".heic", ".mp4", ".webm", ".mov", ".mkv", ".avi", ".mp3", ".wav", ".m4a", ".ogg", ".flac"
     };
+
+    /// <summary>Whether that is a file on this computer to read, look at or listen to, and not one that does something.</summary>
+    public static bool IsToLookAt(string file) => Shown.Contains(ExtensionOf(file)) && File.Exists(file) && !IsOnNetworkDrive(file);
+
+    // A letter can stand for a folder on another computer.
+    private static bool IsOnNetworkDrive(string file) => new DriveInfo(file[..1]).DriveType == DriveType.Network;
+
+    private const string Payment = "Enter sends the form, and this looks like a payment page.", Access = "This lets somebody in to an account of yours, or tells them who you are.",
+        UnknownProgram = "This starts a program Windfall does not know.", NoPage = "This is not a web address. It opens a file or a program on this computer.",
+        RunsHere = "Enter runs the command in this window.", RunsWhenPasted = "What is pasted in this window runs at once if it ends with a line break.";
+
+    // For these too somebody has to be at the computer. To send something, a word is enough: it was asked for in so many words, and the question says what it is.
+    private static readonly HashSet<string> TakesClick = [Payment, Access, UnknownProgram, NoPage, RunsHere, RunsWhenPasted];
 
     public RiskDecision Evaluate(
         ActionStep step,
@@ -227,7 +243,7 @@ public sealed partial class RiskPolicyEngine
 
             _ => new RiskDecision(RiskTier.Forbidden, false, true, false, "Unknown safety mode.")
         };
-        return decision with { Command = command };
+        return decision with { Command = command, TakesClick = TakesClick.Contains(reason) };
     }
 
     /// <summary>
@@ -500,7 +516,7 @@ public sealed partial class RiskPolicyEngine
             if (RiskLexicon.MatchDialogText(context.NearbyText) is { } asked)
                 return (asked.Tier, $"“{label}” answers a question about “{asked.Word}”.");
             if (RiskLexicon.AsksForAccess(context.NearbyText))
-                return (RiskTier.Elevated, "This lets somebody in to an account of yours, or tells them who you are.");
+                return (RiskTier.Elevated, Access);
         }
 
         // A switch called "Send usage data" is put on or off, and can be put back. Nothing is sent by it.
@@ -578,10 +594,10 @@ public sealed partial class RiskPolicyEngine
         }
 
         if (norm is "ctrl+v" or "ctrl+shift+v" or "shift+insert" && IsTerminal(window, focused))
-            return (RiskTier.Elevated, "What is pasted in this window runs at once if it ends with a line break.");
+            return (RiskTier.Elevated, RunsWhenPasted);
 
         if (PressesEnter(norm) && IsTerminal(window, focused))
-            return (RiskTier.Elevated, "Enter runs the command in this window.");
+            return (RiskTier.Elevated, RunsHere);
 
         if (norm is "ctrl+enter" or "ctrl+shift+enter" && !toAssistant)
             return (RiskTier.Elevated, "Ctrl+Enter sends the message in most mail and chat programs.");
@@ -603,7 +619,7 @@ public sealed partial class RiskPolicyEngine
 
         // In a web form Enter presses the form's own button, wherever on the page that is.
         if (inTextField && IsKnownBrowser(process) && (Checkout.IsMatch(fieldName) || (context.IsEnterKnown ? TillPages.IsSite(window?.Title) : TillPages.Is(window?.Title))))
-            return (RiskTier.Elevated, "Enter sends the form, and this looks like a payment page.");
+            return (RiskTier.Elevated, Payment);
 
         return null;
     }
@@ -650,7 +666,7 @@ public sealed partial class RiskPolicyEngine
             return (RiskTier.Elevated, "This hands instructions to another program.");
 
         return OpensUnknownProgram(app)
-            ? (RiskTier.Elevated, "This starts a program Windfall does not know.")
+            ? (RiskTier.Elevated, UnknownProgram)
             : (RiskTier.Benign, $"Opening or focusing application '{app}'.");
     }
 
@@ -670,12 +686,12 @@ public sealed partial class RiskPolicyEngine
         var isMail = url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase);
         var hasScheme = url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 
-        if (LocalFile(url) is { } file && Shown.Contains(ExtensionOf(file)) && File.Exists(file))
+        if (LocalFile(url) is { } file && IsToLookAt(file))
             return (RiskTier.Benign, "Shows a file on this computer.");
 
         // Only what is certain to reach the browser counts. Windows would start "powershell" or "setup.exe", and hand "search-ms:" to another program.
         if (!isMail && !hasScheme && !WebHost.IsMatch(url))
-            return (RiskTier.Elevated, "This is not a web address. It opens a file or a program on this computer.");
+            return (RiskTier.Elevated, NoPage);
 
         if (!isMail && !hasScheme && ProgramExtensions.Contains(ExtensionOf(url)) && !url.Contains('/') && !url.EndsWith(".com", StringComparison.OrdinalIgnoreCase))
             return (RiskTier.Elevated, "This looks like a program file, not a web address.");

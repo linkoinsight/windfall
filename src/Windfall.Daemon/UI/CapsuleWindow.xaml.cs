@@ -376,12 +376,11 @@ public partial class CapsuleWindow : Window
     }
 
     /// <summary>Whether what the user said is an answer to the open question. Can be called from any thread.</summary>
-    /// <param name="took">How long it took to say. What was begun before the question could be read is not about it.</param>
-    public bool Hear(string said, TimeSpan took)
+    /// <param name="begun">When (UTC) they began to say it. What was begun before the question could be read is not about it.</param>
+    /// <param name="languages">The languages they can have said it in, or null for all of them.</param>
+    public bool Hear(string said, DateTime begun, IEnumerable<string>? languages = null)
     {
-        if (_open is not (var question, var button) || YesOrNo.Read(said, button) is not { } yes) return false;
-        // That somebody has finished talking is only known a moment later.
-        var begun = DateTime.UtcNow - took - TimeSpan.FromMilliseconds(400);
+        if (_open is not (var question, var button) || YesOrNo.Read(said, button, languages) is not { } yes) return false;
         Dispatcher.BeginInvoke(() =>
         {
             if (_question?.Task != question) return;
@@ -407,7 +406,7 @@ public partial class CapsuleWindow : Window
         question.TrySetResult(yes);
         var (face, text) = _behind;
         Face = Face.Rest;
-        if (yes) Say(Face.Working, face == Face.Working ? text : "Working");
+        if (yes) Say(Face.Working, face == Face.Working ? text : WorkingOn?.Invoke() ?? "Working");
         else if (face is Face.Stopped or Face.Paused) Say(face, text);
         else Settle();
         if (_unread is not { } unread) return;

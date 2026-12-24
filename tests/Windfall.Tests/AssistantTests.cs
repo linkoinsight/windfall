@@ -385,6 +385,19 @@ public sealed partial class AssistantTests : IDisposable
     }
 
     [Fact]
+    public async Task OneWithTheirSettings_DoesNotJudgeByItself()
+    {
+        var modes = new JsonObject { ["currentModeId"] = "default", ["availableModes"] = new JsonArray(new JsonObject { ["id"] = "default" }, new JsonObject { ["id"] = "auto" }) };
+        var who = Worker with { Afresh = """{"claudeCode":{}}""" };
+        await using var client = Client((a, c, _) => { a.Says(c, "Yes."); return Task.CompletedTask; }, who: who, isSignedOut: opened => opened["_meta"] is not null, modes: modes);
+        client.MayJudge = () => true;
+        await client.AskAsync(Ask("question 1"));
+        await client.AskAsync(Ask("question 2"));
+        // Only the conversation that knew what stands on the screen was set to.
+        Assert.DoesNotContain(_started[0].Sent("session/set_mode").Skip(1), p => p["modeId"]!.ToString() == "auto");
+    }
+
+    [Fact]
     public async Task OneThatNobodyIsSignedInTo_SaysSo_AndIsTriedAfreshTheNextTime()
     {
         var signedOut = true;
@@ -625,6 +638,13 @@ public sealed partial class AssistantTests : IDisposable
         Assert.Equal("echo \\u202Eexe.txt\necho å", question.Code);
         Assert.True(question.IsSerious);
     }
+
+    [Theory]
+    [InlineData("edit", false, false)]
+    [InlineData("edit", true, true)]
+    [InlineData("delete", false, true)]
+    public void WhatItsOwnJudgeDoubted_TakesAClick(string kind, bool isDoubted, bool isSerious) =>
+        Assert.Equal(isSerious, PlainWords.Ask("Claude", new OutsideStep(kind, @"C:\notes.txt", isDoubted)).IsSerious);
 
     [Fact]
     public async Task Stopping_TakesBackTheQuestion_AndTheProgramIsKept()

@@ -27,6 +27,7 @@ public static class RiskLexicon
         "töm papperskorgen", "töm mappen", "töm", "rensa allt", "rensa historik", "rensa data", "rensa webbdata", "rensa nu", "släng", "kasta",
         "flytta till papperskorgen", "spara inte", "kassera", "makulera", "återkalla", "säg upp", "avsluta konto", "avsluta kontot", "avsluta abonnemang",
         "avsluta prenumeration", "avsluta prenumerationen", "återställ datorn", "fabriksåterställ", "fabriksåterställning", "starta om", "donera",
+        "bekräfta betalning", "godkänn betalning", "signera betalning",
         // Norwegian, Danish
         "slett", "slet", "fjern", "kjøp", "køb", "betal", "bestill", "bestil", "overfør", "avinstaller", "afinstaller", "tøm papirkurven", "tøm papirkurv",
         "ikke lagre", "gem ikke", "kasser", "forkast",
@@ -60,7 +61,7 @@ public static class RiskLexicon
         "install", "installera", "installieren", "instalar", "installa", "installeren", "asenna", "zainstaluj", "instaluj",
         "send", "send now", "submit", "publish", "reply and send", "subscribe", "unsubscribe", "approve", "confirm booking", "book now", "sign and send", "sign document",
         "skicka", "skicka in", "skicka nu", "lämna in", "publicera", "lägg upp", "prenumerera", "avprenumerera", "godkänn", "attestera", "signera", "underteckna", "skriv under",
-        "boka", "boka nu", "bekräfta", "bekräfta bokning", "bekräfta betalning", "ansök",
+        "boka", "boka nu", "bekräfta", "bekräfta bokning", "ansök",
         "send inn", "indsend", "publiser", "udgiv", "offentliggør", "abonner", "godkjenn", "godkend", "signer", "underskriv", "bekreft", "bekræft", "bestill time",
         "lähetä", "julkaise", "hyväksy", "allekirjoita", "varaa", "vahvista",
         "senden", "absenden", "abschicken", "einreichen", "veröffentlichen", "abonnieren", "genehmigen", "unterschreiben", "buchen", "bestätigen",

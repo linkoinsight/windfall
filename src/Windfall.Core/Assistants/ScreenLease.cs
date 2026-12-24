@@ -14,11 +14,14 @@ public sealed class ScreenLease(Func<CancellationToken, Task<bool>> ask, Func<Ti
 
     private readonly Func<DateTimeOffset> _now = now ?? (() => DateTimeOffset.Now);
     private readonly SemaphoreSlim _asking = new(1, 1);
-    private volatile bool _has;
+    private readonly Lock _gate = new();
+    private bool _has;
     private DateTimeOffset _until;
     private long _seenMs;
+    // How many times it has been given back. A yes to a question from before that comes too late.
+    private int _givenBack;
 
-    public bool Has => _has;
+    public bool Has { get { lock (_gate) return _has; } }
 
     /// <param name="mustAsk">False when the user has chosen to be asked only about what is serious.</param>
     /// <returns>Why the screen cannot be used now, or null.</returns>
@@ -30,28 +33,42 @@ public sealed class ScreenLease(Func<CancellationToken, Task<bool>> ask, Func<Ti
             await Task.Delay(250, ct);
         }
         // Whoever types or clicks somewhere between two steps has gone on with their own work.
-        if (_has && usedAtMs() > Volatile.Read(ref _seenMs)) TakenBack();
-        if (_has) return null;
+        lock (_gate)
+        {
+            if (_has && usedAtMs() > _seenMs) GiveBack(_now() + InPeace);
+            if (_has) return null;
+        }
         await _asking.WaitAsync(ct);
         try
         {
-            if (_has) return null;
-            if (_until - _now() is { Ticks: > 0 } left) return $"The person needs the screen themselves now. Do what can be done without it, and try again in {Math.Ceiling(left.TotalMinutes):F0} minutes.";
-            if (!mustAsk || untouched() >= Away || await ask(ct))
+            int before;
+            lock (_gate)
             {
-                Volatile.Write(ref _seenMs, Environment.TickCount64);
-                _has = true;
-                return null;
+                if (_has) return null;
+                if (_until - _now() is { Ticks: > 0 } left) return $"The person needs the screen themselves now. Do what can be done without it, and try again in {Math.Ceiling(left.TotalMinutes):F0} minutes.";
+                before = _givenBack;
             }
-            _until = _now() + InPeace;
+            var may = !mustAsk || untouched() >= Away || await ask(ct);
+            lock (_gate)
+            {
+                if (may && before == _givenBack)
+                {
+                    (_has, _seenMs) = (true, Environment.TickCount64);
+                    return null;
+                }
+                if (before == _givenBack) _until = _now() + InPeace;
+            }
             return "The person did not say yes to that now. Do what can be done without the screen, and try again in a few minutes.";
         }
         finally { _asking.Release(); }
     }
 
+    // Called with the gate held.
+    private void GiveBack(DateTimeOffset until) => (_has, _until, _givenBack) = (false, until, _givenBack + 1);
+
     /// <summary>The user has taken it back.</summary>
-    public void TakenBack() => (_has, _until) = (false, _now() + InPeace);
+    public void TakenBack() { lock (_gate) GiveBack(_now() + InPeace); }
 
     /// <summary>The work is over.</summary>
-    public void Release() => (_has, _until) = (false, default);
+    public void Release() { lock (_gate) GiveBack(default); }
 }

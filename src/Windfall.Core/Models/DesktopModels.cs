@@ -256,6 +256,10 @@ public sealed record ActionBatchRequest(
     int PatienceMs = 0,
     string? ThenLook = null)
 {
+    /// <summary>Whether it is the work in the background that asks. Only Windfall itself says so.</summary>
+    [JsonIgnore]
+    public bool ForWork { get; init; }
+
     /// <summary>What to say to an assistant that has made up a kind of step, so that it can put it right at once.</summary>
     public static string? Problem(JsonNode? request)
     {
@@ -357,6 +361,9 @@ public sealed record RiskDecision(
 {
     /// <summary>The command that is about to start, to be shown exactly as it is.</summary>
     public string? Command { get; init; }
+
+    /// <summary>Whether a yes has to be pressed and not only said, although it is not destructive: it may cost money, runs something, or lets somebody in.</summary>
+    public bool TakesClick { get; init; }
 
     /// <summary>The control that it was decided for, when that is another one than the step is meant for.</summary>
     public UiElementNode? About { get; init; }

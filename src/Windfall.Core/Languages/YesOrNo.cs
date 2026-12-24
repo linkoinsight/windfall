@@ -9,24 +9,27 @@ public static class YesOrNo
     private enum Says { Nothing, Yes, No }
 
     // A sentence has to make sense in one language at a time: "no" is a no in English and stands for "in the" in Portuguese.
-    private static readonly (string[] Words, Says Says)[][] Phrases = [.. Goodbyes.Lists.Values.Select(kinds => new (IEnumerable<string> Phrases, Says Says)[]
+    private static readonly Dictionary<string, (string[] Words, Says Says)[]> Phrases = Goodbyes.Lists.ToDictionary(l => l.Key, l => new (IEnumerable<string> Phrases, Says Says)[]
         {
-            (kinds["yes"].Concat(Goodbyes.Everywhere), Says.Yes), (kinds["no"], Says.No), (kinds["thanks"], Says.Nothing)
+            // "Bitte?" and "prosím?" ask to have it said again. With a yes they are only polite.
+            (l.Value["yes"].Concat(Goodbyes.Everywhere), Says.Yes), (l.Value["no"], Says.No), (l.Value["thanks"].Concat(l.Value["please"]), Says.Nothing)
         }
-        .SelectMany(kind => kind.Phrases.Select(p => (Goodbyes.Split(p), kind.Says))).ToArray())];
+        .SelectMany(kind => kind.Phrases.Select(p => (Goodbyes.Split(p), kind.Says))).ToArray());
 
     /// <summary>The plainest way of saying yes in that language.</summary>
     public static string Yes(string? language) => (Goodbyes.Lists.TryGetValue(SpokenLanguage.Normalize(language), out var kinds) ? kinds : Goodbyes.Lists["en"])["yes"][0];
 
     /// <param name="button">What the button that goes ahead says.</param>
+    /// <param name="languages">The languages the user can have answered in, or null for all of them. "Tak" is a yes in Polish, and thanks in Danish.</param>
     /// <returns>Null when it is no answer.</returns>
-    public static bool? Read(string? said, string? button = null)
+    public static bool? Read(string? said, string? button = null, IEnumerable<string>? languages = null)
     {
         var words = Goodbyes.Split(said);
         if (words.Length is 0 or > 6) return null;
         if (Goodbyes.Split(button) is { Length: > 0 } label && words.SequenceEqual(label)) return true;
         if (Goodbyes.Read(said) == Goodbye.Declined) return false;
-        var answers = Phrases.Select(phrases => Read(words, phrases)).Where(a => a is not null).Distinct().ToArray();
+        var spoken = languages?.Select(l => SpokenLanguage.Normalize(l)).ToHashSet();
+        var answers = Phrases.Where(l => spoken is null || spoken.Contains(l.Key)).Select(l => Read(words, l.Value)).Where(a => a is not null).Distinct().ToArray();
         // "Ne" is no in most places and yes in none, but where two languages do not agree nobody can tell which was meant.
         return answers is [var one] ? one : null;
     }

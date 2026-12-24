@@ -210,6 +210,8 @@ public sealed class TwoLanguagesRecognizer : ISpeechRecognizer
     private readonly Timer _rest;
     private readonly Lock _gate = new();
     private Task<ISpeechRecognizer>? _other;
+    private long _wantedAtMs;
+    private int _inUse;
     private bool _wasEnglish, _disposed;
     private (string Text, int At) _shown = (string.Empty, 0);
 
@@ -237,7 +239,7 @@ public sealed class TwoLanguagesRecognizer : ISpeechRecognizer
         if (what == HeardFor.Use) _wasEnglish = isEnglish;
         // What it makes of another language is nothing to show.
         else if (!isEnglish && IsNothingNewToShow(samples.Length)) return _shown.Text;
-        if (!isEnglish && Other() is { } other) text = WithWakePhrase(text, other.Recognize(samples));
+        if (!isEnglish && ByOther(samples) is { } other) text = WithWakePhrase(text, other);
         _shown = (text, samples.Length);
         return text;
     }
@@ -273,23 +275,30 @@ public sealed class TwoLanguagesRecognizer : ISpeechRecognizer
 
     public void GetReady() { lock (_gate) Open(); }
 
-    private ISpeechRecognizer? Other()
+    /// <returns>What the other one hears, or null when it cannot be opened.</returns>
+    private string? ByOther(float[] samples)
     {
         Task<ISpeechRecognizer>? opening;
-        lock (_gate) opening = Open();
-        try { return opening?.GetAwaiter().GetResult(); }
+        lock (_gate)
+        {
+            if ((opening = Open()) is null) return null;
+            _inUse++;
+        }
+        try { return opening.GetAwaiter().GetResult().Recognize(samples); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             System.Diagnostics.Trace.TraceError($"Speech: {ex}");
             lock (_gate) if (_other == opening) _other = null;
             return null;
         }
+        finally { lock (_gate) _inUse--; }
     }
 
     // Called with the gate held.
     private Task<ISpeechRecognizer>? Open()
     {
         if (_disposed) return null;
+        _wantedAtMs = Environment.TickCount64;
         _rest.Change(KeptFor, Timeout.InfiniteTimeSpan);
         return _other ??= Task.Run(_open);
     }
@@ -297,9 +306,18 @@ public sealed class TwoLanguagesRecognizer : ISpeechRecognizer
     private void LetGo()
     {
         Task<ISpeechRecognizer>? other;
-        lock (_gate) (other, _other) = (_other, null);
-        // One that is in the middle of a sentence finishes it first.
-        other?.ContinueWith(o => o.Result.Dispose(), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+        lock (_gate)
+        {
+            // Somebody has begun to speak in the moment it was to be let go of. The next time will do.
+            if (!_disposed && (_inUse > 0 || Environment.TickCount64 - _wantedAtMs < KeptFor.TotalMilliseconds - 1000))
+            {
+                _rest.Change(KeptFor, Timeout.InfiniteTimeSpan);
+                return;
+            }
+            (other, _other) = (_other, null);
+        }
+        // One that is in the middle of a sentence finishes it first. One that could not be opened has said so by now.
+        other?.ContinueWith(o => { if (o.IsCompletedSuccessfully) o.Result.Dispose(); else _ = o.Exception; }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
     }
 
     public void Dispose()

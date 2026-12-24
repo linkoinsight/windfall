@@ -30,6 +30,7 @@ public sealed class GlobalInputGuard : IDisposable
     private volatile bool _isAgentActing;
     private volatile bool _emergencyStopLatched;
     private volatile bool _humanInterrupted;
+    private volatile bool _actsForWork;
     private int _anchorMouseX;
     private int _anchorMouseY;
     private bool _hasMouseAnchor;
@@ -43,7 +44,8 @@ public sealed class GlobalInputGuard : IDisposable
     private long _usedMs;
 
     public event Action<string>? EmergencyStopTriggered;
-    public event Action<string>? HumanInterruptTriggered;
+    /// <summary>The user took over. Told with why, and whether it was the work in the background that they took over from.</summary>
+    public event Action<string, bool>? HumanInterruptTriggered;
     public event Action? SingleEscapePressed;
     public event Action? VoiceHotkeyTriggered;
     public event Action<int, int>? PhysicalLeftClickObserved;
@@ -100,9 +102,11 @@ public sealed class GlobalInputGuard : IDisposable
         _started.Wait(TimeSpan.FromSeconds(3));
     }
 
-    public void BeginAgentActionWindow()
+    /// <param name="forWork">True when it is the work in the background that acts.</param>
+    public void BeginAgentActionWindow(bool forWork = false)
     {
         _humanInterrupted = false;
+        _actsForWork = forWork;
         _hasMouseAnchor = false;
         if (NativeMethods.GetCursorPos(out var pt))
         {
@@ -262,10 +266,7 @@ public sealed class GlobalInputGuard : IDisposable
                     // 3. "Human Wins" physical keyboard override during agent execution.
                     if (_isAgentActing && !IsModifierOnly(info.vkCode))
                     {
-                        _humanInterrupted = true;
-                        _isAgentActing = false;
-                        ThreadPool.QueueUserWorkItem(_ =>
-                            HumanInterruptTriggered?.Invoke($"Physical keypress (VK 0x{info.vkCode:X2}) interrupted agent."));
+                        Interrupt($"Physical keypress (VK 0x{info.vkCode:X2}) interrupted agent.");
                     }
                 }
             }
@@ -297,10 +298,7 @@ public sealed class GlobalInputGuard : IDisposable
             {
                 if (msg is NativeMethods.WM_LBUTTONDOWN or NativeMethods.WM_RBUTTONDOWN or NativeMethods.WM_MBUTTONDOWN or NativeMethods.WM_MOUSEWHEEL)
                 {
-                    _humanInterrupted = true;
-                    _isAgentActing = false;
-                    ThreadPool.QueueUserWorkItem(_ =>
-                        HumanInterruptTriggered?.Invoke("Physical mouse click/scroll interrupted agent."));
+                    Interrupt("Physical mouse click/scroll interrupted agent.");
                 }
                 else if (msg == NativeMethods.WM_MOUSEMOVE)
                 {
@@ -316,10 +314,7 @@ public sealed class GlobalInputGuard : IDisposable
                         var dy = info.pt.Y - _anchorMouseY;
                         if (dx * dx + dy * dy >= _mouseInterruptDeltaPx * _mouseInterruptDeltaPx)
                         {
-                            _humanInterrupted = true;
-                            _isAgentActing = false;
-                            ThreadPool.QueueUserWorkItem(_ =>
-                                HumanInterruptTriggered?.Invoke("Physical mouse movement interrupted agent (Human Wins)."));
+                            Interrupt("Physical mouse movement interrupted agent (Human Wins).");
                         }
                     }
                 }
@@ -327,6 +322,14 @@ public sealed class GlobalInputGuard : IDisposable
         }
 
         return NativeMethods.CallNextHookEx(_mouseHook, nCode, wParam, lParam);
+    }
+
+    private void Interrupt(string why)
+    {
+        // Whose turn it was is known now. By the time it is told, the turn can be over.
+        var forWork = _actsForWork;
+        (_humanInterrupted, _isAgentActing) = (true, false);
+        ThreadPool.QueueUserWorkItem(_ => HumanInterruptTriggered?.Invoke(why, forWork));
     }
 
     internal bool IsForWindfall(bool isDown, int x, int y)

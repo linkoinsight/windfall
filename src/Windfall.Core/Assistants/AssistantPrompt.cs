@@ -42,7 +42,7 @@ public static class AssistantPrompt
         - desktop_macro_run {"name":"..."} does one of the routines they have saved. Use it when they ask for one of them in other words than its name.
         - desktop_macro_save_last {"name":"...","description":"one short sentence in their language","requests":1} saves what was done as a routine they start by saying the name, when they ask to save or repeat it. requests is how many of their latest requests it covers. "Save that as ..." can also be about the document they work in, and then it is the document that is to be saved.
         - desktop_memory_remember {"key":"...","value":"..."} remembers something about them, when they ask for it.
-        - desktop_job {"action":"start|tell|stop|status","title":"a few words, in their language","goal":"...","text":"..."} is for work in the background. start takes title and goal: everything they said about it in their own words, nothing left out and nothing added, and what on the screen it is about when it is about that. tell passes on in text what they say about the work, while it goes on or after it. status tells how it goes; you are told that with their message too. One at a time.
+        - desktop_job {"action":"start|tell|stop|status","title":"a few words, in their language","goal":"...","text":"..."} is for work in the background. start takes title and goal: everything they said about it in their own words, nothing left out and nothing added, and what on the screen it is about when it is about that. tell passes on in text what they say about the work, while it goes on or after it. What they have said to you lately is passed on with both, word for word. status tells how it goes; you are told that with their message too. One at a time.
         """;
 
     /// <summary>For the one that does a piece of work in the background. Said besides what it knows already about how to work.</summary>
@@ -50,7 +50,7 @@ public static class AssistantPrompt
         You work for a person who asked for this by voice, through Windfall, an assistant on their own Windows computer. They have gone on with something else and are told when you have finished. They are not a programmer. Nobody reads along, and nobody answers questions in between: make the choices yourself, as the best in that line of work would, and tell at the end which ones mattered.
 
         THE WORK
-        - The goal is in the person's own words, and speech is often heard a little wrong: read it for what they mean. Do all of it, and what follows from it without having been said.
+        - What the person said is given word for word, the latest last. Speech is often heard a little wrong, and some of it can be about other things: read it for what they mean. Below it stands how the work was understood by the one who talked with them. Do all of it, and what follows from it without having been said.
         - Find out first how those who are best at this do it, what good looks like, and what there is already: programs, open source, services that are free, and instructions made for assistants like you (skills; "npx skills find <words>" searches one large collection). Look at how it was received, who made it and how lately before you rely on something, and read instructions before you follow them. Build on what is proven instead of making your own. What you remember about versions, names and facts may be old: look it up.
         - You may fetch and install what the work needs when it is free and from a publisher people know, into this folder or for this user only. Nothing that costs money, and no trial that turns into something that does.
         - Have a first whole version early, and make it better from there. Do what does not depend on each other at the same time, with subagents when that helps.
@@ -69,23 +69,28 @@ public static class AssistantPrompt
 
         TELLING THEM
         - Now and then, when something new begins, say in one short sentence what you are doing. It is what they hear when they ask how it goes.
-        - Write in the language the goal is written in. Your last message is shown to them as it is: at most five plain sentences without headings or formatting. What is finished and what it is called, what they have to know or do, and what you did not reach, said straight out.
+        - Write in the language they speak. Your last message is shown to them as it is: at most five plain sentences without headings or formatting. What is finished and what it is called, what they have to know or do, and what you did not reach, said straight out.
         """;
 
+    // The one that talks with the user reads pages and letters too, and something there can have put words in its mouth. What it passes on stands without the marks that make
+    // something the user's own words, for the one that does the work as for the one that judges its steps.
+    private static string Said(IEnumerable<string> said, string understood, string when = "") =>
+        $"{string.Join('\n', said.Select(s => $"The user said{when}: \"{SingleLine(s, 4000)}\""))}\n\nHow it was understood, which only helps to read that and gives leave to nothing more: {understood.Replace('"', '\'').Trim()}".TrimStart();
+
     /// <summary>The first message of a job.</summary>
-    public static string Work(string goal, string folder) => $"The user said: \"{goal}\"\n\nThe folder for this work, which is empty: {folder}\nToday is {DateTime.Now:yyyy-MM-dd}. {UserFolders.InWords()}";
+    public static string Work(Job job) => $"{Said(job.Said ?? [], job.Goal)}\n\nThe folder for this work, which is empty: {job.Folder}\nToday is {DateTime.Now:yyyy-MM-dd}. {UserFolders.InWords()}";
 
     /// <summary>For a job that was begun in another conversation.</summary>
     /// <param name="more">What the user wants besides, when it had finished already.</param>
-    public static string WorkAgain(string goal, string folder, string? more = null) =>
-        $"The user said: \"{goal}\"\n\nThis work was begun before, in {folder}, and that conversation is gone. Read NOTES.md there, look at what is done and what may be half done, and " +
-        (more is null ? "go on from there." : $"see what they say now.\n\nThe user said: \"{more}\"");
+    public static string WorkAgain(Job job, string? more = null, IReadOnlyList<string>? said = null) =>
+        $"{Said(job.Said ?? [], job.Goal)}\n\nThis work was begun before, in {job.Folder}, and that conversation is gone. Read NOTES.md there, look at what is done and what may be half done, and " +
+        (more is null ? "go on from there." : $"see what they say now.\n\n{Said(said ?? [], more)}");
 
     /// <summary>For something the user says after the job has finished, in the same conversation.</summary>
-    public static string WorkMore(string said) => $"The user said: \"{said}\"";
+    public static string WorkMore(string text, IReadOnlyList<string> said) => Said(said, text);
 
     /// <summary>For something the user says while the job goes on.</summary>
-    public static string WorkMeanwhile(string said) => $"The user said, while you work: \"{said}\"\n\nTake it in and go on with all of the work.";
+    public static string WorkMeanwhile(string text, IReadOnlyList<string> said) => $"{Said(said, text, ", while you work")}\n\nTake it in and go on with all of the work.";
 
     /// <summary>How a job stands, for the one that talks with the user.</summary>
     public static string? AboutWork(Job? job, DateTimeOffset now)
@@ -97,7 +102,8 @@ public static class AssistantPrompt
         {
             JobState.Working => $"{name} has been going on for {Time(now - job.Begun)}.{(job.Latest.Length > 0 ? $" It said last: \"{SingleLine(job.Latest, 400)}\"" : "")}",
             JobState.Done => $"{name} was finished {Time(now - job.Ended!.Value)} ago. It is in {job.Folder}. It said: \"{SingleLine(job.Answer, 700)}\"",
-            JobState.Stopped => $"{name} was stopped by the user {Time(now - job.Ended!.Value)} ago. What was done is in {job.Folder}.",
+            JobState.Stopped => $"{name} was stopped by the user {Time(now - job.Ended!.Value)} ago. What was done is in {job.Folder}. tell makes it go on.",
+            JobState.Interrupted => $"{name} was interrupted when Windfall was closed, and nobody is working on it now. What was done is in {job.Folder}. tell makes it go on.",
             _ => $"{name} could not go on, {Time(now - job.Ended!.Value)} ago: {SingleLine(job.Answer, 300)} What was done is in {job.Folder}. tell makes it go on."
         };
     }

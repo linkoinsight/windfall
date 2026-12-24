@@ -70,6 +70,8 @@ public partial class App : Application, ISettingsHost
     private volatile bool _isSignInAwaited;
     // Goes off when everything is stopped, for work that another program has asked for.
     private CancellationTokenSource _halt = new();
+    // Goes off when the user chooses which languages Windfall hears.
+    private CancellationTokenSource _otherSpeechChosen = new();
 
     private CapsuleWindow _capsule = null!;
     private PointerWindow _pointer = null!;
@@ -91,7 +93,7 @@ public partial class App : Application, ISettingsHost
     private volatile bool _hasAsked;
     // The language the user last spoke, so confirmation questions appear in that language.
     private volatile string _spokenLanguage = SpokenLanguage.FromCulture(CultureInfo.CurrentUICulture);
-    private const string VoiceStop = "Voice stop";
+    private const string VoiceStop = "Voice stop", StopPressed = "Stop was clicked.";
 
     // Told to close. Ctrl+Space brings it back.
     private volatile bool _switchedOff;
@@ -159,7 +161,7 @@ public partial class App : Application, ISettingsHost
         {
             IsStopped = () => _inputGuard.IsEmergencyStopped,
             QuestionLanguage = () => _spokenLanguage,
-            Asks = (question, ct) => AskAloneAsync(question, AgentVisualState.Acting, ct),
+            Asks = (question, ct) => _forJob.Value ? AskForJobAsync(question, ct) : AskAloneAsync(question, AgentVisualState.Acting, ct),
             Looks = view =>
             {
                 // The last picture of a page may come when something is being done on the screen already.
@@ -192,7 +194,7 @@ public partial class App : Application, ISettingsHost
             IsBusy = () => _visualState is AgentVisualState.Thinking or AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode,
             HasAsked = () => _hasAsked,
             IsDictating = () => _dictation.IsActive,
-            Answers = (said, took) => _capsule.Hear(said, took)
+            Answers = (said, begun) => _capsule.Hear(said, begun, [_spokenLanguage, "en", .. UserLanguages.InWindows.Languages])
         };
         _assistant = new AssistantDesk(
             AssistantDesk.ToolsFile(AppContext.BaseDirectory), WindfallPaths.WorkDir, () => new AssistantChoice(_config.Assistant, _config.AssistantCommand, _config.AssistantModel))
@@ -264,7 +266,7 @@ public partial class App : Application, ISettingsHost
             if (state != AgentVisualState.Acting) return;
             // What is done on the screen has nothing to do with the page in the background.
             if (_besideNow == 0) { _seen = null; _ = Dispatcher.BeginInvoke(() => _capsule.ShowPage(null)); }
-            Say(Face.Working, text);
+            Say(Face.Working, text.Length > 0 ? text : (_executor.IsActingForWork ? _jobs.Latest?.Title : Volatile.Read(ref _work)?.Text) ?? "Working");
         };
 
         _inputGuard.PhysicalLeftClickObserved += (x, y) => Dispatcher.BeginInvoke(() => _overlay.NotifyPhysicalClick(x, y));
@@ -280,7 +282,8 @@ public partial class App : Application, ISettingsHost
             _dictation.Stop();
             var byVoice = reason.StartsWith(VoiceStop, StringComparison.Ordinal);
             if (!byVoice) _stoppedByVoice = false;
-            if (IsAboutJob(byVoice)) StopJob();
+            var job = IsAboutJob(isAll: !byVoice && reason != StopPressed) ? _jobs.Latest : null;
+            if (job is not null) StopJob();
             Interlocked.Exchange(ref _jobAsks, null)?.Cancel();
             _lastInterruptReason = reason;
             _visualState = AgentVisualState.EmergencyStopped;
@@ -293,13 +296,13 @@ public partial class App : Application, ISettingsHost
             {
                 _capsule.Deny();
                 _overlay.Clear();
-                _capsule.Say(Face.Stopped, _stoppedByVoice ? "Stopped. What would you like instead?" : "Stopped");
+                _capsule.Say(Face.Stopped, job is not null ? $"Stopped “{PlainWords.Short(job.Title, 30)}”. What was done is kept" : _stoppedByVoice ? "Stopped. What would you like instead?" : "Stopped");
             });
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "emergency_stop", _safetyMode.ToString(), "", "", reason, true));
         };
-        _inputGuard.HumanInterruptTriggered += reason =>
+        _inputGuard.HumanInterruptTriggered += (reason, forWork) =>
         {
-            if (_jobActs)
+            if (forWork)
             {
                 _screen.TakenBack();
                 _visualState = RestingState;
@@ -374,7 +377,7 @@ public partial class App : Application, ISettingsHost
         _voice.HideUiRequested += () => _ = Task.Run(SwitchOffAsync);
         _voice.UtteranceRecognized += said => _ = HandleVoiceUtteranceAsync(said);
 
-        _capsule.StopClicked += () => _inputGuard.TriggerEmergencyStop("Stop was clicked.");
+        _capsule.StopClicked += () => _inputGuard.TriggerEmergencyStop(StopPressed);
         _capsule.ResumeClicked += Resume;
         _capsule.LeafClicked += () => _ = Task.Run(ToggleListeningAsync);
         _capsule.Dismissed += () => _overlay.Clear();
@@ -635,6 +638,7 @@ public partial class App : Application, ISettingsHost
 
         // 4. The assistant. While it works it is told, and answers or changes what it does. One that can not be told begins again with this, and so does
         // one that waits for the user to answer a question: it hears nothing until then, and to talk of something else is a no.
+        Heard(evt.Transcript);
         var said = givesWay is null && jobGivesWay is null && _visualState == AgentVisualState.AwaitingConfirmation
             ? Said.NotHeard : await _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now)));
         if (said == Said.Overtaken) return;
@@ -989,8 +993,14 @@ public partial class App : Application, ISettingsHost
     /// <summary>Asks on the screen and waits for the answer. What has been stopped already is not asked about.</summary>
     private async Task<bool> AskOnScreenAsync(Question question, CancellationToken ct)
     {
-        // Something the work in the background does on the screen while the user is away. It can wait for them.
-        if (_forJob.Value) await SomeoneAsync(ct);
+        // The work in the background can wait for somebody to come, and gives way to what the user asks for then.
+        using var job = _forJob.Value ? CancellationTokenSource.CreateLinkedTokenSource(ct, _jobs.Stopping) : null;
+        if (job is not null)
+        {
+            ct = job.Token;
+            await SomeoneAsync(ct);
+            Volatile.Write(ref _jobAsks, job);
+        }
         // Known before it can be seen, so that what is said in between is not missed.
         var quick = _quick.Value;
         if (quick is not null) Volatile.Write(ref _quickAsks, quick);
@@ -1004,7 +1014,11 @@ public partial class App : Application, ISettingsHost
             using var waiting = _timings.MeasureWaitingForUser();
             return await answer.Task;
         }
-        finally { if (quick is not null) Interlocked.CompareExchange(ref _quickAsks, null, quick); }
+        finally
+        {
+            if (quick is not null) Interlocked.CompareExchange(ref _quickAsks, null, quick);
+            if (job is not null) Interlocked.CompareExchange(ref _jobAsks, null, job);
+        }
     }
 
     /// <summary>Whether the user, or whoever looks after the computer, has switched the microphone off for all programs.</summary>
@@ -1059,6 +1073,7 @@ public partial class App : Application, ISettingsHost
         var stopping = forJob ? _jobs.Stopping : _assistant.Stopping;
         var what = string.IsNullOrWhiteSpace(request.Label) ? "Working in the background" : PlainWords.Short(request.Label, 60);
         // One at a time is worked on, and a second one that has to wait does not change what is said about the first.
+        if (forJob) Interlocked.Increment(ref _besideForJob);
         var isFirst = Interlocked.Increment(ref _besideNow) == 1;
         using var either = CancellationTokenSource.CreateLinkedTokenSource(gone, stopping, _halt.Token);
         if (isFirst && !_inputGuard.IsEmergencyStopped && !(forJob && _assistant.IsBusy))
@@ -1071,6 +1086,7 @@ public partial class App : Application, ISettingsHost
         try { return result = await _beside.DoAsync(request, _safetyMode, ConfigLoader.LoadEffective(workspace), either.Token); }
         finally
         {
+            if (forJob) Interlocked.Decrement(ref _besideForJob);
             if (Interlocked.Decrement(ref _besideNow) > 0) { }
             else if (_assistant.IsBusy)
             {
@@ -1139,7 +1155,9 @@ public partial class App : Application, ISettingsHost
     private async Task HearBetterAsync()
     {
         if (SpeechModel.Better(_config.SpeechLanguages, UserLanguages.InWindows) is not { } better || Interlocked.Exchange(ref _isHearingBetter, 1) == 1) return;
-        try { await better.FetchAsync(null, CancellationToken.None); }
+        try { await better.FetchAsync(null, _otherSpeechChosen.Token); }
+        // What the user has chosen meanwhile is fetched instead, with something to see.
+        catch (OperationCanceledException) { _isHearingBetter = 0; return; }
         catch (Exception ex) when (ex is HttpRequestException or TimeoutException or IOException or UnauthorizedAccessException or InvalidDataException) { return; /* The next time Windfall starts. */ }
         while (_voice.IsSessionActive) await Task.Delay(1000);
         await _voice.ChangeModelAsync();
@@ -1163,7 +1181,11 @@ public partial class App : Application, ISettingsHost
         if (before.Hotkey != _config.Hotkey && !_shortcutPaused) _inputGuard.Talk = TalkKeys;
         _voice.EndAfterSilence = TimeSpan.FromSeconds(_config.EndSessionAfterSeconds);
         if (before.WakePhrase != _config.WakePhrase || before.WakeHeardAs != _config.WakeHeardAs) _voice.SetWakePhrase(new WakePhrase(_config.WakePhrase, _config.WakeHeardAs));
-        if (before.SpeechLanguages != _config.SpeechLanguages) _ = Task.Run(_voice.ChangeModelAsync);
+        if (before.SpeechLanguages != _config.SpeechLanguages)
+        {
+            Interlocked.Exchange(ref _otherSpeechChosen, new CancellationTokenSource()).Cancel();
+            _ = Task.Run(_voice.ChangeModelAsync);
+        }
         if (names.Contains(nameof(WindfallConfig.EnableWakeWord)))
         {
             if (_config.EnableWakeWord) _switchedOff = false;

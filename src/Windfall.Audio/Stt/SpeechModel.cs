@@ -127,6 +127,16 @@ public sealed class SpeechModel
     /// <param name="progress">How much has been fetched, from 0 to 1.</param>
     public async Task FetchAsync(IProgress<double>? progress, CancellationToken ct)
     {
+        // Two at once would write to the same file.
+        await _fetching.WaitAsync(ct);
+        try { await FetchAloneAsync(progress, ct); }
+        finally { _fetching.Release(); }
+    }
+
+    private readonly SemaphoreSlim _fetching = new(1, 1);
+
+    private async Task FetchAloneAsync(IProgress<double>? progress, CancellationToken ct)
+    {
         if (IsHere) return;
         if (_beside is { IsHere: false } first)
         {

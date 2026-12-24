@@ -1,16 +1,20 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Windfall.Core.Assistants;
 
-public enum JobState { Working, Done, Stopped, Failed }
+public enum JobState { Working, Done, Stopped, Failed, Interrupted }
 
 /// <summary>A piece of work that takes its time, such as a film, a report or a program.</summary>
-/// <param name="Goal">What the user wants, in their own words.</param>
+/// <param name="Goal">What the user wants, as the one that talks with them understood it.</param>
 /// <param name="Folder">Its own folder, where everything that belongs to it ends up.</param>
 /// <param name="Latest">What it said last about how it goes.</param>
 /// <param name="Answer">What it said when it had finished, or why it could not.</param>
-public sealed record Job(string Title, string Goal, string Folder, DateTimeOffset Begun, JobState State = JobState.Working, string Latest = "", string Answer = "", DateTimeOffset? Ended = null)
+/// <param name="Said">What the user has said about it, word for word. Only that is a request.</param>
+public sealed record Job(string Title, string Goal, string Folder, DateTimeOffset Begun, JobState State = JobState.Working, string Latest = "", string Answer = "", DateTimeOffset? Ended = null,
+    IReadOnlyList<string>? Said = null)
 {
+    [JsonIgnore]
     public bool IsWorking => State == JobState.Working;
 }
 
@@ -66,13 +70,15 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     public bool IsWorking { get { lock (_gate) return _going is not null; } }
 
     /// <summary>One that was going on when Windfall was closed, and does not any more.</summary>
-    public Job? Interrupted { get { lock (_gate) return _job is { IsWorking: true } && _going is null ? _job : null; } }
+    public Job? Interrupted { get { lock (_gate) return _job is { State: JobState.Interrupted } ? _job : null; } }
 
-    /// <summary>Goes off when the job is stopped.</summary>
-    public CancellationToken Stopping { get { lock (_gate) return _going?.Token ?? CancellationToken.None; } }
+    /// <summary>Goes off when the job is stopped. When there is none, it has.</summary>
+    public CancellationToken Stopping { get { lock (_gate) return _going?.Token ?? new CancellationToken(canceled: true); } }
 
+    /// <param name="goal">What it is about, as the one that talks with the user has understood it. Something it has read can have put words in its mouth.</param>
+    /// <param name="said">What the user has said, word for word.</param>
     /// <returns>Why it was not begun, or null.</returns>
-    public string? Begin(string title, string goal)
+    public string? Begin(string title, string goal, IReadOnlyList<string> said)
     {
         if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(goal)) return "Give a title and the goal.";
         lock (_gate)
@@ -83,36 +89,45 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             string folder;
             try { folder = NewFolder(title); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return $"Its folder could not be made: {ex.Message}"; }
-            Go(new Job(Short(title), goal.Trim(), folder, DateTimeOffset.Now), AssistantPrompt.Work(goal.Trim(), folder));
+            var job = new Job(Short(title), goal.Trim(), folder, DateTimeOffset.Now, Said: said);
+            Go(job, AssistantPrompt.Work(job));
         }
         return null;
     }
 
     /// <summary>Something the user says about the job, while it goes on or after it has finished.</summary>
+    /// <param name="text">What it is, as the one that talks with the user has understood it.</param>
+    /// <param name="said">What the user has said, word for word.</param>
     /// <returns>Why it was not told, or null.</returns>
-    public async Task<string?> TellAsync(string text)
+    public async Task<string?> TellAsync(string text, IReadOnlyList<string> said)
     {
         if (string.IsNullOrWhiteSpace(text)) return "Say what it should be told.";
-        AssistantClient? client;
-        CancellationToken going;
-        lock (_gate)
+        text = text.Trim();
+        // It can be on its way there, between two tries, or finish in this very moment. So it is looked at anew each time.
+        for (var i = 0; i < 40; i++)
         {
-            if (_job is null) return "There is no job. Begin one with start.";
-            if (_going is null)
+            AssistantClient? client;
+            CancellationToken going;
+            lock (_gate)
             {
-                if (_disposed) return "Windfall is closing.";
-                // Its own words of how far it came are still in the conversation when that is open. In a new one they are in the folder.
-                var more = _client is not null ? AssistantPrompt.WorkMore(text.Trim()) : AssistantPrompt.WorkAgain(_job.Goal, _job.Folder, text.Trim());
-                Go(_job with { State = JobState.Working, Ended = null, Answer = "" }, more);
+                if (_job is null) return "There is no job. Begin one with start.";
+                if (_going is null)
+                {
+                    if (_disposed) return "Windfall is closing.";
+                    // Its own words of how far it came are still in the conversation when that is open. In a new one they are in the folder.
+                    var more = _client is not null ? AssistantPrompt.WorkMore(text, said) : AssistantPrompt.WorkAgain(_job, text, said);
+                    Go(_job with { State = JobState.Working, Ended = null, Answer = "", Said = [.. _job.Said ?? [], .. said] }, more);
+                    return null;
+                }
+                (client, going) = (_client, _going.Token);
+            }
+            var can = client?.CanBeTold(going);
+            if (can == false) return "It cannot be told anything while it works. Wait until it has finished, or stop it and begin again.";
+            if (can == true && await client!.TellAsync(AssistantPrompt.WorkMeanwhile(text, said), going))
+            {
+                lock (_gate) if (_job is { } job) Keep(job with { Said = [.. job.Said ?? [], .. said] });
                 return null;
             }
-            (client, going) = (_client, _going.Token);
-        }
-        for (var i = 0; client is not null && i < 40 && !going.IsCancellationRequested; i++)
-        {
-            if (client.CanBeTold(going) is { } can)
-                return can && await client.TellAsync(AssistantPrompt.WorkMeanwhile(text.Trim()), going) ? null : "It cannot be told anything while it works. Wait until it has finished, or stop it and begin again.";
-            // It is on its way there, or between two tries.
             await Task.Delay(250, CancellationToken.None);
         }
         return "It cannot be reached just now. Try again in a moment.";
@@ -124,7 +139,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         lock (_gate)
         {
             if (_disposed || _going is not null || _job is null) return false;
-            Go(_job with { State = JobState.Working, Ended = null, Answer = "" }, AssistantPrompt.WorkAgain(_job.Goal, _job.Folder));
+            Go(_job with { State = JobState.Working, Ended = null, Answer = "" }, AssistantPrompt.WorkAgain(_job));
             return true;
         }
     }
@@ -136,10 +151,13 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         lock (_gate)
         {
             if (_job is not { IsWorking: true } job) return false;
-            going = _going;
+            // It is over now, however long the assistant takes to notice.
+            (going, _going) = (_going, null);
             Keep(job with { State = JobState.Stopped, Ended = DateTimeOffset.Now });
         }
         going?.Cancel();
+        // What it had begun, such as a command that takes an hour, ends with it.
+        lock (_gate) if (_going is null) Forget();
         return true;
     }
 
@@ -161,7 +179,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             var begun = Environment.TickCount64;
             try
             {
-                var client = Client(job);
+                var client = Client(job, going);
                 var reply = await client.AskAsync(new AssistantRequest(request, AssistantPrompt.WorkRules, Thought.Thorough), going.Token);
                 (state, answer) = (JobState.Done, reply.Text);
                 break;
@@ -173,13 +191,16 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
                 if (going.IsCancellationRequested) { (state, answer) = TooLong; break; }
                 // A lost connection in the middle of an hour's work is no reason to give it up. One that fails at once, or again and again, does so for a reason.
                 var got = TimeSpan.FromMilliseconds(Environment.TickCount64 - begun);
-                if (ex.SignInTo is not null || ex.NothingInstalled || ex.ChosenIsGone || tries >= 3 || got < _pause) break;
-                request = AssistantPrompt.WorkAgain(job.Goal, job.Folder);
-                try { await Task.Delay(_pause * (tries + 1), going.Token); }
+                if (ex.SignInTo is not null || ex.NothingInstalled || ex.ChosenIsGone || tries >= 5 || (tries == 0 && got < _pause)) break;
+                request = AssistantPrompt.WorkAgain(Latest ?? job);
+                // Ten minutes in all: a router that starts again, or a train in a tunnel.
+                try { await Task.Delay(_pause * (1 << tries), going.Token); }
                 catch (OperationCanceledException) { (state, answer) = TooLong; break; }
             }
             catch (ObjectDisposedException) { return; }
         }
+        // Or the clock for the longest time would go on for hours.
+        going.CancelAfter(Timeout.InfiniteTimeSpan);
 
         Job ended;
         lock (_gate)
@@ -188,17 +209,17 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             _going = null;
             // Windfall is closing: then it goes on the next time.
             if (_disposed) return;
-            // Stopped by the user, that has been noted already.
-            ended = _job!;
-            if (ended.IsWorking) Keep(ended = ended with { State = state, Answer = answer, Ended = DateTimeOffset.Now });
-            _rest.Change(TimeSpan.FromMinutes(30), Timeout.InfiniteTimeSpan);
+            Keep(ended = _job! with { State = state, Answer = answer, Ended = DateTimeOffset.Now });
+            // A conversation that something went wrong with is not to be gone on with. The folder tells the next one.
+            if (state == JobState.Done) _rest.Change(TimeSpan.FromMinutes(30), Timeout.InfiniteTimeSpan);
+            else Forget();
         }
-        if (ended.State is JobState.Done or JobState.Failed) Ended?.Invoke(ended);
+        Ended?.Invoke(ended);
     }
 
     private static (JobState, string) TooLong => (JobState.Failed, $"It had been going on for {Longest.TotalHours:F0} hours, and was stopped so that it does not use up your plan. What was done so far is kept.");
 
-    private AssistantClient Client(Job job)
+    private AssistantClient Client(Job job, CancellationTokenSource going)
     {
         lock (_gate)
         {
@@ -212,19 +233,27 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         {
             MayDo = async (step, ct) => MayDo is { } ask && await ask(assistant.Name, step, ct), MayJudge = MayJudge
         };
-        client.Remarked += text => { Note(text); if (Latest is { } now) Remarked?.Invoke(now); };
-        client.Doing += what => { if (Latest is { Latest.Length: 0 }) Note(what); };
+        client.Remarked += text => { if (Note(client, text) is { } now) Remarked?.Invoke(now); };
+        client.Doing += what => { if (Latest is { Latest.Length: 0 }) Note(client, what); };
         lock (_gate)
         {
-            if (!_disposed) return _client = client;
+            // It can have been stopped while this was on its way.
+            if (_going == going && !_disposed) return _client = client;
         }
         client.Dispose();
+        going.Token.ThrowIfCancellationRequested();
         throw new ObjectDisposedException(nameof(JobDesk));
     }
 
-    private void Note(string text)
+    /// <returns>How the job stands now, or null when it is another one's by now.</returns>
+    private Job? Note(AssistantClient from, string text)
     {
-        lock (_gate) if (_going is not null && _job is { } job) Keep(job with { Latest = text.Trim() });
+        lock (_gate)
+        {
+            if (_going is null || _client != from || _job is not { } job) return null;
+            Keep(job with { Latest = text.Trim() });
+            return _job;
+        }
     }
 
     // Called with the gate held.
@@ -234,14 +263,20 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_memo)!);
-            File.WriteAllText(_memo, JsonSerializer.Serialize(job, Plain));
+            // All of it or nothing, also when the power goes in the middle.
+            File.WriteAllText(_memo + ".new", JsonSerializer.Serialize(job, Plain));
+            File.Move(_memo + ".new", _memo, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Then it cannot go on after a restart, and all else is as it should be. */ }
     }
 
     private Job? Remembered()
     {
-        try { return File.Exists(_memo) && JsonSerializer.Deserialize<Job>(File.ReadAllText(_memo), Plain) is { Title.Length: > 0, Goal.Length: > 0, Folder.Length: > 0 } job && Directory.Exists(job.Folder) ? job : null; }
+        try
+        {
+            return !File.Exists(_memo) || JsonSerializer.Deserialize<Job>(File.ReadAllText(_memo), Plain) is not { Title.Length: > 0, Goal.Length: > 0, Folder.Length: > 0 } job || !Directory.Exists(job.Folder) ? null
+                : job.IsWorking ? job with { State = JobState.Interrupted } : job;
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 

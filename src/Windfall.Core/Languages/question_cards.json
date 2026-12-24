@@ -604,7 +604,7 @@
     },
     "why": {
       "signIn": "Windfalls eigener Browser braucht das einmalig. Schließe das Fenster, wenn du fertig bist, dann macht Windfall weiter.",
-      "useScreen": "Es öffnet Fenster und arbeitet eine Weile darin. Bewege die Maus, um den Bildschirm zurückzubekommen. Ohne ihn geht die übrige Arbeit weiter.",
+      "useScreen": "Dafür werden Fenster geöffnet, in denen eine Weile gearbeitet wird. Bewege die Maus, um den Bildschirm zurückzubekommen. Ohne ihn geht die übrige Arbeit weiter.",
       "pageAsks": "{0} fragt dies.",
       "money": "Das kann Geld kosten.",
       "lost": "Etwas kann dauerhaft verloren gehen.",
@@ -712,7 +712,7 @@
     },
     "why": {
       "signIn": "Windfalls eigen browser heeft dit één keer nodig. Sluit het venster als je klaar bent, dan gaat Windfall verder.",
-      "useScreen": "Het opent vensters en werkt daar een tijdje in. Beweeg de muis om het scherm terug te krijgen. Zonder gaat de rest van het werk door.",
+      "useScreen": "Er worden vensters geopend waarin een tijdje wordt gewerkt. Beweeg de muis om het scherm terug te krijgen. Zonder scherm gaat de rest van het werk door.",
       "pageAsks": "{0} vraagt dit.",
       "money": "Dit kan geld kosten.",
       "lost": "Er kan iets voorgoed verloren gaan.",
@@ -820,7 +820,7 @@
     },
     "why": {
       "signIn": "Le navigateur de Windfall en a besoin une fois. Fermez la fenêtre quand c'est fait et Windfall continuera.",
-      "useScreen": "Des fenêtres s’ouvriront et le travail s’y fera un moment. Bougez la souris pour reprendre l’écran. Sans lui, le reste du travail continue.",
+      "useScreen": "Des fenêtres s’ouvriront et le travail s’y fera un moment. Bougez la souris pour reprendre l’écran. Sans écran, le reste du travail continue.",
       "pageAsks": "{0} demande ceci.",
       "money": "Cela peut vous coûter de l'argent.",
       "lost": "Quelque chose peut être perdu définitivement.",
@@ -1144,7 +1144,7 @@
     },
     "why": {
       "signIn": "Il browser di Windfall ne ha bisogno una volta. Chiudi la finestra quando hai finito e Windfall continuerà.",
-      "useScreen": "Apre delle finestre e ci lavora per un po’. Muovi il mouse per riprendere lo schermo. Senza, il resto del lavoro continua.",
+      "useScreen": "Apre delle finestre e ci lavora per un po’. Muovi il mouse per riprendere lo schermo. Senza lo schermo, il resto del lavoro continua.",
       "pageAsks": "{0} chiede questo.",
       "money": "Questo potrebbe costarti denaro.",
       "lost": "Qualcosa potrebbe andare perso per sempre.",
@@ -1238,7 +1238,7 @@
       "move": "Muți asta?",
       "other": "Permiți asta?",
       "signIn": "Te conectezi la {0}?",
-      "useScreen": "Folosești ecranul pentru „{0}”?"
+      "useScreen": "Să folosească ecranul tău pentru „{0}”?"
     },
     "outsideWhy": {
       "execute": "Asistentul tău {0} vrea să ruleze asta pe calculator. Anulează dacă nu ești sigur ce face.",
@@ -1252,7 +1252,7 @@
     },
     "why": {
       "signIn": "Browserul Windfall are nevoie o singură dată. Închide fereastra când ai terminat și Windfall continuă.",
-      "useScreen": "Deschide ferestre și lucrează în ele o vreme. Mișcă mouse-ul ca să iei ecranul înapoi. Fără el, restul lucrării continuă.",
+      "useScreen": "Deschide ferestre și lucrează în ele o vreme. Mișcă mouse-ul ca să iei ecranul înapoi. Fără el, restul muncii continuă.",
       "pageAsks": "{0} întreabă asta.",
       "money": "Asta te poate costa bani.",
       "lost": "Ceva s-ar putea pierde definitiv.",
@@ -1670,7 +1670,7 @@
       "move": "Áthelyezzük ezt?",
       "other": "Engedélyezzük ezt?",
       "signIn": "Bejelentkezés ide: {0}?",
-      "useScreen": "Használja a képernyődet ehhez: „{0}”?"
+      "useScreen": "Használhatja a képernyődet ehhez: „{0}”?"
     },
     "outsideWhy": {
       "execute": "Az asszisztensed ({0}) futtatni akarja ezt a gépeden. Kattints a Mégse gombra, ha nem vagy biztos benne, mit csinál.",
@@ -1778,7 +1778,7 @@
       "move": "Premjestiti ovo?",
       "other": "Dopustiti ovo?",
       "signIn": "Prijaviti se na {0}?",
-      "useScreen": "Koristiti vaš zaslon za „{0}”?"
+      "useScreen": "Koristiti tvoj zaslon za „{0}”?"
     },
     "outsideWhy": {
       "execute": "Tvoj asistent {0} želi pokrenuti ovo na računalu. Odustani ako nisi siguran što to radi.",
@@ -1792,7 +1792,7 @@
     },
     "why": {
       "signIn": "Windfallov preglednik to treba jednom. Zatvori prozor kad završiš i Windfall će nastaviti.",
-      "useScreen": "Otvara prozore i neko vrijeme radi u njima. Pomaknite miš da vratite zaslon. Bez njega se ostatak posla nastavlja.",
+      "useScreen": "Otvara prozore i neko vrijeme radi u njima. Pomakni miš da vratiš zaslon. Bez njega se ostatak posla nastavlja.",
       "pageAsks": "{0} pita ovo.",
       "money": "Ovo te može koštati novca.",
       "lost": "Nešto bi moglo biti trajno izgubljeno.",
@@ -1886,7 +1886,7 @@
       "move": "Premakniti to?",
       "other": "Dovoliti to?",
       "signIn": "Prijaviti se na {0}?",
-      "useScreen": "Uporabim vaš zaslon za »{0}«?"
+      "useScreen": "Uporabim tvoj zaslon za »{0}«?"
     },
     "outsideWhy": {
       "execute": "Tvoj pomočnik {0} želi to zagnati v računalniku. Prekliči, če nisi prepričan, kaj naredi.",
@@ -1900,7 +1900,7 @@
     },
     "why": {
       "signIn": "Windfallov brskalnik to potrebuje enkrat. Ko končaš, zapri okno in Windfall bo nadaljeval.",
-      "useScreen": "Odpre okna in nekaj časa dela v njih. Premaknite miško, da dobite zaslon nazaj. Brez njega se preostalo delo nadaljuje.",
+      "useScreen": "Odpre okna in nekaj časa dela v njih. Premakni miško, da dobiš zaslon nazaj. Brez njega se preostalo delo nadaljuje.",
       "pageAsks": "{0} sprašuje to.",
       "money": "To te lahko stane denar.",
       "lost": "Nekaj je lahko trajno izgubljeno.",
@@ -2102,7 +2102,7 @@
       "move": "Μετακίνηση αυτού;",
       "other": "Να επιτραπεί αυτό;",
       "signIn": "Σύνδεση στο {0};",
-      "useScreen": "Χρήση της οθόνης σας για «{0}»;"
+      "useScreen": "Χρήση της οθόνης σου για «{0}»;"
     },
     "outsideWhy": {
       "execute": "Ο βοηθός σου {0} θέλει να το εκτελέσει στον υπολογιστή σου. Ακύρωσε αν δεν είσαι σίγουρος τι κάνει.",
@@ -2116,7 +2116,7 @@
     },
     "why": {
       "signIn": "Το πρόγραμμα περιήγησης του Windfall το χρειάζεται μία φορά. Κλείσε το παράθυρο όταν τελειώσεις και το Windfall συνεχίζει.",
-      "useScreen": "Ανοίγει παράθυρα και δουλεύει σε αυτά για λίγο. Κουνήστε το ποντίκι για να πάρετε πίσω την οθόνη. Χωρίς αυτήν, η υπόλοιπη εργασία συνεχίζεται.",
+      "useScreen": "Ανοίγει παράθυρα και δουλεύει σε αυτά για λίγο. Κούνησε το ποντίκι για να πάρεις πίσω την οθόνη. Χωρίς αυτήν, η υπόλοιπη εργασία συνεχίζεται.",
       "pageAsks": "Το {0} ρωτά αυτό.",
       "money": "Αυτό μπορεί να σου κοστίσει χρήματα.",
       "lost": "Κάτι μπορεί να χαθεί οριστικά.",
@@ -2318,7 +2318,7 @@
       "move": "Pārvietot šo?",
       "other": "Atļaut šo?",
       "signIn": "Pierakstīties vietnē {0}?",
-      "useScreen": "Izmantot jūsu ekrānu darbam “{0}”?"
+      "useScreen": "Izmantot tavu ekrānu darbam “{0}”?"
     },
     "outsideWhy": {
       "execute": "Tavs asistents {0} vēlas to palaist datorā. Atcel, ja neesi pārliecināts, ko tas dara.",
@@ -2332,7 +2332,7 @@
     },
     "why": {
       "signIn": "Windfall pārlūkam tas vajadzīgs vienreiz. Aizver logu, kad pabeidz, un Windfall turpinās.",
-      "useScreen": "Tiek atvērti logi, un tajos kādu laiku notiek darbs. Pakustiniet peli, lai atgūtu ekrānu. Bez tā pārējais darbs turpinās.",
+      "useScreen": "Tiek atvērti logi, un tajos kādu laiku notiek darbs. Pakustini peli, lai atgūtu ekrānu. Bez tā pārējais darbs turpinās.",
       "pageAsks": "{0} jautā šo.",
       "money": "Tas var izmaksāt naudu.",
       "lost": "Kaut kas var tikt neatgriezeniski zaudēts.",
@@ -2426,7 +2426,7 @@
       "move": "Perkelti tai?",
       "other": "Leisti tai?",
       "signIn": "Prisijungti prie {0}?",
-      "useScreen": "Naudoti jūsų ekraną darbui „{0}“?"
+      "useScreen": "Naudoti tavo ekraną darbui „{0}“?"
     },
     "outsideWhy": {
       "execute": "Tavo asistentas {0} nori tai paleisti kompiuteryje. Atšauk, jei nesi tikras, ką tai daro.",
@@ -2440,7 +2440,7 @@
     },
     "why": {
       "signIn": "Windfall naršyklei to reikia vieną kartą. Baigęs uždaryk langą ir Windfall tęs darbą.",
-      "useScreen": "Bus atidaryti langai ir juose kurį laiką dirbama. Pajudinkite pelę, kad susigrąžintumėte ekraną. Be jo kitas darbas tęsiamas.",
+      "useScreen": "Bus atidaryti langai ir juose kurį laiką dirbama. Pajudink pelę, kad susigrąžintum ekraną. Be jo kitas darbas tęsiamas.",
       "pageAsks": "{0} klausia to.",
       "money": "Tai gali kainuoti pinigų.",
       "lost": "Kažkas gali būti prarasta visam laikui.",
@@ -2750,7 +2750,7 @@
       "move": "Tmexxi dan?",
       "other": "Tħallih jagħmel dan?",
       "signIn": "Tidħol f'{0}?",
-      "useScreen": "Tuża l-iskrin tiegħek għal “{0}”?"
+      "useScreen": "Tħallih juża l-iskrin tiegħek għal “{0}”?"
     },
     "outsideWhy": {
       "execute": "L-assistent tiegħek {0} irid iħaddem dan fuq il-kompjuter tiegħek. Ikkanċella jekk m'intix ċert x'jagħmel.",

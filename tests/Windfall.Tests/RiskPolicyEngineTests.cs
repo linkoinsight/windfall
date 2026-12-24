@@ -38,7 +38,8 @@ public sealed class RiskPolicyEngineTests
         var folder = Directory.CreateTempSubdirectory("windfall page ").FullName;
         try
         {
-            RiskDecision For(string address) => _engine.Evaluate(new ActionStep(ActionKind.OpenUrl, Url: address), null, NormalWindow(), SafetyMode.TieredLive, _config);
+            RiskDecision For(string address, ActionKind kind = ActionKind.OpenUrl) =>
+                _engine.Evaluate(kind == ActionKind.OpenUrl ? new ActionStep(kind, Url: address) : new ActionStep(kind, AppOrTitle: address), null, NormalWindow(), SafetyMode.TieredLive, _config);
             var (page, program) = (Path.Combine(folder, "Winter Birds.html"), Path.Combine(folder, "setup.bat"));
             File.WriteAllText(page, "");
             File.WriteAllText(program, "");
@@ -48,6 +49,11 @@ public sealed class RiskPolicyEngineTests
             Assert.False(For(program).AllowedWithoutConfirm);
             Assert.False(For(page + ".not-there.html").AllowedWithoutConfirm);
             Assert.False(For(@"file://another-computer/share/page.html").AllowedWithoutConfirm);
+            Assert.True(For("shell:RecycleBinFolder").AllowedWithoutConfirm);
+            Assert.True(For("shell:RecycleBinFolder", ActionKind.OpenOrFocusApp).AllowedWithoutConfirm);
+            Assert.False(For("shell:Startup").AllowedWithoutConfirm);
+            // What nobody knows is started by somebody who is there, and not by a voice in the room.
+            Assert.True(PlainWords.Ask(new ActionStep(ActionKind.LaunchApp, AppOrTitle: program), null, null, For(program, ActionKind.LaunchApp)).IsSerious);
             Assert.False(For(@"C:\Windows\System32\cmd.exe").AllowedWithoutConfirm);
             var asked = PlainWords.Ask(new ActionStep(ActionKind.OpenUrl, Url: new Uri(program).AbsoluteUri), null, null, For(program));
             Assert.Contains("setup.bat", asked.Text);

@@ -17,7 +17,7 @@ public sealed class SpeechListener : IDisposable
     // While asleep only the beginning of what is said is looked at, for the wake phrase. A conversation in the room costs next to nothing.
     private static readonly int[] WakeLooks = [Rate * 12 / 10, Rate * 17 / 10, Rate * 23 / 10];
 
-    private sealed record Piece(long Utterance, float[] Samples, bool Final, int SpokenUntil, bool IsAtPause = false);
+    private sealed record Piece(long Utterance, float[] Samples, bool Final, int SpokenUntil, DateTime Begun, bool IsAtPause = false);
 
     private readonly ISpeechRecognizer _recognizer;
     private readonly VoiceActivityDetector _vad;
@@ -33,6 +33,7 @@ public sealed class SpeechListener : IDisposable
     private bool _speaking, _pauseSeen, _wake;
     private int _askedAt, _spokenUntil, _quiet, _looks;
     private float _loudest;
+    private DateTime _begun;
     private volatile bool _disposed, _onlyWakePhrase, _hearsWakePhrase;
 
     // Used by the worker only.
@@ -50,8 +51,8 @@ public sealed class SpeechListener : IDisposable
     /// <summary>True while the user chooses a wake phrase, which has to be spelled the way it is going to be heard.</summary>
     public bool HearsWakePhrase { get => _hearsWakePhrase; set => _hearsWakePhrase = value; }
 
-    /// <summary>A finished sentence.</summary>
-    public event Action<string, TimeSpan>? Heard;
+    /// <summary>A finished sentence, how long it took to say, and when (UTC) somebody began to.</summary>
+    public event Action<string, TimeSpan, DateTime>? Heard;
 
     public bool IsSpeaking { get { lock (_gate) return _speaking; } }
 
@@ -107,6 +108,7 @@ public sealed class SpeechListener : IDisposable
                 _speech.Clear();
                 foreach (var early in _preRoll) _speech.AddRange(early);
                 _preRoll.Clear();
+                _begun = DateTime.UtcNow - TimeSpan.FromSeconds((double)_speech.Count / Rate);
                 (_askedAt, _spokenUntil, _quiet, _looks, _loudest, _pauseSeen, _wake) = (_speech.Count, _speech.Count, 0, 0, 0, false, OnlyWakePhrase);
             }
 
@@ -151,7 +153,7 @@ public sealed class SpeechListener : IDisposable
 
         _pauseSeen |= paused;
         _askedAt = _speech.Count;
-        _live = new Piece(_utterance, [.. _speech], false, _spokenUntil, paused);
+        _live = new Piece(_utterance, [.. _speech], false, _spokenUntil, _begun, paused);
         _work.Set();
     }
 
@@ -162,7 +164,7 @@ public sealed class SpeechListener : IDisposable
         var ignored = _wake && OnlyWakePhrase && _speech.Count > WakeLooks[^1] + Rate / 2;
         if (!ignored && _spokenUntil > ShortestSpeech)
         {
-            _finished.Enqueue(new Piece(_utterance, [.. _speech], true, _spokenUntil));
+            _finished.Enqueue(new Piece(_utterance, [.. _speech], true, _spokenUntil, _begun));
             _work.Set();
         }
         _speech.Clear();
@@ -206,7 +208,7 @@ public sealed class SpeechListener : IDisposable
         if (!piece.Final && OnlyWakePhrase && text.Length > 0 && MayWake?.Invoke(text) == false) lock (_gate) _settled = piece.Utterance;
         if (_disposed || text.Length == 0) return;
 
-        if (piece.Final) Heard?.Invoke(text, TimeSpan.FromSeconds((double)piece.Samples.Length / Rate));
+        if (piece.Final) Heard?.Invoke(text, TimeSpan.FromSeconds((double)piece.Samples.Length / Rate), piece.Begun);
         else Hearing?.Invoke(text);
     }
 

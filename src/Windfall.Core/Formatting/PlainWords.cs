@@ -27,7 +27,7 @@ public static partial class PlainWords
         var yes = Yes(step, element, pack);
         // On a background page the button itself is in the picture and its name in the question, so repeating its label on the button would be a riddle.
         if (onSite && element is not null && yes == element.Name.Trim()) yes = pack.Yes.Press;
-        return new(Question(step, element, window, pack, onSite), why, yes, decision.Tier == RiskTier.Destructive, Cancel: pack.Cancel, CancelIn: pack.CancelIn);
+        return new(Question(step, element, window, pack, onSite), why, yes, decision.TakesClick || decision.Tier == RiskTier.Destructive, Cancel: pack.Cancel, CancelIn: pack.CancelIn);
     }
 
     private static string Yes(ActionStep step, UiElementNode? element, QuestionWords.Pack pack)
@@ -69,7 +69,7 @@ public static partial class PlainWords
             _ => (pack.Ask.Other, "other", pack.Yes.Let)
         };
         var why = QuestionWords.Format(pack.OutsideWhy[kindKey], assistant);
-        return new Question(text, why, yes, step.Kind is "execute" or "delete", AsWritten(step.What), Cancel: pack.Cancel, CancelIn: pack.CancelIn);
+        return new Question(text, why, yes, step.Kind is "execute" or "delete" || step.IsDoubted, AsWritten(step.What), Cancel: pack.Cancel, CancelIn: pack.CancelIn);
     }
 
     /// <summary>Whether work in the background may use the screen for a while.</summary>

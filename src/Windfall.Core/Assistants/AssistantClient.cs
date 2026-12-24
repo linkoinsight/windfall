@@ -352,7 +352,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     {
         var option = Option("mode");
         var offered = option is not null ? [.. Values(option).Select(v => v.Id)] : (_modes?["availableModes"] as JsonArray ?? []).Select(m => m.At("id").Text()).ToArray();
-        var judges = _assistant.Judges is { } own && offered.Contains(own) && MayJudge?.Invoke() == true ? own : null;
+        // With the user's own settings it knows nothing of what stands on the screen, and has been allowed things for other work. Then nobody judges but the user.
+        var judges = _assistant.Judges is { } own && offered.Contains(own) && !_withTheirSettings && MayJudge?.Invoke() == true ? own : null;
         _isJudged = judges is not null;
         if ((judges ?? AsksFirst.FirstOrDefault(m => offered.Contains(m))) is not { } mode || (option is not null ? option["currentValue"] : _modes?["currentModeId"]).Text() == mode) return;
         try

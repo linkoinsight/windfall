@@ -108,12 +108,22 @@ public sealed partial class InputExecutor
 
         try
         {
+            IsActingForWork = request.ForWork;
             _toldWindows ??= [.. WindowEnumerator.ListVisibleWindows(config).Select(w => w.Handle)];
             var result = await RunBatchAsync(request, activeMode, config, ct);
             return result with { AlsoOpened = AlsoOpened(WindowEnumerator.ListVisibleWindows(config)) };
         }
-        finally { _turn.Release(); }
+        finally
+        {
+            IsActingForWork = false;
+            _turn.Release();
+        }
     }
+
+    /// <summary>Whether what is being done now, or asked about on the way, is for the work in the background.</summary>
+    public bool IsActingForWork { get => _isActingForWork; private set => _isActingForWork = value; }
+
+    private volatile bool _isActingForWork;
 
     private HashSet<long>? _toldWindows;
 
@@ -196,8 +206,8 @@ public sealed partial class InputExecutor
         var executedStepsForRecorder = new List<ActionStep>();
         var expectedWindow = request.ExpectedWindow is > 0 ? new nint(request.ExpectedWindow.Value) : nint.Zero;
 
-        StateChangedHandler?.Invoke(AgentVisualState.Acting, request.IntentSummary ?? "Working");
-        _guard.BeginAgentActionWindow();
+        StateChangedHandler?.Invoke(AgentVisualState.Acting, request.IntentSummary ?? "");
+        _guard.BeginAgentActionWindow(request.ForWork);
         var isRoutine = request.PatienceMs > 0;
         var thenLook = ParseThenLook(request.ThenLook);
         var i = 0;
@@ -338,8 +348,8 @@ public sealed partial class InputExecutor
                         return Finish(false, false, false, true, false, batchClock.ElapsedMilliseconds, $"Denied: {decision.Reason}", outcomes);
                     }
 
-                    StateChangedHandler?.Invoke(AgentVisualState.Acting, request.IntentSummary ?? "Working");
-                    _guard.BeginAgentActionWindow();
+                    StateChangedHandler?.Invoke(AgentVisualState.Acting, request.IntentSummary ?? "");
+                    _guard.BeginAgentActionWindow(request.ForWork);
 
                     // The yes was for what was on the screen when the question came up. Anything else needs a new question.
                     var again = await SameTargetAfterWaitAsync(step, target, config, matchExactly, ct);
@@ -2397,8 +2407,8 @@ public sealed partial class InputExecutor
 
         var readable = before is not null;
         Task<bool>? settled = null;
-        if (!await SendUnicodeTextAsync(text, readable ? () => settled ??= SettledAsync() : null, ct))
-            return InputBlocked(index, step.Kind);
+        if (!await SendUnicodeTextAsync(text, readable ? () => settled ??= SettledAsync() : null, CheckInterrupted, ct))
+            return CheckInterrupted() ? InterruptedOutcome(index, step.Kind) : InputBlocked(index, step.Kind);
 
         if (readable) await (settled ?? SettledAsync());
         var where = field is { Node.Name.Length: > 0 } ? $"'{field.Node.Name}'" : $"'{target.Window?.Title}'";
@@ -2601,7 +2611,7 @@ public sealed partial class InputExecutor
         before = WindowEnumerator.GetWindowTitle(hWnd);
         foreach (var part in new Func<Task<bool>>[]
         {
-            () => SendUnicodeTextAsync(address, null, ct),
+            () => SendUnicodeTextAsync(address, null, CheckInterrupted, ct),
             // Takes away what the browser itself adds after what has been typed, which is another address.
             () => Task.FromResult(SendKeyCombo("delete")),
             () => Task.FromResult(SendKeyCombo("enter"))
@@ -2635,7 +2645,8 @@ public sealed partial class InputExecutor
         // A page in Settings and a new mail are opened by Windows, also when a browser is in front. No browser knows a page in Settings, whatever the step says.
         bool Is(string scheme) => rawUrl.StartsWith(scheme, StringComparison.OrdinalIgnoreCase);
         if (Is(SettingsPage) || RiskPolicyEngine.IsOwnFolder(rawUrl)) return await LaunchAsync(index, step with { AppOrTitle = rawUrl, TargetName = null }, hasFollowUp, config, ct);
-        var browserExe = Is("mailto:") && string.IsNullOrWhiteSpace(step.AppOrTitle) ? null : ResolveBrowserExecutable(step.AppOrTitle, config);
+        // A file on this computer opens in the program for its kind. A browser would only save a copy of a document.
+        var browserExe = (Is("mailto:") || RiskPolicyEngine.LocalFile(rawUrl) is not null) && string.IsNullOrWhiteSpace(step.AppOrTitle) ? null : ResolveBrowserExecutable(step.AppOrTitle, config);
         var before = NativeMethods.GetForegroundWindow();
         var title = WindowEnumerator.GetWindowTitle(before);
         // A page is put beside the one that was used last. Beside the bank or in a private browser window it does not belong, so there it gets a window of its own.
@@ -2944,7 +2955,8 @@ public sealed partial class InputExecutor
     }
 
     /// <param name="settled">Waits until the text can be seen in its field, or will not come any more, so the clipboard is given back only then. Null when the field cannot be read.</param>
-    private static async Task<bool> SendUnicodeTextAsync(string text, Func<Task<bool>>? settled, CancellationToken ct)
+    /// <param name="isStopped">Looked at before each character: a text can take seconds.</param>
+    private static async Task<bool> SendUnicodeTextAsync(string text, Func<Task<bool>>? settled, Func<bool> isStopped, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(text)) return true;
 
@@ -2959,6 +2971,7 @@ public sealed partial class InputExecutor
 
         foreach (var ch in text)
         {
+            if (ct.IsCancellationRequested || isStopped()) return false;
             if (ch == '\r') continue;
             if (ch == '\n')
             {

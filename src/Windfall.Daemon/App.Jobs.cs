@@ -17,8 +17,8 @@ public partial class App
 
     private JobDesk _jobs = null!;
     private ScreenLease _screen = null!;
-    // The work in the background is doing something on the screen just now.
-    private volatile bool _jobActs;
+    // How many of the pages in the browser beside the screen are being used for it just now.
+    private int _besideForJob;
     // What is called on the way from its tools is about it, and not about what the user has asked for just now.
     private readonly AsyncLocal<bool> _forJob = new();
     // The question of its own that is on the screen.
@@ -27,11 +27,14 @@ public partial class App
 
     // What was said lately and what came of it, for a conversation that begins afresh. Never written down.
     private readonly Queue<(DateTimeOffset At, string Said, string Answered)> _talk = new();
+    // What was said to the assistant lately, word for word. It goes with the work that is handed over: only that is what the user has asked for.
+    private readonly Queue<(DateTimeOffset At, string Said)> _said = new();
 
     private void SetUpJobs()
     {
         _screen = new ScreenLease(ct => AskForJobAsync(PlainWords.AskScreen(_jobs.Latest?.Title ?? "", _spokenLanguage), ct),
-            () => _inputGuard.Untouched, () => _inputGuard.UsedAtMs, () => _assistant.IsBusy);
+            () => _inputGuard.Untouched, () => _inputGuard.UsedAtMs,
+            () => _assistant.IsBusy || Volatile.Read(ref _routine) is not null || _dictation.IsActive || _visualState == AgentVisualState.GuideMode);
         _jobs = new JobDesk(AssistantDesk.ToolsFile(AppContext.BaseDirectory), WindfallPaths.JobsDir, WindfallPaths.JobPath,
             () => new AssistantChoice(_config.Assistant, _config.AssistantCommand, _config.AssistantModel))
         {
@@ -60,8 +63,9 @@ public partial class App
         var action = Given("action");
         var problem = action switch
         {
-            "start" => _safetyMode == SafetyMode.DryRun ? "Windfall is set to do nothing now, so no work can be begun. The user can change that in its settings." : _jobs.Begin(Given("title") ?? "", Given("goal") ?? ""),
-            "tell" => await _jobs.TellAsync(Given("text") ?? ""),
+            "start" => _safetyMode == SafetyMode.DryRun ? "Windfall is set to do nothing now, so no work can be begun. The user can change that in its settings."
+                : _jobs.Begin(Given("title") ?? "", Given("goal") ?? "", SaidLately(TimeSpan.FromMinutes(15), 6)),
+            "tell" => await _jobs.TellAsync(Given("text") ?? "", SaidLately(TimeSpan.FromMinutes(3), 3)),
             "stop" => _jobs.Stop() ? null : "Nothing is being worked on.",
             "status" => null,
             _ => "action is start, tell, status or stop."
@@ -94,10 +98,9 @@ public partial class App
     {
         var stopping = _jobs.Stopping;
         using var either = CancellationTokenSource.CreateLinkedTokenSource(gone, stopping);
-        ActionBatchResult result;
-        _jobActs = true;
-        try { result = await _executor.ExecuteBatchAsync(what, _safetyMode, config, either.Token); }
-        finally { _jobActs = false; }
+        var result = await _executor.ExecuteBatchAsync(what with { ForWork = true }, _safetyMode, config, either.Token);
+        // Before the next step can come, which would take the screen again.
+        if (result.InterruptedByHuman) _screen.TakenBack();
         if (!_assistant.IsBusy && !_inputGuard.IsEmergencyStopped && !result.InterruptedByHuman)
         {
             _visualState = RestingState;
@@ -110,15 +113,15 @@ public partial class App
     /// <summary>Asks something for the work in the background. The user may have left: then it waits for them, so that nothing is a no only because nobody was there.</summary>
     private async Task<bool> AskForJobAsync(Question question, CancellationToken ct)
     {
+        _forJob.Value = true;
         using var mine = CancellationTokenSource.CreateLinkedTokenSource(ct, _jobs.Stopping);
         try
         {
+            // Not while it keeps everything else from being done.
             await SomeoneAsync(mine.Token);
-            Volatile.Write(ref _jobAsks, mine);
             return await AskAloneAsync(question, null, mine.Token);
         }
         catch (OperationCanceledException) { return false; }
-        finally { Interlocked.CompareExchange(ref _jobAsks, null, mine); }
     }
 
     private async Task SomeoneAsync(CancellationToken ct) { while (!IsSomeoneHere) await Task.Delay(500, ct); }
@@ -138,7 +141,7 @@ public partial class App
         _ = Dispatcher.BeginInvoke(() => { RefreshTray(); Look.IsInRecordings = false; });
         // It is told when there is somebody to read it, and not in the middle of something else.
         while (!IsSomeoneHere || _assistant.IsBusy || _visualState is AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode) await Task.Delay(500);
-        if (_jobs.Latest is not { IsWorking: false } last || last.Begun != job.Begun) return;
+        if (_jobs.Latest is not { IsWorking: false } last || last.Begun != job.Begun || last.Ended != job.Ended) return;
         var text = PlainWords.Reading(job.Answer);
         if (job.State != JobState.Done)
         {
@@ -148,24 +151,47 @@ public partial class App
         if (_tts.Enabled && text.Length > 0) _tts.SpeakAsync(text);
         _hasAsked = false;
         _voice.KeepAwake();
-        _ = Dispatcher.BeginInvoke(() => _capsule.Answer(job.Title, text.Length > 0 ? text : "It is finished.", TimeSpan.FromSeconds(30), ("Open", () => Open(job.Folder))));
+        _ = Dispatcher.BeginInvoke(() => _capsule.Answer(job.Title, text.Length > 0 ? text : "It is finished.", TimeSpan.FromSeconds(30), ("Open", () => Open(Made(job)))));
     }
 
-    /// <summary>Whether a stop is about the work in the background: when that is on the screen, or when there is nothing else that could be meant.</summary>
-    private bool IsAboutJob(bool byVoice) => _jobs.IsWorking && (_jobActs || (!_assistant.IsBusy && Volatile.Read(ref _routine) is null && _besideNow == 0 &&
-        _visualState is not (AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode) && (byVoice || _screen.Has)));
+    /// <summary>What came of the work: the finished thing when there is one of it, and otherwise the folder with all of it.</summary>
+    private static string Made(Job job)
+    {
+        try { return Directory.EnumerateFiles(job.Folder).Where(f => !Path.GetFileName(f).Equals("NOTES.md", StringComparison.OrdinalIgnoreCase)).Take(2).ToArray() is [var one] && RiskPolicyEngine.IsToLookAt(one) ? one : job.Folder; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return job.Folder; }
+    }
+
+    /// <summary>
+    /// Whether a stop is about the work in the background. Esc twice is about everything. Any other is when that is what can be seen, or when there is nothing else that could be meant.
+    /// </summary>
+    private bool IsAboutJob(bool isAll) => _jobs.IsWorking && (isAll || _executor.IsActingForWork || (!_assistant.IsBusy && Volatile.Read(ref _routine) is null && _besideNow == _besideForJob &&
+        (_besideForJob > 0 || _visualState is not (AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode))));
 
     private void StopJob()
     {
         _jobs.Stop();
         _screen.Release();
-        _ = Dispatcher.BeginInvoke(RefreshTray);
+        _ = Dispatcher.BeginInvoke(() => { RefreshTray(); Look.IsInRecordings = false; });
     }
 
     private void OnJobItem()
     {
         if (_jobs.IsWorking) { StopJob(); Say(Face.Done, "Stopped. What was done so far is kept"); }
-        else if (_jobs.Latest is { } job) Open(job.Folder);
+        else if (_jobs.Latest is { } job) Open(Made(job));
+    }
+
+    private void Heard(string said)
+    {
+        lock (_said)
+        {
+            _said.Enqueue((DateTimeOffset.Now, said));
+            while (_said.Count > 6) _said.Dequeue();
+        }
+    }
+
+    private IReadOnlyList<string> SaidLately(TimeSpan within, int most)
+    {
+        lock (_said) return [.. _said.Where(s => DateTimeOffset.Now - s.At < within).Select(s => s.Said).TakeLast(most)];
     }
 
     private void Remember(string said, string answered)
