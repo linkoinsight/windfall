@@ -176,10 +176,6 @@ public static class AssistantPrompt
     /// <param name="unsure">A step that may have been done without anybody having seen it, counted from 0.</param>
     public static string Rest(string name, IReadOnlyList<ActionStep> steps, int stoppedAt, string why, int? unsure = null)
     {
-        static string Tell(ActionStep s) => System.Text.Json.JsonSerializer.Serialize(new
-        {
-            s.Kind, s.TargetName, s.ControlType, Text = s.EffectiveText.Length > 0 ? s.EffectiveText : null, s.Keys, s.AppOrTitle, s.Snap, s.ScrollDelta, ClearFirst = s.ClearFirst ? true : (bool?)null, s.Program
-        }, Compact);
         var text = new StringBuilder(1000);
         text.AppendLine($"That is a routine the user has saved, called \"{name}\". It has been started, and stopped at step {stoppedAt + 1} of {steps.Count}: {why}");
         if (stoppedAt > 0) text.AppendLine($"Done already, and not to be done again: steps 1 to {stoppedAt}.");
@@ -188,6 +184,15 @@ public static class AssistantPrompt
         for (var i = Math.Max(0, stoppedAt); i < steps.Count; i++) text.AppendLine($"{i + 1}. {Tell(steps[i])}");
         return text.Append("Look at the window, find out how the same is done now, and do the rest.").ToString();
     }
+
+    /// <summary>For something everyday that Windfall tried by itself first.</summary>
+    public static string AfterTrying(IReadOnlyList<ActionStep> steps, string why) =>
+        $"Windfall took that for something simple and tried this by itself: {string.Join(", ", steps.Select(Tell))}. It did not work: {why} It may have misunderstood them. Do what they want.";
+
+    private static string Tell(ActionStep s) => System.Text.Json.JsonSerializer.Serialize(new
+    {
+        s.Kind, s.TargetName, s.ControlType, Text = s.EffectiveText.Length > 0 ? s.EffectiveText : null, s.Keys, s.AppOrTitle, s.Snap, s.ScrollDelta, ClearFirst = s.ClearFirst ? true : (bool?)null, s.Program
+    }, Compact);
 
     private static readonly System.Text.Json.JsonSerializerOptions Compact = new()
     {

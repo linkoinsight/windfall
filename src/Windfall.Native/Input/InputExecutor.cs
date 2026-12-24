@@ -2733,9 +2733,11 @@ public sealed partial class InputExecutor
             if (!starting.IsCompleted) return false;
             var fg = NativeMethods.GetForegroundWindow();
             if (pageBefore is not null && fg == previous) return sw.ElapsedMilliseconds >= Math.Min(SamePageMs, maxWait - 100) || (pageNow = ScreenWait.Look.Now(pageNow)).DiffersFrom(pageBefore);
-            if (fg == nint.Zero || fg == previous || WindowEnumerator.GetWindowTitle(fg).Length == 0) return false;
-            if (isSettings && ShowsSettings(fg)) return true;
-            return !known.Contains(fg.ToInt64()) || BelongsTo(fg, step.AppOrTitle) || (step.TargetName is { Length: > 2 } name && WholeWords(WindowEnumerator.GetWindowTitle(fg), name));
+            if (fg == nint.Zero || WindowEnumerator.GetWindowTitle(fg).Length == 0) return false;
+            if (fg != previous && ((isSettings && ShowsSettings(fg)) || !known.Contains(fg.ToInt64()))) return true;
+            // One that only has a single window may show the one that was in front all the time.
+            return (fg != previous || sw.ElapsedMilliseconds >= SamePageMs) &&
+                (BelongsTo(fg, step.AppOrTitle) || (step.TargetName is { Length: > 2 } name && WholeWords(WindowEnumerator.GetWindowTitle(fg), name)));
         }
 
         if (opened)

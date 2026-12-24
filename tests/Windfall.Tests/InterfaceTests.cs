@@ -77,6 +77,12 @@ public sealed class InterfaceTests
     public void WhatHasBeenDone_IsToldAsDone(string command, string done) => Assert.Equal(done, PlainWords.Done(command));
 
     [Theory]
+    [InlineData("Could not start blender: The system cannot find the file specified. (412 ms)", "Could not start blender: The system cannot find the file specified")]
+    [InlineData("Started calc.exe, but no new window has come to the front after 1802 ms. (1840 ms)", "Started calc.exe, but no new window has come to the front")]
+    [InlineData("Windows has not started Paint after 8003 ms and may be asking the user about it. Look at the screen before trying again.", "Windows has not started Paint and may be asking the user about it")]
+    public void Trouble_IsToldWithoutWhatOnlyAnAssistantNeeds(string why, string told) => Assert.Equal(told, PlainWords.Trouble(why));
+
+    [Theory]
     [InlineData("Ctrl+Space", "Ctrl+Space")]
     [InlineData("shift + ctrl + j", "Ctrl+Shift+J")]
     [InlineData("F9", "F9")]

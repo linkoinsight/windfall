@@ -220,7 +220,7 @@ public static partial class LocalIntentRouter
                             AppOrTitle: app.Exec,
                             TargetName: app.ProcessHint,
                             OpenNewTabIfRunning: isEditor,
-                            TimeoutMs: 1200),
+                            TimeoutMs: OpensWithinMs),
                         new ActionStep(ActionKind.SetValueOrType, Text: text)
                     ],
                     isGuess);
@@ -243,11 +243,11 @@ public static partial class LocalIntentRouter
                             ActionKind.OpenOrFocusApp,
                             AppOrTitle: app.Exec,
                             TargetName: app.ProcessHint,
-                            TimeoutMs: 1200)
+                            TimeoutMs: OpensWithinMs)
                     ]);
             }
             if (KnownApp.FindFolder(openOnly.Value[(openOnly.Value.IndexOf(' ') + 1)..]) is { } folder)
-                return new LocalFastPathMatch($"Open {folder.Name}", [new ActionStep(ActionKind.LaunchApp, AppOrTitle: folder.Address, TimeoutMs: 1500)]);
+                return new LocalFastPathMatch($"Open {folder.Name}", [new ActionStep(ActionKind.LaunchApp, AppOrTitle: folder.Address, TimeoutMs: OpensWithinMs)]);
             if (KnownApp.Find(appKey, apps) is { } installed)
                 return new LocalFastPathMatch($"Open {installed.Name}", [Start(installed)]);
         }
@@ -273,7 +273,7 @@ public static partial class LocalIntentRouter
 
                 // "Go to Excel" while Excel is closed can only mean one thing.
                 if (AppAliases.TryGetValue(rawTarget, out var closed))
-                    return new LocalFastPathMatch($"Open {closed.Display}", [new ActionStep(ActionKind.OpenOrFocusApp, AppOrTitle: closed.Exec, TargetName: closed.ProcessHint, TimeoutMs: 1200)]);
+                    return new LocalFastPathMatch($"Open {closed.Display}", [new ActionStep(ActionKind.OpenOrFocusApp, AppOrTitle: closed.Exec, TargetName: closed.ProcessHint, TimeoutMs: OpensWithinMs)]);
                 if (KnownApp.Find(rawTarget, apps) is { } installed)
                     return new LocalFastPathMatch($"Open {installed.Name}", [Start(installed)]);
             }
@@ -392,7 +392,10 @@ public static partial class LocalIntentRouter
     };
 
     private static ActionStep Start(KnownApp app) =>
-        new(ActionKind.OpenOrFocusApp, AppOrTitle: app.Address, TargetName: app.Name, TimeoutMs: 1500);
+        new(ActionKind.OpenOrFocusApp, AppOrTitle: app.Address, TargetName: app.Name, TimeoutMs: OpensWithinMs);
+
+    // It is not waited for longer than it takes. Some need many seconds on a computer that is busy.
+    private const int OpensWithinMs = 8000;
 
     // "Write an email to Anna" asks for a text to be written; "write see you at eight" says what it is.
     private static readonly Regex WritingTask = new(

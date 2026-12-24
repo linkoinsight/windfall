@@ -97,6 +97,17 @@ public static partial class PlainWords
     private static string AsWritten(string text) =>
         string.Concat(text.Replace("\r\n", "\n").Select(c => c is not ('\n' or '\t') && CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.Format or UnicodeCategory.Control ? $"\\u{(int)c:X4}" : c.ToString()));
 
+    /// <summary>Why something could not be done, without what is only meant for an assistant: how many milliseconds it took, and what to try next.</summary>
+    public static string Trouble(string why)
+    {
+        var plain = Milliseconds().Replace(why, "").Trim();
+        var end = plain.IndexOf(". ", StringComparison.Ordinal);
+        return Short(end > 0 ? plain[..end] : plain.TrimEnd('.'), 160);
+    }
+
+    [GeneratedRegex(@" \(\d+ ms\)| (?:after|in) \d+ ms")]
+    private static partial Regex Milliseconds();
+
     /// <summary>An everyday command as something that has been done: "Open Spotify" becomes "Opened Spotify".</summary>
     public static string Done(string command)
     {

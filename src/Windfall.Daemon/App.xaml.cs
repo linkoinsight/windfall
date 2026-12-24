@@ -412,7 +412,7 @@ public partial class App : Application, ISettingsHost
             if (result.InterruptedByHuman || result.EmergencyStopped) return;
             // Done is done and can be seen. The assistant's work, with its Stop button, goes on.
             if (result.Succeeded || result.ConfirmationDenied) Say(Face.Working, Volatile.Read(ref _work)?.Text ?? "Working");
-            else Say(Face.Trouble, result.Summary);
+            else Say(Face.Trouble, PlainWords.Trouble(result.Summary));
             return;
         }
         if (_assistant.IsBusy)
@@ -428,7 +428,8 @@ public partial class App : Application, ISettingsHost
         // These have said so themselves.
         if (result.InterruptedByHuman || result.EmergencyStopped || result.ConfirmationDenied) return;
         if (result.Succeeded && result.Unconfirmed == 0) Say(Face.Done, what);
-        else Say(Face.Trouble, result.Summary);
+        else if (result.Succeeded) Say(Face.Notice, $"{what}, but I could not see it happen");
+        else Say(Face.Trouble, PlainWords.Trouble(result.Summary));
     }
 
     /// <summary>Something to read while the work goes on, below what is being done.</summary>
@@ -595,18 +596,30 @@ public partial class App : Application, ISettingsHost
             using var timing = _timings.BeginTask("fastpath", hasAi: false, initialReading: worldRead);
             var quick = _quick.Value = new CancellationTokenSource();
             ActionBatchResult result;
+            // Most of it is done before there is anything to read. A program can take its time to open.
+            using var slow = CancellationTokenSource.CreateLinkedTokenSource(quick.Token);
+            if (!_assistant.IsBusy)
+                _ = Task.Delay(700, slow.Token).ContinueWith(_ => { if (!slow.IsCancellationRequested) Say(Face.Working, known.Description); }, slow.Token, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
             try
             {
                 using (_timings.Measure(TaskTimeKind.WindfallActing))
                     result = await _executor.ExecuteBatchAsync(new ActionBatchRequest(known.Steps, IntentSummary: known.Description), _safetyMode, _config, quick.Token);
             }
             catch (OperationCanceledException) { return; }
+            finally { await slow.CancelAsync(); }
             // What was asked for instead is on the leaf now.
             if (quick.IsCancellationRequested) return;
             timing.Complete(result.Succeeded ? "done" : "failed", result.Succeeded);
             _audit.Log(new AuditEntry(
                 DateTimeOffset.UtcNow, "voice_tier1_fastpath", _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "",
                 $"{evt.Transcript} -> {known.Description}", result.Succeeded, $"{clock.ElapsedMilliseconds}ms: {result.Summary}"));
+            // What could not be done without thinking is thought about, before the user is troubled with it.
+            if (IsStuck(result) && !_assistant.IsBusy && AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is not null &&
+                _worldModel.ForceRefreshNow() is { ActiveWindow: not { IsPrivacyExcluded: true } } after)
+            {
+                await AskAssistantAsync(evt.Transcript, after, AssistantPrompt.AfterTrying(known.Steps, result.Summary));
+                return;
+            }
             _ = Task.Run(() => _worldModel.ForceRefreshNow(inBackground: true));
             Finish(result, PlainWords.Done(known.Description), byVoice: true);
             return;
@@ -691,6 +704,10 @@ public partial class App : Application, ISettingsHost
         if (_dictation.IsActive) Say(Face.Listening, "Dictating — say “stop” to finish");
     }
 
+    /// <summary>It could not be done like that, and nobody has said no to it.</summary>
+    private static bool IsStuck(ActionBatchResult came) =>
+        came is { Succeeded: false, InterruptedByHuman: false, EmergencyStopped: false, ConfirmationDenied: false, UacBlocked: false, Outcomes: [.., { Status: not "hard_blocked" }] };
+
     private async Task RunRoutineAsync(MacroDefinition routine, string said)
     {
         var clock = Stopwatch.StartNew();
@@ -718,7 +735,7 @@ public partial class App : Application, ISettingsHost
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "routine_run", _safetyMode.ToString(), "", "", name, came.Succeeded, $"{clock.ElapsedMilliseconds}ms: {came.Summary}"));
             Interlocked.CompareExchange(ref _work, null, work);
 
-            var isStuck = came is { Succeeded: false, InterruptedByHuman: false, EmergencyStopped: false, ConfirmationDenied: false, UacBlocked: false, Outcomes: [.., { Status: not "hard_blocked" }] };
+            var isStuck = IsStuck(came);
             var rescueRead = TimeSpan.Zero;
             WorldSnapshot? now = null;
             if (isStuck && !stop.IsCancellationRequested && AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is not null)
