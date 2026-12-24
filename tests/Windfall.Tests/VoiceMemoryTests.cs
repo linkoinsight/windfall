@@ -123,20 +123,26 @@ public sealed class VoiceMemoryTests : IDisposable
     }
 
     [Theory]
-    [InlineData(SpokenLanguages.Automatic, "en-US", "US", false, true)]
-    [InlineData(SpokenLanguages.Automatic, "en-GB,en", "", false, true)]
-    [InlineData(SpokenLanguages.Automatic, "en-US", "US", true, false)]        // The larger one is here already, and hears English too.
-    [InlineData(SpokenLanguages.Automatic, "en-US,sv-SE", "US", false, false)] // A Swedish keyboard, or Swedish as another language.
-    [InlineData(SpokenLanguages.Automatic, "en-US", "SE", false, false)]
-    [InlineData(SpokenLanguages.Automatic, "en-US,en-SE", "", false, false)]   // English words, Swedish dates.
-    [InlineData(SpokenLanguages.Automatic, "en-US,en-150", "", false, false)]  // English (Europe).
-    [InlineData(SpokenLanguages.Automatic, "en-US,ja-JP", "JP", false, true)]  // Neither of them hears Japanese.
-    [InlineData(SpokenLanguages.Automatic, "", "", false, false)]              // Nothing is known, so nothing is left out.
-    [InlineData(SpokenLanguages.English, "sv-SE", "SE", true, true)]
-    [InlineData(SpokenLanguages.Many, "en-US", "US", false, false)]
-    public void WhoOnlySpeaksEnglish_GetsTheSmallModel(SpokenLanguages chosen, string languages, string country, bool hasMany, bool isSmall) =>
-        Assert.Equal(isSmall ? SpeechModel.English : SpeechModel.Many,
-            SpeechModel.For(chosen, new LanguagesInUse(languages.Split(',', StringSplitOptions.RemoveEmptyEntries), country.Split(',', StringSplitOptions.RemoveEmptyEntries)), hasMany));
+    [InlineData(SpokenLanguages.Automatic, "en-US", "US", "", SpokenLanguages.English)]
+    [InlineData(SpokenLanguages.Automatic, "en-GB,en", "", "", SpokenLanguages.English)]
+    [InlineData(SpokenLanguages.Automatic, "en-US", "US", "Many", SpokenLanguages.Many)]         // The larger one is here already, and hears English too.
+    [InlineData(SpokenLanguages.Automatic, "en-US,sv-SE", "US", "", SpokenLanguages.Swedish)]    // A Swedish keyboard, or Swedish as another language.
+    [InlineData(SpokenLanguages.Automatic, "en-US,en", "SE", "", SpokenLanguages.Swedish)]
+    [InlineData(SpokenLanguages.Automatic, "en-US,en-SE", "", "", SpokenLanguages.Swedish)]      // English words, Swedish dates.
+    [InlineData(SpokenLanguages.Automatic, "sv-SE", "SE", "Many", SpokenLanguages.Many)]         // It goes on hearing until the better one is here.
+    [InlineData(SpokenLanguages.Automatic, "sv-SE", "SE", "Many,Swedish", SpokenLanguages.Swedish)]
+    [InlineData(SpokenLanguages.Automatic, "sv-SE,de-DE", "SE", "", SpokenLanguages.Many)]
+    [InlineData(SpokenLanguages.Automatic, "sv-FI", "FI", "", SpokenLanguages.Many)]             // Finnish may be spoken as well.
+    [InlineData(SpokenLanguages.Automatic, "da-DK", "DK", "", SpokenLanguages.Many)]
+    [InlineData(SpokenLanguages.Automatic, "en-US,en-150", "", "", SpokenLanguages.Many)]        // English (Europe).
+    [InlineData(SpokenLanguages.Automatic, "en-US,ja-JP", "JP", "", SpokenLanguages.English)]    // None of them hears Japanese.
+    [InlineData(SpokenLanguages.Automatic, "", "", "", SpokenLanguages.Many)]                    // Nothing is known, so nothing is left out.
+    [InlineData(SpokenLanguages.English, "sv-SE", "SE", "Many", SpokenLanguages.English)]
+    [InlineData(SpokenLanguages.Swedish, "en-US", "US", "Many", SpokenLanguages.Swedish)]
+    [InlineData(SpokenLanguages.Many, "en-US", "US", "", SpokenLanguages.Many)]
+    public void NobodyFetchesMore_ThanWhatHearsThemBest(SpokenLanguages chosen, string languages, string country, string here, SpokenLanguages expected) =>
+        Assert.Same(expected switch { SpokenLanguages.English => SpeechModel.English, SpokenLanguages.Swedish => SpeechModel.Swedish, _ => SpeechModel.Many },
+            SpeechModel.For(chosen, new LanguagesInUse(languages.Split(',', StringSplitOptions.RemoveEmptyEntries), country.Split(',', StringSplitOptions.RemoveEmptyEntries)), here.Contains("Many"), here.Contains("Swedish")));
 
     [Theory]
     [InlineData("0409:0000041D", "sv-SE")]

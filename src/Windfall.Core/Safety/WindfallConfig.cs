@@ -111,7 +111,7 @@ public sealed record WindfallConfig
     public IReadOnlyList<string> DefaultTargetApps { get; init; } = [];
 }
 
-public enum SpokenLanguages { Automatic, English, Many }
+public enum SpokenLanguages { Automatic, English, Swedish, Many }
 
 public sealed record ProjectWindfallConfig
 {

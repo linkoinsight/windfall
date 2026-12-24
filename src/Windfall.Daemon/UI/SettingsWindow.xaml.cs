@@ -28,7 +28,7 @@ public interface ISettingsHost
     /// <summary>How many millions of bytes have to be fetched for this choice. 0 when it is here.</summary>
     int SpeechToFetch(SpokenLanguages chosen);
 
-    bool HearsOnlyEnglish(SpokenLanguages chosen);
+    SpokenLanguages Hears(SpokenLanguages chosen);
 
     /// <summary>The assistants on this computer.</summary>
     IReadOnlyList<Assistant> Assistants { get; }
@@ -61,7 +61,7 @@ public partial class SettingsWindow : Window
 {
     private static readonly (int Seconds, string Text)[] Silences = [(15, "15 seconds"), (30, "30 seconds"), (60, "1 minute"), (300, "5 minutes"), (0, "Never")];
 
-    private static readonly (SpokenLanguages Which, string Text)[] Languages = [(SpokenLanguages.English, "English only"), (SpokenLanguages.Many, "English and 24 more")];
+    private static readonly (SpokenLanguages Which, string Text)[] Languages = [(SpokenLanguages.English, "English only"), (SpokenLanguages.Swedish, "English and Swedish"), (SpokenLanguages.Many, "English and 24 more")];
 
     private static readonly (SafetyMode Mode, string Text, string Why)[] Safeties =
     [
@@ -93,7 +93,7 @@ public partial class SettingsWindow : Window
         Quiet.SelectedIndex = Math.Max(0, Array.FindIndex(Silences, s => s.Seconds == config.EndSessionAfterSeconds));
         Speech.ItemsSource = Languages.Select(s => s.Text).ToArray();
         // Until the user chooses, it is the one that goes with the languages in Windows.
-        Speech.SelectedIndex = host.HearsOnlyEnglish(config.SpeechLanguages) ? 0 : 1;
+        Speech.SelectedIndex = Array.FindIndex(Languages, l => l.Which == host.Hears(config.SpeechLanguages));
         TellSpeech();
         Safety.ItemsSource = Safeties.Select(s => s.Text).ToArray();
         Safety.SelectedIndex = Math.Max(0, Array.FindIndex(Safeties, s => s.Mode == config.DefaultSafetyMode));
@@ -305,7 +305,12 @@ public partial class SettingsWindow : Window
     public void TellSpeech(double? fetched = null)
     {
         var chosen = Languages[Speech.SelectedIndex].Which;
-        var what = _host.HearsOnlyEnglish(chosen) ? "Small and quick, and hears no other language." : "European languages. It hears which one you speak.";
+        var what = chosen switch
+        {
+            SpokenLanguages.English => "Small and quick, and hears no other language.",
+            SpokenLanguages.Swedish => "The one that hears Swedish best. It hears which one you speak.",
+            _ => "European languages. It hears which one you speak."
+        };
         SpeechNote.Text = fetched is { } share ? $"{what} Fetching it, {share:P0}." : _host.SpeechToFetch(chosen) is > 0 and var size ? $"{what} Fetches {size} MB once." : what;
     }
 

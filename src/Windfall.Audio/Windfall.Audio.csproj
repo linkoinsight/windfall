@@ -3,6 +3,7 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <RootNamespace>Windfall.Audio</RootNamespace>
     <AssemblyName>Windfall.Audio</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Windfall.Core\Windfall.Core.csproj" />

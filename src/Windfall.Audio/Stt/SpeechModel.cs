@@ -2,19 +2,20 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
+using Windfall.Core.Languages;
 using Windfall.Core.Safety;
 
 namespace Windfall.Audio.Stt;
 
 /// <summary>
-/// A speech model by NVIDIA (CC-BY-4.0) that runs on this computer. Everybody has English. Whoever speaks another language too has the larger one, which hears 25.
-/// Fetched once, from an address that cannot change, continued where it stopped, and checked before it is used.
+/// A speech model that runs on this computer. Everybody has English. Whoever speaks another language too has one for that beside it where there is a good one, and
+/// otherwise the larger one that hears 25. Fetched once, from an address that cannot change, continued where it stopped, and checked before it is used.
 /// </summary>
 public sealed class SpeechModel
 {
     private sealed record Part(string Name, long Bytes, string Sha256);
 
-    /// <summary>Parakeet TDT 110M. A fifth of the size, a third of the memory and twice as quick, and next to as good at English. Of other languages it understands nothing.</summary>
+    /// <summary>Parakeet TDT 110M by NVIDIA (CC-BY-4.0). A fifth of the size, a third of the memory and twice as quick, and next to as good at English. Of other languages it understands nothing.</summary>
     public static readonly SpeechModel English = new("parakeet-tdt-110m-en", "https://github.com/linkoinsight/windfall/releases/download/speech-en-1/",
     [
         new("tokens.txt", 9953, "450e56bd2f036fe5b6aa821865838cc5aa9d8b0106134ce9a9ba0664abe6cd10"),
@@ -23,7 +24,18 @@ public sealed class SpeechModel
         new("encoder.int8.onnx", 131113202, "0f35509ddeb9b39002fb077d979a9fe74f06eb0bc4dd5c34f512f82e5111d657")
     ]);
 
-    /// <summary>Parakeet TDT 0.6B v3.</summary>
+    /// <summary>
+    /// KB-Whisper small by the National Library of Sweden (Apache-2.0), beside the English one. In 40 sentences from FLEURS it got 9.5 % of the words wrong, and the one for
+    /// 25 languages 15 to 18 % (December 2026). Of 48 spoken commands it got 38 right, and that one 19.
+    /// </summary>
+    public static readonly SpeechModel Swedish = new("kb-whisper-small-sv", "https://huggingface.co/elbehiry/sherpa-onnx-kb-whisper/resolve/3dc687bc17625d69f210c6ce1643ee29862f04e6/",
+    [
+        new("kb-whisper-small-tokens.txt", 816730, "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"),
+        new("kb-whisper-small-encoder.int8.onnx", 112445397, "67577057134a15d6d2fc13ffa07e20ff11bfbf8f1a52509c8897e62e30f7c077"),
+        new("kb-whisper-small-decoder.int8.onnx", 262434151, "93b2a1ba1934feb2588c01d2f20992c259d1d68128ceebe9edbe8c64cc127a08")
+    ], English);
+
+    /// <summary>Parakeet TDT 0.6B v3 by NVIDIA (CC-BY-4.0).</summary>
     public static readonly SpeechModel Many = new("parakeet-tdt-0.6b-v3", "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/",
     [
         new("tokens.txt", 93939, "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"),
@@ -34,8 +46,12 @@ public sealed class SpeechModel
 
     private readonly string _name, _source;
     private readonly Part[] _parts;
+    // The one it is used beside.
+    private readonly SpeechModel? _beside;
 
-    private SpeechModel(string name, string source, Part[] parts) => (_name, _source, _parts) = (name, source, parts);
+    private SpeechModel(string name, string source, Part[] parts, SpeechModel? beside = null) => (_name, _source, _parts, _beside) = (name, source, parts, beside);
+
+    private static SpeechModel[] All => [English, Swedish, Many];
 
     // What the larger one hears besides English.
     private static readonly HashSet<string> More = new(StringComparer.OrdinalIgnoreCase)
@@ -44,47 +60,80 @@ public sealed class SpeechModel
     // Where English is what most people speak, whatever else is spoken there too.
     private static readonly HashSet<string> EnglishCountries = new(StringComparer.OrdinalIgnoreCase) { "US", "GB", "IE", "CA", "AU", "NZ" };
 
-    public static SpeechModel For(SpokenLanguages chosen, LanguagesInUse person) => For(chosen, person, Many.IsHere);
+    public static SpeechModel For(SpokenLanguages chosen, LanguagesInUse person) => For(chosen, person, Many.IsHere, Swedish.IsHere);
 
-    internal static SpeechModel For(SpokenLanguages chosen, LanguagesInUse person, bool hasMany) => chosen switch
+    internal static SpeechModel For(SpokenLanguages chosen, LanguagesInUse person, bool hasMany, bool hasSwedish = false) => chosen switch
     {
         SpokenLanguages.English => English,
+        SpokenLanguages.Swedish => Swedish,
         SpokenLanguages.Many => Many,
+        // What is here already goes on hearing until the better one has been fetched.
+        _ when IsForSwedish(person) => hasSwedish || !hasMany ? Swedish : Many,
         // What is here already hears English as well.
         _ => hasMany || person.Languages.Count == 0 || SpeaksMore(person) ? Many : English
     };
 
+    /// <summary>One that would hear this person better than the one that is here, and has to be fetched. It can be, while the other one goes on hearing.</summary>
+    public static SpeechModel? Better(SpokenLanguages chosen, LanguagesInUse person) =>
+        chosen == SpokenLanguages.Automatic && IsForSwedish(person) && Many.IsHere && !Swedish.IsHere ? Swedish : null;
+
+    /// <summary>Swedish and no other of the languages there are, besides English. In Finland it may be either.</summary>
+    private static bool IsForSwedish(LanguagesInUse person)
+    {
+        var languages = person.Languages.Select(l => l.Split('-')[0]).Where(More.Contains).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var countries = OtherCountries(person);
+        return languages.All(l => l.Equals("sv", StringComparison.OrdinalIgnoreCase)) && (languages.Count > 0 ? !countries.Contains("FI") : countries is { Count: 1 } && countries.Contains("SE"));
+    }
+
+    /// <summary>Those the person has to do with, besides the ones where most speak English.</summary>
+    private static HashSet<string> OtherCountries(LanguagesInUse person) => person.Countries
+        .Concat(person.Languages.Where(l => l.Contains('-')).Select(l => l[(l.LastIndexOf('-') + 1)..]))
+        .Where(c => c.Length == 2 && !EnglishCountries.Contains(c)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Many who speak Swedish have Windows in English. The keyboard and the country tell.</summary>
     private static bool SpeaksMore(LanguagesInUse person)
     {
-        var countries = person.Countries.Concat(person.Languages.Select(l => l[(l.LastIndexOf('-') + 1)..])).Where(c => c.Length == 2 && !EnglishCountries.Contains(c)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var countries = OtherCountries(person);
         // "English (Europe)" is en-150.
         return person.Languages.Any(l => More.Contains(l.Split('-')[0]) || l.EndsWith("-150", StringComparison.Ordinal)) ||
             CultureInfo.GetCultures(CultureTypes.SpecificCultures).Any(c => More.Contains(c.TwoLetterISOLanguageName) && countries.Contains(c.Name[(c.Name.LastIndexOf('-') + 1)..]));
     }
 
-    /// <summary>How much of it there is to fetch, in millions of bytes.</summary>
-    public int Megabytes => (int)(_parts.Sum(p => p.Bytes) / 1_000_000);
+    /// <summary>How much of it there is still to fetch, in millions of bytes.</summary>
+    public int MegabytesToFetch => (_beside?.MegabytesToFetch ?? 0) + (int)(_parts.Where(p => SizeOf(p.Name) != p.Bytes).Sum(p => p.Bytes) / 1_000_000);
 
     public string Folder => Path.Combine(WindfallPaths.ModelsDir, _name);
 
-    public bool IsHere => _parts.All(p => SizeOf(p.Name) == p.Bytes);
+    public bool IsHere => _parts.All(p => SizeOf(p.Name) == p.Bytes) && _beside?.IsHere != false;
 
     /// <summary>All of it is here, or somebody has wanted it and it is on its way.</summary>
-    public bool IsBegun => _parts.Any(p => SizeOf(p.Name) > 0 || SizeOf(p.Name + ".part") > 0);
+    public bool IsBegun => _parts.Any(p => SizeOf(p.Name) > 0 || SizeOf(p.Name + ".part") > 0) || _beside?.IsBegun == true;
 
-    /// <summary>Takes the one that is not used off the disk, or what had been fetched of it.</summary>
-    public static void RemoveOthers(SpeechModel used)
+    /// <summary>Takes those that are not used off the disk, or what had been fetched of them.</summary>
+    /// <param name="coming">One that is being fetched to take its place.</param>
+    public static void RemoveOthers(SpeechModel used, SpeechModel? coming = null)
     {
-        var other = used == Many ? English : Many;
-        try { if (Directory.Exists(other.Folder)) Directory.Delete(other.Folder, recursive: true); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Still in use, and gone the next time. */ }
+        foreach (var other in All.Except([used, used._beside, coming, coming?._beside]).OfType<SpeechModel>())
+            try { if (Directory.Exists(other.Folder)) Directory.Delete(other.Folder, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Still in use, and gone the next time. */ }
     }
+
+    /// <summary>Makes it ready to hear with.</summary>
+    /// <param name="wakePhrase">The words that wake Windfall, asked for each time.</param>
+    public ISpeechRecognizer Open(Func<WakePhrase> wakePhrase) => _beside is null
+        ? new ParakeetRecognizer(Folder)
+        : new TwoLanguagesRecognizer(new ParakeetRecognizer(_beside.Folder), () => new WhisperRecognizer(Folder, "kb-whisper-small", "sv"), wakePhrase);
 
     /// <param name="progress">How much has been fetched, from 0 to 1.</param>
     public async Task FetchAsync(IProgress<double>? progress, CancellationToken ct)
     {
         if (IsHere) return;
+        if (_beside is { IsHere: false } first)
+        {
+            var share = first._parts.Sum(p => p.Bytes) / (double)(first._parts.Sum(p => p.Bytes) + _parts.Sum(p => p.Bytes));
+            await first.FetchAsync(progress is null ? null : new Partly(progress, 0, share), ct);
+            if (progress is not null) progress = new Partly(progress, share, 1);
+        }
         Directory.CreateDirectory(Folder);
 
         var missing = _parts.Sum(p => p.Bytes - Math.Min(p.Bytes, SizeOf(p.Name) + SizeOf(p.Name + ".part")));
@@ -103,6 +152,12 @@ public sealed class SpeechModel
             before += part.Bytes;
             progress?.Report(before / total);
         }
+    }
+
+    // Told at once. Progress<T> tells later, which can be after it was given up.
+    private sealed class Partly(IProgress<double> whole, double from, double to) : IProgress<double>
+    {
+        public void Report(double value) => whole.Report(from + value * (to - from));
     }
 
     private static readonly TimeSpan Quiet = TimeSpan.FromSeconds(30);

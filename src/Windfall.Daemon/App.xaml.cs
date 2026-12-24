@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
+using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using System.Windows;
@@ -64,7 +65,7 @@ public partial class App : Application, ISettingsHost
     private WindfallPipeServer _pipeServer = null!;
     private WebBeside _beside = null!;
     private volatile WebView? _seen;
-    private int _isSeenNew, _besideNow;
+    private int _isSeenNew, _besideNow, _isHearingBetter;
     private volatile string _besideWhat = "";
     private volatile bool _isSignInAwaited;
     // Goes off when everything is stopped, for work that another program has asked for.
@@ -186,6 +187,7 @@ public partial class App : Application, ISettingsHost
         _voice = new VoiceSessionController(_tts, new WakePhrase(_config.WakePhrase, _config.WakeHeardAs), _config.EnableWakeWord)
         {
             Model = () => SpeechModel.For(_config.SpeechLanguages, UserLanguages.InWindows),
+            ComingModel = () => SpeechModel.Better(_config.SpeechLanguages, UserLanguages.InWindows),
             EndAfterSilence = TimeSpan.FromSeconds(_config.EndSessionAfterSeconds),
             IsBusy = () => _visualState is AgentVisualState.Thinking or AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode,
             HasAsked = () => _hasAsked,
@@ -330,6 +332,7 @@ public partial class App : Application, ISettingsHost
         {
             Dispatcher.BeginInvoke(() => _settings?.TellSpeech());
             if (!_config.Introduced) Introduce();
+            _ = Task.Run(HearBetterAsync);
         };
         _voice.Trouble += text =>
         {
@@ -1111,9 +1114,19 @@ public partial class App : Application, ISettingsHost
 
     bool ISettingsHost.ShortcutPaused { set { _shortcutPaused = value; _inputGuard.Talk = value ? null : TalkKeys; } }
 
-    int ISettingsHost.SpeechToFetch(SpokenLanguages chosen) => SpeechModel.For(chosen, UserLanguages.InWindows) is { IsHere: false } model ? model.Megabytes : 0;
+    int ISettingsHost.SpeechToFetch(SpokenLanguages chosen) => SpeechModel.For(chosen, UserLanguages.InWindows).MegabytesToFetch;
 
-    bool ISettingsHost.HearsOnlyEnglish(SpokenLanguages chosen) => SpeechModel.For(chosen, UserLanguages.InWindows) == SpeechModel.English;
+    SpokenLanguages ISettingsHost.Hears(SpokenLanguages chosen) => SpeechModel.For(chosen, UserLanguages.InWindows) is var model && model == SpeechModel.English ? SpokenLanguages.English : model == SpeechModel.Swedish ? SpokenLanguages.Swedish : SpokenLanguages.Many;
+
+    /// <summary>Fetches a speech model that hears this user better, while the one there is goes on hearing.</summary>
+    private async Task HearBetterAsync()
+    {
+        if (SpeechModel.Better(_config.SpeechLanguages, UserLanguages.InWindows) is not { } better || Interlocked.Exchange(ref _isHearingBetter, 1) == 1) return;
+        try { await better.FetchAsync(null, CancellationToken.None); }
+        catch (Exception ex) when (ex is HttpRequestException or TimeoutException or IOException or UnauthorizedAccessException or InvalidDataException) { return; /* The next time Windfall starts. */ }
+        while (_voice.IsSessionActive) await Task.Delay(1000);
+        await _voice.ChangeModelAsync();
+    }
 
     public void Change(Func<WindfallConfig, WindfallConfig> change, params string[] names)
     {

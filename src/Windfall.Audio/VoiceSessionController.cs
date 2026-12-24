@@ -138,6 +138,9 @@ public sealed class VoiceSessionController : IDisposable
     /// <summary>The speech model to use, asked for each time the voice is made ready.</summary>
     public Func<SpeechModel> Model { get; init; } = () => SpeechModel.Many;
 
+    /// <summary>One that is being fetched to take its place.</summary>
+    public Func<SpeechModel?> ComingModel { get; init; } = () => null;
+
     public void SetWakePhrase(WakePhrase phrase) => _wakePhrase = phrase;
 
     /// <summary>Another speech model has been chosen. The one in use goes on hearing until the new one has been fetched, and also when it could not be.</summary>
@@ -232,12 +235,13 @@ public sealed class VoiceSessionController : IDisposable
         try { isReady = await ReadyAsync().WaitAsync(ct) && StartMic(); }
         catch (OperationCanceledException) { /* The time is up. */ }
         if (!isReady) { _hearOnce = null; return null; }
-        if (_listener is { } listener) listener.OnlyWakePhrase = false;
+        if (_listener is { } listener) (listener.HearsWakePhrase, listener.OnlyWakePhrase) = (true, false);
         await using var _ = ct.Register(() => next.TrySetResult(null));
         try { return await next.Task; }
         finally
         {
             _hearOnce = null;
+            if (_listener is { } heard) heard.HearsWakePhrase = false;
             if (!_sessionActive && _listener is { } l) l.OnlyWakePhrase = true;
             StopMicUnlessNeeded();
         }
@@ -302,6 +306,7 @@ public sealed class VoiceSessionController : IDisposable
         Touch();
         // Told as it is now: the user may have ended it again in the same moment.
         var active = _sessionActive;
+        if (active) _recognizer?.GetReady();
         if (_listener is { } listener) listener.OnlyWakePhrase = !active;
         SessionStateChanged?.Invoke(active);
     }
@@ -417,7 +422,8 @@ public sealed class VoiceSessionController : IDisposable
                     }
                 }
 
-                var listener = new SpeechListener(recognizer) { OnlyWakePhrase = !_sessionActive && _hearOnce is null, MayWake = text => _wakePhrase.MayStillCome(text) };
+                var listener = new SpeechListener(recognizer) { OnlyWakePhrase = !_sessionActive && _hearOnce is null, MayWake = text => _wakePhrase.MayStillCome(text), Wakes = text => _wakePhrase.TryStrip(text, out _) };
+                if (_sessionActive) recognizer.GetReady();
                 listener.Hearing += OnHearing;
                 listener.Heard += OnHeard;
 
@@ -456,13 +462,13 @@ public sealed class VoiceSessionController : IDisposable
     {
         var model = _loaded ??= Model();
         if (!model.IsHere) await model.FetchAsync(progress, ct);
-        var recognizer = await Task.Run(() => new ParakeetRecognizer(model.Folder), ct);
+        var recognizer = await Task.Run(() => model.Open(() => _wakePhrase), ct);
         // Only the first time after a start: whoever has just chosen another one may still change their mind.
         if (!_hasTidied && model == Model())
         {
             _hasTidied = true;
             SpeechModel.RemoveEarlierModels();
-            SpeechModel.RemoveOthers(model);
+            SpeechModel.RemoveOthers(model, ComingModel());
         }
         return recognizer;
     }

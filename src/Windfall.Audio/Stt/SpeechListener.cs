@@ -17,7 +17,7 @@ public sealed class SpeechListener : IDisposable
     // While asleep only the beginning of what is said is looked at, for the wake phrase. A conversation in the room costs next to nothing.
     private static readonly int[] WakeLooks = [Rate * 12 / 10, Rate * 17 / 10, Rate * 23 / 10];
 
-    private sealed record Piece(long Utterance, float[] Samples, bool Final, int SpokenUntil);
+    private sealed record Piece(long Utterance, float[] Samples, bool Final, int SpokenUntil, bool IsAtPause = false);
 
     private readonly ISpeechRecognizer _recognizer;
     private readonly VoiceActivityDetector _vad;
@@ -33,16 +33,22 @@ public sealed class SpeechListener : IDisposable
     private bool _speaking, _pauseSeen, _wake;
     private int _askedAt, _spokenUntil, _quiet, _looks;
     private float _loudest;
-    private volatile bool _disposed, _onlyWakePhrase;
+    private volatile bool _disposed, _onlyWakePhrase, _hearsWakePhrase;
 
     // Used by the worker only.
-    private (long Utterance, int Until, string Text) _known = (-1, 0, string.Empty);
+    private (long Utterance, int Until, string Text, HeardFor What) _known = (-1, 0, string.Empty, HeardFor.Use);
 
     /// <summary>The words so far, while somebody is still speaking.</summary>
     public event Action<string>? Hearing;
 
     /// <summary>Tells, from how a sentence begins, whether the wake phrase may still come. When it cannot, the rest is not looked at.</summary>
     public Func<string, bool>? MayWake { get; init; }
+
+    /// <summary>Tells whether the wake phrase is there.</summary>
+    public Func<string, bool>? Wakes { get; init; }
+
+    /// <summary>True while the user chooses a wake phrase, which has to be spelled the way it is going to be heard.</summary>
+    public bool HearsWakePhrase { get => _hearsWakePhrase; set => _hearsWakePhrase = value; }
 
     /// <summary>A finished sentence.</summary>
     public event Action<string, TimeSpan>? Heard;
@@ -145,7 +151,7 @@ public sealed class SpeechListener : IDisposable
 
         _pauseSeen |= paused;
         _askedAt = _speech.Count;
-        _live = new Piece(_utterance, [.. _speech], false, _spokenUntil);
+        _live = new Piece(_utterance, [.. _speech], false, _spokenUntil, paused);
         _work.Set();
     }
 
@@ -189,11 +195,14 @@ public sealed class SpeechListener : IDisposable
 
     private void Handle(Piece piece)
     {
+        var what = OnlyWakePhrase || HearsWakePhrase ? HeardFor.WakePhrase : piece.Final || piece.IsAtPause ? HeardFor.Use : HeardFor.Show;
         // What was recognised at the pause is the whole sentence if nothing has been said since.
-        var text = piece.Final && _known.Utterance == piece.Utterance && _known.Until >= piece.SpokenUntil + 1024
+        var text = piece.Final && _known.Utterance == piece.Utterance && _known.Until >= piece.SpokenUntil + 1024 && _known.What == what
             ? _known.Text
-            : _recognizer.Recognize(piece.Samples);
-        _known = (piece.Utterance, piece.Samples.Length, text);
+            : _recognizer.Recognize(piece.Samples, what);
+        // What is wanted can come in the same breath as the wake phrase.
+        if (what == HeardFor.WakePhrase && !HearsWakePhrase && piece.Final && Wakes?.Invoke(text) == true) text = _recognizer.Recognize(piece.Samples, HeardFor.Use);
+        _known = (piece.Utterance, piece.Samples.Length, text, what);
         if (!piece.Final && OnlyWakePhrase && text.Length > 0 && MayWake?.Invoke(text) == false) lock (_gate) _settled = piece.Utterance;
         if (_disposed || text.Length == 0) return;
 

@@ -49,6 +49,9 @@ public sealed class WakePhrase
         return SpokenCommands.Meaning(phrase) is not null ? "That is already a command. Choose something you would not say otherwise." : null;
     }
 
+    /// <summary>"Hey", in any of the languages.</summary>
+    public static bool IsGreeting(string word) => FoldedWords(word) is [var one] && Greetings.Contains(one);
+
     /// <summary>Looks for the phrase at the beginning of what was said and returns what came after it.</summary>
     public bool TryStrip(string? transcript, out string remainder)
     {
