@@ -239,6 +239,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private async Task<string?> WhatIsLeftAsync(AcpConnection connection, Turn turn, CancellationToken ct)
     {
         if (_role != AssistantRole.Work || !turn.HasBegunSomething && _running.IsEmpty) return null;
+        // Asked about it, it has said its last words once more: the work is done, and what is still on is left on.
+        if (turn.IsAnswering && !turn.IsWaiting && !_running.Values.Any(r => r.IsTurn)) return null;
+        turn.IsAnswering = false;
         turn.Hold();
         if (turn.PutAside() is { Length: > 0 } remark) Remarked?.Invoke(remark);
         for (var quietSince = Awake.Ms; ; await Task.Delay(100, ct))
@@ -258,8 +261,10 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             // Only it knows whether it waits for that or has left it behind, such as a server it tried a page with.
             if (!turn.IsAskedWhy && !_running.Values.Any(r => r.IsTurn))
             {
-                turn.IsAskedWhy = true;
-                return turn.LetGo() ?? AssistantPrompt.WorkStillRunning(_running.Values.Select(r => r.Name));
+                // What the user has just said comes first, and then it is asked afterwards.
+                if (turn.LetGo() is { } said) return said;
+                turn.IsAskedWhy = turn.IsAnswering = true;
+                return AssistantPrompt.WorkStillRunning(_running.Values.Select(r => r.Name));
             }
             if (turn.SilentFor < _silence) continue;
             if (_running.Values.Any(r => r.IsTurn)) return turn.LetGo();
@@ -575,6 +580,14 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         /// <summary>True when it has been asked why something it began is still going on.</summary>
         public bool IsAskedWhy { get => _isAskedWhy; set => _isAskedWhy = value; }
 
+        /// <summary>True when what it says next is the answer to that.</summary>
+        public bool IsAnswering { get; set; }
+
+        /// <summary>True when it said that it waits. That is no news for the user, and not its last word.</summary>
+        public bool IsWaiting { get { lock (_gate) return SaidItWaits; } }
+
+        private bool SaidItWaits => _last.ToString().TrimStart(' ', '\n', '*', '"').StartsWith(AssistantPrompt.Waiting, StringComparison.Ordinal);
+
         /// <summary>True when what it waited for has ended and it has not gone on yet.</summary>
         public bool IsToGoOn { get => _isToGoOn; set => _isToGoOn = value; }
 
@@ -594,7 +607,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         {
             lock (_gate)
             {
-                var said = _last.ToString().Trim();
+                var said = SaidItWaits ? "" : _last.ToString().Trim();
                 if (said.Length > 0) _before = said;
                 _last.Clear();
                 return said;
@@ -653,7 +666,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 var step = Keep(update);
                 if (!isNew) return null;
                 // "I'll open it now" was said before the work and is not the answer.
-                var remark = _last.ToString().Trim();
+                var remark = SaidItWaits ? "" : _last.ToString().Trim();
                 _last.Clear();
                 // Its own housekeeping is nothing to show.
                 return (remark, step.IsWindfalls || step.Title.Length == 0 || step.Kind is "other" or "think" ? null : step.Title);
@@ -675,7 +688,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             lock (_gate)
             {
                 var tools = _steps.Values.Select(s => s.Tool).OfType<string>().ToArray();
-                var text = _last.Length > 0 ? _last.ToString() : _before.Length > 0 ? _before : tools.Length == 0 ? _all.ToString() : "";
+                var text = _last.Length > 0 && !(_isHeld && SaidItWaits) ? _last.ToString() : _before.Length > 0 ? _before : tools.Length == 0 ? _all.ToString() : "";
                 return new AssistantReply(text.Trim(), tools.Any(t => t is "desktop_act_batch" or "desktop_macro_run" or "desktop_overlay_guide"), tools.Contains("desktop_show_card"));
             }
         }

@@ -96,7 +96,10 @@ public static class AssistantPrompt
 
     /// <summary>For one that has said its last word while something it began is still going on.</summary>
     public static string WorkStillRunning(IEnumerable<string> what) =>
-        $"From Windfall itself, not from the person: this is still running: {string.Join(", ", what.Take(5).Select(w => $"\"{SingleLine(w, 200)}\""))}. If you wait for it, you are told when it has ended and go on then: only say in one short sentence what you wait for. If nothing of the work depends on it, such as a server you tried something with, end it now, and then say your last words to the person once more, all of them.";
+        $"From Windfall itself, not from the person: this is still running: {string.Join(", ", what.Take(5).Select(w => $"\"{SingleLine(w, 200)}\""))}. If there is more to do when it has ended, answer with nothing but the word {Waiting}: you are told when it has, and go on then. If the work is done, end what the person has no use for, and say your last words to them once more, all of them, with what you have left on.";
+
+    /// <summary>What it answers when it waits for what is still running.</summary>
+    public const string Waiting = "WAITING";
 
     /// <summary>For one that something went wrong with after its last word.</summary>
     public const string WorkFell = "From Windfall itself, not from the person: something went wrong just now, while you went on by yourself. Look at how far you came and go on with the work.";

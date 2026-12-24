@@ -13,13 +13,13 @@ public sealed partial class AssistantTests
     private static readonly Assistant Worker = Someone with { Judges = "auto" };
 
     private JobDesk Desk(Func<Actor, string, JsonObject, Task> play, Action<Job>? ended = null, Func<Actor, JsonObject, string>? told = null, bool takesRules = true, JsonNode? modes = null,
-        Func<string, OutsideStep, CancellationToken, Task<bool>>? mayDo = null, TimeSpan? pause = null, TimeSpan? longest = null, Assistant? who = null) =>
+        Func<string, OutsideStep, CancellationToken, Task<bool>>? mayDo = null, TimeSpan? pause = null, TimeSpan? longest = null, Assistant? who = null, List<string>? heard = null) =>
         new("Windfall.Mcp.exe", Path.Combine(_folder, "jobs"), Path.Combine(_folder, "data", "job.json"), () => new AssistantChoice(null, null, null), _ => who ?? Worker, (_, _) =>
         {
             var actor = new Actor(async (a, p) => { await play(a, p["sessionId"]!.ToString(), p); return EndTurn.DeepClone(); }, null) { Told = told, TakesRules = takesRules, Modes = modes };
             _started.Add(actor);
             return actor.Line;
-        }, pause ?? TimeSpan.FromMilliseconds(1), longest) { Ended = ended, MayDo = mayDo, MayJudge = () => true };
+        }, pause ?? TimeSpan.FromMilliseconds(1), longest) { Ended = ended, MayDo = mayDo, MayJudge = () => true, Remarked = job => heard?.Add(job.Latest) };
 
     [Fact]
     public async Task AJob_IsDoneInAFolderOfItsOwn_AndToldWhenItIsFinished()
@@ -155,7 +155,7 @@ public sealed partial class AssistantTests
         {
             if (TextOf(p).Contains("still running"))
             {
-                a.Says(c, "I wait for the film.", "2");
+                a.Says(c, "WAITING", "2");
                 _ = Task.Run(async () =>
                 {
                     await isRendered.Task;
@@ -179,6 +179,7 @@ public sealed partial class AssistantTests
         Assert.Contains("bash make.sh", TextOf(_started[0].Sent("session/prompt")[1]));
         await Task.Delay(500);
         Assert.True(desk.IsWorking);
+        Assert.StartsWith("The film is being put together", desk.Latest!.Latest);
         isRendered.SetResult();
 
         var job = await finished.Task.WaitAsync(TimeSpan.FromSeconds(15));
@@ -187,13 +188,12 @@ public sealed partial class AssistantTests
     }
 
     [Fact]
-    public async Task SomethingItLeftRunning_IsEnded_AndTheLastWordsAreSaidWhole()
+    public async Task SomethingItLeavesOn_DoesNotHoldUpTheFinishedWork()
     {
         var finished = new TaskCompletionSource<Job>();
         await using var desk = Desk((a, c, p) =>
         {
-            if (TextOf(p).Contains("still running")) a.Tell(c, Over("server", "stopped"));
-            else a.Tell(c, Begun("server", "npx serve"));
+            if (!TextOf(p).Contains("still running")) a.Tell(c, Begun("server", "npx serve"));
             a.Says(c, "The page is ready.", TextOf(p).Length.ToString());
             return Task.CompletedTask;
         }, finished.SetResult);
@@ -206,25 +206,30 @@ public sealed partial class AssistantTests
     public async Task AServerThatIsLeftWhenTheFilmIsDone_IsAskedAboutAgain()
     {
         var finished = new TaskCompletionSource<Job>();
+        var heard = new List<string>();
         await using var desk = Desk((a, c, p) =>
         {
             var asked = _started[0].Sent("session/prompt").Length;
             if (asked == 1) { a.Tell(c, Begun("server", "npx serve")); a.Tell(c, Begun("film", "bash make.sh")); }
+            if (asked == 2) a.Says(c, "WAITING", "2");
             if (asked == 2)
                 _ = Task.Run(async () =>
                 {
                     await Task.Delay(200);
                     a.Tell(c, Over("film"));
                     a.Tell(c, Begun("autonomous-turn-1", "The film is done", "turn"));
+                    a.Says(c, "WAITING", "3");
                     a.Tell(c, Call("look", kind: "read", title: "Look at it"));
-                    a.Says(c, "The film is ready.", "3");
+                    a.Says(c, "The film is ready.", "4");
                     a.Tell(c, Over("autonomous-turn-1"));
                 });
-            if (asked == 3) { a.Tell(c, Over("server", "stopped")); a.Says(c, "The film is ready, all of it.", "4"); }
+            if (asked == 3) a.Says(c, "The film is ready, all of it.", "5");
             return Task.CompletedTask;
-        }, finished.SetResult);
+        }, finished.SetResult, heard: heard);
         desk.Begin("Film", "Make a film", []);
         Assert.Equal("The film is ready, all of it.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(20))).Answer);
+        Assert.Contains("The film is ready.", heard);
+        Assert.DoesNotContain("WAITING", heard);
         var last = TextOf(_started[0].Sent("session/prompt")[2]);
         Assert.Contains("npx serve", last);
         Assert.DoesNotContain("make.sh", last);
@@ -238,7 +243,7 @@ public sealed partial class AssistantTests
         {
             if (TextOf(p).Contains("In colour")) a.Tell(c, Over("film", "stopped"));
             else if (!TextOf(p).Contains("still running")) a.Tell(c, Begun("film", "bash make.sh"));
-            a.Says(c, TextOf(p).Contains("In colour") ? "In colour now." : "I wait.", Guid.NewGuid().ToString());
+            a.Says(c, TextOf(p).Contains("In colour") ? "In colour now." : "WAITING", Guid.NewGuid().ToString());
             return Task.CompletedTask;
         }, finished.SetResult, told: (_, _) => "promptRequired");
         desk.Begin("Film", "Make a film", []);
@@ -257,6 +262,7 @@ public sealed partial class AssistantTests
         {
             if (TextOf(p).Contains("went wrong")) { a.Says(c, "The film is ready.", "9"); return Task.CompletedTask; }
             if (!TextOf(p).Contains("still running")) { a.Tell(c, Begun("film", "bash make.sh")); return Task.CompletedTask; }
+            a.Says(c, "WAITING", "2");
             a.Tell(c, Over("film"));
             a.Tell(c, Begun("autonomous-turn-1", "The film is done", "turn"));
             a.Tell(c, Over("autonomous-turn-1", "failed"));
