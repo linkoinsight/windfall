@@ -1,12 +1,13 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Windfall.Core.Formatting;
 using Windfall.Core.Models;
 
 namespace Windfall.Core.Assistants;
 
 /// <summary>What the assistant is told: how to work, once in a conversation, and what is on the screen, every time.</summary>
-public static class AssistantPrompt
+public static partial class AssistantPrompt
 {
     // The shape of each tool is given here since some assistants would otherwise spend a turn of their own on finding it out.
     public const string Rules = """
@@ -100,6 +101,19 @@ public static class AssistantPrompt
 
     /// <summary>What it answers when it waits for what is still running.</summary>
     public const string Waiting = "WAITING";
+
+    /// <summary>True when what it said ends with that word, or is a line that begins with it.</summary>
+    public static bool SaysItWaits(string text) => WaitsIn().IsMatch(text);
+
+    /// <summary>What it said besides that word, which is for Windfall and for nobody else.</summary>
+    public static string WithoutWaiting(string text) => WaitingLine().Replace(WaitsIn().Replace(text, ""), "").Trim();
+
+    // An assistant puts a word in bold, in quotes or after a sentence of its own.
+    [GeneratedRegex(@"[\s*_`""]*(?<![\p{L}\p{N}])WAITING[\W_]*\z|\A[\W_]*WAITING(?![\p{L}\p{N}]).*\z|\A[\W_]*(?i:waiting)[\W_]*\z")]
+    private static partial Regex WaitsIn();
+
+    [GeneratedRegex(@"^[^\p{L}\p{N}\n]*WAITING[^\p{L}\p{N}\n]*(?:\n\s*|\z)", RegexOptions.Multiline)]
+    private static partial Regex WaitingLine();
 
     /// <summary>For one that something went wrong with after its last word.</summary>
     public const string WorkFell = "From Windfall itself, not from the person: something went wrong just now, while you went on by yourself. Look at how far you came and go on with the work.";

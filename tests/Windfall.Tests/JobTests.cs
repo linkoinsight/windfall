@@ -202,6 +202,92 @@ public sealed partial class AssistantTests
         Assert.Equal(2, _started[0].Sent("session/prompt").Length);
     }
 
+    [Theory]
+    [InlineData("WAITING", true, "")]
+    [InlineData("**WAITING**", true, "")]
+    [InlineData("`WAITING`.", true, "")]
+    [InlineData("Waiting.", true, "")]
+    [InlineData("WAITING for the film to be put together.", true, "")]
+    [InlineData("The film is still being put together.\n\nWAITING", true, "The film is still being put together.")]
+    [InlineData("The film is still being put together. WAITING", true, "The film is still being put together.")]
+    [InlineData("WAITING\n\nThe film is ready.", false, "The film is ready.")]
+    [InlineData("First part.\n\nWAITING\n\nThe film is ready.", false, "First part.\n\nThe film is ready.")]
+    [InlineData("The film is ready. It says \"Waiting for spring\" at the end.", false, "The film is ready. It says \"Waiting for spring\" at the end.")]
+    [InlineData("I am still waiting for the bank to answer.", false, "I am still waiting for the bank to answer.")]
+    public void TheWordForWaiting_IsHeardAndNeverPassedOn(string said, bool waits, string rest)
+    {
+        Assert.Equal(waits, AssistantPrompt.SaysItWaits(said));
+        Assert.Equal(rest, AssistantPrompt.WithoutWaiting(said));
+    }
+
+    [Fact]
+    public async Task AWordAboutWaitingAsTheLastThing_IsNotTheAnswer()
+    {
+        var finished = new TaskCompletionSource<Job>();
+        await using var desk = Desk((a, c, p) =>
+        {
+            if (_started[0].Sent("session/prompt").Length == 1) { a.Says(c, "The film is ready.", "1"); a.Tell(c, Begun("film", "bash make.sh")); return Task.CompletedTask; }
+            a.Says(c, "It is nearly there.\n\nWAITING", "2");
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(200);
+                a.Tell(c, Over("film"));
+                a.Tell(c, Begun("autonomous-turn-1", "The film is done", "turn"));
+                a.Says(c, "WAITING", "3");
+                a.Tell(c, Over("autonomous-turn-1"));
+            });
+            return Task.CompletedTask;
+        }, finished.SetResult);
+        desk.Begin("Film", "Make a film", []);
+        Assert.Equal("It is nearly there.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(20))).Answer);
+    }
+
+    [Fact]
+    public async Task WhatTheUserSaysWhileItIsAsked_IsNotTakenForItsLastWords()
+    {
+        var (finished, asked) = (new TaskCompletionSource<Job>(), new TaskCompletionSource());
+        var told = new TaskCompletionSource();
+        await using var desk = Desk(async (a, c, p) =>
+        {
+            switch (_started[0].Sent("session/prompt").Length)
+            {
+                case 1: a.Tell(c, Begun("film", "bash make.sh")); a.Says(c, "It is being put together.", "1"); break;
+                case 2: asked.SetResult(); await told.Task; a.Says(c, "Blue it is, when the film is there.", "2"); break;
+                default:
+                    a.Says(c, "WAITING", "3");
+                    a.Tell(c, Over("film"));
+                    a.Tell(c, Begun("autonomous-turn-1", "The film is done", "turn"));
+                    a.Says(c, "The film is ready, in blue.", "4");
+                    a.Tell(c, Over("autonomous-turn-1"));
+                    break;
+            }
+        }, finished.SetResult, told: (_, _) => "injected");
+        desk.Begin("Film", "Make a film", []);
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Null(await desk.TellAsync("Make it blue", []));
+        told.SetResult();
+        Assert.Equal("The film is ready, in blue.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(30))).Answer);
+        Assert.Equal(3, _started[0].Sent("session/prompt").Length);
+    }
+
+    [Fact]
+    public async Task ANewCommandBegunInTheAnswer_IsNotLeftBehind()
+    {
+        var finished = new TaskCompletionSource<Job>();
+        await using var desk = Desk((a, c, p) =>
+        {
+            switch (_started[0].Sent("session/prompt").Length)
+            {
+                case 1: a.Tell(c, Begun("server", "npx serve")); a.Says(c, "The page is there.", "1"); break;
+                case 2: a.Tell(c, Begun("film", "bash make.sh")); a.Says(c, "One more thing: the film.", "2"); break;
+                default: a.Tell(c, Over("film")); a.Says(c, "The page and the film are ready.", "3"); break;
+            }
+            return Task.CompletedTask;
+        }, finished.SetResult);
+        desk.Begin("Page", "Make a page", []);
+        Assert.Equal("The page and the film are ready.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(20))).Answer);
+    }
+
     [Fact]
     public async Task AServerThatIsLeftWhenTheFilmIsDone_IsAskedAboutAgain()
     {
