@@ -36,6 +36,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     private Job? _job;
     private AssistantClient? _client;
     private CancellationTokenSource? _going;
+    private long _over;
     private bool _disposed;
 
     /// <param name="root">The folder that gets a folder for each job.</param>
@@ -179,11 +180,14 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     private void Wind(CancellationTokenSource going)
     {
         going.CancelAfter(_longest);
+        _over = Environment.TickCount64 + (long)_longest.TotalMilliseconds;
         _soonOver.Change(_longest - Closing, Timeout.InfiniteTimeSpan);
     }
 
     // Long enough to put together a version that can be used, such as a film that has to be rendered.
     private TimeSpan Closing => _longest / 12;
+
+    private TimeSpan Left => TimeSpan.FromMilliseconds(_over - Environment.TickCount64);
 
     /// <summary>One that is cut off in the middle of a step leaves half a film. One that knows leaves the best it has.</summary>
     private async Task SayThatItIsSoonOverAsync()
@@ -194,12 +198,15 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             {
                 AssistantClient? client;
                 CancellationToken going;
+                TimeSpan left;
                 lock (_gate)
                 {
-                    if (_disposed || _going is null) return;
+                    left = Left;
+                    // It has ended, or the user has said something meanwhile and it has all of its time again.
+                    if (_disposed || _going is null || left > Closing * 1.5) return;
                     (client, going) = (_client, _going.Token);
                 }
-                if (client is not null && await client.TellAsync(AssistantPrompt.WorkSoonOver(Closing), going)) return;
+                if (client is not null && await client.TellAsync(AssistantPrompt.WorkSoonOver(left), going)) return;
                 await Task.Delay(Closing / 15, going);
             }
         }
@@ -229,6 +236,8 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
                 var got = TimeSpan.FromMilliseconds(Environment.TickCount64 - begun);
                 if (ex.SignInTo is not null || ex.NothingInstalled || ex.ChosenIsGone || tries >= 5 || (tries == 0 && got < _pause)) break;
                 request = AssistantPrompt.WorkAgain(Latest ?? job);
+                // The one that was told is gone.
+                lock (_gate) if (Left <= Closing) request += "\n\n" + AssistantPrompt.WorkSoonOver(Left);
                 // Ten minutes in all: a router that starts again, or a train in a tunnel.
                 try { await Task.Delay(_pause * (1 << tries), going.Token); }
                 catch (OperationCanceledException) { (state, answer) = TooLong; break; }
@@ -254,7 +263,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         Ended?.Invoke(ended);
     }
 
-    private (JobState, string) TooLong => (JobState.Failed, $"It worked for {_longest.TotalHours:F0} hours without a word from you, and was stopped so that it does not use up your plan. What was done so far is kept: tell it to go on, and it does.");
+    private (JobState, string) TooLong => (JobState.Failed, $"It had been going on for {_longest.TotalHours:F0} hours, and was stopped so that it does not use up your plan. What was done so far is kept: tell it to go on, and it does.");
 
     private AssistantClient Client(Job job, CancellationTokenSource going)
     {

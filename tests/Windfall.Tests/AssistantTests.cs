@@ -169,9 +169,9 @@ public sealed partial class AssistantTests : IDisposable
             return actor.Line;
         }, silence);
 
-    private static async Task Until(Func<bool> so)
+    private static async Task Until(Func<bool> so, int seconds = 5)
     {
-        for (var i = 0; i < 1000 && !so(); i++) await Task.Delay(5);
+        for (var i = 0; i < seconds * 200 && !so(); i++) await Task.Delay(5);
         Assert.True(so());
     }
 

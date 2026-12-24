@@ -149,10 +149,10 @@ public sealed partial class AssistantTests
         {
             if (_started.Count == 1) await Task.Delay(Timeout.Infinite);
             a.Says(c, "Ready.");
-        }, job => finished.TrySetResult(job), told: (_, _) => "injected", longest: TimeSpan.FromSeconds(3));
+        }, job => finished.TrySetResult(job), told: (_, _) => "injected", longest: TimeSpan.FromSeconds(12));
         desk.Begin("Film", "Make a film", []);
 
-        var job = await finished.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        var job = await finished.Task.WaitAsync(TimeSpan.FromSeconds(40));
         Assert.Equal(JobState.Failed, job.State);
         Assert.Contains("go on", job.Answer);
         // Once, in time, and as Windfall's word and not the user's.
@@ -164,6 +164,22 @@ public sealed partial class AssistantTests
         finished = new TaskCompletionSource<Job>();
         Assert.Null(await desk.TellAsync("Go on", ["Go on"]));
         Assert.Equal(JobState.Done, (await finished.Task.WaitAsync(TimeSpan.FromSeconds(10))).State);
+    }
+
+    [Fact]
+    public async Task OneThatLosesItsAssistantNearTheEnd_IsToldAgain()
+    {
+        var finished = new TaskCompletionSource<Job>();
+        await using var desk = Desk(async (a, c, p) =>
+        {
+            if (_started.Count == 1) { await Until(() => a.Sent("_session/steering").Length == 1, 30); a.Dispose(); return; }
+            a.Says(c, "Ready.");
+        }, job => finished.TrySetResult(job), told: (_, _) => "injected", longest: TimeSpan.FromSeconds(12));
+        desk.Begin("Film", "Make a film", []);
+
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(40));
+        Assert.Equal(2, _started.Count);
+        Assert.Contains("Begin nothing new", TextOf(_started[1].Sent("session/prompt")[0]));
     }
 
     [Fact]
