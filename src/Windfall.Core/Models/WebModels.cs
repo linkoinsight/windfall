@@ -11,7 +11,12 @@ public sealed record WebStep(string Do, int? Id = null, string? Name = null, str
 
 /// <param name="Label">What it is about, for the user to see while it is being done.</param>
 /// <param name="Whole">Describes the whole page and not only what is in view.</param>
-public sealed record WebRequest(IReadOnlyList<WebStep> Steps, string? Label = null, bool Whole = false, bool Picture = false);
+public sealed record WebRequest(IReadOnlyList<WebStep> Steps, string? Label = null, bool Whole = false, bool Picture = false)
+{
+    /// <summary>Whether it is the work in the background that asks. Only Windfall itself says so.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool ForWork { get; init; }
+}
 
 /// <summary>The page in the background as it looks right now, for the user.</summary>
 /// <param name="Picture">A JPEG picture of it, or of the part that a question is about.</param>

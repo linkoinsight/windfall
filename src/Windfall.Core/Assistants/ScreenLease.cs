@@ -7,7 +7,7 @@ namespace Windfall.Core.Assistants;
 /// <param name="ask">Asks the user.</param>
 /// <param name="untouched">How long nobody has used the mouse or the keyboard.</param>
 /// <param name="usedAtMs">When somebody last typed or clicked, in <see cref="Environment.TickCount64"/>.</param>
-/// <param name="isTaken">Whether something the user asked for just now is being done there. That goes first.</param>
+/// <param name="isTaken">Whether something the user asked for just now is being done there, or they are watching something. That goes first.</param>
 public sealed class ScreenLease(Func<CancellationToken, Task<bool>> ask, Func<TimeSpan> untouched, Func<long> usedAtMs, Func<bool> isTaken, Func<DateTimeOffset>? now = null)
 {
     private static readonly TimeSpan Away = TimeSpan.FromMinutes(2), InPeace = TimeSpan.FromMinutes(5), AfterOthers = TimeSpan.FromMinutes(3);
@@ -29,7 +29,7 @@ public sealed class ScreenLease(Func<CancellationToken, Task<bool>> ask, Func<Ti
     {
         for (var waited = TimeSpan.Zero; isTaken(); waited += TimeSpan.FromMilliseconds(250))
         {
-            if (waited >= AfterOthers) return "The screen is being used for something the person asked for just now. Do what can be done without it, and try again in a few minutes.";
+            if (waited >= AfterOthers) return "The person is using the screen for something else just now. Do what can be done without it, and try again in a few minutes.";
             await Task.Delay(250, ct);
         }
         // Whoever types or clicks somewhere between two steps has gone on with their own work.
@@ -48,7 +48,7 @@ public sealed class ScreenLease(Func<CancellationToken, Task<bool>> ask, Func<Ti
                 if (_until - _now() is { Ticks: > 0 } left) return $"The person needs the screen themselves now. Do what can be done without it, and try again in {Math.Ceiling(left.TotalMinutes):F0} minutes.";
                 before = _givenBack;
             }
-            var may = !mustAsk || untouched() >= Away || await ask(ct);
+            var may = !mustAsk || untouched() >= Away || await AskAsync(ct);
             lock (_gate)
             {
                 if (may && before == _givenBack)
@@ -61,6 +61,21 @@ public sealed class ScreenLease(Func<CancellationToken, Task<bool>> ask, Func<Ti
             return "The person did not say yes to that now. Do what can be done without the screen, and try again in a few minutes.";
         }
         finally { _asking.Release(); }
+    }
+
+    /// <summary>They may leave without having answered. Then it is as if they had been gone from the beginning, and the work does not stand still until they come back.</summary>
+    private async Task<bool> AskAsync(CancellationToken ct)
+    {
+        using var over = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var asking = ask(over.Token);
+        while (await Task.WhenAny(asking, Task.Delay(300, CancellationToken.None)) != asking)
+        {
+            if (untouched() < Away) continue;
+            await over.CancelAsync();
+            await asking;
+            return !ct.IsCancellationRequested;
+        }
+        return await asking;
     }
 
     // Called with the gate held.

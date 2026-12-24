@@ -108,7 +108,8 @@ public sealed class SpeechListener : IDisposable
                 _speech.Clear();
                 foreach (var early in _preRoll) _speech.AddRange(early);
                 _preRoll.Clear();
-                _begun = DateTime.UtcNow - TimeSpan.FromSeconds((double)_speech.Count / Rate);
+                // What was kept from before is mostly silence. It is taken for speech once it has gone on for a sixth of a second.
+                _begun = DateTime.UtcNow - TimeSpan.FromMilliseconds(160);
                 (_askedAt, _spokenUntil, _quiet, _looks, _loudest, _pauseSeen, _wake) = (_speech.Count, _speech.Count, 0, 0, 0, false, OnlyWakePhrase);
             }
 

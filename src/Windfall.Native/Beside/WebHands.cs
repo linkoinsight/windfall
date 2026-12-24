@@ -820,7 +820,7 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
                     var decision = risk.Evaluate(new ActionStep(ActionKind.ClickId, TargetName: Ok.Name), Ok, window, Now.Mode, Now.Config, new ActionContext(NearbyText: words));
                     // "Are you sure?" says nothing about what. It is enough that the user has just said yes to the button, or that they have chosen to be asked about less than what it does say.
                     var isClear = hadYes || RiskLexicon.MatchDialogText(words) is not null;
-                    yes = !decision.HardBlocked && ((!decision.RequiresConfirmation && isClear) || await Asks(PlainWords.AskPage(Short(words, 200), site, decision.Tier == RiskTier.Destructive, QuestionLanguage?.Invoke()), ends));
+                    yes = !decision.HardBlocked && ((!decision.RequiresConfirmation && isClear) || await Asks(PlainWords.AskPage(Short(words, 200), site, decision.TakesClick || decision.Tier == RiskTier.Destructive, QuestionLanguage?.Invoke()), ends));
                     // The question was taken back, and nobody has said no.
                     if (!yes && ends.IsCancellationRequested) break;
                     audit.Log(new AuditEntry(DateTimeOffset.UtcNow, yes ? "action_executed" : "confirmation_denied", Now.Mode.ToString(), window.ToDiscreet().Title, window.ToDiscreet().ProcessName, $"{(yes ? "OK" : "Cancel")} to a question from {site}", yes, "in the background"));

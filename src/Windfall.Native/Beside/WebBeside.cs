@@ -57,6 +57,9 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
     private string SitesFile => Path.Combine(folder, "windfall-sites.txt");
     private string KeptFile => Path.Combine(folder, "windfall-keeps");
 
+    /// <summary>Whether what is done there now is for the work in the background, and not for what the user has asked for just now.</summary>
+    public bool IsActingForWork { get; private set; }
+
     /// <summary>The sites the user has opened the browser for to sign in to, or null when it has not been opened.</summary>
     public IReadOnlyList<string>? SignIns
     {
@@ -72,6 +75,7 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
         if (!await _turn.WaitAsync(8000, ct)) return new WebResult(false, "Nothing done: something else is still being done in the background.");
         try
         {
+            IsActingForWork = request.ForWork;
             if (IsStopped?.Invoke() == true) return new WebResult(false, Stopped);
             if (mode == SafetyMode.DryRun) return new WebResult(false, "Nothing done: Windfall is set to only show what it would do.");
 

@@ -140,11 +140,16 @@ public sealed partial class RiskPolicyEngine
     private static bool IsOnNetworkDrive(string file) => new DriveInfo(file[..1]).DriveType == DriveType.Network;
 
     private const string Payment = "Enter sends the form, and this looks like a payment page.", Access = "This lets somebody in to an account of yours, or tells them who you are.",
-        UnknownProgram = "This starts a program Windfall does not know.", NoPage = "This is not a web address. It opens a file or a program on this computer.",
-        RunsHere = "Enter runs the command in this window.", RunsWhenPasted = "What is pasted in this window runs at once if it ends with a line break.";
+        UnknownProgram = "This starts a program Windfall does not know.",
+        MailSends = "Alt+S sends the message in this mail program.", Sends = "Ctrl+Enter sends the message in most mail and chat programs.", EnterSends = "Enter sends the message.",
+        NotUndone = "You may not be able to undo this.", MayBePassword = "This program does not say where the cursor is, so it could be in a password box.", AnswersAbout = "” answers a question about “";
 
-    // For these too somebody has to be at the computer. To send something, a word is enough: it was asked for in so many words, and the question says what it is.
-    private static readonly HashSet<string> TakesClick = [Payment, Access, UnknownProgram, NoPage, RunsHere, RunsWhenPasted];
+    // To send or book something, a word is enough: it was asked for in so many words, and the question says what it is. For everything else that is asked about, somebody
+    // has to be at the computer. It may run something, cost money or let somebody in, and a voice can come from anywhere.
+    private static readonly HashSet<string> WordIsEnough = [MailSends, Sends, EnterSends, NotUndone, MayBePassword];
+
+    private static bool TakesClick(RiskTier tier, string reason) =>
+        tier >= RiskTier.Destructive || (tier == RiskTier.Elevated && !WordIsEnough.Contains(reason) && !reason.Contains(AnswersAbout, StringComparison.Ordinal));
 
     public RiskDecision Evaluate(
         ActionStep step,
@@ -166,7 +171,7 @@ public sealed partial class RiskPolicyEngine
         {
             var seen = Evaluate(step, targetElement, targetWindow, mode, config, context with { AlsoThere = null });
             var told = Evaluate(step, also.Node, targetWindow, mode, config, context with { AlsoThere = null, NearbyText = also.NearbyText, NearbyUnknown = also.NearbyUnknown });
-            static int Weight(RiskDecision d) => (d.HardBlocked ? 100 : d.RequiresConfirmation ? 10 : 0) + (int)d.Tier;
+            static int Weight(RiskDecision d) => (d.HardBlocked ? 100 : d.RequiresConfirmation ? 20 : 0) + 2 * (int)d.Tier + (d.TakesClick ? 1 : 0);
             return Weight(told) > Weight(seen) ? told with { About = also.Node } : seen;
         }
 
@@ -243,7 +248,7 @@ public sealed partial class RiskPolicyEngine
 
             _ => new RiskDecision(RiskTier.Forbidden, false, true, false, "Unknown safety mode.")
         };
-        return decision with { Command = command, TakesClick = TakesClick.Contains(reason) };
+        return decision with { Command = command, TakesClick = TakesClick(tier, reason) };
     }
 
     /// <summary>
@@ -440,7 +445,7 @@ public sealed partial class RiskPolicyEngine
                 return (RiskTier.Destructive, commandRisk);
 
             if (targetElement is null && context.FocusUnknown)
-                return (RiskTier.Elevated, "This program does not say where the cursor is, so it could be in a password box.");
+                return (RiskTier.Elevated, MayBePassword);
 
             var field = targetElement ?? context.Focused;
             var hasLineBreak = step.EffectiveText.IndexOfAny(['\n', '\r']) >= 0;
@@ -514,7 +519,7 @@ public sealed partial class RiskPolicyEngine
             if (context.NearbyUnknown)
                 return (RiskTier.Elevated, $"The question that “{label}” answers could not be read.");
             if (RiskLexicon.MatchDialogText(context.NearbyText) is { } asked)
-                return (asked.Tier, $"“{label}” answers a question about “{asked.Word}”.");
+                return (asked.Tier, $"“{label}{AnswersAbout}{asked.Word}”.");
             if (RiskLexicon.AsksForAccess(context.NearbyText))
                 return (RiskTier.Elevated, Access);
         }
@@ -524,7 +529,7 @@ public sealed partial class RiskPolicyEngine
             return null;
 
         if (found is not null || ElevatedControlRegex.IsMatch(combined))
-            return (RiskTier.Elevated, "You may not be able to undo this.");
+            return (RiskTier.Elevated, RiskLexicon.IsToStart(safeLabel) ? UnknownProgram : NotUndone);
 
         return null;
     }
@@ -578,7 +583,7 @@ public sealed partial class RiskPolicyEngine
                     : $"Delete removes what is selected: “{selected}”.");
 
             case "alt+s" when MailProcesses.Contains(process):
-                return (RiskTier.Elevated, "Alt+S sends the message in this mail program.");
+                return (RiskTier.Elevated, MailSends);
 
             case var _ when (PressesEnter(norm) || PressesSpace(norm)) && context.FocusUnknown && !toAssistant:
                 return (RiskTier.Elevated, "This program does not say what has the keyboard, so the key could press anything.");
@@ -594,13 +599,13 @@ public sealed partial class RiskPolicyEngine
         }
 
         if (norm is "ctrl+v" or "ctrl+shift+v" or "shift+insert" && IsTerminal(window, focused))
-            return (RiskTier.Elevated, RunsWhenPasted);
+            return (RiskTier.Elevated, "What is pasted in this window runs at once if it ends with a line break.");
 
         if (PressesEnter(norm) && IsTerminal(window, focused))
-            return (RiskTier.Elevated, RunsHere);
+            return (RiskTier.Elevated, "Enter runs the command in this window.");
 
         if (norm is "ctrl+enter" or "ctrl+shift+enter" && !toAssistant)
-            return (RiskTier.Elevated, "Ctrl+Enter sends the message in most mail and chat programs.");
+            return (RiskTier.Elevated, Sends);
 
         if (norm != "enter")
             return null;
@@ -615,7 +620,7 @@ public sealed partial class RiskPolicyEngine
         // Enter in the body of a mail is a new line; in a chat or a comment it sends.
         if (ChatProcesses.Contains(process) ||
             (inTextField && !MailProcesses.Contains(process) && !EditorProcesses.Contains(process) && MessageField.IsMatch(fieldName)))
-            return (RiskTier.Elevated, "Enter sends the message.");
+            return (RiskTier.Elevated, EnterSends);
 
         // In a web form Enter presses the form's own button, wherever on the page that is.
         if (inTextField && IsKnownBrowser(process) && (Checkout.IsMatch(fieldName) || (context.IsEnterKnown ? TillPages.IsSite(window?.Title) : TillPages.Is(window?.Title))))
@@ -691,7 +696,7 @@ public sealed partial class RiskPolicyEngine
 
         // Only what is certain to reach the browser counts. Windows would start "powershell" or "setup.exe", and hand "search-ms:" to another program.
         if (!isMail && !hasScheme && !WebHost.IsMatch(url))
-            return (RiskTier.Elevated, NoPage);
+            return (RiskTier.Elevated, "This is not a web address. It opens a file or a program on this computer.");
 
         if (!isMail && !hasScheme && ProgramExtensions.Contains(ExtensionOf(url)) && !url.Contains('/') && !url.EndsWith(".com", StringComparison.OrdinalIgnoreCase))
             return (RiskTier.Elevated, "This looks like a program file, not a web address.");

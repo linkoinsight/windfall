@@ -161,7 +161,7 @@ public partial class App : Application, ISettingsHost
         {
             IsStopped = () => _inputGuard.IsEmergencyStopped,
             QuestionLanguage = () => _spokenLanguage,
-            Asks = (question, ct) => _forJob.Value ? AskForJobAsync(question, ct) : AskAloneAsync(question, AgentVisualState.Acting, ct),
+            Asks = (question, ct) => _beside!.IsActingForWork ? AskForJobAsync(question, ct) : AskAloneAsync(question, AgentVisualState.Acting, ct),
             Looks = view =>
             {
                 // The last picture of a page may come when something is being done on the screen already.
@@ -257,7 +257,7 @@ public partial class App : Application, ISettingsHost
         _inputGuard.PressTaken += _capsule.Press;
         _executor.StandBack = _capsule.StandBack;
         _executor.QuestionLanguage = () => _spokenLanguage;
-        _executor.ConfirmationHandler = (_, _, question, ct) => AskOnScreenAsync(question, ct);
+        _executor.ConfirmationHandler = (_, _, question, ct) => AskOnScreenAsync(question, _executor.IsActingForWork, ct);
         _executor.StateChangedHandler = (state, text) =>
         {
             // What has been taken back ends while the next thing is already being thought about.
@@ -284,11 +284,11 @@ public partial class App : Application, ISettingsHost
             if (!byVoice) _stoppedByVoice = false;
             var job = IsAboutJob(isAll: !byVoice && reason != StopPressed) ? _jobs.Latest : null;
             if (job is not null) StopJob();
-            Interlocked.Exchange(ref _jobAsks, null)?.Cancel();
+            TakeBack(ref _jobAsks);
             _lastInterruptReason = reason;
             _visualState = AgentVisualState.EmergencyStopped;
             Volatile.Write(ref _work, null);
-            Interlocked.Exchange(ref _routine, null)?.Cancel();
+            TakeBack(ref _routine);
             _assistant.Cancel();
             Interlocked.Exchange(ref _halt, new CancellationTokenSource()).Cancel();
             _tts.Stop();
@@ -314,7 +314,7 @@ public partial class App : Application, ISettingsHost
             _lastInterruptReason = reason;
             _visualState = AgentVisualState.Paused;
             Volatile.Write(ref _work, null);
-            Interlocked.Exchange(ref _routine, null)?.Cancel();
+            TakeBack(ref _routine);
             _assistant.Cancel();
             Say(Face.Paused, "Stopped because you took over");
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "human_interrupt", _safetyMode.ToString(), "", "", reason, true));
@@ -512,9 +512,20 @@ public partial class App : Application, ISettingsHost
         Say(Face.Done, $"From now on, say “{phrase}”");
     }
 
+    /// <summary>Stops what is going on there, if there is anything. It may be over in the same moment.</summary>
+    /// <returns>Whether there was anything.</returns>
+    private static bool TakeBack(ref CancellationTokenSource? what)
+    {
+        if (Interlocked.Exchange(ref what, null) is not { } it) return false;
+        try { it.Cancel(); }
+        catch (ObjectDisposedException) { return false; }
+        return true;
+    }
+
     private async Task HandleVoiceUtteranceAsync(VoiceUtteranceEvent evt)
     {
         var clock = Stopwatch.StartNew();
+        var goesOn = _hasAsked || _assistant.IsBusy;
         _hasAsked = false;
         _spokenLanguage = SpokenLanguage.Detect(evt.Transcript, _spokenLanguage, UserLanguages.InWindows.Languages);
 
@@ -526,12 +537,9 @@ public partial class App : Application, ISettingsHost
         }
         if (_inputGuard.IsEmergencyStopped) return;
         // A routine that is waiting for something gives way to what the user asks for now.
-        Interlocked.Exchange(ref _routine, null)?.Cancel();
+        TakeBack(ref _routine);
         // To talk of something else while a quick command asks is a no to it.
-        var givesWay = Interlocked.Exchange(ref _quickAsks, null);
-        givesWay?.Cancel();
-        var jobGivesWay = Interlocked.Exchange(ref _jobAsks, null);
-        jobGivesWay?.Cancel();
+        var givesWay = TakeBack(ref _quickAsks) | TakeBack(ref _jobAsks);
 
         if (_dictation.IsActive)
         {
@@ -638,8 +646,8 @@ public partial class App : Application, ISettingsHost
 
         // 4. The assistant. While it works it is told, and answers or changes what it does. One that can not be told begins again with this, and so does
         // one that waits for the user to answer a question: it hears nothing until then, and to talk of something else is a no.
-        Heard(evt.Transcript);
-        var said = givesWay is null && jobGivesWay is null && _visualState == AgentVisualState.AwaitingConfirmation
+        Heard(evt.Transcript, goesOn);
+        var said = !givesWay && _visualState == AgentVisualState.AwaitingConfirmation
             ? Said.NotHeard : await _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now)));
         if (said == Said.Overtaken) return;
         if (said == Said.Heard)
@@ -980,7 +988,7 @@ public partial class App : Application, ISettingsHost
         var yes = await _executor.AskAloneAsync(async () =>
         {
             _visualState = AgentVisualState.AwaitingConfirmation;
-            try { return await AskOnScreenAsync(question, ct); }
+            try { return await AskOnScreenAsync(question, after is null, ct); }
             finally { if (_visualState == AgentVisualState.AwaitingConfirmation) _visualState = after ?? (_assistant.IsBusy ? AgentVisualState.Thinking : RestingState); }
         }, ct);
         if (!yes && after is not null && !ct.IsCancellationRequested) _saidNo = true;
@@ -991,21 +999,21 @@ public partial class App : Application, ISettingsHost
     private string? SayYes => YesOrNo.Yes(_spokenLanguage) is var yes && _voice.IsSessionActive ? yes : _voice.IsWakeWordEnabled && _voice.IsHearing ? $"{_config.WakePhrase}, {yes}" : null;
 
     /// <summary>Asks on the screen and waits for the answer. What has been stopped already is not asked about.</summary>
-    private async Task<bool> AskOnScreenAsync(Question question, CancellationToken ct)
+    private async Task<bool> AskOnScreenAsync(Question question, bool forJob, CancellationToken ct)
     {
-        // The work in the background can wait for somebody to come, and gives way to what the user asks for then.
-        using var job = _forJob.Value ? CancellationTokenSource.CreateLinkedTokenSource(ct, _jobs.Stopping) : null;
+        // Known before it can be seen, so that what is said in between is not missed.
+        using var job = forJob ? CancellationTokenSource.CreateLinkedTokenSource(ct, _jobs.Stopping) : null;
         if (job is not null)
         {
             ct = job.Token;
-            await SomeoneAsync(ct);
             Volatile.Write(ref _jobAsks, job);
         }
-        // Known before it can be seen, so that what is said in between is not missed.
         var quick = _quick.Value;
         if (quick is not null) Volatile.Write(ref _quickAsks, quick);
         try
         {
+            // The work in the background can wait for somebody to come, and gives way to what the user asks for then.
+            if (forJob) await SomeoneAsync(ct);
             var answer = await Dispatcher.InvokeAsync(() => ct.IsCancellationRequested || _inputGuard.IsEmergencyStopped
                 ? (Asked: false, Task: Task.FromResult(false))
                 : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page, question.Cancel, question.CancelIn, SayYes)));
@@ -1014,6 +1022,8 @@ public partial class App : Application, ISettingsHost
             using var waiting = _timings.MeasureWaitingForUser();
             return await answer.Task;
         }
+        // Nobody came before something else was asked for, or it was stopped.
+        catch (OperationCanceledException) when (forJob) { return false; }
         finally
         {
             if (quick is not null) Interlocked.CompareExchange(ref _quickAsks, null, quick);
@@ -1069,7 +1079,7 @@ public partial class App : Application, ISettingsHost
 
     private async Task<WebResult> WorkBesideAsync(WebRequest request, string? workspace, CancellationToken gone)
     {
-        var forJob = _forJob.Value;
+        var forJob = request.ForWork;
         var stopping = forJob ? _jobs.Stopping : _assistant.Stopping;
         var what = string.IsNullOrWhiteSpace(request.Label) ? "Working in the background" : PlainWords.Short(request.Label, 60);
         // One at a time is worked on, and a second one that has to wait does not change what is said about the first.
@@ -1283,7 +1293,7 @@ public partial class App : Application, ISettingsHost
     private async Task<IpcResponse> HandleIpcRequestAsync(IpcRequest req, CancellationToken ct)
     {
         // Work in the background is no part of what the user has asked for just now, and neither is the time it takes.
-        var forJob = _forJob.Value = req.Role == nameof(AssistantRole.Work);
+        var forJob = req.Role == nameof(AssistantRole.Work);
         if (forJob && await MayNotAsync(req.Method, ct) is { } mayNot) return new IpcResponse(req.Id, false, null, mayNot);
         using var ipcTiming = forJob ? null : _timings.TrackIpc(req.Method);
         using var inUse = req.Method is IpcMethods.ActBatch or IpcMethods.Inspect or IpcMethods.Screenshot or IpcMethods.MacroRun ? _worldModel.InUse() : null;
@@ -1363,7 +1373,7 @@ public partial class App : Application, ISettingsHost
                     var wreq = IpcSerializer.FromNode<WebRequest>(req.Params);
                     if (wreq?.Steps is not { Count: > 0 })
                         return new IpcResponse(req.Id, false, null, "Give at least one step, such as {\"do\":\"open\",\"url\":\"https://...\"}.");
-                    return new IpcResponse(req.Id, true, IpcSerializer.ToNode(await WorkBesideAsync(wreq, req.Params?["workspacePath"]?.GetValue<string>(), ct)));
+                    return new IpcResponse(req.Id, true, IpcSerializer.ToNode(await WorkBesideAsync(wreq with { ForWork = forJob }, req.Params?["workspacePath"]?.GetValue<string>(), ct)));
                 }
 
                 case IpcMethods.OverlayGuide:

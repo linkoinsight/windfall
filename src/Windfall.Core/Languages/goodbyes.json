@@ -122,7 +122,7 @@
   "hu": {
     "thanks": ["köszönöm", "köszi", "kösz", "köszönöm szépen", "nagyon köszönöm", "köszönöm a segítséget", "köszi a segítséget"],
     "yes": ["igen", "persze", "csináld", "mehet", "engedélyezem", "rendben", "jó", "nyugodtan"],
-    "please": ["kérem", "légy szíves"],
+    "please": ["kérem", "kérlek", "légy szíves"],
     "no": ["nem"],
     "fine": ["ok", "oké", "jó", "rendben", "szuper", "tökéletes", "remek", "nagyon jó", "ez jó volt"],
     "enough": ["ennyi", "ennyi elég", "ez elég", "jó így", "így jó", "kész vagyok", "készen vagyunk"]
@@ -130,7 +130,7 @@
   "hr": {
     "thanks": ["hvala", "hvala ti", "hvala lijepa", "hvala lepo", "puno hvala", "hvala puno", "hvala na pomoći"],
     "yes": ["da", "naravno", "učini to", "može", "dopusti", "u redu", "dobro", "napravi to", "slobodno", "svakako"],
-    "please": ["molim"],
+    "please": ["molim", "molim te"],
     "no": ["ne"],
     "fine": ["ok", "dobro", "super", "odlično", "savršeno", "u redu", "to je bilo dobro", "bravo"],
     "enough": ["to je dovoljno", "dovoljno", "dobro je", "dobro je tako", "gotov sam", "gotova sam", "gotovi smo"]

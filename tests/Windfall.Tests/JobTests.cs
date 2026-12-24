@@ -275,6 +275,31 @@ public sealed partial class AssistantTests
     }
 
     [Fact]
+    public async Task WhenTheyLeaveWhileItIsAsked_TheWorkDoesNotStandStill()
+    {
+        var untouched = TimeSpan.FromSeconds(80);
+        var isTakenBack = false;
+        async Task<bool> WaitsForThem(CancellationToken ct)
+        {
+            try { await Task.Delay(Timeout.Infinite, ct); return true; }
+            catch (OperationCanceledException) { isTakenBack = true; return false; }
+        }
+        var screen = new ScreenLease(WaitsForThem, () => untouched, () => 0, () => false);
+        var taking = screen.TakeAsync(true, default);
+        await Task.Delay(400);
+        Assert.False(taking.IsCompleted);
+        untouched = TimeSpan.FromMinutes(2);
+        Assert.Null(await taking.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.True(isTakenBack);
+
+        using var stop = new CancellationTokenSource(200);
+        untouched = TimeSpan.Zero;
+        screen.Release();
+        Assert.NotNull(await screen.TakeAsync(true, stop.Token).WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.False(screen.Has);
+    }
+
+    [Fact]
     public async Task WhatTheUserAsksForNow_HasTheScreenFirst()
     {
         var isTaken = true;

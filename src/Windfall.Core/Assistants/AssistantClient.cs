@@ -477,7 +477,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         private readonly Dictionary<string, Step> _steps = [];
         private readonly StringBuilder _all = new(), _last = new();
         private readonly Lock _gate = new();
-        private long _heardAt = Environment.TickCount64;
+        private long _heardAt = Awake.Ms;
         private int _asking;
         private string? _message;
 
@@ -489,16 +489,16 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         private volatile bool _isPut;
 
         /// <summary>True while the user is thinking about a question, which is no silence of the assistant's.</summary>
-        public bool IsAsking { set { lock (_gate) { _asking += value ? 1 : -1; _heardAt = Environment.TickCount64; } } }
+        public bool IsAsking { set { lock (_gate) { _asking += value ? 1 : -1; _heardAt = Awake.Ms; } } }
 
-        public TimeSpan SilentFor { get { lock (_gate) return _asking > 0 ? TimeSpan.Zero : TimeSpan.FromMilliseconds(Environment.TickCount64 - _heardAt); } }
+        public TimeSpan SilentFor { get { lock (_gate) return _asking > 0 ? TimeSpan.Zero : TimeSpan.FromMilliseconds(Awake.Ms - _heardAt); } }
 
         /// <param name="message">Which message the words are part of, from those that tell.</param>
         public string Add(string words, string? message = null)
         {
             lock (_gate)
             {
-                _heardAt = Environment.TickCount64;
+                _heardAt = Awake.Ms;
                 // The answer to something said at the last moment comes right after the answer to the request.
                 if (message is not null && _message is not null && message != _message)
                     foreach (var text in new[] { _all, _last }.Where(t => t.Length > 0)) text.Append("\n\n");
@@ -530,7 +530,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
         private Step Keep(JsonObject call)
         {
-            _heardAt = Environment.TickCount64;
+            _heardAt = Awake.Ms;
             // Without a number of its own nothing said before can be about this one.
             if (call["toolCallId"].Text() is not { Length: > 0 } id) return new Step(isCodex).With(call);
             return _steps[id] = (_steps.GetValueOrDefault(id) ?? new Step(isCodex)).With(call);

@@ -109,16 +109,20 @@ public sealed class WakePhrase
     /// <summary>Finds the name at either end: "Windfall, stop" and "stop, Windfall".</summary>
     public bool TryAddressed(string? transcript, out string rest)
     {
-        if (TryStrip(transcript, out rest)) return true;
+        var isCalled = TryStrip(transcript, out rest);
+        if (rest.Length > 0) return true;
         var words = Letters.Words(transcript);
         for (var from = words.Count - 1; from >= Math.Max(1, words.Count - 3); from--)
         {
             var heard = Sound(string.Concat(words.Skip(from).Select(w => Letters.Fold(w.Text))));
             if (Letters.Distance(heard, _name, 1) > (_name.Length <= 5 ? 0 : 1)) continue;
-            rest = transcript![..words[from - 1].End];
+            var before = transcript![..words[from - 1].End];
+            // Nothing comes after the name. "Yes, Windfall" is an answer all the same, and "Oh, Windfall" is not.
+            if (isCalled && YesOrNo.Read(before) is null) break;
+            rest = before;
             return true;
         }
-        return false;
+        return isCalled;
     }
 
     /// <summary>The index after the last word of the phrase, when it begins at <paramref name="at"/>.</summary>

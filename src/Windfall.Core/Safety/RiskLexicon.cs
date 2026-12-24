@@ -138,6 +138,9 @@ public static class RiskLexicon
         return match.Success ? (RiskTier.Elevated, match.Value) : null;
     }
 
+    /// <summary>Whether it is a button that starts a program somebody has been warned of: "Run anyway".</summary>
+    public static bool IsToStart(string? label) => Starts.IsMatch(WithoutHarmless(Normalize(label)));
+
     /// <summary>The label without phrases that only sound risky, such as "remove filter" or "sign in".</summary>
     public static string WithoutHarmless(string label) => Harmless.Replace(label, " ").Trim();
 

@@ -7,6 +7,7 @@ using Windfall.Core.Ipc;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
 using Windfall.Daemon.UI;
+using Windfall.Native.Win32;
 
 namespace Windfall.Daemon;
 
@@ -19,22 +20,21 @@ public partial class App
     private ScreenLease _screen = null!;
     // How many of the pages in the browser beside the screen are being used for it just now.
     private int _besideForJob;
-    // What is called on the way from its tools is about it, and not about what the user has asked for just now.
-    private readonly AsyncLocal<bool> _forJob = new();
-    // The question of its own that is on the screen.
+    // The question of its own that is on the screen, or waits for somebody to come.
     private CancellationTokenSource? _jobAsks;
     private long _remarkedAtMs;
 
     // What was said lately and what came of it, for a conversation that begins afresh. Never written down.
     private readonly Queue<(DateTimeOffset At, string Said, string Answered)> _talk = new();
-    // What was said to the assistant lately, word for word. It goes with the work that is handed over: only that is what the user has asked for.
-    private readonly Queue<(DateTimeOffset At, string Said)> _said = new();
+    // What was said to the assistant about what it works on now, word for word. It goes with the work that is handed over: only that is what the user has asked for.
+    private readonly List<string> _said = [];
 
     private void SetUpJobs()
     {
         _screen = new ScreenLease(ct => AskForJobAsync(PlainWords.AskScreen(_jobs.Latest?.Title ?? "", _spokenLanguage), ct),
-            () => _inputGuard.Untouched, () => _inputGuard.UsedAtMs,
-            () => _assistant.IsBusy || Volatile.Read(ref _routine) is not null || _dictation.IsActive || _visualState == AgentVisualState.GuideMode);
+            () => _voice.IsSessionActive ? TimeSpan.Zero : _inputGuard.Untouched, () => _inputGuard.UsedAtMs,
+            // Whoever watches a film touches nothing for two hours. What the work itself has put over the whole screen is no reason to wait.
+            () => _assistant.IsBusy || Volatile.Read(ref _routine) is not null || _dictation.IsActive || _visualState == AgentVisualState.GuideMode || (!_screen.Has && FullScreen.IsShown));
         _jobs = new JobDesk(AssistantDesk.ToolsFile(AppContext.BaseDirectory), WindfallPaths.JobsDir, WindfallPaths.JobPath,
             () => new AssistantChoice(_config.Assistant, _config.AssistantCommand, _config.AssistantModel))
         {
@@ -55,6 +55,8 @@ public partial class App
         RefreshTray();
     }
 
+    private const string OnlyLooks = "Windfall is set to do nothing now, so no work can be begun. The user can change that in its settings.";
+
     private async Task<IpcResponse> HandJobAsync(IpcRequest req)
     {
         // Any program running as the user can write to this pipe, and none of them may begin work in the user's name.
@@ -63,9 +65,9 @@ public partial class App
         var action = Given("action");
         var problem = action switch
         {
-            "start" => _safetyMode == SafetyMode.DryRun ? "Windfall is set to do nothing now, so no work can be begun. The user can change that in its settings."
-                : _jobs.Begin(Given("title") ?? "", Given("goal") ?? "", SaidLately(TimeSpan.FromMinutes(15), 6)),
-            "tell" => await _jobs.TellAsync(Given("text") ?? "", SaidLately(TimeSpan.FromMinutes(3), 3)),
+            "start" => _safetyMode == SafetyMode.DryRun ? OnlyLooks
+                : _jobs.Begin(Given("title") ?? "", Given("goal") ?? "", SaidNow()),
+            "tell" => !_jobs.IsWorking && _safetyMode == SafetyMode.DryRun ? OnlyLooks : await _jobs.TellAsync(Given("text") ?? "", SaidNow()),
             "stop" => _jobs.Stop() ? null : "Nothing is being worked on.",
             "status" => null,
             _ => "action is start, tell, status or stop."
@@ -113,7 +115,6 @@ public partial class App
     /// <summary>Asks something for the work in the background. The user may have left: then it waits for them, so that nothing is a no only because nobody was there.</summary>
     private async Task<bool> AskForJobAsync(Question question, CancellationToken ct)
     {
-        _forJob.Value = true;
         using var mine = CancellationTokenSource.CreateLinkedTokenSource(ct, _jobs.Stopping);
         try
         {
@@ -145,7 +146,7 @@ public partial class App
         var text = PlainWords.Reading(job.Answer);
         if (job.State != JobState.Done)
         {
-            Say(Face.Trouble, $"“{job.Title}” could not go on. {text}", ("Try again", () => { _jobs.GoOn(); RefreshTray(); }));
+            Say(Face.Trouble, $"“{job.Title}” could not go on. {text}", ("Try again", () => { if (_safetyMode == SafetyMode.DryRun) Say(Face.Notice, "Windfall is set to do nothing now"); else _jobs.GoOn(); RefreshTray(); }));
             return;
         }
         if (_tts.Enabled && text.Length > 0) _tts.SpeakAsync(text);
@@ -164,7 +165,7 @@ public partial class App
     /// <summary>
     /// Whether a stop is about the work in the background. Esc twice is about everything. Any other is when that is what can be seen, or when there is nothing else that could be meant.
     /// </summary>
-    private bool IsAboutJob(bool isAll) => _jobs.IsWorking && (isAll || _executor.IsActingForWork || (!_assistant.IsBusy && Volatile.Read(ref _routine) is null && _besideNow == _besideForJob &&
+    private bool IsAboutJob(bool isAll) => _jobs.IsWorking && (isAll || _executor.IsActingForWork || Volatile.Read(ref _jobAsks) is not null || (!_assistant.IsBusy && Volatile.Read(ref _routine) is null && _besideNow == _besideForJob &&
         (_besideForJob > 0 || _visualState is not (AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode))));
 
     private void StopJob()
@@ -180,19 +181,17 @@ public partial class App
         else if (_jobs.Latest is { } job) Open(Made(job));
     }
 
-    private void Heard(string said)
+    /// <param name="goesOn">Whether it answers what the assistant asked, or was said while it worked. Anything else is a new request, and what was wanted before is no part of it.</param>
+    private void Heard(string said, bool goesOn)
     {
         lock (_said)
         {
-            _said.Enqueue((DateTimeOffset.Now, said));
-            while (_said.Count > 6) _said.Dequeue();
+            if (!goesOn) _said.Clear();
+            _said.Add(said);
         }
     }
 
-    private IReadOnlyList<string> SaidLately(TimeSpan within, int most)
-    {
-        lock (_said) return [.. _said.Where(s => DateTimeOffset.Now - s.At < within).Select(s => s.Said).TakeLast(most)];
-    }
+    private IReadOnlyList<string> SaidNow() { lock (_said) return [.. _said]; }
 
     private void Remember(string said, string answered)
     {

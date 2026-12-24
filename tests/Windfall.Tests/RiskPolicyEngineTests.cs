@@ -62,6 +62,26 @@ public sealed class RiskPolicyEngineTests
         finally { Directory.Delete(folder, recursive: true); }
     }
 
+    /// <summary>A yes can come from a television. For what runs something, costs money or lets somebody in, somebody has to be at the computer.</summary>
+    [Fact]
+    public void ToSendSomething_AWordIsEnough_AndForTheRestItTakesAClick()
+    {
+        var terminal = NormalWindow() with { ProcessName = "WindowsTerminal", Title = "PowerShell" };
+        RiskDecision Press(string button, string? asked = null, bool unread = false) => _engine.Evaluate(new ActionStep(ActionKind.InvokeOrClickId, ElementId: 1), Element("Button", button, isPassword: false), NormalWindow(),
+            SafetyMode.TieredLive, _config, new ActionContext(NearbyText: asked, NearbyUnknown: unread));
+        RiskDecision Do(ActionStep step, WindowInfo window) => _engine.Evaluate(step, null, window, SafetyMode.TieredLive, _config);
+
+        foreach (var said in new[] { Press("Send"), Press("Skicka"), Press("Publish"), Press("Boka"), Press("Install"), Press("OK", "Do you want to publish the page?") })
+            Assert.Equal((true, false), (said.RequiresConfirmation, said.TakesClick));
+        foreach (var pressed in new[]
+        {
+            Press("Run anyway"), Press("Kör ändå"), Press("Delete"), Press("Pay now"), Press("OK", unread: true),
+            Do(new ActionStep(ActionKind.TypeText, Text: "git push\n"), terminal), Do(new ActionStep(ActionKind.LaunchApp, AppOrTitle: "powershell"), NormalWindow()),
+            Do(new ActionStep(ActionKind.OpenUrl, Url: "ms-msdt:/id"), NormalWindow())
+        })
+            Assert.Equal((true, true), (pressed.RequiresConfirmation, pressed.TakesClick));
+    }
+
     [Fact]
     public void ApiKeyEditControl_IsHardBlockedByHeuristic()
     {

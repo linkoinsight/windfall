@@ -625,7 +625,12 @@ public sealed class VoiceSessionController : IDisposable
         }
 
         if (IsLocalStopWord(said)) { Stop(text); return; }
-        if (Answers?.Invoke(said, begun) == true) return;
+        if (Answers?.Invoke(said, begun) == true)
+        {
+            // Woken only to say yes or no: nobody has begun a conversation.
+            if (woken) StopSession();
+            return;
+        }
         if (IsHideCommand(said) || (addressed && NamedHide.Contains(Letters.Fold(Letters.Plain(said))))) { HideUiRequested?.Invoke(); return; }
         var isSleep = IsSleepCommand(said) || (addressed && NamedSleep.Contains(Letters.Fold(Letters.Plain(said))));
         if (IsGoodbye(isSleep ? Goodbye.Farewell : Read(said), said, woken || addressed, duration)) return;
@@ -713,7 +718,7 @@ public sealed class VoiceSessionController : IDisposable
                 _heldText = null;
             }
 
-            var holdMs = GetContinuationHoldMs(transcript);
+            var holdMs = Math.Max(GetContinuationHoldMs(transcript), PauseAfter(transcript, duration));
             if (holdMs > 0)
             {
                 (_heldText, _heldDuration, _heldWake) = (transcript, duration, woken);
@@ -781,6 +786,13 @@ public sealed class VoiceSessionController : IDisposable
         // A full stop or a question mark is the recogniser's own judgement that the sentence is complete.
         return !trimmed.EndsWith('.') && !trimmed.EndsWith('?') && !trimmed.EndsWith('!') && SpokenCommands.LooksUnfinished(transcript) ? 1350 : 0;
     }
+
+    /// <summary>
+    /// Whoever has been talking for a while tells about something larger, and thinks between the sentences. A short request is begun on at once; one of half a minute
+    /// can wait two seconds to be whole.
+    /// </summary>
+    internal static int PauseAfter(string transcript, TimeSpan duration) =>
+        duration.TotalSeconds < 8 || SpokenCommands.Meaning(transcript) is not null ? 0 : (int)Math.Min(2000, 800 + (duration.TotalSeconds - 8) * 55);
 
     public static bool IsLocalStopWord(string transcript) =>
         SpokenCommands.Meaning(transcript, strict: true) == SpokenCommands.Stop || IsNamedStop(transcript, new WakePhrase(WakePhrase.Default));

@@ -15,7 +15,8 @@ public sealed record KnownApp(string Name, string Id)
         ("Pictures", "shell:My Pictures", ["pictures", "photos", "bilder", "foton", "billeder", "kuvat", "afbeeldingen", "images", "imagenes", "imagens", "immagini", "obrazy", "obrazky", "kepek", "изображения", "зображення"]),
         ("Music", "shell:My Music", ["music", "musik", "musikk", "musiikki", "muziek", "musique", "musica", "muzyka", "hudba", "музыка", "музика"]),
         ("Videos", "shell:My Video", ["videos", "videor", "videoer", "videot", "filmer", "wideo", "видео", "відео"]),
-        ("Desktop", "shell:Desktop", ["desktop", "skrivbord", "skrivbordet", "skrivebord", "skrivebordet", "tyopoyta"])
+        ("Desktop", "shell:Desktop", ["desktop", "skrivbord", "skrivbordet", "skrivebord", "skrivebordet", "tyopoyta"]),
+        ("Recycle Bin", "shell:RecycleBinFolder", ["recycle bin", "trash", "trash can", "papperskorgen", "papperskorg", "papirkurven", "papirkurv", "papierkorb", "den papierkorb", "roskakori", "prullenbak", "prullenmand", "corbeille", "la corbeille", "papelera", "papelera de reciclaje", "la papelera", "cestino", "il cestino", "reciclagem", "lixeira", "kosz", "kos", "корзину", "кошик"])
     ];
 
     private static readonly string[] FolderWords = ["folder", "mappen", "mapp", "mappe", "mappa", "ordner", "dossier", "carpeta", "pasta", "cartella", "map", "kansio", "slozka", "папку", "папка", "my", "mina", "mitt", "min", "the"];
@@ -29,7 +30,7 @@ public sealed record KnownApp(string Name, string Id)
         // "Open music" may be a program. "Open the music folder" is not.
         var saysFolder = words.Length > name.Count(c => c == ' ') + 1;
         var found = Folders.FirstOrDefault(f => f.Words.Contains(name));
-        return found.Id is not null && (saysFolder || found.Name is "Downloads" or "Documents" or "Pictures") ? new KnownApp(found.Name, found.Id) : null;
+        return found.Id is not null && (saysFolder || found.Name is "Downloads" or "Documents" or "Pictures" or "Recycle Bin") ? new KnownApp(found.Name, found.Id) : null;
     }
 
     /// <summary>The address Windows opens this by.</summary>

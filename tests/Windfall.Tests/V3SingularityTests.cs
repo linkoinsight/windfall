@@ -78,6 +78,9 @@ public sealed class V3SingularityTests
         Assert.Equal(1350, VoiceSessionController.GetContinuationHoldMs("Can you work continuously without me giving a"));
         Assert.Equal(750, VoiceSessionController.GetContinuationHoldMs("Open Chrome and"));
         Assert.Equal(0, VoiceSessionController.GetContinuationHoldMs("Open YouTube"));
+        Assert.Equal(0, VoiceSessionController.PauseAfter("Open the calendar and add lunch with Anna tomorrow.", TimeSpan.FromSeconds(5)));
+        Assert.InRange(VoiceSessionController.PauseAfter("Can you make a film about us, with a voice.", TimeSpan.FromSeconds(12)), 800, 1200);
+        Assert.Equal(2000, VoiceSessionController.PauseAfter("Can you make a film about us, with a voice.", TimeSpan.FromMinutes(1)));
     }
 
     [Fact]

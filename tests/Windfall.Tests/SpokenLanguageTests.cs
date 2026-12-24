@@ -52,6 +52,8 @@ public sealed class SpokenLanguageTests
     [InlineData("gå till Word", "Open Word")]
     [InlineData("öppna mappen hämtade filer", "Open Downloads")]
     [InlineData("open my downloads folder", "Open Downloads")]
+    [InlineData("öppna papperskorgen", "Open Recycle Bin")]
+    [InlineData("open the recycle bin", "Open Recycle Bin")]
     [InlineData("öppna Spotify-appen", "Open Spotify")]
     [InlineData("sänk volymen", "Volume down")]
     [InlineData("nächstes Lied", "Next song")]
@@ -467,6 +469,26 @@ public sealed class VoiceSessionTests : IDisposable
         _voice.OnHeard("Hey Windfall.", Moment);
         _voice.OnHeard("Hej då.", Moment);
         Assert.False(_voice.IsSessionActive);
+        Assert.False(await _arrived.WaitAsync(200));
+    }
+
+    [Fact]
+    public async Task AYesToAQuestion_IsHeardWithTheName_AndBeginsNoConversation()
+    {
+        if (_voice is null) return;
+        var answers = new List<string>();
+        _voice.Answers = (said, _) => { if (YesOrNo.Read(said) is null) return false; answers.Add(said); return true; };
+        foreach (var said in new[] { "Hey Windfall, yes.", "Yes, Windfall.", "Ja, Windfall!" })
+        {
+            _voice.OnHeard(said, Moment);
+            Assert.False(_voice.IsSessionActive);
+        }
+        Assert.Equal(["yes.", "Yes", "Ja"], answers);
+
+        // In the middle of a conversation it goes on.
+        _voice.OnHeard("Hey Windfall.", Moment);
+        _voice.OnHeard("Yes.", Moment);
+        Assert.True(_voice.IsSessionActive);
         Assert.False(await _arrived.WaitAsync(200));
     }
 
