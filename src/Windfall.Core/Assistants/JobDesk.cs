@@ -180,14 +180,15 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     private void Wind(CancellationTokenSource going)
     {
         going.CancelAfter(_longest);
-        _over = Environment.TickCount64 + (long)_longest.TotalMilliseconds;
+        _over = Awake.Ms + (long)_longest.TotalMilliseconds;
         _soonOver.Change(_longest - Closing, Timeout.InfiniteTimeSpan);
     }
 
     // Long enough to put together a version that can be used, such as a film that has to be rendered.
     private TimeSpan Closing => _longest / 12;
 
-    private TimeSpan Left => TimeSpan.FromMilliseconds(_over - Environment.TickCount64);
+    // By the same clock as the timers, which stand still while the computer sleeps.
+    private TimeSpan Left => TimeSpan.FromMilliseconds(_over - Awake.Ms);
 
     /// <summary>One that is cut off in the middle of a step leaves half a film. One that knows leaves the best it has.</summary>
     private async Task SayThatItIsSoonOverAsync()
@@ -236,11 +237,11 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
                 var got = TimeSpan.FromMilliseconds(Environment.TickCount64 - begun);
                 if (ex.SignInTo is not null || ex.NothingInstalled || ex.ChosenIsGone || tries >= 5 || (tries == 0 && got < _pause)) break;
                 request = AssistantPrompt.WorkAgain(Latest ?? job);
-                // The one that was told is gone.
-                lock (_gate) if (Left <= Closing) request += "\n\n" + AssistantPrompt.WorkSoonOver(Left);
                 // Ten minutes in all: a router that starts again, or a train in a tunnel.
                 try { await Task.Delay(_pause * (1 << tries), going.Token); }
                 catch (OperationCanceledException) { (state, answer) = TooLong; break; }
+                // The one that was told is gone.
+                lock (_gate) if (Left <= Closing) request += "\n\n" + AssistantPrompt.WorkSoonOver(Left);
             }
             catch (ObjectDisposedException) { return; }
         }
