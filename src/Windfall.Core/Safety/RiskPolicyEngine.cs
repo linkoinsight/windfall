@@ -83,6 +83,9 @@ public sealed partial class RiskPolicyEngine
     // What is taken away in a document comes back with Ctrl+Z. The title tells the document from a box such as "Save as", where Delete takes away a file.
     private static bool IsDocument(WindowInfo? window) => window is not null && DocumentProcesses.Contains(window.ProcessName) && DocumentTitle().IsMatch(window.Title);
 
+    // Beside the document, such as the queries of a workbook or recent files, there is nothing to take back.
+    private static bool IsInAList(UiElementNode? focused) => focused?.ControlType is "List" or "ListItem" or "Tree" or "TreeItem" or "TabItem";
+
     private static readonly HashSet<string> DocumentProcesses = new(StringComparer.OrdinalIgnoreCase) { "mspaint", "winword", "excel", "powerpnt", "soffice", "soffice.bin" };
 
     [GeneratedRegex(@"(-\s+(Paint|Word|Excel|PowerPoint)|LibreOffice (Writer|Calc|Impress|Draw))$", RegexOptions.CultureInvariant)]
@@ -583,7 +586,7 @@ public sealed partial class RiskPolicyEngine
 
         switch (norm)
         {
-            case "delete" when !inTextField && !IsDocument(window):
+            case "delete" when !inTextField && !(IsDocument(window) && !IsInAList(focused)):
             case "ctrl+d" when process.Equals("explorer", StringComparison.OrdinalIgnoreCase) && !inTextField:
                 var selected = FormatSelectedForDelete(focused, context.SelectedNames, context.SelectedCount);
                 return (RiskTier.Destructive, selected is null

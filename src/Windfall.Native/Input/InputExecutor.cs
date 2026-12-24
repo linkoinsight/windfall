@@ -731,7 +731,7 @@ public sealed partial class InputExecutor
             fg is not { IsPrivacyExcluded: true } && Islands.IsDialog(focused.TopWindow) && !RunBox.Is(focused.TopWindow))
             return Target.Refuse("not_a_text_field", $"Nothing typed: the cursor is on the button '{Label(button)}' in a message, where letters can press buttons. Answer it, or click the field that is meant.", button, fg);
         // A field of the older kind, such as a file being given a new name, is known to Windows also when its program has no time to answer.
-        var known = focused?.Node ?? OldControls.FieldInUse();
+        var known = focused?.Node ?? OldControls.FieldInUse(new nint(fg?.Handle ?? 0));
         var context = new ActionContext(known, FocusUnknown: known is null);
         if (step.Kind == ActionKind.KeyCombo &&
             focused is not null &&
@@ -2340,12 +2340,13 @@ public sealed partial class InputExecutor
 
         // The last look before anything is typed: whatever has the keyboard now is what gets the text.
         var field = LiveElementReader.Focused();
-        var known = field?.Node ?? OldControls.FieldInUse();
+        var front = new nint(target.Window?.Handle ?? 0);
+        var known = field?.Node ?? OldControls.FieldInUse(front);
         if (known is null && !target.Context.FocusUnknown)
         {
             await Task.Delay(120, ct);
             field = LiveElementReader.Focused();
-            known = field?.Node ?? OldControls.FieldInUse();
+            known = field?.Node ?? OldControls.FieldInUse(front);
             if (known is null)
                 return new ActionStepOutcome(index, step.Kind, false, false, false, "focus_unknown", "Nothing typed: the program stopped saying where the cursor is.", targetEl?.Bounds);
         }
@@ -2356,7 +2357,7 @@ public sealed partial class InputExecutor
         if (step.ClearFirst)
         {
             // Ctrl+A and Backspace select and delete files or mails when they land outside a text field.
-            if (field is null || !AcceptsText(field))
+            if (known is null || (field is not null && !AcceptsText(field)))
                 return new ActionStepOutcome(index, step.Kind, false, false, false, "not_a_text_field", "Nothing typed: the cursor is not in a text field, so its contents cannot be replaced.", targetEl?.Bounds);
             SendKeyCombo("ctrl+a");
             await Task.Delay(22, ct);

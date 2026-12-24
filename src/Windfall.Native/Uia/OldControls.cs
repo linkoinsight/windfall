@@ -29,13 +29,17 @@ internal static class OldControls
     /// The field of the older kind that has the keyboard, such as the one where a file is given a new name. Windows itself knows of it and whether it hides what is written, so its program
     /// is not asked, which may be too busy to answer. Without this the user would be asked whether they are at a password box while they name a folder.
     /// </summary>
+    /// <param name="window">The window that is meant. When another one has come in front, nothing is known.</param>
     /// <param name="thread">Whose window, or none for the one in front.</param>
-    public static UiElementNode? FieldInUse(uint thread = 0)
+    public static UiElementNode? FieldInUse(nint window, uint thread = 0)
     {
         var typing = new NativeMethods.GUITHREADINFO { cbSize = Marshal.SizeOf<NativeMethods.GUITHREADINFO>() };
-        if (!NativeMethods.GetGUIThreadInfo(thread, ref typing) || typing.hwndFocus is not (var field and not 0) || KindOf(field) != "Edit") return null;
-        NativeMethods.GetWindowRect(field, out var at);
-        return new UiElementNode(0, "Edit", "", null, null, new ScreenRect(at.Left, at.Top, at.Right - at.Left, at.Bottom - at.Top), true, true, IsPassword: Has(field, HidesWhatIsWritten), false, 0, null);
+        if (!NativeMethods.GetGUIThreadInfo(thread, ref typing) || typing.hwndActive != window || typing.hwndFocus is not (var field and not 0) || KindOf(field) != "Edit") return null;
+        // What it is for stands in the words right before it, and those can tell of a secret that is not hidden.
+        var before = NativeMethods.GetWindow(field, NativeMethods.GW_HWNDPREV);
+        var label = before != 0 && KindOf(before) == "Static" ? TextOf(before) : "";
+        if (!NativeMethods.GetWindowRect(field, out var at)) return null;
+        return new UiElementNode(0, "Edit", label, null, null, new ScreenRect(at.Left, at.Top, at.Right - at.Left, at.Bottom - at.Top), true, true, IsPassword: Has(field, HidesWhatIsWritten), false, 0, null);
     }
 
     /// <summary>What is written in a dialog of the older kind, by what Windows itself keeps of it. For when its program is too slow to tell.</summary>
@@ -51,9 +55,9 @@ internal static class OldControls
             var kind = KindOf(part);
             if (kind is "Static" or "SysLink")
             {
-                if (TextOf(part) is { Length: > 0 } text) words.Add(text);
                 // One that its program paints itself can say anything.
-                else if (kind == "Static" && (NativeMethods.GetWindowLong(part, NativeMethods.GWL_STYLE) & 0x1F) == PaintedByItsProgram) isAll = false;
+                if (kind == "Static" && (NativeMethods.GetWindowLong(part, NativeMethods.GWL_STYLE) & 0x1F) == PaintedByItsProgram) isAll = false;
+                else if (TextOf(part) is { Length: > 0 } text) words.Add(text);
             }
             else isAll = Silent.Contains(kind);
             return isAll;

@@ -10,6 +10,7 @@ namespace Windfall.Tests;
 /// A program that is too busy to answer is no reason to ask the user anything. Under load Windfall asked about "OK" in a file's own Properties, and whether the new name of a folder went into
 /// a password box. Here the dialog's program does not answer at all, and Windows is asked instead.
 /// </summary>
+[Collection("RealWindow")]
 public sealed class SlowDialogTests
 {
     private const uint Shown = 0x10000000, Child = 0x40000000, Password = 0x0020, Painted = 0x000D;
@@ -27,11 +28,12 @@ public sealed class SlowDialogTests
     }
 
     [Theory]
-    [InlineData("Static", Painted)]
-    [InlineData("SysPager", 0u)]
-    public void WhereSomethingDrawsItsOwnWords_NobodyKnowsWhatIsAsked(string kind, uint style)
+    [InlineData("Static", Painted, "")]
+    [InlineData("Static", Painted, "label1")]
+    [InlineData("SysPager", 0u, "")]
+    public void WhereSomethingDrawsItsOwnWords_NobodyKnowsWhatIsAsked(string kind, uint style, string text)
     {
-        using var dialog = new Busy("Setup", ("Static", 0, "Welcome to the program"), (kind, style, ""), ("Button", 0, "OK"));
+        using var dialog = new Busy("Setup", ("Static", 0, "Welcome to the program"), (kind, style, text), ("Button", 0, "OK"));
         Assert.Null(OldControls.WordsIn(dialog.Dialog));
     }
 
@@ -42,7 +44,17 @@ public sealed class SlowDialogTests
     public void TheFieldWithTheCursor_IsKnownFromWindows_AndSoIsWhetherItHidesWhatIsWritten(string kind, uint style, bool? isPassword)
     {
         using var dialog = new Busy("New name", (kind, style, ""));
-        Assert.Equal(isPassword, OldControls.FieldInUse(dialog.Thread)?.IsPassword);
+        Assert.Equal(isPassword, OldControls.FieldInUse(dialog.Dialog, dialog.Thread)?.IsPassword);
+        Assert.Null(OldControls.FieldInUse(dialog.Dialog + 1, dialog.Thread));
+    }
+
+    [Theory]
+    [InlineData("Name:", false)]
+    [InlineData("API key:", true)]
+    public void AFieldWithTheCursor_IsKnownByTheWordsBeforeIt(string label, bool isSecret)
+    {
+        using var dialog = new Busy("Options", ("Static", 0, label), ("Edit", 0, ""));
+        Assert.Equal(isSecret, RiskPolicyEngine.IsPasswordTarget(OldControls.FieldInUse(dialog.Dialog, dialog.Thread)!));
     }
 
     private static RiskDecision Ok(string? said) => new RiskPolicyEngine().Evaluate(new ActionStep(ActionKind.InvokeOrClickId, ElementId: 1),
@@ -69,7 +81,8 @@ public sealed class SlowDialogTests
                 foreach (var (kind, style, text) in parts)
                 {
                     var part = CreateWindowEx(0, kind, text, Child | Shown | style, 5, 5, 200, 30, Dialog, 0, 0, 0);
-                    if (first == 0) first = part;
+                    if (part == 0) return;
+                    if (first == 0 && kind != "Static") first = part;
                 }
                 SetFocus(first);
                 ready.Set();

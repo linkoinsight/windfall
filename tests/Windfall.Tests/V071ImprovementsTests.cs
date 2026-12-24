@@ -96,6 +96,9 @@ public sealed class V071ImprovementsTests
         var window = ExplorerWindow with { ProcessName = process, Title = title };
         var decision = new RiskPolicyEngine().Evaluate(new ActionStep(ActionKind.KeyCombo, Keys: "Delete"), null, window, SafetyMode.TieredLive, new WindfallConfig(), new ActionContext(Focused: null));
         Assert.Equal(goesOn, decision.AllowedWithoutConfirm);
+        // A query in the pane beside a workbook does not come back.
+        var beside = new RiskPolicyEngine().Evaluate(new ActionStep(ActionKind.KeyCombo, Keys: "Delete"), null, window, SafetyMode.TieredLive, new WindfallConfig(), new ActionContext(Focused: FocusedListItem));
+        Assert.True(beside.RequiresConfirmation);
     }
 
     [Fact]

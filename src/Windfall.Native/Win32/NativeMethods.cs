@@ -361,6 +361,7 @@ public static class NativeMethods
     [DllImport("user32.dll")]
     public static extern nint GetAncestor(nint hWnd, uint gaFlags);
 
+    public const uint GW_HWNDPREV = 3;
     public const uint GW_OWNER = 4;
     public const uint GW_ENABLEDPOPUP = 6;
 
