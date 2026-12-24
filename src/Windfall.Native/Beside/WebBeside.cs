@@ -104,6 +104,12 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
             }
 
             string? picture = null;
+            // It ended while it was read, and there would be nothing to tell. It is started again where it was.
+            if (well && told.Length == 0 && _hands is { IsThere: false } && !IsShown && IsStopped?.Invoke() != true)
+            {
+                try { await ThereAsync(_address, mode, config, ct); }
+                catch (Exception ex) when (ex is Refused or DevToolsProblem) { return new WebResult(false, $"The page could not be read: {ex.Message}"); }
+            }
             if (_hands is { IsThere: true } hands && !IsShown && IsStopped?.Invoke() != true)
             {
                 try
