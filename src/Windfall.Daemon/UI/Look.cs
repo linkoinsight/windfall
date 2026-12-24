@@ -81,14 +81,13 @@ public static class Look
         var style = NativeMethods.GetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE) | NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_NOACTIVATE;
         if (clicksPassThrough) style |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TRANSPARENT;
         NativeMethods.SetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE, style);
-        Hidden.Add(hwnd);
-        window.Closed += (_, _) => Hidden.Remove(hwnd);
+        lock (Hidden) Hidden.Add(hwnd);
+        window.Closed += (_, _) => { lock (Hidden) Hidden.Remove(hwnd); };
         NativeMethods.SetWindowDisplayAffinity(hwnd, _isInRecordings ? NativeMethods.WDA_NONE : NativeMethods.WDA_EXCLUDEFROMCAPTURE);
     };
 
-    // Used by the thread of the windows only.
     private static readonly HashSet<nint> Hidden = [];
-    private static bool _isInRecordings;
+    private static volatile bool _isInRecordings;
 
     /// <summary>For somebody who films Windfall at work. It lasts until it is changed, or Windfall is closed.</summary>
     public static bool IsInRecordings
@@ -97,7 +96,7 @@ public static class Look
         set
         {
             _isInRecordings = value;
-            foreach (var window in Hidden) NativeMethods.SetWindowDisplayAffinity(window, value ? NativeMethods.WDA_NONE : NativeMethods.WDA_EXCLUDEFROMCAPTURE);
+            lock (Hidden) foreach (var window in Hidden) NativeMethods.SetWindowDisplayAffinity(window, value ? NativeMethods.WDA_NONE : NativeMethods.WDA_EXCLUDEFROMCAPTURE);
         }
     }
 }

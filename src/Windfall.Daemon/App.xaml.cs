@@ -513,7 +513,7 @@ public partial class App : Application, ISettingsHost
     {
         var clock = Stopwatch.StartNew();
         _hasAsked = false;
-        _spokenLanguage = SpokenLanguage.Detect(evt.Transcript, _spokenLanguage);
+        _spokenLanguage = SpokenLanguage.Detect(evt.Transcript, _spokenLanguage, UserLanguages.InWindows.Languages);
 
         // Having said stop, the next thing the user asks for is also leave to go on. Nothing else lifts it except the button.
         if (_stoppedByVoice)

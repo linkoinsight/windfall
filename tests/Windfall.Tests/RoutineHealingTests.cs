@@ -13,6 +13,8 @@ using Xunit;
 namespace Windfall.Tests;
 
 /// <summary>When an assistant finishes a stuck routine another way, the saved routine is never rewritten silently: the user chooses "Save the new way?".</summary>
+// Two windows cannot be built by two threads at the same time.
+[Collection("Capsule")]
 public sealed class RoutineHealingTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("windfall-routine-heal").FullName;

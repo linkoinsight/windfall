@@ -123,6 +123,13 @@ public sealed partial class RiskPolicyEngine
         ".docm", ".dotm", ".xlsm", ".xltm", ".xlam", ".pptm", ".ppsm", ".iso", ".img", ".vhd", ".vhdx"
     };
 
+    // To read, look at or listen to.
+    private static readonly HashSet<string> Shown = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".html", ".htm", ".pdf", ".txt", ".md", ".csv", ".json", ".xml", ".log", ".rtf", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".epub",
+        ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".tif", ".tiff", ".heic", ".mp4", ".webm", ".mov", ".mkv", ".avi", ".mp3", ".wav", ".m4a", ".ogg", ".flac"
+    };
+
     public RiskDecision Evaluate(
         ActionStep step,
         UiElementNode? targetElement,
@@ -663,6 +670,9 @@ public sealed partial class RiskPolicyEngine
         var isMail = url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase);
         var hasScheme = url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 
+        if (LocalFile(url) is { } file && Shown.Contains(ExtensionOf(file)) && File.Exists(file))
+            return (RiskTier.Benign, "Shows a file on this computer.");
+
         // Only what is certain to reach the browser counts. Windows would start "powershell" or "setup.exe", and hand "search-ms:" to another program.
         if (!isMail && !hasScheme && !WebHost.IsMatch(url))
             return (RiskTier.Elevated, "This is not a web address. It opens a file or a program on this computer.");
@@ -671,6 +681,14 @@ public sealed partial class RiskPolicyEngine
             return (RiskTier.Elevated, "This looks like a program file, not a web address.");
 
         return (RiskTier.Benign, $"Navigating browser to '{url}'.");
+    }
+
+    /// <summary>The path in "C:\…" or "file:///C:/…", or null when it is something else or on another computer.</summary>
+    public static string? LocalFile(string address)
+    {
+        var file = address.Trim(' ', '"');
+        if (file.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) file = Uri.TryCreate(file, UriKind.Absolute, out var uri) && !uri.IsUnc && uri.IsFile ? uri.LocalPath : "";
+        return file.Length > 3 && char.IsAsciiLetter(file[0]) && file[1] == ':' && file[2] is '\\' or '/' && !IsOnAnotherComputer(file) ? file : null;
     }
 
     /// <summary>A browser by its name. A file that only calls itself one ("Downloads\\brave.bat") is not.</summary>

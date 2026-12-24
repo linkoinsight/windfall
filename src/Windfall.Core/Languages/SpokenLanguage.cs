@@ -19,7 +19,7 @@ public static class SpokenLanguage
     // High-frequency function words and everyday request words per language, so free-form sentences (not only commands) are recognised too.
     private static readonly Dictionary<string, string[]> CoreWords = new(StringComparer.Ordinal)
     {
-        ["en"] = ["the", "and", "that", "this", "with", "from", "have", "what", "when", "where", "which", "would", "could", "should", "please", "send", "delete", "remove", "close", "save", "file", "email", "message", "window", "my", "your", "me", "you", "open", "show", "find", "write", "click", "press", "buy", "pay", "check", "there", "here", "into", "about"],
+        ["en"] = ["the", "is", "it", "how", "to", "of", "a", "an", "in", "on", "for", "can", "do", "i", "are", "not", "make", "go", "going", "and", "that", "this", "with", "from", "have", "what", "when", "where", "which", "would", "could", "should", "please", "send", "delete", "remove", "close", "save", "file", "email", "message", "window", "my", "your", "me", "you", "open", "show", "find", "write", "click", "press", "buy", "pay", "check", "there", "here", "into", "about"],
         ["sv"] = ["och", "att", "jag", "det", "är", "inte", "för", "på", "med", "till", "från", "kan", "ska", "vill", "skicka", "öppna", "stäng", "spara", "ta", "bort", "radera", "mejl", "mejlet", "fil", "filen", "fönster", "fönstret", "den", "här", "där", "vad", "var", "hur", "min", "mitt", "mina", "snälla", "köp", "betala", "skriv", "klicka", "tryck", "sök", "visa", "hitta", "ett", "som"],
         ["no"] = ["og", "jeg", "det", "er", "ikke", "for", "på", "med", "til", "fra", "kan", "skal", "vil", "åpne", "lukk", "lagre", "slett", "fjern", "send", "melding", "meldingen", "fil", "filen", "vindu", "vinduet", "dette", "hva", "hvor", "hvordan", "min", "mitt", "vær", "vennligst", "kjøp", "betal", "skriv", "klikk", "trykk", "søk", "vis", "finn", "meg", "deg", "gjøre", "bytt", "velg", "fane"],
         ["da"] = ["og", "jeg", "det", "er", "ikke", "for", "på", "med", "til", "fra", "af", "kan", "skal", "vil", "åbn", "luk", "gem", "slet", "fjern", "send", "besked", "beskeden", "fil", "filen", "vindue", "vinduet", "dette", "hvad", "hvor", "hvordan", "min", "mit", "venligst", "køb", "betal", "skriv", "klik", "tryk", "søg", "vis", "find", "mig", "dig", "gøre", "skift", "vælg", "efter", "også"],
@@ -65,7 +65,8 @@ public static class SpokenLanguage
     public static string FromCulture(CultureInfo? culture) => Normalize(culture?.TwoLetterISOLanguageName);
 
     /// <summary>Detects the spoken language from what the user said, falling back to <paramref name="fallback"/> when unclear.</summary>
-    public static string Detect(string? transcript, string? fallback = null)
+    /// <param name="likely">Those the user has in Windows. Another one takes more than a word or two that it has in common with them.</param>
+    public static string Detect(string? transcript, string? fallback = null, IEnumerable<string>? likely = null)
     {
         var keep = Normalize(fallback);
         if (string.IsNullOrWhiteSpace(transcript)) return keep;
@@ -104,8 +105,16 @@ public static class SpokenLanguage
         // Distinctive Latin letters that only occur in one or two languages.
         ScoreLetters(scores, transcript);
         ScoreTokens(scores, transcript, words, onlyCyrillic: false);
-        return PickBest(scores, keep, onlyCyrillic: false);
+        var best = PickBest(scores, keep, onlyCyrillic: false);
+        if (likely is null) return best;
+        var theirs = likely.Select(Normalize).Append(keep).Append("en").ToHashSet(StringComparer.Ordinal);
+        if (theirs.Contains(best)) return best;
+        var known = scores.Where(s => theirs.Contains(s.Key)).ToDictionary(StringComparer.Ordinal);
+        return scores[best] >= known.Values.DefaultIfEmpty(0).Max() + Clearly ? best : PickBest(known, keep, onlyCyrillic: false);
     }
+
+    // More than one word that no other language has.
+    private const int Clearly = 6;
 
     private static void ScoreLetters(Dictionary<string, int> scores, string transcript)
     {

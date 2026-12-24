@@ -12,6 +12,8 @@ using Xunit;
 
 namespace Windfall.Tests;
 
+// Two windows cannot be built by two threads at the same time.
+[Collection("Capsule")]
 public sealed class LocalizedQuestionsTests
 {
     private static readonly WindowInfo Mail = new(1, "Hello Anna - Outlook", "outlook", 10, new ScreenRect(0, 0, 800, 600), true, false, false, false);
@@ -111,6 +113,12 @@ public sealed class LocalizedQuestionsTests
     public void SpokenLanguage_KeepsPreviousLanguage_WhenWordsAreNeutralOrEmpty()
     {
         Assert.Equal("sv", SpokenLanguage.Detect("Spotify", "sv"));
+        // Words that Dutch has as well.
+        foreach (var said in new[] { "How is it going?", "Open Calculator", "Open Notepad and write three lines about winter", "What is on in Berlin", "Stop", "Print" })
+            Assert.Equal("en", SpokenLanguage.Detect(said, "en", ["en-US", "sv-SE"]));
+        Assert.Equal("sv", SpokenLanguage.Detect("Öppna Excel", "en", ["en-US", "sv-SE"]));
+        Assert.Equal("sv", SpokenLanguage.Detect("Ja tack", "sv", ["en-US", "sv-SE"]));
+        Assert.Equal("nl", SpokenLanguage.Detect("Kun je het bestand voor mij verwijderen alsjeblieft", "en", ["en-US", "sv-SE"]));
         Assert.Equal("de", SpokenLanguage.Detect("Excel 2026", "de"));
         Assert.Equal("fr", SpokenLanguage.Detect("   ", "fr"));
         Assert.Equal("pl", SpokenLanguage.Detect(null, "pl"));

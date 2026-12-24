@@ -117,6 +117,8 @@ public sealed class InterfaceTests
 }
 
 /// <summary>The capsule on a real screen. It never takes the keyboard, but it can be seen, so these run where nobody is working.</summary>
+// Two windows cannot be built by two threads at the same time.
+[Collection("Capsule")]
 public sealed partial class CapsuleOnRealWindowTests
 {
     private static Task OnScreen(Func<CapsuleWindow, Task> test)

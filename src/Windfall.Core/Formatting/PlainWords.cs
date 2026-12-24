@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Windfall.Core.Assistants;
 using Windfall.Core.Languages;
 using Windfall.Core.Models;
+using Windfall.Core.Safety;
 
 namespace Windfall.Core.Formatting;
 
@@ -156,7 +157,7 @@ public static partial class PlainWords
         {
             ActionKind.TypeText or ActionKind.SetValueOrType => QuestionWords.Format(pack.Ask.Type, Short(step.EffectiveText, 60), place),
             ActionKind.KeyCombo => QuestionWords.Format(pack.Ask.PressKeys, step.Keys?.Replace("+", " + ") ?? string.Empty, place),
-            ActionKind.OpenUrl => QuestionWords.Format(pack.Ask.Open, Short(step.EffectiveText.Replace("https://", "", StringComparison.OrdinalIgnoreCase), 60)),
+            ActionKind.OpenUrl => QuestionWords.Format(pack.Ask.Open, Short(RiskPolicyEngine.LocalFile(step.EffectiveText) is { } file ? $"“{Path.GetFileName(file)}”" : step.EffectiveText.Replace("https://", "", StringComparison.OrdinalIgnoreCase), 60)),
             ActionKind.LaunchApp or ActionKind.OpenOrFocusApp => QuestionWords.Format(pack.Ask.Open, Short(AppName(step, pack.ThisProgram), 80)),
             ActionKind.DoubleClickId or ActionKind.DoubleClickXy => name is null ? QuestionWords.Format(pack.Ask.DoubleClickHere, place) : QuestionWords.Format(pack.Ask.DoubleClick, Short(name, 50), place),
             ActionKind.RightClickId or ActionKind.RightClickXy => name is null ? QuestionWords.Format(pack.Ask.RightClickHere, place) : QuestionWords.Format(pack.Ask.RightClick, Short(name, 50), place),
