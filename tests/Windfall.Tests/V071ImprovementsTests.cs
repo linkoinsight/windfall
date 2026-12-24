@@ -83,6 +83,21 @@ public sealed class V071ImprovementsTests
         Assert.Equal("Delete removes whatever is selected.", withoutFocus.Reason);
     }
 
+    [Theory]
+    [InlineData("mspaint", "Namnlös - Paint", true)]
+    [InlineData("EXCEL", "Budget.xlsx  -  Excel", true)]
+    [InlineData("soffice.bin", "Untitled 1 — LibreOffice Calc", true)]
+    [InlineData("soffice.bin", "Customers — LibreOffice Base", false)]
+    [InlineData("EXCEL", "Spara som", false)]
+    [InlineData("chrome", "How to draw - Paint", false)]
+    [InlineData("explorer", "Pictures - Paint", false)]
+    public void DeleteKey_InADocument_IsNotAskedAbout_SinceUndoBringsItBack(string process, string title, bool goesOn)
+    {
+        var window = ExplorerWindow with { ProcessName = process, Title = title };
+        var decision = new RiskPolicyEngine().Evaluate(new ActionStep(ActionKind.KeyCombo, Keys: "Delete"), null, window, SafetyMode.TieredLive, new WindfallConfig(), new ActionContext(Focused: null));
+        Assert.Equal(goesOn, decision.AllowedWithoutConfirm);
+    }
+
     [Fact]
     public void WhatAssistantsAreTold_HoldsNoRecipesForSingleTasks()
     {

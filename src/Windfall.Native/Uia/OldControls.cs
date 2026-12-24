@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using Windfall.Core.Models;
 using Windfall.Native.Win32;
 
 namespace Windfall.Native.Uia;
@@ -22,6 +24,63 @@ internal static class OldControls
         var name = new System.Text.StringBuilder(32);
         return NativeMethods.RealGetWindowClass(window, name, name.Capacity) > 0 && name.ToString().Equals("Edit", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// The field of the older kind that has the keyboard, such as the one where a file is given a new name. Windows itself knows of it and whether it hides what is written, so its program
+    /// is not asked, which may be too busy to answer. Without this the user would be asked whether they are at a password box while they name a folder.
+    /// </summary>
+    /// <param name="thread">Whose window, or none for the one in front.</param>
+    public static UiElementNode? FieldInUse(uint thread = 0)
+    {
+        var typing = new NativeMethods.GUITHREADINFO { cbSize = Marshal.SizeOf<NativeMethods.GUITHREADINFO>() };
+        if (!NativeMethods.GetGUIThreadInfo(thread, ref typing) || typing.hwndFocus is not (var field and not 0) || KindOf(field) != "Edit") return null;
+        NativeMethods.GetWindowRect(field, out var at);
+        return new UiElementNode(0, "Edit", "", null, null, new ScreenRect(at.Left, at.Top, at.Right - at.Left, at.Bottom - at.Top), true, true, IsPassword: Has(field, HidesWhatIsWritten), false, 0, null);
+    }
+
+    /// <summary>What is written in a dialog of the older kind, by what Windows itself keeps of it. For when its program is too slow to tell.</summary>
+    /// <returns>Null when it is another kind of window, or has something in it that draws its own words: then there may be a question that nobody has read.</returns>
+    public static string? WordsIn(nint dialog)
+    {
+        if (!Islands.IsDialog(dialog)) return null;
+        var words = new List<string> { TextOf(dialog) };
+        var isAll = true;
+        NativeMethods.EnumChildWindows(dialog, (part, _) =>
+        {
+            if (!NativeMethods.IsWindowVisible(part)) return true;
+            var kind = KindOf(part);
+            if (kind is "Static" or "SysLink")
+            {
+                if (TextOf(part) is { Length: > 0 } text) words.Add(text);
+                // One that its program paints itself can say anything.
+                else if (kind == "Static" && (NativeMethods.GetWindowLong(part, NativeMethods.GWL_STYLE) & 0x1F) == PaintedByItsProgram) isAll = false;
+            }
+            else isAll = Silent.Contains(kind);
+            return isAll;
+        }, nint.Zero);
+        return isAll && words.Count > 1 ? string.Join(". ", words) : null;
+    }
+
+    // What lies in such a dialog and asks nothing: what is in them is the user's own, or stands on a button.
+    private static readonly HashSet<string> Silent = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "#32770", "Button", "Edit", "ComboBox", "ComboBoxEx32", "ComboLBox", "ListBox", "ScrollBar", "SysListView32", "SysHeader32", "SysTreeView32", "SysTabControl32", "msctls_trackbar32",
+        "msctls_updown32", "msctls_progress32", "tooltips_class32"
+    };
+
+    private static string TextOf(nint window)
+    {
+        var text = new System.Text.StringBuilder(1024);
+        return NativeMethods.InternalGetWindowText(window, text, text.Capacity) > 0 ? text.ToString().Replace("&", "", StringComparison.Ordinal).Trim() : "";
+    }
+
+    private static string KindOf(nint window)
+    {
+        var name = new System.Text.StringBuilder(64);
+        return NativeMethods.RealGetWindowClass(window, name, name.Capacity) > 0 ? name.ToString() : "";
+    }
+
+    private const int HidesWhatIsWritten = 0x0020, PaintedByItsProgram = 0x000D;
 
     internal readonly record struct Place(int From, int To, int At);
 

@@ -49,9 +49,17 @@ public sealed class RiskPolicyEngineTests
             Assert.False(For(program).AllowedWithoutConfirm);
             Assert.False(For(page + ".not-there.html").AllowedWithoutConfirm);
             Assert.False(For(@"file://another-computer/share/page.html").AllowedWithoutConfirm);
+            Assert.True(For(folder).AllowedWithoutConfirm);
+            Assert.True(For(new Uri(folder).AbsoluteUri).AllowedWithoutConfirm);
+            Assert.False(For(Path.Combine(folder, "not there")).AllowedWithoutConfirm);
+            var disguised = Directory.CreateDirectory(Path.Combine(folder, "Pictures.{21EC2020-3AEA-1069-A2DD-08002B30309D}")).FullName;
+            Assert.False(For(disguised).AllowedWithoutConfirm);
             Assert.True(For("shell:RecycleBinFolder").AllowedWithoutConfirm);
             Assert.True(For("shell:RecycleBinFolder", ActionKind.OpenOrFocusApp).AllowedWithoutConfirm);
-            Assert.False(For("shell:Startup").AllowedWithoutConfirm);
+            Assert.True(For("shell:Libraries").AllowedWithoutConfirm);
+            Assert.True(For("shell:Profile", ActionKind.OpenOrFocusApp).AllowedWithoutConfirm);
+            Assert.False(For("shell:::{ED7BA470-8E54-465E-825C-99712043E01C}").AllowedWithoutConfirm);
+            Assert.False(For(@"shell:Downloads\setup.exe").AllowedWithoutConfirm);
             // What nobody knows is started by somebody who is there, and not by a voice in the room.
             Assert.True(PlainWords.Ask(new ActionStep(ActionKind.LaunchApp, AppOrTitle: program), null, null, For(program, ActionKind.LaunchApp)).IsSerious);
             Assert.False(For(@"C:\Windows\System32\cmd.exe").AllowedWithoutConfirm);

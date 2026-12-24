@@ -277,6 +277,10 @@ public static class NativeMethods
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int GetClassName(nint hWnd, StringBuilder lpClassName, int nMaxCount);
 
+    /// <summary>What Windows itself keeps as the text of a window or an old-style control. Its program is not asked, so a slow one does not matter.</summary>
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int InternalGetWindowText(nint hWnd, StringBuilder lpString, int nMaxCount);
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "RealGetWindowClassW")]
     public static extern int RealGetWindowClass(nint hWnd, StringBuilder ptszClassNameWindow, int cchClassNameWindowMax);
 

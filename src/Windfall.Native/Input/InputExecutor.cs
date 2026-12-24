@@ -661,7 +661,7 @@ public sealed partial class InputExecutor
                 WindowEnumerator.GetWindowInfo(told.TopWindow, config) is { IsPrivacyExcluded: false } its && IsOwnWindow?.Invoke(its) != true &&
                 LiveElementReader.CalledAt(told.TopWindow, seen, x, y) is { } meant)
             {
-                var next = WithQuestion(new ActionContext(), told.Node, told.Handle);
+                var next = WithQuestion(new ActionContext(), told.Node, told.Handle, told.TopWindow);
                 (behind, under) = (new AlsoThere(told.Node, next.NearbyText, next.NearbyUnknown), meant);
             }
 
@@ -673,12 +673,12 @@ public sealed partial class InputExecutor
                 // A window that is not to be touched at all is turned down for that further on.
                 return string.IsNullOrWhiteSpace(step.TargetName) && from is not ({ IsPrivacyExcluded: true } or { IsElevated: true }) && (from is null || IsOwnWindow?.Invoke(from) != true)
                     ? Target.Refuse("name_needed", $"Nothing clicked: the program does not say what is at ({x},{y}). Look at a picture (desktop_screenshot) and send the step again with targetName set to what it shows there: the words on the button, or what it is, such as \"empty area\".", window: from)
-                    : new Target(null, from, new ActionContext(NearbyUnknown: true));
+                    : new Target(null, from, OldControls.WordsIn(top) is { } kept ? new ActionContext(NearbyText: kept) : new ActionContext(NearbyUnknown: true));
             if (step.Kind != ActionKind.Drag || step.ToX is not int dx || step.ToY is not int dy)
             {
                 // An "OK" that is only drawn answers a question too.
                 var node = under?.Node is { } drawn && !LiveElementReader.IsPressable(drawn.ControlType) && RiskLexicon.IsPlainYes(step.TargetName ?? "") ? drawn with { Name = step.TargetName! } : under?.Node;
-                return new Target(under?.Node, from, WithQuestion(new ActionContext(AlsoThere: behind), node, under?.Handle));
+                return new Target(under?.Node, from, WithQuestion(new ActionContext(AlsoThere: behind), node, under?.Handle, top));
             }
 
             // Where something is dropped is held to the same rules as where it was taken.
@@ -730,7 +730,9 @@ public sealed partial class InputExecutor
         if (step.Kind is ActionKind.TypeText or ActionKind.SetValueOrType && step.EffectiveText.Trim().Length > 1 && focused is { Node: { ControlType: "Button" } button } &&
             fg is not { IsPrivacyExcluded: true } && Islands.IsDialog(focused.TopWindow) && !RunBox.Is(focused.TopWindow))
             return Target.Refuse("not_a_text_field", $"Nothing typed: the cursor is on the button '{Label(button)}' in a message, where letters can press buttons. Answer it, or click the field that is meant.", button, fg);
-        var context = new ActionContext(focused?.Node, FocusUnknown: focused is null);
+        // A field of the older kind, such as a file being given a new name, is known to Windows also when its program has no time to answer.
+        var known = focused?.Node ?? OldControls.FieldInUse();
+        var context = new ActionContext(known, FocusUnknown: known is null);
         if (step.Kind == ActionKind.KeyCombo &&
             focused is not null &&
             fg is not { IsPrivacyExcluded: true } &&
@@ -745,7 +747,7 @@ public sealed partial class InputExecutor
                     context = context with { SelectedNames = selectedNames, SelectedCount = selectedCount };
             }
         }
-        return new Target(null, fg, WithQuestion(context, focused?.Node, focused?.Handle));
+        return new Target(null, fg, WithQuestion(context, focused?.Node, focused?.Handle, focused?.TopWindow ?? nint.Zero));
     }
 
     /// <summary>The desktop or the taskbar has the keyboard, and no icon there is being given a name.</summary>
@@ -914,15 +916,17 @@ public sealed partial class InputExecutor
     {
         var handle = _registry.GetHandle(id);
         var current = window is null ? null : WindowEnumerator.GetWindowInfo(new nint(window.Handle), config) ?? window;
-        return new Target(node, current, WithQuestion(new ActionContext(), node, handle));
+        return new Target(node, current, WithQuestion(new ActionContext(), node, handle, new nint(current?.Handle ?? 0)));
     }
 
     // Only "OK", "Yes" and "Approve" need the question next to them; reading it costs time.
-    private static ActionContext WithQuestion(ActionContext context, UiElementNode? node, AutomationElement? handle)
+    private static ActionContext WithQuestion(ActionContext context, UiElementNode? node, AutomationElement? handle, nint top)
     {
         if (node is null || handle is null || !(RiskLexicon.IsPlainYes(node.Name) || RiskLexicon.IsApproval(node.Name)))
             return context;
         var text = LiveElementReader.NearbyText(handle, out var inTime);
+        // A slow program is no reason to ask the user about "OK" in what lies open and plain to read.
+        if (!inTime && OldControls.WordsIn(top) is { } kept) (text, inTime) = (kept, true);
         return context with { NearbyText = text, NearbyUnknown = !inTime };
     }
 
@@ -2336,15 +2340,17 @@ public sealed partial class InputExecutor
 
         // The last look before anything is typed: whatever has the keyboard now is what gets the text.
         var field = LiveElementReader.Focused();
-        if (field is null && !target.Context.FocusUnknown)
+        var known = field?.Node ?? OldControls.FieldInUse();
+        if (known is null && !target.Context.FocusUnknown)
         {
             await Task.Delay(120, ct);
             field = LiveElementReader.Focused();
-            if (field is null)
+            known = field?.Node ?? OldControls.FieldInUse();
+            if (known is null)
                 return new ActionStepOutcome(index, step.Kind, false, false, false, "focus_unknown", "Nothing typed: the program stopped saying where the cursor is.", targetEl?.Bounds);
         }
-        if (field is not null && RiskPolicyEngine.IsPasswordTarget(field.Node))
-            return new ActionStepOutcome(index, step.Kind, false, false, true, "hard_blocked", "Nothing typed: the cursor is in a password or secret field. Fill it in yourself.", field.Node.Bounds);
+        if (known is not null && RiskPolicyEngine.IsPasswordTarget(known))
+            return new ActionStepOutcome(index, step.Kind, false, false, true, "hard_blocked", "Nothing typed: the cursor is in a password or secret field. Fill it in yourself.", known.Bounds);
         if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
 
         if (step.ClearFirst)

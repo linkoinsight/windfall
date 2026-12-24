@@ -80,6 +80,14 @@ public sealed partial class RiskPolicyEngine
     // The message box in a code editor belongs to an assistant as well. Its terminal is recognised separately.
     private static readonly HashSet<string> EditorProcesses = new(StringComparer.OrdinalIgnoreCase) { "code", "code - insiders", "vscodium" };
 
+    // What is taken away in a document comes back with Ctrl+Z. The title tells the document from a box such as "Save as", where Delete takes away a file.
+    private static bool IsDocument(WindowInfo? window) => window is not null && DocumentProcesses.Contains(window.ProcessName) && DocumentTitle().IsMatch(window.Title);
+
+    private static readonly HashSet<string> DocumentProcesses = new(StringComparer.OrdinalIgnoreCase) { "mspaint", "winword", "excel", "powerpnt", "soffice", "soffice.bin" };
+
+    [GeneratedRegex(@"(-\s+(Paint|Word|Excel|PowerPoint)|LibreOffice (Writer|Calc|Impress|Draw))$", RegexOptions.CultureInvariant)]
+    private static partial Regex DocumentTitle();
+
     private static readonly Regex MessageField = RiskLexicon.Words([
         "messages?", "compose", "reply", "comments?", "chat", "meddelande", "meddelanden", "svara", "svar", "kommentar", "kommentera", "chatt", "inlägg",
         "melding", "besked", "viesti", "nachricht", "antwort", "antworten", "répondre", "commentaire", "mensaje", "responder", "comentario", "messaggio", "rispondi",
@@ -106,13 +114,8 @@ public sealed partial class RiskPolicyEngine
 
     private static readonly HashSet<string> TextControls = new(StringComparer.OrdinalIgnoreCase) { "Edit", "Document", "ComboBox", "Spinner" };
 
-    private static readonly HashSet<string> OwnFolders = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "shell:Downloads", "shell:Personal", "shell:My Pictures", "shell:My Music", "shell:My Video", "shell:Desktop", "shell:RecycleBinFolder", "shell:MyComputerFolder"
-    };
-
-    /// <summary>Documents, Pictures, the Recycle Bin and the others that everybody has, by what Windows calls them.</summary>
-    public static bool IsOwnFolder(string? address) => address is not null && OwnFolders.Contains(address.Trim());
+    /// <summary>Documents, Pictures, the Recycle Bin and the others that everybody has, by what Windows calls them. "shell:" with nothing but a name after it is always a folder, and it is only shown.</summary>
+    public static bool IsOwnFolder(string? address) => address is not null && address.TrimStart().StartsWith("shell:", StringComparison.OrdinalIgnoreCase) && WindowsFolder().IsMatch(address.Trim());
 
     private static readonly string[] KnownBrowsers = ["chrome", "msedge", "edge", "firefox", "brave", "opera", "vivaldi", "arc"];
 
@@ -135,6 +138,9 @@ public sealed partial class RiskPolicyEngine
 
     /// <summary>Whether that is a file on this computer to read, look at or listen to, and not one that does something.</summary>
     public static bool IsToLookAt(string file) => Shown.Contains(ExtensionOf(file)) && File.Exists(file) && !IsOnNetworkDrive(file);
+
+    // Windows takes a folder with an identity in its name for something else than a folder.
+    private static bool IsFolder(string path) => !path.Contains('{') && Directory.Exists(path) && !IsOnNetworkDrive(path);
 
     // A letter can stand for a folder on another computer.
     private static bool IsOnNetworkDrive(string file) => new DriveInfo(file[..1]).DriveType == DriveType.Network;
@@ -577,7 +583,7 @@ public sealed partial class RiskPolicyEngine
 
         switch (norm)
         {
-            case "delete" when !inTextField:
+            case "delete" when !inTextField && !IsDocument(window):
             case "ctrl+d" when process.Equals("explorer", StringComparison.OrdinalIgnoreCase) && !inTextField:
                 var selected = FormatSelectedForDelete(focused, context.SelectedNames, context.SelectedCount);
                 return (RiskTier.Destructive, selected is null
@@ -693,8 +699,8 @@ public sealed partial class RiskPolicyEngine
         var isMail = url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase);
         var hasScheme = url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 
-        if (LocalFile(url) is { } file && IsToLookAt(file))
-            return (RiskTier.Benign, "Shows a file on this computer.");
+        if (LocalFile(url) is { } file && (IsToLookAt(file) || IsFolder(file)))
+            return (RiskTier.Benign, "Shows a file or a folder on this computer.");
 
         // Only what is certain to reach the browser counts. Windows would start "powershell" or "setup.exe", and hand "search-ms:" to another program.
         if (!isMail && !hasScheme && !WebHost.IsMatch(url))
