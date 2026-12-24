@@ -186,8 +186,8 @@ public sealed partial class AssistantTests
         Assert.DoesNotContain(WindfallTools.Job, Tools("Work"));
         Assert.DoesNotContain(WindfallTools.Job, Tools(null));
         Assert.Contains("desktop_act_batch", Tools("Work"));
-        Assert.DoesNotContain("desktop_session_control", Tools("Work"));
-        Assert.Contains("desktop_session_control", Tools(null));
+        Assert.DoesNotContain("desktop_show_card", Tools("Work"));
+        Assert.Contains("desktop_show_card", Tools(null));
     }
 
     // ---- The screen ----------------------------------------------------------------------------------------------

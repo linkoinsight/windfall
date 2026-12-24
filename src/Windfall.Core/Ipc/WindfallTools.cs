@@ -16,8 +16,11 @@ public static class WindfallTools
     /// <summary>Tells the program with the tools what the assistant that started it is for (<see cref="Assistants.AssistantRole"/>). Without it, it is an app that Windfall did not start.</summary>
     public const string RoleVariable = "WINDFALL_ROLE";
 
+    /// <summary>Whether that is about being seen in recordings, and then whether Windfall is to be.</summary>
+    public static bool? Recording(string? action) => action switch { "show_in_recordings" => true, "hide_in_recordings" => false, _ => null };
+
     // About the talk with the user, which goes on somewhere else than in the background.
-    private static readonly HashSet<string> OnlyInTalk = ["desktop_session_control", "desktop_show_card", "desktop_speak", "desktop_macro_save_last"];
+    private static readonly HashSet<string> OnlyInTalk = ["desktop_show_card", "desktop_speak", "desktop_macro_save_last"];
 
     /// <summary>Whether an assistant with that role has any use for the tool.</summary>
     public static bool IsFor(string tool, string? role) => role switch

@@ -1439,6 +1439,13 @@ public partial class App : Application, ISettingsHost
                     return new IpcResponse(req.Id, true, new JsonObject { ["voiceSessionActive"] = _voice.IsSessionActive });
                 }
 
+                case IpcMethods.SessionControl when WindfallTools.Recording(req.Params?["action"]?.ToString()) is { } isSeen:
+                    await Dispatcher.InvokeAsync(() => Look.IsInRecordings = isSeen);
+                    return new IpcResponse(req.Id, true, new JsonObject { ["seenInRecordings"] = isSeen });
+
+                case IpcMethods.SessionControl when req.Role == nameof(AssistantRole.Work):
+                    return new IpcResponse(req.Id, false, null, "Only the assistant that talks with the user can do that.");
+
                 case IpcMethods.SessionControl:
                     return await RunSessionControlAsync(
                         req.Id,

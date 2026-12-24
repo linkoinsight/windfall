@@ -135,7 +135,7 @@ public partial class App
     {
         _screen.Release();
         _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "job_ended", _safetyMode.ToString(), "", "", job.Title, job.State == JobState.Done, $"{(job.Ended - job.Begun)?.TotalMinutes:F0} min"));
-        _ = Dispatcher.BeginInvoke(RefreshTray);
+        _ = Dispatcher.BeginInvoke(() => { RefreshTray(); Look.IsInRecordings = false; });
         // It is told when there is somebody to read it, and not in the middle of something else.
         while (!IsSomeoneHere || _assistant.IsBusy || _visualState is AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode) await Task.Delay(500);
         if (_jobs.Latest is not { IsWorking: false } last || last.Begun != job.Begun) return;

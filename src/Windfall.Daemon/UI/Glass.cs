@@ -17,7 +17,7 @@ internal static class Glass
     private const int Coarse = 12;
 
     /// <summary>False when the user has turned transparency off, and when Windfall is being filmed: then it can see itself, and the picture would feed on itself.</summary>
-    public static bool IsOn => !SystemParameters.HighContrast && Environment.GetEnvironmentVariable("WINDFALL_IN_RECORDINGS") != "1" &&
+    public static bool IsOn => !SystemParameters.HighContrast && !Look.IsInRecordings &&
         Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 1) is not 0;
 
     /// <summary>Where the pictures come from. Replaced by the program that takes pictures of the capsule itself.</summary>
