@@ -13,7 +13,7 @@ namespace Windfall.Core.Assistants;
 /// <param name="Maker">Who makes it. It is fetched from them, on their terms, and they are the ones it signs in to.</param>
 /// <param name="Package">What Windows calls it when it fetches programs (winget).</param>
 /// <param name="SignIn">What it is told to sign somebody in. Nothing, for one that does so when it is opened.</param>
-/// <param name="IsSignedIn">What it is asked to find out whether somebody is: it ends with 0 then. Null for one that does not tell.</param>
+/// <param name="IsSignedIn">What it is asked to find out whether somebody is: it ends with 0 then, and with 1 when nobody is. Null for one that does not tell.</param>
 public sealed record Connectable(string Id, string Name, string Program, string Maker, string Package, string Command, string[] SignIn, string[]? IsSignedIn = null);
 
 /// <summary>
@@ -85,7 +85,7 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
 
     /// <summary>Whether somebody is signed in to it, or null when it does not tell.</summary>
     public async Task<bool?> IsSignedInAsync(Connectable what, CancellationToken ct) =>
-        what.IsSignedIn is { } ask && _find(what.Command) is { } program ? (await _run(program, ask, ct)).Code == 0 : null;
+        what.IsSignedIn is { } ask && _find(what.Command) is { } program && (await _run(program, ask, ct)).Code is var code and (0 or 1) ? code == 0 : null;
 
     /// <summary>Opens the assistant's own window to sign in, and waits until it is closed.</summary>
     public Task SignInAsync(Connectable what, CancellationToken ct) => _find(what.Command) is { } program ? _show(program, what.SignIn, ct) : Task.CompletedTask;

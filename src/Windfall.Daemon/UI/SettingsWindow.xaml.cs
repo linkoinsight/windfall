@@ -159,10 +159,10 @@ public partial class SettingsWindow : Window
         var found = _host.Assistants;
         var isOwn = !string.IsNullOrWhiteSpace(config.AssistantCommand);
         var coming = _host.Connecting?.What.Id;
-        // One that has been taken off the computer is shown as what it is, so that another can be chosen.
+        // One that has been taken off the computer, or that nobody is signed in to, is shown as what it is, so that another can be chosen.
         var gone = coming is null && config.Assistant is { Length: > 0 } chosen && found.All(a => !a.Id.Equals(chosen, StringComparison.OrdinalIgnoreCase)) ? chosen : null;
         _assistants = isOwn ? [(null, "My own", null)]
-            : [.. gone is null ? [] : new[] { ((string?)gone, $"{AssistantCatalog.NameOf(gone)} (not found)", (Connectable?)null) },
+            : [.. gone is null ? [] : new[] { ((string?)gone, $"{AssistantCatalog.NameOf(gone)} ({(config.NotSignedIn.Contains(gone, StringComparer.OrdinalIgnoreCase) ? "not signed in" : "not found")})", (Connectable?)null) },
                 .. found.Count == 0 && gone is null ? new[] { ((string?)null, "Choose yours", (Connectable?)null) } : [],
                 .. found.Select(a => ((string?)a.Id, a.Name, (Connectable?)null)), .. Connector.Besides(found).Select(c => ((string?)c.Id, c.Id == coming ? c.Name : $"Connect {c.Name}…", (Connectable?)c))];
         var ready = _ready;

@@ -90,7 +90,7 @@ public static partial class LocalIntentRouter
     private static string InEnglish(string said) => NormalizeConversationalIntent(SpokenCommands.ToEnglish(NormalizeConversationalIntent(said)) ?? said);
 
     /// <summary>Whether something on the screen is to be pressed that goes by a name, and nothing more.</summary>
-    public static bool IsPress(string said) => ClickControlRegex().Match(InEnglish(said)) is { Success: true } press && !LooksComplexQuery(press.Groups["label"].Value);
+    public static bool IsPress(string said) => !SpokenCommands.AsksForBackground(said) && ClickControlRegex().Match(InEnglish(said)) is { Success: true } press && !LooksComplexQuery(press.Groups["label"].Value);
 
     public static LocalFastPathMatch? TryMatch(
         string rawTranscript,

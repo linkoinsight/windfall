@@ -427,8 +427,16 @@ public partial class App : Application, ISettingsHost
     /// <summary>Somebody can have signed in outside Windfall, or while it was closed.</summary>
     private async Task LookForSignInsAsync()
     {
-        foreach (var what in Connector.All.Where(c => _config.NotSignedIn.Contains(c.Id)))
-            if (await _connector.IsSignedInAsync(what, _halt.Token) == true) KeepSignIn(what.Id, true);
+        try
+        {
+            foreach (var what in Connector.All.Where(c => _config.NotSignedIn.Contains(c.Id)))
+            {
+                if (await _connector.IsSignedInAsync(what, _halt.Token) != true) continue;
+                KeepSignIn(what.Id, true);
+                _ = Dispatcher.BeginInvoke(() => { if (_connecting is null) _settings?.TellConnected(null); });
+            }
+        }
+        catch (OperationCanceledException) { }
     }
 
     private void KeepSignIn(string id, bool isSignedIn)
@@ -701,6 +709,7 @@ public partial class App : Application, ISettingsHost
             var readClock = Stopwatch.StartNew();
             world = world with { ActiveUiTree = await _inspector.InspectWithPageAsync(front.Handle, _config, maxDepth: 20, maxElements: 220, includeNonInteractiveText: false) };
             worldRead += readClock.Elapsed;
+            if (_inputGuard.IsEmergencyStopped) return;
             known = LocalIntentRouter.TryMatch(evt.Transcript, world.VisibleWindows, world.ActiveUiTree, _memory, _apps.Current);
         }
         if (known is not null &&
@@ -1429,6 +1438,7 @@ public partial class App : Application, ISettingsHost
             _settings = new SettingsWindow(this);
             _settings.Closed += (_, _) => _settings = null;
             _settings.Show();
+            _ = Task.Run(LookForSignInsAsync);
         }
         _settings.Activate();
     }

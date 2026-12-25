@@ -109,6 +109,11 @@ public sealed class ConnectorTests : IDisposable
         Assert.False(await connector.IsSignedInAsync(Known("claude"), default));
         // This one does not tell.
         Assert.Null(await connector.IsSignedInAsync(Known("antigravity"), default));
+        // Nor does one that Windows could not start, or that does not know what it is asked.
+        Assert.Null(await Here(_ => (-1, "Access is denied.")).IsSignedInAsync(Known("claude"), default));
+        Assert.Null(await Here(_ => (2, "error: unrecognized subcommand 'status'")).IsSignedInAsync(Known("claude"), default));
+        _ran.Clear();
+        Assert.False(await connector.IsSignedInAsync(Known("claude"), default));
         await connector.SignInAsync(Known("claude"), default);
         await connector.SignInAsync(Known("antigravity"), default);
         Assert.Equal(["claude auth status", "[claude auth login]", "[agy ]"], _ran);
