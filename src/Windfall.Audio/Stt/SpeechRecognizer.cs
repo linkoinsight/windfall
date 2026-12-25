@@ -207,6 +207,7 @@ public sealed class TwoLanguagesRecognizer : ISpeechRecognizer
     private readonly IDisposable? _owned;
     private readonly Func<ISpeechRecognizer> _open;
     private readonly Func<WakePhrase> _wakePhrase;
+    private readonly Func<string, bool> _isName;
     private readonly Timer _rest;
     private readonly Lock _gate = new();
     private Task<ISpeechRecognizer>? _other;
@@ -215,12 +216,13 @@ public sealed class TwoLanguagesRecognizer : ISpeechRecognizer
     private bool _wasEnglish, _disposed;
     private (string Text, int At) _shown = (string.Empty, 0);
 
-    public TwoLanguagesRecognizer(ParakeetRecognizer english, Func<ISpeechRecognizer> open, Func<WakePhrase> wakePhrase) : this(english.Hear, open, wakePhrase) => _owned = english;
+    public TwoLanguagesRecognizer(ParakeetRecognizer english, Func<ISpeechRecognizer> open, Func<WakePhrase> wakePhrase, Func<string, bool>? isName = null) : this(english.Hear, open, wakePhrase, isName) => _owned = english;
 
     /// <param name="open">Opens the one for the other language, when it is needed.</param>
-    internal TwoLanguagesRecognizer(Func<float[], HeardWords> english, Func<ISpeechRecognizer> open, Func<WakePhrase> wakePhrase)
+    /// <param name="isName">Whether that is what the user calls something they have saved.</param>
+    internal TwoLanguagesRecognizer(Func<float[], HeardWords> english, Func<ISpeechRecognizer> open, Func<WakePhrase> wakePhrase, Func<string, bool>? isName = null)
     {
-        (_english, _open, _wakePhrase) = (english, open, wakePhrase);
+        (_english, _open, _wakePhrase, _isName) = (english, open, wakePhrase, isName ?? (_ => false));
         _rest = new Timer(_ => LetGo());
     }
 
@@ -237,8 +239,10 @@ public sealed class TwoLanguagesRecognizer : ISpeechRecognizer
         // Stopping is not to wait for a second opinion.
         var isEnglish = said.Length == 0 || VoiceSessionController.IsLocalStopWord(text) || IsEnglish(said, heard.SurenessOf(said), _wasEnglish);
         if (what == HeardFor.Use) _wasEnglish = isEnglish;
+        // A name of two words can be either, however clearly it is said. Heard letter for letter, it is no chance.
+        isEnglish = isEnglish || _isName(said);
         // What it makes of another language is nothing to show.
-        else if (!isEnglish && IsNothingNewToShow(samples.Length)) return _shown.Text;
+        if (what == HeardFor.Show && !isEnglish && IsNothingNewToShow(samples.Length)) return _shown.Text;
         if (!isEnglish && ByOther(samples) is { } other) text = WithWakePhrase(text, other);
         _shown = (text, samples.Length);
         return text;

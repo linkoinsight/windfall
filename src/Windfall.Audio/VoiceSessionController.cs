@@ -141,6 +141,9 @@ public sealed class VoiceSessionController : IDisposable
     /// <summary>One that is being fetched to take its place.</summary>
     public Func<SpeechModel?> ComingModel { get; init; } = () => null;
 
+    /// <summary>Whether that is what the user calls something they have saved, such as a routine.</summary>
+    public Func<string, bool> IsName { get; init; } = _ => false;
+
     public void SetWakePhrase(WakePhrase phrase) => _wakePhrase = phrase;
 
     /// <summary>Another speech model has been chosen. The one in use goes on hearing until the new one has been fetched, and also when it could not be.</summary>
@@ -462,7 +465,7 @@ public sealed class VoiceSessionController : IDisposable
     {
         var model = _loaded ??= Model();
         if (!model.IsHere) await model.FetchAsync(progress, ct);
-        var recognizer = await Task.Run(() => model.Open(() => _wakePhrase), ct);
+        var recognizer = await Task.Run(() => model.Open(() => _wakePhrase, IsName), ct);
         // Only the first time after a start: whoever has just chosen another one may still change their mind.
         if (!_hasTidied && model == Model())
         {

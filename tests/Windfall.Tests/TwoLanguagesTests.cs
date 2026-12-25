@@ -70,6 +70,21 @@ public sealed class TwoLanguagesTests
         Assert.Equal("Sure.", both.Recognize(Seconds(1), HeardFor.Use));
     }
 
+    /// <summary>"Family menu" was heard as "Family menyer", and then the routine of that name was not found.</summary>
+    [Fact]
+    public void WhatTheUserCallsSomething_IsHeardAsThat()
+    {
+        HeardWords english = Heard("Hey Windfall, family menu.", -0.3);
+        var other = new Other(_ => "Family menyer.");
+        using var both = new TwoLanguagesRecognizer(_ => english, () => other, () => new WakePhrase("Hey Windfall"), said => said.Trim('.').Equals("family menu", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("Hey Windfall, family menu.", both.Recognize(Seconds(2), HeardFor.Show));
+        Assert.Equal("Hey Windfall, family menu.", both.Recognize(Seconds(2), HeardFor.Use));
+        Assert.Equal(0, other.Times);
+        // It says nothing about the language of what comes next.
+        english = Heard("Sure.", -0.18);
+        Assert.Equal("Family menyer.", both.Recognize(Seconds(1), HeardFor.Use));
+    }
+
     [Fact]
     public void TalkInTheRoom_NeverWakesTheOtherOne()
     {

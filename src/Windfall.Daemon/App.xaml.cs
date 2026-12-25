@@ -190,6 +190,7 @@ public partial class App : Application, ISettingsHost
         {
             Model = () => SpeechModel.For(_config.SpeechLanguages, UserLanguages.InWindows),
             ComingModel = () => SpeechModel.Better(_config.SpeechLanguages, UserLanguages.InWindows),
+            IsName = said => (_macros.MatchVoiceTrigger(said) ?? _macros.MatchStarted(said)) is not null,
             EndAfterSilence = TimeSpan.FromSeconds(_config.EndSessionAfterSeconds),
             IsBusy = () => _visualState is AgentVisualState.Thinking or AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode,
             HasAsked = () => _hasAsked,

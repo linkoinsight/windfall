@@ -120,9 +120,10 @@ public sealed class SpeechModel
 
     /// <summary>Makes it ready to hear with.</summary>
     /// <param name="wakePhrase">The words that wake Windfall, asked for each time.</param>
-    public ISpeechRecognizer Open(Func<WakePhrase> wakePhrase) => _beside is null
+    /// <param name="isName">Whether that is what the user calls something they have saved.</param>
+    public ISpeechRecognizer Open(Func<WakePhrase> wakePhrase, Func<string, bool>? isName = null) => _beside is null
         ? new ParakeetRecognizer(Folder)
-        : new TwoLanguagesRecognizer(new ParakeetRecognizer(_beside.Folder), () => new WhisperRecognizer(Folder, "kb-whisper-small", "sv"), wakePhrase);
+        : new TwoLanguagesRecognizer(new ParakeetRecognizer(_beside.Folder), () => new WhisperRecognizer(Folder, "kb-whisper-small", "sv"), wakePhrase, isName);
 
     /// <param name="progress">How much has been fetched, from 0 to 1.</param>
     public async Task FetchAsync(IProgress<double>? progress, CancellationToken ct)
