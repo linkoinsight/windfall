@@ -249,11 +249,23 @@ public partial class App : Application, ISettingsHost
         }
         _ = Task.Run(Program.LetAppsFollowAsync);
         _ = Task.Run(LookForSignInsAsync);
-        if (!_voiceWaits && string.IsNullOrWhiteSpace(_config.AssistantCommand)) _ = Task.Run(() => AssistantCatalog.Choose(_config.Assistant, null) is null ? _connector.CompleteAsync(_config.Assistant, CancellationToken.None) : Task.CompletedTask);
+        if (!_voiceWaits && string.IsNullOrWhiteSpace(_config.AssistantCommand)) _ = Task.Run(CompleteAsync);
         // The first time takes longer than the others, and somebody will be waiting then.
         _ = Task.Run(() => Glass.IsOn ? Glass.Source(new Int32Rect(0, 0, 48, 48)) : null);
 
         _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "daemon_started", _safetyMode.ToString(), "", "Windfall.Daemon", "Windfall is ready", true));
+    }
+
+    private async Task CompleteAsync()
+    {
+        if (AssistantCatalog.Choose(_config.Assistant, null) is not { } its)
+        {
+            await _connector.CompleteAsync(_config.Assistant, CancellationToken.None);
+            return;
+        }
+        // It works without this, and Windows has enough to do when it has just been started.
+        await Task.Delay(TimeSpan.FromMinutes(1));
+        await _connector.KeepAtHandAsync(its.Id, CancellationToken.None);
     }
 
     private Shortcut TalkKeys => Shortcut.Parse(_config.Hotkey) ?? Shortcut.Default;

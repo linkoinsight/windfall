@@ -24,7 +24,9 @@ public sealed class ConnectorTests : IDisposable
         {
             var line = $"{Path.GetFileNameWithoutExtension(file)} {string.Join(' ', arguments)}";
             _ran.Add(line);
-            return Task.FromResult(comes?.Invoke(line) ?? (0, ""));
+            var came = comes?.Invoke(line) ?? (0, "");
+            if (line.StartsWith("npm install") && came.Item1 == 0) LayDown(arguments[2], arguments[^1]);
+            return Task.FromResult(came);
         },
         fetchNode: (progress, _) =>
         {
@@ -37,7 +39,20 @@ public sealed class ConnectorTests : IDisposable
         {
             _ran.Add($"[{Path.GetFileNameWithoutExtension(file)} {string.Join(' ', arguments)}]");
             return Task.CompletedTask;
-        });
+        },
+        adapters: Adapters);
+
+    private string Adapters => Path.Combine(_folder, "adapters");
+
+    // As npm does it.
+    private static string LayDown(string folder, string adapter, string? version = null)
+    {
+        var at = adapter.LastIndexOf('@');
+        var package = Directory.CreateDirectory(Path.Combine(folder, "node_modules", adapter[..at], "dist")).Parent!.FullName;
+        File.WriteAllText(Path.Combine(package, "package.json"), $$"""{"version":"{{version ?? adapter[(at + 1)..]}}","bin":{"its-name":"dist/index.js"} }""");
+        File.WriteAllText(Path.Combine(package, "dist", "index.js"), "");
+        return Path.Combine(package, "dist", "index.js");
+    }
 
     [Fact]
     public async Task WhatIsMissing_IsFetched_InTheOrderItIsNeeded()
@@ -58,7 +73,72 @@ public sealed class ConnectorTests : IDisposable
     {
         _here.UnionWith(["codex", "npx"]);
         await Here(node: () => Assert.Fail("Node is there")).GetAsync(Known("codex"), _told.Add, default);
-        Assert.StartsWith("npx -y --package=@agentclientprotocol/codex-acp@", Assert.Single(_ran));
+        Assert.Matches("^npm install --prefix .+ @agentclientprotocol/codex-acp@[0-9.]+$", Assert.Single(_ran));
+        // This adapter runs the copy it brings along.
+        Assert.DoesNotContain("--omit", _ran[0]);
+        await Here().GetAsync(Known("codex"), _told.Add, default);
+        await Here().KeepAtHandAsync("codex", default);
+        await Here().KeepAtHandAsync("antigravity", default);
+        Assert.Single(_ran);
+    }
+
+    [Fact]
+    public async Task AnAdapter_IsKeptWhole_AndOnlyTheNewest()
+    {
+        const string adapter = "@agentclientprotocol/claude-agent-acp@0.119.2";
+        var asked = new List<string>();
+        Func<IReadOnlyList<string>, Task<int>> Npm(int code, string? version = null, bool isEmpty = false) => arguments =>
+        {
+            asked.Add(string.Join(' ', arguments));
+            if (!isEmpty) LayDown(arguments[2], arguments[^1], version);
+            return Task.FromResult(code);
+        };
+        string[] Kept() => [.. Directory.EnumerateDirectories(Adapters).Select(f => Path.GetFileName(f)!).Order()];
+        foreach (var other in new[] { "claude-agent-acp@0.118.0", "codex-acp@2.16.1", "claude-agent-acp@0.119.2.new" }) Directory.CreateDirectory(Path.Combine(Adapters, other, "node_modules"));
+
+        // There was no connection, and nothing is taken for the whole.
+        Assert.False(await AdapterAtHand.FetchAsync(Adapters, adapter, true, Npm(1)));
+        Assert.Null(AdapterAtHand.Script(Adapters, adapter));
+        Assert.Equal(["claude-agent-acp@0.118.0", "codex-acp@2.16.1"], Kept());
+        // Something came, and it is not what was asked for.
+        Assert.Null(await AdapterAtHand.FetchAsync(Adapters, adapter, true, Npm(0, version: "0.119.3")));
+        Assert.Null(await AdapterAtHand.FetchAsync(Adapters, adapter, true, Npm(0, isEmpty: true)));
+
+        asked.Clear();
+        Assert.True(await AdapterAtHand.FetchAsync(Adapters, adapter, true, Npm(0)));
+        Assert.True(await AdapterAtHand.FetchAsync(Adapters, adapter, true, Npm(0)));
+        Assert.Contains("--omit=optional", Assert.Single(asked));
+        Assert.Equal(["claude-agent-acp@0.119.2", "codex-acp@2.16.1"], Kept());
+
+        // One that has lost something is fetched again.
+        File.Delete(AdapterAtHand.Script(Adapters, adapter)!);
+        Assert.Null(AdapterAtHand.Script(Adapters, adapter));
+        Assert.True(await AdapterAtHand.FetchAsync(Adapters, adapter, true, Npm(0)));
+        Assert.NotNull(AdapterAtHand.Script(Adapters, adapter));
+    }
+
+    [Fact]
+    public void AnAdapterAtHand_IsRunByNodeItself()
+    {
+        foreach (var file in new[] { "npx.cmd", "node.exe", "codex.exe", "claude.exe" }) File.WriteAllText(Path.Combine(_folder, file), "");
+        var both = AssistantCatalog.Installed([_folder]);
+        Assistant codex = both.Single(a => a.Id == "codex"), claude = both.Single(a => a.Id == "claude");
+        (string Node, string Script)? Started(Assistant who) => AssistantCatalog.Straight(who, Adapters, [_folder]);
+        Assert.Null(Started(codex));
+
+        var script = LayDown(Path.Combine(Adapters, codex.Arguments[^1].Split('/')[1]), codex.Arguments[^1]);
+        Assert.Equal((Path.Combine(_folder, "node.exe"), script), Started(codex));
+        // Whoever wants it started in another way has a reason for it.
+        Assert.Null(Started(codex with { Arguments = ["-y", "somebody-elses-acp@1.0.0"] }));
+
+        // This one says no version, so it is not used, and the adapter needs the copy that was left out.
+        LayDown(Path.Combine(Adapters, claude.Arguments[^1].Split('/')[1]), claude.Arguments[^1]);
+        Assert.Null(Started(claude));
+        File.Copy(Path.Combine(Environment.SystemDirectory, "notepad.exe"), Path.Combine(_folder, "claude.exe"), overwrite: true);
+        Assert.NotNull(Started(AssistantCatalog.Installed([_folder]).Single(a => a.Id == "claude")));
+
+        File.Delete(Path.Combine(_folder, "node.exe"));
+        Assert.Null(Started(codex));
     }
 
     [Fact]

@@ -21,7 +21,7 @@ public sealed record Connectable(string Id, string Name, string Program, string 
 /// are spoken to through an adapter. Signing in is between the user and the assistant, in its own window. Windfall never sees any of it.
 /// </summary>
 public sealed class Connector(Func<string, string?>? find = null, Func<string, IReadOnlyList<string>, CancellationToken, Task<(int Code, string Said)>>? run = null,
-    Func<IProgress<double>, CancellationToken, Task>? fetchNode = null, Func<string, IReadOnlyList<string>, CancellationToken, Task>? show = null)
+    Func<IProgress<double>, CancellationToken, Task>? fetchNode = null, Func<string, IReadOnlyList<string>, CancellationToken, Task>? show = null, string? adapters = null)
 {
     // The names were read with "winget show" on 25 December 2026. Each is published by the maker.
     public static readonly IReadOnlyList<Connectable> All =
@@ -37,6 +37,7 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
     private readonly Func<string, IReadOnlyList<string>, CancellationToken, Task<(int Code, string Said)>> _run = run ?? RunAsync;
     private readonly Func<IProgress<double>, CancellationToken, Task> _fetchNode = fetchNode ?? OwnNode.FetchAsync;
     private readonly Func<string, IReadOnlyList<string>, CancellationToken, Task> _show = show ?? ShowAsync;
+    private readonly string _adapters = adapters ?? AdapterAtHand.Above;
 
     /// <summary>Those that could be connected besides the ones that already are.</summary>
     public static IReadOnlyList<Connectable> Besides(IEnumerable<Assistant> installed) => [.. All.Where(c => installed.All(a => a.Id != c.Id))];
@@ -65,11 +66,7 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
         if (!await GetAdapterAsync(what, adapter, ct)) throw new AssistantProblem($"What Windfall needs to talk to {what.Program} could not be fetched. Check the internet connection.");
     }
 
-    /// <summary>
-    /// Fetched when there is time for it, or the first request would have to wait for it. The copy of the
-    /// assistant that an adapter brings along is a quarter of a gigabyte, and is left out when the user's own is used. That is said here and not where the adapter is
-    /// started: whatever the assistant itself runs would be told the same, such as an installation in one of the user's own projects.
-    /// </summary>
+    /// <summary>Fetched when there is time for it, or the first request would have to wait for it.</summary>
     /// <returns>Whether it is here now.</returns>
     private async Task<bool> GetAdapterAsync(Connectable what, string adapter, CancellationToken ct)
     {
@@ -77,8 +74,13 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
         await _oneAtATime.WaitAsync(ct);
         try
         {
-            return _find("npx") is { } npx
-                && (await _run(npx, ["-y", .. AssistantCatalog.IsUsedByAdapter(what.Id, _find(what.Command)) ? ["--omit=optional"] : Array.Empty<string>(), $"--package={adapter}", "-c", "node --version"], ct)).Code == 0;
+            if (_find("npx") is not { } npx) return false;
+            var program = _find(what.Command);
+            // Npm lies beside it, and runs the same Node.
+            if (!AssistantCatalog.BringsItsOwn(what.Id, program)
+                && await AdapterAtHand.FetchAsync(_adapters, adapter, AssistantCatalog.IsUsedByAdapter(what.Id, program),
+                    async arguments => (await _run(Path.Combine(Path.GetDirectoryName(npx)!, "npm.cmd"), arguments, ct)).Code) is { } isHere) return isHere;
+            return (await _run(npx, ["-y", $"--package={adapter}", "-c", "node --version"], ct)).Code == 0;
         }
         finally { _oneAtATime.Release(); }
     }
@@ -89,6 +91,14 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
 
     /// <summary>Opens the assistant's own window to sign in, and waits until it is closed.</summary>
     public Task SignInAsync(Connectable what, CancellationToken ct) => _find(what.Command) is { } program ? _show(program, what.SignIn, ct) : Task.CompletedTask;
+
+    /// <summary>Sees to it that an assistant that is used already is started without a detour, also after its adapter has come in a new version.</summary>
+    public async Task KeepAtHandAsync(string id, CancellationToken ct)
+    {
+        if (All.FirstOrDefault(c => c.Id == id) is not { } what || AssistantCatalog.Adapter(id) is not { } adapter || AssistantCatalog.BringsItsOwn(id, _find(what.Command))) return;
+        try { await GetAdapterAsync(what, adapter, ct); }
+        catch (OperationCanceledException) { /* Tried again the next time. */ }
+    }
 
     /// <summary>Somebody can have an assistant that lacks nothing but Node. That is no reason to ask them for anything.</summary>
     /// <param name="chosen">The one they have chosen, or null when it can be any.</param>

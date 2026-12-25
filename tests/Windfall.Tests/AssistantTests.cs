@@ -648,6 +648,15 @@ public sealed partial class AssistantTests : IDisposable
     }
 
     [Fact]
+    public async Task OneThatEndsWithoutAWord_IsStartedInAnotherWayTheNextTime()
+    {
+        var spoiled = 0;
+        await using var client = new AssistantClient(Someone, "Windfall.Mcp.exe", _folder, start: (_, _) => new(new MemoryStream(), new MemoryStream(), new MemoryStream(), () => spoiled++));
+        await Assert.ThrowsAsync<AssistantProblem>(() => client.AskAsync(Ask("first")));
+        Assert.Equal(1, spoiled);
+    }
+
+    [Fact]
     public async Task LetGoWhileItStarts_NothingIsLeftRunning()
     {
         using var begun = new ManualResetEventSlim();

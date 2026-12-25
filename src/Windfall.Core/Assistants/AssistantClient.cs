@@ -60,7 +60,8 @@ public sealed class AssistantProblem(string message, Assistant? signInTo = null,
 public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 {
     /// <summary>The two ends of the conversation, and the program behind them.</summary>
-    public sealed record Line(Stream To, Stream From, IDisposable Program);
+    /// <param name="Spoiled">What is to be done when it ends without having said hello, so that it is started in another way the next time.</param>
+    public sealed record Line(Stream To, Stream From, IDisposable Program, Action? Spoiled = null);
 
     // Quick enough for "press Save", in the order they were measured on 19 December 2026, and Claude's on the 23rd. Other assistants choose for themselves.
     private static readonly string[] Quickest = ["gemini-helium", "gemini-4-hydrogen", "sonnet"];
@@ -418,8 +419,10 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             // The first start can include fetching the program itself.
             hello = await connection.CallAsync("initialize", who).WaitAsync(TimeSpan.FromSeconds(90));
         }
-        catch
+        catch (Exception ex)
         {
+            // It ended by itself, and nobody here had let go of it.
+            if (ex is IOException && _line == line) line.Spoiled?.Invoke();
             // Perhaps nobody waits for it any more, and then nobody else would clear it away.
             _ = Close(line);
             throw;
@@ -887,11 +890,12 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private static Line Start(Assistant assistant, string folder)
     {
         Directory.CreateDirectory(folder);
-        var start = new ProcessStartInfo(assistant.File)
+        var straight = AssistantCatalog.Straight(assistant);
+        var start = new ProcessStartInfo(straight?.Node ?? assistant.File)
         {
             WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
-        foreach (var argument in assistant.Arguments) start.ArgumentList.Add(argument);
+        foreach (var argument in straight is { } its ? [its.Script] : assistant.Arguments) start.ArgumentList.Add(argument);
         if (assistant.AskFirst is { } told) start.Environment[told.Name] = told.Value;
         // Somebody who has already said which one to use has a reason for it.
         if (assistant.Uses is { } uses) start.Environment.TryAdd(uses.Name, uses.Value);
@@ -901,7 +905,14 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         // What it writes to its log has to go somewhere, or it stops when the pipe is full.
         process.ErrorDataReceived += (_, _) => { };
         process.BeginErrorReadLine();
-        return new Line(process.StandardInput.BaseStream, process.StandardOutput.BaseStream, new Running(process));
+        return new Line(process.StandardInput.BaseStream, process.StandardOutput.BaseStream, new Running(process), straight is { } used ? () => LetGoOf(used.Script) : null);
+    }
+
+    // Something in it can have been damaged or taken away. Without its script it counts as not being here, and is fetched again.
+    private static void LetGoOf(string script)
+    {
+        try { File.Delete(script); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* It is tried once more, then. */ }
     }
 
     private sealed class Running(Process process) : IDisposable

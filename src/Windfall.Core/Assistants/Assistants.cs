@@ -113,6 +113,21 @@ public static class AssistantCatalog
     /// <summary>Whether its adapter uses this program of the user's own, and not the copy it would bring along.</summary>
     internal static bool IsUsedByAdapter(string id, string? program) => program is not null && All.FirstOrDefault(k => k.Id == id)?.Uses is { } uses && Itself(program, uses.Oldest) is not null;
 
+    /// <summary>Whether its adapter would bring along a copy of the assistant that is then used, because the user's own is of no use to it.</summary>
+    internal static bool BringsItsOwn(string id, string? program) => All.FirstOrDefault(k => k.Id == id)?.Uses is not null && !IsUsedByAdapter(id, program);
+
+    /// <summary>Node and the script it is to run, for one whose adapter is at hand. Null for all others, which are started as they say themselves.</summary>
+    internal static (string Node, string Script)? Straight(Assistant assistant) => Straight(assistant, AdapterAtHand.Above, Folders());
+
+    internal static (string Node, string Script)? Straight(Assistant assistant, string adapters, IReadOnlyList<string> folders)
+    {
+        // The one at hand came without a copy of the assistant.
+        if (Adapter(assistant.Id) is not { } adapter || assistant.Arguments is not ["-y", var asked] || asked != adapter || BringsItsOwn(assistant.Id, assistant.Uses?.Value)) return null;
+        var node = Path.Combine(Path.GetDirectoryName(assistant.File)!, "node.exe");
+        if (!File.Exists(node) && Find("node", folders) is { } named) node = named;
+        return File.Exists(node) && AdapterAtHand.Script(adapters, adapter) is { } script ? (node, script) : null;
+    }
+
     /// <summary>A script of Node's starts others, and they look for Node themselves. It is not always where Windows would find it.</summary>
     internal static void LetFindItsOwn(ProcessStartInfo start) => LetFindItsOwn(start, Folders());
 
