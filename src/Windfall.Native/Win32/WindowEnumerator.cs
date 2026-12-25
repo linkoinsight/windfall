@@ -128,6 +128,18 @@ public static class WindowEnumerator
         return Marshal.GetLastWin32Error() != NativeMethods.ERROR_TIMEOUT;
     }
 
+    /// <summary>
+    /// Waits until the program has read what the mouse did last. A busy one only sees where the mouse is once it gets round to looking, and what lay in between is lost.
+    /// </summary>
+    /// <returns>False when it did not get that far in time.</returns>
+    public static async Task<bool> HasReadTheMouseAsync(nint hWnd, uint withinMs, CancellationToken ct)
+    {
+        if (!Answers(hWnd, withinMs)) return false;
+        // A question is answered before what waits in the queue is read. Once that has been begun on, the next answer comes after it.
+        await Task.Delay(1, ct);
+        return Answers(hWnd, withinMs);
+    }
+
     private static bool IsPictureOfAnother(nint hWnd)
     {
         var name = new StringBuilder(16);

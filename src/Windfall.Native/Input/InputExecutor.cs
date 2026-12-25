@@ -1970,7 +1970,11 @@ public sealed partial class InputExecutor
                 try
                 {
                     await Task.Delay(16, ct);
+                    // Where the line begins and where it turns has to be seen by the program, or it cuts the corner. One that does not keep up is not waited for at every corner.
+                    var canvas = NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = pts[0].X, Y = pts[0].Y });
+                    var keepsUp = await WindowEnumerator.HasReadTheMouseAsync(canvas, LongestToBegin, ct);
                     var stepIndex = 0;
+                    var corner = 1;
                     foreach (var pt in InterpolatePath(pts).Skip(1))
                     {
                         if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
@@ -1984,7 +1988,11 @@ public sealed partial class InputExecutor
                         }
                         if (!MoveMouseAbsolute(pt.X, pt.Y))
                             return InputBlocked(index, step.Kind);
-                        if (++stepIndex % 2 == 0)
+                        var isCorner = corner < pts.Count && pt == pts[corner];
+                        if (isCorner) corner++;
+                        if (isCorner && keepsUp)
+                            keepsUp = await WindowEnumerator.HasReadTheMouseAsync(canvas, LongestForACorner, ct);
+                        else if (++stepIndex % 2 == 0)
                             await Task.Delay(1, ct);
                     }
                     await Task.Delay(16, ct);
@@ -3179,6 +3187,9 @@ public sealed partial class InputExecutor
         // One that is open is the one the user is signed in to and has their pages in, also when something else is in front. Windows names the windows from the top down.
         return WindowEnumerator.ListVisibleWindows(config).Where(w => !w.IsPrivacyExcluded).Select(w => RiskPolicyEngine.BrowserProgram(w.ProcessName)).FirstOrDefault(b => b is not null);
     }
+
+    // Milliseconds. A program makes ready to draw at the first press.
+    private const uint LongestToBegin = 1500, LongestForACorner = 400;
 
     internal static IEnumerable<ScreenPoint> InterpolatePath(IReadOnlyList<ScreenPoint> pts)
     {
