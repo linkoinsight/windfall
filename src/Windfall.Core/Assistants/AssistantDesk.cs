@@ -69,9 +69,6 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
     /// <summary>Goes off when what the assistant is doing just now is stopped or replaced.</summary>
     public CancellationToken Stopping { get { lock (_gate) return _request?.Token ?? CancellationToken.None; } }
 
-    /// <summary>While this is held the user is waited for, which is no silence of the assistant's.</summary>
-    public IDisposable? Asking() { lock (_gate) return _askedOf?.Asking(); }
-
     /// <summary>Starts the program in the background. Nobody waits for it, so what goes wrong is told when something is asked.</summary>
     public void GetReady() => _ = Task.Run(ModelsAsync);
 

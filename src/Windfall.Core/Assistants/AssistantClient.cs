@@ -202,9 +202,6 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         }, ct);
     }
 
-    /// <inheritdoc cref="AssistantDesk.Asking"/>
-    public IDisposable? Asking() => _turn?.Asking();
-
     /// <summary>Whether it can be told something about the request that goes by this token. Null while the request is still on its way to it.</summary>
     public bool? CanBeTold(CancellationToken request) => _hasSaidHello && !_hearsMeanwhile ? false : _turn is { IsPut: true } turn && turn.Stopped == request ? true : null;
 
@@ -640,9 +637,10 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         var allowed = step.IsWindfalls;
         if (!allowed && MayDo is { } ask)
         {
-            using var _ = turn.Asking();
+            turn.IsAsking = true;
             try { allowed = await ask(step.Outside() with { IsDoubted = _isJudged }, turn.Stopped); }
             catch (OperationCanceledException) { return Outcome(null); }
+            finally { turn.IsAsking = false; }
         }
         if (turn.Stopped.IsCancellationRequested) return Outcome(null);
 
@@ -675,20 +673,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
         private volatile bool _isPut;
 
-        /// <summary>While this is held the user is thinking about a question, which is no silence of the assistant's.</summary>
-        public IDisposable Asking()
-        {
-            Count(1);
-            return new Held(() => Count(-1));
-
-            void Count(int by) { lock (_gate) { _asking += by; _heardAt = Awake.Ms; } }
-        }
-
-        private sealed class Held(Action letGo) : IDisposable
-        {
-            private Action? _letGo = letGo;
-            public void Dispose() => Interlocked.Exchange(ref _letGo, null)?.Invoke();
-        }
+        /// <summary>True while the user is thinking about a question, which is no silence of the assistant's.</summary>
+        public bool IsAsking { set { lock (_gate) { _asking += value ? 1 : -1; _heardAt = Awake.Ms; } } }
 
         public TimeSpan SilentFor { get { lock (_gate) return _asking > 0 ? TimeSpan.Zero : TimeSpan.FromMilliseconds(Awake.Ms - _heardAt); } }
 

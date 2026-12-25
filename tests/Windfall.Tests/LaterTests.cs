@@ -88,6 +88,25 @@ public sealed class LaterTests : IDisposable
         Assert.Equal(new DateTime(2027, 1, 5, 7, 0, 0), Assert.Single(later.All).Next);
     }
 
+    [Theory]
+    [InlineData("day", "2026-12-28T08:00", "2026-12-29T08:00")]
+    [InlineData("weekday", "2026-12-28T08:00", "2026-12-29T08:00")]
+    [InlineData("hour", "2026-12-28T08:00", "2026-12-28T09:00")]
+    [InlineData("week", "2026-12-26T08:00", "2027-01-02T08:00")]
+    [InlineData("month", "2026-12-26T08:00", "2027-01-26T08:00")]
+    public void AfterDaysOff_ItIsTheLastTimeThatCounts(string every, string due, string next)
+    {
+        // Switched off from Saturday to Monday, and it is five minutes past eight.
+        var monday = new DateTime(2026, 12, 28, 8, 5, 0);
+        var later = Store();
+        later.Set(true, "Tell the news", every == "weekday" ? "2026-12-25T08:00" : "2026-12-26T08:00", every, Said, new(2026, 12, 25, 7, 0, 0));
+        var what = Assert.Single(later.Due(monday));
+        Assert.Equal(DateTime.Parse(due), what.Next);
+        later.Done(what, monday);
+        Assert.Equal(DateTime.Parse(next), Assert.Single(Store().All).Next);
+        Assert.Empty(later.Due(monday));
+    }
+
     [Fact]
     public void Work_IsNotDoneEveryMinute_ForItUsesTheirPlan()
     {
@@ -152,14 +171,17 @@ public sealed class LaterTests : IDisposable
     {
         var later = Store();
         later.Set(false, "Tea", "+10 minutes", null, Said, Now);
-        var first = later.Keep("look at the weather", "It rains.", Now);
-        later.Keep("look at the mail", "Nothing new.", Now);
+        var rest = later.Set(true, "Send the report", "+10 minutes", null, Said, Now).Made!;
+        later.Keep(new Untold(Now, "look at the weather", "It rains."));
+        later.Keep(new Untold(Now, "send the report", "It needs your yes.", rest, IsBegun: true));
         // Windows has started again in the night.
-        Assert.Equal(["It rains.", "Nothing new."], Store().Untold.Select(u => u.Text));
-        later.Told(first);
-        Assert.Equal("Nothing new.", Assert.Single(Store().Untold).Text);
-        Assert.Single(Store().All);
-        for (var i = 0; i < 30; i++) later.Keep("look at the mail", $"{i}", Now);
+        var again = Store();
+        Assert.Equal(["It rains.", "It needs your yes."], again.Untold.Select(u => u.Text));
+        Assert.Equal(("Send the report", Said[0], true), (again.Untold[1].Rest!.Text, again.Untold[1].Rest!.Asked, again.Untold[1].IsBegun));
+        again.Told(again.Untold[0]);
+        Assert.Equal("It needs your yes.", Assert.Single(Store().Untold).Text);
+        Assert.Equal(2, Store().All.Count);
+        for (var i = 0; i < 30; i++) later.Keep(new Untold(Now, "look at the mail", $"{i}"));
         Assert.Equal((20, "29"), (Store().Untold.Count, Store().Untold[^1].Text));
     }
 

@@ -497,7 +497,7 @@ public partial class App : Application, ISettingsHost
         _updates?.TakeOver([.. arguments, Program.InsteadOf + WindfallPaths.Version, .. _config.EnableWakeWord && _switchedOff && !_voiceWaits ? [Program.MicrophoneOff] : Array.Empty<string>()]) == true;
 
     /// <summary>Whether nothing of the user's would be lost or forgotten if Windfall were started again.</summary>
-    private bool IsDoingNothing => _capsule.Face == Face.Rest && _visualState == AgentVisualState.Idle && !_voice.IsSessionActive && !_assistant.IsBusy && !_jobs.IsWorking && Volatile.Read(ref _untold) == 0 && _held.IsEmpty && _doing is null or { IsCompleted: true } && _connecting is null
+    private bool IsDoingNothing => _capsule.Face == Face.Rest && _visualState == AgentVisualState.Idle && !_voice.IsSessionActive && !_assistant.IsBusy && !_jobs.IsWorking && Volatile.Read(ref _untold) == 0 && _doing is null or { IsCompleted: true } && _connecting is null
         && !_inputGuard.IsEmergencyStopped && !_beside.IsShown && new Window?[] { _settings, _activity, _appsWindow, _routinesWindow }.All(w => w is null);
 
     /// <summary>Whether nobody has touched the computer for a while, and neither the user nor another app has used Windfall.</summary>
@@ -1028,10 +1028,12 @@ public partial class App : Application, ISettingsHost
             Log("assistant_answered", true, $"{name}, {thought}{(_saidNo && _safetyMode == SafetyMode.DryRun ? Windfall.Core.Audit.Activity.OnlyTold : reply.Acted ? ", acted" : "")}");
             if (Connector.All.FirstOrDefault(c => AssistantCatalog.NameOf(c.Id) == name) is { } works) KeepSignIn(works.Id, true);
             Remember(arranged?.What.Asked ?? said, reply.Text.Length > 0 ? reply.Text : _lastDone?.What ?? "");
-            if (arranged is { } done) Hold(done.What, reply.Text.Length > 0 ? PlainWords.Reading(reply.Text) : _lastDone?.What ?? "It is done.");
+            // Asked something in the middle of what was arranged, the assistant has answered that too, and they are there to hear it.
+            var asked = arranged is { } a && !SaidNow().SequenceEqual(a.What.Said) ? SaidNow().LastOrDefault() : null;
+            if (arranged is { } done && asked is null) Hold(done.What, reply.Text.Length > 0 ? PlainWords.Reading(reply.Text) : _lastDone?.What ?? "It is done.", _isLeft);
             // Something else has been asked since, and that is what the screen is for now.
             if (Interlocked.CompareExchange(ref _work, null, work) != work) return HowItEnded.Answered;
-            if (arranged is null) Show(name, said, reply, rescue);
+            if (arranged is null || asked is not null) Show(name, asked ?? said, reply, rescue);
             else
             {
                 _visualState = RestingState;
@@ -1145,7 +1147,6 @@ public partial class App : Application, ISettingsHost
         if (!step.IsDoubted && (step.Kind is "read" or "search" || (_safetyMode == SafetyMode.FullLive && step.Kind == "fetch"))) return Log(true, "only looks something up");
 
         var question = PlainWords.Ask(name, step, _spokenLanguage);
-        if (!forJob) await UntilSomeoneIsHereAsync(ct);
         var yes = forJob ? await AskForJobAsync(question, ct) : await AskAloneAsync(question, AgentVisualState.Thinking, ct);
         return Log(yes, yes ? "the user said yes" : "no yes");
     }
@@ -1183,23 +1184,30 @@ public partial class App : Application, ISettingsHost
         {
             // The work in the background can wait for somebody to come, and gives way to what the user asks for then.
             if (forJob && !await SomeoneAsync(orLater ? question.Text : null, ct)) return false;
-            if (!forJob) await UntilSomeoneIsHereAsync(ct);
+            // What was arranged for a time when nobody is there does the rest and leaves this for them, for nothing else could be done until they come.
+            if (!forJob && IsArrangedAndAlone) return LeaveIt();
             var answer = await Dispatcher.InvokeAsync(() => ct.IsCancellationRequested || _inputGuard.IsEmergencyStopped
                 ? (Asked: false, Task: Task.FromResult(false))
                 : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page, question.Cancel, question.CancelIn, SayYes, question.All)));
             if (!answer.Asked) return false;
             using var _ = ct.Register(() => Dispatcher.BeginInvoke(() => _capsule.Deny(answer.Task)));
             using var waiting = _timings.MeasureWaitingForUser();
-            return await answer.Task;
+            var isYes = await answer.Task;
+            // They had gone just before it was asked.
+            return isYes || (!forJob && IsArrangedAndAlone && LeaveIt());
         }
         // Nobody came before something else was asked for, or it was stopped.
-        catch (OperationCanceledException) { return false; }
+        catch (OperationCanceledException) when (forJob) { return false; }
         finally
         {
             if (quick is not null) Interlocked.CompareExchange(ref _quickAsks, null, quick);
             if (job is not null) Interlocked.CompareExchange(ref _jobAsks, null, job);
         }
+
+        bool LeaveIt() { _isLeft = true; return false; }
     }
+
+    private bool IsArrangedAndAlone => Volatile.Read(ref _work)?.Arranged is not null && !IsSomeoneHere;
 
     /// <summary>Whether the user, or whoever looks after the computer, has switched the microphone off for all programs.</summary>
     private static bool MicrophoneIsOff => new[] { @"HKEY_CURRENT_USER\", @"HKEY_LOCAL_MACHINE\" }

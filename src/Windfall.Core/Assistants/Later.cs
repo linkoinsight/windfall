@@ -34,7 +34,9 @@ public sealed record Arranged(int Id, bool IsWork, string Text, DateTime First, 
 }
 
 /// <summary>What came of something that was arranged, until somebody has been told.</summary>
-public sealed record Untold(DateTime At, string Asked, string Text);
+/// <param name="Rest">What there is still to do when they are there. Null when there is nothing.</param>
+/// <param name="IsBegun">True when some of that has been done already.</param>
+public sealed record Untold(DateTime At, string Title, string Text, Arranged? Rest = null, bool IsBegun = false);
 
 /// <summary>What the user has asked for at times to come. It is written down, so that it is still there when the computer has been off.</summary>
 public sealed partial class LaterStore(string path)
@@ -55,7 +57,18 @@ public sealed partial class LaterStore(string path)
     public IReadOnlyList<Arranged> All { get { lock (_gate) return [.. Known().OrderBy(a => a.Next)]; } }
 
     /// <summary>What it is time for now, also when the time came while the computer was off. It stays until <see cref="Done"/> is told, so that nothing is lost in between.</summary>
-    public IReadOnlyList<Arranged> Due(DateTime now) { lock (_gate) return Known().Exists(a => a.Next <= now) ? [.. Known().Where(a => a.Next <= now).OrderBy(a => a.Next)] : []; }
+    public IReadOnlyList<Arranged> Due(DateTime now)
+    {
+        lock (_gate)
+        {
+            var all = Known();
+            if (!all.Exists(a => a.Next <= now)) return [];
+            // After a day off it is this morning that counts, and not the one that was missed.
+            for (var i = 0; i < all.Count; i++)
+                if (all[i] is { Every: { } every } a && a.Next <= now && Around(a.First, every, now).Last is { } last && last > a.Next) all[i] = a with { Next = last };
+            return [.. all.Where(a => a.Next <= now).OrderBy(a => a.Next)];
+        }
+    }
 
     /// <param name="at">A date and a time on their clock, or how long from now, such as "+10 minutes".</param>
     /// <returns>What was arranged, or what was wrong, in words for the assistant.</returns>
@@ -137,30 +150,35 @@ public sealed partial class LaterStore(string path)
     /// <summary>What nobody has been told yet, the oldest first. Work that was done in the night is still to be told in the morning, also when Windows has started again meanwhile.</summary>
     public IReadOnlyList<Untold> Untold { get { lock (_gate) return [.. Read().Untold]; } }
 
-    public Untold Keep(string asked, string text, DateTime now)
+    public void Keep(Untold what)
     {
         lock (_gate)
         {
-            var untold = new Untold(now, asked, text);
-            Read().Untold.Add(untold);
+            Read().Untold.Add(what);
             if (Read().Untold.Count > MostUntold) Read().Untold.RemoveAt(0);
             Save();
-            return untold;
         }
     }
 
     public void Told(Untold what) { lock (_gate) if (Read().Untold.Remove(what)) Save(); }
 
     /// <summary>The first time after now for something that comes again.</summary>
-    internal static DateTime After(DateTime first, string every, DateTime now)
+    internal static DateTime After(DateTime first, string every, DateTime now) => Around(first, every, now).Next;
+
+    /// <summary>The last time that has come, if one has, and the first that has not.</summary>
+    private static (DateTime? Last, DateTime Next) Around(DateTime first, string every, DateTime now)
     {
         var (count, unit) = ReadEvery(every)!.Value;
-        if (first > now && Fits(first, unit)) return first;
+        DateTime? last = null;
         if (unit == "weekday")
         {
-            var day = (first > now ? first : now).Date + first.TimeOfDay;
-            while (day <= now || !Fits(day, unit)) day = day.AddDays(1);
-            return day;
+            // From before the weekend.
+            for (var day = first > now.AddDays(-3) ? first : now.Date.AddDays(-3) + first.TimeOfDay; ; day = day.AddDays(1))
+            {
+                if (!Fits(day, unit)) continue;
+                if (day > now) return (last, day);
+                last = day;
+            }
         }
         // Counted from the first time and not from the last, or the 31st would be the 28th for good after February.
         long passed = unit switch
@@ -170,7 +188,11 @@ public sealed partial class LaterStore(string path)
             _ => (now - first).Ticks / (Step(first, count, unit) - first).Ticks
         };
         for (var k = Math.Max(0, passed - 1); ; k++)
-            if (Step(first, checked((int)(k * count)), unit) is var next && next > now) return next;
+        {
+            var time = Step(first, checked((int)(k * count)), unit);
+            if (time > now) return (last, time);
+            last = time;
+        }
     }
 
     private static bool Fits(DateTime day, string unit) => unit != "weekday" || day.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
@@ -215,7 +237,7 @@ public sealed partial class LaterStore(string path)
         try
         {
             if (File.Exists(path) && JsonSerializer.Deserialize<Kept>(File.ReadAllText(path), Plain) is { } kept)
-                return _kept = new([.. (kept.Arranged ?? []).Where(a => a is { Text.Length: > 0, Said: not null } && ReadEvery(a.Every) is not null)], [.. (kept.Untold ?? []).Where(u => u is { Asked: not null, Text: not null })]);
+                return _kept = new([.. (kept.Arranged ?? []).Where(a => a is { Text.Length: > 0, Said: not null } && ReadEvery(a.Every) is not null)], [.. (kept.Untold ?? []).Where(u => u is { Title: not null, Text: not null })]);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { /* What cannot be read is left where it is until something new is written. */ }
         return _kept = new([], []);

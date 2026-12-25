@@ -106,6 +106,14 @@ public partial class CapsuleWindow : Window
 
     public Face Face { get; private set; } = Face.Rest;
 
+    /// <summary>How long something to read has been up. Null when nothing is.</summary>
+    public TimeSpan? UpFor => Face is Face.Answer or Face.Guide ? TimeSpan.FromMilliseconds(Environment.TickCount64 - _upSinceMs) : null;
+
+    private long _upSinceMs;
+
+    /// <summary>True when somebody has closed the last answer, and false when it is still there or went away by itself.</summary>
+    public bool IsClosed { get; private set; }
+
     /// <summary>Lets the mouse through to what the capsule covers, for as long as it takes Windfall to press it. Never while the user is asked something.</summary>
     /// <returns>True when it was in the way and no longer is.</returns>
     public bool StandAside(nint inTheWay) => inTheWay == _handle && !_isAside && OnItsOwnThread(() =>
@@ -507,6 +515,7 @@ public partial class CapsuleWindow : Window
     public void Dismiss()
     {
         if (Face is not (Face.Answer or Face.Guide or Face.Notice or Face.Trouble or Face.Done)) return;
+        IsClosed |= Face == Face.Answer;
         _later.Stop();
         Settle();
     }
@@ -528,6 +537,7 @@ public partial class CapsuleWindow : Window
 
     private void Draw(Face face, string text, string body, string lead = "")
     {
+        if (face is Face.Answer or Face.Guide) (_upSinceMs, IsClosed) = (Environment.TickCount64, false);
         // Something new to say while the last thing is fading away has to bring the capsule back, not fade with it.
         var appearing = _leaving || Whole.Opacity < 0.05 || !IsVisible;
         Face = face;
