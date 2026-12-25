@@ -5,6 +5,9 @@
 
 **A free, open source alternative to Skydive for Windows 11. Use your computer by talking to it, with the AI subscription you already have.** Say *"Hey Windfall"* and then what you want, in any of 25 European languages. Windfall opens, clicks, types and answers on the screen, and asks before it sends, pays or deletes.
 
+[![Windfall in three and a half minutes, made by Windfall itself](https://img.youtube.com/vi/I3auD2tc4S4/maxresdefault.jpg)](https://youtu.be/I3auD2tc4S4)
+*Three and a half minutes, made by Windfall itself.*
+
 - **It runs on the AI you already have.** Your own Claude Code, Codex (ChatGPT), Antigravity (Google), GitHub Copilot, Cursor or another. You sign in to it yourself, as always; Windfall finds it and starts it, and there is no second subscription. Claude Code and Antigravity have been tried with real requests, the others not yet. [How to connect it](#install).
 - **Windfall itself costs nothing, wherever you are.** Skydive takes ChatGPT Pro or a Premium seat in ChatGPT Business, apart from a trial until 2 January 2027, and [ChatGPT Pro does not include it](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows) in the EU/EEA, the UK or Switzerland (read on 25 December 2026).
 - **Your voice stays on the computer.** Speech is recognised there, without a cloud service and without an account.
