@@ -548,6 +548,8 @@ public sealed partial class AssistantTests
         Assert.DoesNotContain(WindfallTools.Job, Tools(null));
         Assert.Contains("desktop_act_batch", Tools("Work"));
         Assert.DoesNotContain("desktop_show_card", Tools("Work"));
+        // What it answers is shown anyway.
+        Assert.DoesNotContain("desktop_show_card", Tools("Talk"));
         Assert.Contains("desktop_show_card", Tools(null));
     }
 

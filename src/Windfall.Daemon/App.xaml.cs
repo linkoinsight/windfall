@@ -1086,15 +1086,15 @@ public partial class App : Application, ISettingsHost
     {
         var guiding = _visualState == AgentVisualState.GuideMode;
         // Known before Windfall counts as ready for the answer to it.
-        _hasAsked = _isOpen = Questions.IsAsked(reply.Text) || (reply.ShowedAnswer && _hasAsked);
+        _hasAsked = _isOpen = Questions.IsAsked(reply.Text);
         _visualState = guiding ? AgentVisualState.GuideMode : RestingState;
         _voice.KeepAwake();
         var text = PlainWords.Reading(reply.Text);
-        if (_tts.Enabled && text.Length > 0 && !reply.ShowedAnswer) _tts.SpeakAsync(text);
+        if (_tts.Enabled && text.Length > 0) _tts.SpeakAsync(text);
         // The guide is on the screen already, and what was arranged is told when it has gone.
         if (guiding) return;
         // They get to see what was arranged when they are back, if they have gone.
-        if ((IsSomeoneHere && ShowArranged(text)) || reply.ShowedAnswer) return;
+        if (IsSomeoneHere && ShowArranged(text)) return;
 
         var last = _lastDone;
         if (rescue is not null && !_saidNo && !_hasAsked && last is { Well: true } &&

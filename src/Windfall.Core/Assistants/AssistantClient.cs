@@ -23,9 +23,8 @@ public enum AssistantRole { Talk, Work }
 
 /// <param name="Text">What the assistant wrote last, after everything it did.</param>
 /// <param name="Acted">True when it used Windfall's tools to do something.</param>
-/// <param name="ShowedAnswer">True when it has already shown its answer with the tool for that.</param>
 /// <param name="Rests">True when it has not finished and rests, as it was told to (<see cref="AssistantPrompt.WorkRest"/>).</param>
-public sealed record AssistantReply(string Text, bool Acted, bool ShowedAnswer, bool Rests = false);
+public sealed record AssistantReply(string Text, bool Acted, bool Rests = false);
 
 /// <summary>Something the assistant wants to do by other means than Windfall's own tools.</summary>
 /// <param name="What">The command, file or address, in full.</param>
@@ -805,7 +804,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             {
                 var tools = _steps.Values.Select(s => s.Tool).OfType<string>().ToArray();
                 var text = Said(_last) is { Length: > 0 } last ? last : _before.Length > 0 ? _before : tools.Length == 0 ? Said(_all) : "";
-                return new AssistantReply(text, tools.Any(t => t is "desktop_act_batch" or "desktop_macro_run" or "desktop_overlay_guide"), tools.Contains("desktop_show_card"), Rests);
+                return new AssistantReply(text, tools.Any(t => t is "desktop_act_batch" or "desktop_macro_run" or "desktop_overlay_guide"), Rests);
             }
         }
     }

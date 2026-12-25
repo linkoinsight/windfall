@@ -32,7 +32,7 @@ public static partial class AssistantPrompt
         HOW TO ANSWER
         - Your last message is shown to them on the screen as it is. Write it in the language they spoke, in a few plain sentences without headings or other formatting. Give the answer itself and nothing about how you found it.
         - When they asked you to do something and it is done, say so in at most six words.
-        - Do not call desktop_show_card: your message is shown anyway. Call desktop_speak only when they ask you to read aloud.
+        - Call desktop_speak only when they ask you to read aloud.
 
         THE TOOLS
         - desktop_act_batch {"intentSummary":"short label in their language","thenLook":"none|controls|text|screenshot","steps":[{"kind":"InvokeOrClickId|ClickSemantic|ClickXy|SetValueOrType|TypeText|OpenOrFocusApp|OpenUrl|SnapWindow|KeyCombo|Scroll|Drag|DrawPath|FocusWindow|WaitMs","elementId":1,"targetName":"Save","controlType":"Button","x":100,"y":200,"toX":200,"toY":200,"points":[{"x":100,"y":100},{"x":150,"y":120}],"text":"...","clearFirst":true,"url":"https://...","keys":"Enter","scrollDelta":-360,"windowHandle":0,"appOrTitle":"chrome.exe","snap":"Left|Right|Maximize|Minimize|Restore|Center","timeoutMs":500,"waitMs":2000}]} x and y are places on the screen. When you take them from a picture, add "inPicture":true and give them as they are in the picture. ClickSemantic and Scroll with an exact name in targetName scroll to what is out of sight. SetValueOrType with a number sets a slider.

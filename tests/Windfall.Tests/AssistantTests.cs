@@ -504,7 +504,7 @@ public sealed partial class AssistantTests : IDisposable
             a.Says(c, "the report.");
             return Task.CompletedTask;
         });
-        Assert.Equal(new AssistantReply("Opened the report.", Acted: true, ShowedAnswer: false), await client.AskAsync(Ask("open the report")));
+        Assert.Equal(new AssistantReply("Opened the report.", Acted: true), await client.AskAsync(Ask("open the report")));
     }
 
     public static TheoryData<string, JsonObject> OwnTools => new()

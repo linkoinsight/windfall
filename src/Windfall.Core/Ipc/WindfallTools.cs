@@ -5,7 +5,7 @@ public static class WindfallTools
 {
     public static readonly IReadOnlySet<string> Names = new HashSet<string>(StringComparer.Ordinal)
     {
-        "desktop_get_world", "desktop_list_windows", "desktop_inspect", "desktop_screenshot", "desktop_act_batch", "desktop_background_browser", "desktop_overlay_guide", "desktop_overlay_clear", "desktop_show_card",
+        "desktop_get_world", "desktop_list_windows", "desktop_inspect", "desktop_screenshot", "desktop_act_batch", "desktop_background_browser", "desktop_overlay_guide", "desktop_overlay_clear", Card,
         "desktop_safety_status", "desktop_speak", "desktop_session_control", "desktop_macro_list", "desktop_macro_run", "desktop_macro_save_last", "desktop_memory_list", "desktop_memory_remember", "desktop_memory_forget",
         Job, Later
     };
@@ -22,14 +22,17 @@ public static class WindfallTools
     /// <summary>Whether that is about being seen in recordings, and then whether Windfall is to be.</summary>
     public static bool? Recording(string? action) => action switch { "show_in_recordings" => true, "hide_in_recordings" => false, _ => null };
 
+    /// <summary>For an app that Windfall did not start. What Windfall's own assistants answer is shown anyway.</summary>
+    public const string Card = "desktop_show_card";
+
     // About the talk with the user, which goes on somewhere else than in the background.
-    private static readonly HashSet<string> OnlyInTalk = ["desktop_show_card", "desktop_speak", "desktop_macro_save_last"];
+    private static readonly HashSet<string> OnlyInTalk = ["desktop_speak", "desktop_macro_save_last"];
 
     /// <summary>Whether an assistant with that role has any use for the tool.</summary>
     public static bool IsFor(string tool, string? role) => role switch
     {
-        nameof(Assistants.AssistantRole.Talk) => true,
-        nameof(Assistants.AssistantRole.Work) => tool is not (Job or Later) && !OnlyInTalk.Contains(tool),
+        nameof(Assistants.AssistantRole.Talk) => tool is not Card,
+        nameof(Assistants.AssistantRole.Work) => tool is not (Job or Later or Card) && !OnlyInTalk.Contains(tool),
         _ => tool is not (Job or Later)
     };
 }
