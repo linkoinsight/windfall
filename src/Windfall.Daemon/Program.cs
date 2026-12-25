@@ -22,6 +22,9 @@ internal static class Program
     /// <summary>Said, with the version there was, when a new one has been put in its place. If it is still the same one, that went wrong.</summary>
     public const string InsteadOf = "--instead-of=";
 
+    /// <summary>Said when the user has switched the microphone off, and Windfall is started again for a reason of its own.</summary>
+    public const string MicrophoneOff = "--microphone-off";
+
     [STAThread]
     public static void Main()
     {
@@ -41,7 +44,27 @@ internal static class Program
     }
 
     /// <summary>The other apps that can use Windfall.</summary>
-    public static AppLinks Apps => new(AssistantDesk.ToolsFile(AppContext.BaseDirectory), Path.Combine(AppContext.BaseDirectory, "plugin"), Path.Combine(WindfallPaths.DataDir, "before"));
+    public static AppLinks Apps => new(IsInstalled && File.Exists(ToolsCopy) ? ToolsCopy : Tools, Path.Combine(AppContext.BaseDirectory, "plugin"), Path.Combine(WindfallPaths.DataDir, "before"));
+
+    private static string Tools => AssistantDesk.ToolsFile(AppContext.BaseDirectory);
+
+    private static string ToolsCopy => Path.Combine(WindfallPaths.ToolsDir, Path.GetFileName(Tools));
+
+    // One that was built and not installed is not replaced either, and leaves the copy of the installed one alone.
+    private static bool IsInstalled => File.Exists(Path.Combine(AppContext.BaseDirectory, "..", "Update.exe"));
+
+    /// <summary>What other apps are given is there after this.</summary>
+    public static void HaveToolsForApps() { if (IsInstalled) ToolsProgram.CopyTo(WindfallPaths.ToolsDir, Tools); }
+
+    /// <summary>Those that use Windfall go on with the one there is now.</summary>
+    public static async Task LetAppsFollowAsync()
+    {
+        // Somebody can have put it in an app that Windfall does not know.
+        if (!IsInstalled || (!Directory.Exists(WindfallPaths.ToolsDir) && !Apps.AreUsed)) return;
+        HaveToolsForApps();
+        await ToolsProgram.ReadyAsync(ToolsCopy);
+        await Apps.FollowAsync();
+    }
 
     /// <summary>Goes off when the user opens Windfall and it is already there. They want to see something.</summary>
     public static EventWaitHandle Shown() => new(false, EventResetMode.AutoReset, ShowName);
@@ -53,7 +76,10 @@ internal static class Program
         // The installer waits for half a minute and no longer. Programs that are started for this are not left behind.
         using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         Task.Run(() => Apps.LeaveAsync(patience.Token)).Wait(TimeSpan.FromSeconds(20));
-        foreach (var folder in new[] { WindfallPaths.ModelsDir, WindfallPaths.WorkDir, WindfallPaths.BrowserDir })
+        foreach (var program in ToolsProgram.Copies(WindfallPaths.ToolsDir))
+            try { program.Kill(); }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { /* It has ended by itself. */ }
+        foreach (var folder in new[] { WindfallPaths.ModelsDir, WindfallPaths.WorkDir, WindfallPaths.BrowserDir, WindfallPaths.ToolsDir })
             // The browser in the background ends with Windfall, but takes a moment to let go of its files.
             for (var i = 0; i < 20 && Directory.Exists(folder); i++)
                 try { Directory.Delete(folder, recursive: true); }

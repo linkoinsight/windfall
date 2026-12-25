@@ -112,10 +112,15 @@ public static class AssistantCatalog
     internal static bool IsUsedByAdapter(string id, string? program) => program is not null && All.FirstOrDefault(k => k.Id == id)?.Uses is { } uses && Itself(program, uses.Oldest) is not null;
 
     /// <summary>A script of Node's starts others, and they look for Node themselves. It is not always where Windows would find it.</summary>
-    internal static void LetFindItsOwn(ProcessStartInfo start)
+    internal static void LetFindItsOwn(ProcessStartInfo start) => LetFindItsOwn(start, Folders());
+
+    internal static void LetFindItsOwn(ProcessStartInfo start, IReadOnlyList<string> folders)
     {
         if (Path.GetDirectoryName(start.FileName) is { Length: > 0 } folder && File.Exists(Path.Combine(folder, "node.exe")))
             start.Environment["PATH"] = $"{folder};{start.Environment["PATH"]}";
+        // Last, so that it is only for when Windows would find none.
+        else if (Path.GetDirectoryName(Find("node", folders)) is { Length: > 0 } other)
+            start.Environment["PATH"] = $"{start.Environment["PATH"]};{other}";
     }
 
     /// <summary>What a known assistant is called, also when it is not on the computer.</summary>

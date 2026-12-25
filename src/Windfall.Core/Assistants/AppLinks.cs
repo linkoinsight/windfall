@@ -115,12 +115,17 @@ public sealed class AppLinks
     /// <summary>What to put in the settings of any other app that speaks the Model Context Protocol.</summary>
     public string ForOthers => new JsonObject { ["mcpServers"] = new JsonObject { [AppLink.Entry] = new JsonObject { ["command"] = ToolsFile } } }.ToJsonString(FileLink.Written);
 
+    /// <summary>Whether any of them has been given Windfall.</summary>
+    public bool AreUsed => Here.Any(a => IsWindfall(a.Target));
+
+    private static bool IsWindfall(string? target) => Path.GetFileName(target)?.Equals("Windfall.Mcp.exe", StringComparison.OrdinalIgnoreCase) == true;
+
     /// <summary>Shows those that have Windfall to where it is now, such as after it was installed in another way than before.</summary>
     public async Task FollowAsync()
     {
         // Something else can have the same name, and is none of Windfall's business.
         foreach (var app in Here)
-            try { if (app.Target is { } target && !AppLink.Same(target, ToolsFile) && Path.GetFileName(target).Equals("Windfall.Mcp.exe", StringComparison.OrdinalIgnoreCase)) await app.SetAsync(true); }
+            try { if (app.Target is { } target && !AppLink.Same(target, ToolsFile) && IsWindfall(target)) await app.SetAsync(true); }
             catch (AppLinkProblem) { /* Its switch in the settings tells the same, when somebody asks for it. */ }
     }
 

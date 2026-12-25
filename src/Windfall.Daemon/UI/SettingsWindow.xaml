@@ -165,7 +165,7 @@
                         <CheckBox x:Name="Updates" Style="{StaticResource OnOff}" AutomationProperties.Name="Keep Windfall up to date" Click="OnUpdates"/>
                         <StackPanel Style="{StaticResource Text}">
                             <TextBlock Text="Keep Windfall up to date"/>
-                            <TextBlock Style="{StaticResource Why}" Text="Looks on GitHub a few times a day. A new version takes over while you are away from the computer."/>
+                            <TextBlock Style="{StaticResource Why}" Text="Looks for a new version a few times a day, and installs it while you are away."/>
                         </StackPanel>
                     </DockPanel>
                     <Rectangle Style="{StaticResource Between}"/>

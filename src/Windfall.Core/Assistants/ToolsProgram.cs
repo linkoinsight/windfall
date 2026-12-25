@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Windfall.Core.Assistants;
 
@@ -28,5 +30,55 @@ public static class ToolsProgram
             catch (TimeoutException) { program.Kill(); }
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException) { /* Whoever needs it will say what is wrong. */ }
+    }
+
+    /// <summary>Beside the copy: where Windfall itself is, for when it has to be started.</summary>
+    public const string WhereWindfallIs = "windfall.txt";
+
+    private static readonly Lock OneAtATime = new();
+
+    /// <summary>
+    /// A copy in a folder of its own, for other apps. They keep it running for as long as they are open, and an update ends whatever runs in Windfall's own folder: they would be left without it, all day
+    /// with an editor that is never closed. The copy goes on, and finds the new Windfall by itself. One that is running is left as it is until another time, so an older one has to be understood too.
+    /// </summary>
+    /// <param name="file">The one that came with Windfall.</param>
+    public static void CopyTo(string folder, string file)
+    {
+        lock (OneAtATime)
+            try
+            {
+                var copy = new FileInfo(Path.Combine(folder, Path.GetFileName(file)));
+                if (!File.Exists(file) || (copy.Exists && copy.LastWriteTimeUtc == File.GetLastWriteTimeUtc(file)) || Copies(folder).Count > 0) return;
+                string next = folder + ".new", before = folder + ".old", from = Path.GetDirectoryName(file)!;
+                foreach (var left in new[] { next, before }) if (Directory.Exists(left)) Directory.Delete(left, recursive: true);
+                Directory.CreateDirectory(next);
+                foreach (var name in FilesOf(file)) if (Path.Combine(from, name) is var part && File.Exists(part)) File.Copy(part, Path.Combine(next, name));
+                File.WriteAllText(Path.Combine(next, WhereWindfallIs), Path.Combine(from, "Windfall.exe"));
+                // All of it or nothing: an app can start it at any moment.
+                if (Directory.Exists(folder)) Directory.Move(folder, before);
+                Directory.Move(next, folder);
+                if (Directory.Exists(before)) Directory.Delete(before, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { /* The one there is still works, and it is tried again the next time. */ }
+    }
+
+    /// <summary>Those of the copy that are running, for whoever is to take it away.</summary>
+    public static IReadOnlyList<Process> Copies(string folder) => [.. Process.GetProcessesByName("Windfall.Mcp").Where(p =>
+    {
+        try { return p.MainModule?.FileName.StartsWith(Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) == true; }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { return false; }
+    })];
+
+    // It lies among the hundreds of files Windfall itself needs, and tells which of them are its own.
+    private static HashSet<string> FilesOf(string file)
+    {
+        var name = Path.GetFileNameWithoutExtension(file);
+        var needs = Path.ChangeExtension(file, ".deps.json");
+        var all = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Path.GetFileName(file), name + ".dll", name + ".deps.json", name + ".runtimeconfig.json" };
+        foreach (var target in JsonNode.Parse(File.ReadAllText(needs))!["targets"]!.AsObject())
+            foreach (var library in target.Value!.AsObject())
+                foreach (var kind in new[] { "runtime", "native" })
+                    if (library.Value![kind] is JsonObject files) all.UnionWith(files.Select(f => Path.GetFileName(f.Key)));
+        return all;
     }
 }

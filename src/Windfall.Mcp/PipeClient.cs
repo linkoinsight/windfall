@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json.Nodes;
+using Windfall.Core.Assistants;
 using Windfall.Core.Ipc;
 
 namespace Windfall.Mcp;
@@ -103,6 +104,10 @@ public sealed class WindfallPipeClient
         var baseDir = AppContext.BaseDirectory;
         var direct = Path.Combine(baseDir, "Windfall.exe");
         if (File.Exists(direct)) return direct;
+
+        // The copy for other apps lies by itself.
+        try { if (File.ReadAllText(Path.Combine(baseDir, ToolsProgram.WhereWindfallIs)).Trim() is { Length: > 0 } told) return told; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
 
         var splitDaemon = Path.GetFullPath(Path.Combine(baseDir, "..", "daemon", "Windfall.exe"));
         if (File.Exists(splitDaemon)) return splitDaemon;

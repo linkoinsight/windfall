@@ -702,6 +702,44 @@ public sealed partial class AssistantTests : IDisposable
     }
 
     [Fact]
+    public void OtherAppsAreGivenACopy_OfWhatIsNeededAndNoMore()
+    {
+        string own = Path.Combine(_folder, "current"), copy = Path.Combine(_folder, "tools"), file = Path.Combine(own, "Windfall.Mcp.exe");
+        Directory.CreateDirectory(own);
+        void Comes(string text, DateTime at) { File.WriteAllText(file, text); File.SetLastWriteTimeUtc(file, at); }
+        foreach (var name in new[] { "Windfall.Mcp.dll", "Windfall.Core.dll", "coreclr.dll", "PresentationCore.dll" }) File.WriteAllText(Path.Combine(own, name), name);
+        File.WriteAllText(Path.Combine(own, "Windfall.Mcp.deps.json"), """
+            { "targets": { "net/win-x64": {
+              "Windfall.Mcp/1.0.0": { "runtime": { "Windfall.Mcp.dll": {}, "not/here.dll": {} } },
+              "Windfall.Core/1.0.0": { "runtime": { "Windfall.Core.dll": {} } },
+              "runtimepack/10": { "native": { "runtimes/win-x64/native/coreclr.dll": {} } } } } }
+            """);
+
+        var day = new DateTime(2026, 12, 25, 12, 0, 0, DateTimeKind.Utc);
+        Comes("one", day);
+        ToolsProgram.CopyTo(copy, file);
+        Assert.Equal(["coreclr.dll", "Windfall.Core.dll", "Windfall.Mcp.deps.json", "Windfall.Mcp.dll", "Windfall.Mcp.exe", "windfall.txt"], Directory.GetFiles(copy).Select(Path.GetFileName).Order(StringComparer.OrdinalIgnoreCase));
+        Assert.Equal(Path.Combine(own, "Windfall.exe"), File.ReadAllText(Path.Combine(copy, ToolsProgram.WhereWindfallIs)));
+
+        // Only a new one is worth the trouble, and what an attempt that was cut short has left does not stand in its way.
+        File.WriteAllText(Path.Combine(copy, "Windfall.Mcp.dll"), "still there");
+        ToolsProgram.CopyTo(copy, file);
+        Assert.Equal("still there", File.ReadAllText(Path.Combine(copy, "Windfall.Mcp.dll")));
+        Directory.CreateDirectory(copy + ".new");
+        File.WriteAllText(Path.Combine(copy + ".new", "Windfall.Mcp.exe"), "half");
+        Comes("two", day.AddDays(1));
+        ToolsProgram.CopyTo(copy, file);
+        Assert.Equal(("two", "Windfall.Mcp.dll"), (File.ReadAllText(Path.Combine(copy, "Windfall.Mcp.exe")), File.ReadAllText(Path.Combine(copy, "Windfall.Mcp.dll"))));
+        Assert.Equal(["current", "tools"], Directory.GetDirectories(_folder).Select(Path.GetFileName).Order());
+
+        // One that cannot be read changes nothing.
+        File.WriteAllText(Path.Combine(own, "Windfall.Mcp.deps.json"), "{");
+        Comes("three", day.AddDays(2));
+        ToolsProgram.CopyTo(copy, file);
+        Assert.Equal("two", File.ReadAllText(Path.Combine(copy, "Windfall.Mcp.exe")));
+    }
+
+    [Fact]
     public async Task WithoutASignIn_TheUserIsToldWhatToDo()
     {
         await using var client = Client((_, _, _) => Task.CompletedTask, needsSignIn: true);

@@ -225,7 +225,8 @@ public partial class App : Application, ISettingsHost
         WireEvents();
 
         // An assistant that starts Windfall wants its hands and not its voice. What the voice needs is fetched when the user opens Windfall or talks to it.
-        _voiceWaits = _switchedOff = _config.EnableWakeWord && e.Args.Contains(Program.Quietly) && !_voice.Model().IsBegun;
+        _voiceWaits = _config.EnableWakeWord && e.Args.Contains(Program.Quietly) && !_voice.Model().IsBegun;
+        _switchedOff = _voiceWaits || (_config.EnableWakeWord && e.Args.Contains(Program.MicrophoneOff));
         _inputGuard.Start();
         _worldModel.Start();
         _pipeServer = new WindfallPipeServer(HandleIpcRequestAsync);
@@ -233,7 +234,7 @@ public partial class App : Application, ISettingsHost
         // For the assistants that start it themselves.
         _ = ToolsProgram.ReadyAsync(AssistantDesk.ToolsFile(AppContext.BaseDirectory));
 
-        if (_voiceWaits) RefreshTray();
+        if (_switchedOff) RefreshTray();
         else if (_config.EnableWakeWord) _ = Task.Run(() => _voice.SetWakeWordEnabledAsync(true));
         else if (!_config.Introduced) Introduce();
         _capsule.Say(Face.Rest);
@@ -243,9 +244,9 @@ public partial class App : Application, ISettingsHost
         if (e.Args.FirstOrDefault(a => a.StartsWith(Program.InsteadOf, StringComparison.Ordinal)) is { } before)
         {
             _cannotTakeOver = before == Program.InsteadOf + WindfallPaths.Version;
-            if (!e.Args.Contains(Program.Quietly)) Say(_cannotTakeOver ? Face.Trouble : Face.Done, _cannotTakeOver ? "The new version could not be put in place" : $"Windfall is now {WindfallPaths.Version}");
+            if (!e.Args.Contains(Program.Quietly)) Say(_cannotTakeOver ? Face.Trouble : Face.Done, _cannotTakeOver ? NotInPlace : $"Windfall is now {WindfallPaths.Version}");
         }
-        if (_updates.IsInstalled) _ = Task.Run(Program.Apps.FollowAsync);
+        _ = Task.Run(Program.LetAppsFollowAsync);
         if (!_voiceWaits && string.IsNullOrWhiteSpace(_config.AssistantCommand)) _ = Task.Run(() => AssistantCatalog.Choose(_config.Assistant, null) is null ? _connector.CompleteAsync(_config.Assistant, CancellationToken.None) : Task.CompletedTask);
         // The first time takes longer than the others, and somebody will be waiting then.
         _ = Task.Run(() => Glass.IsOn ? Glass.Source(new Int32Rect(0, 0, 48, 48)) : null);
@@ -422,9 +423,14 @@ public partial class App : Application, ISettingsHost
     }
 
     private long _lastUsed = Environment.TickCount64;
+    private long _slept = Slept;
     private DateTime? _waitsSince;
     // Tried again only when the user asks for it, or Windfall would go on starting over.
     private bool _cannotTakeOver;
+    private const string NotInPlace = "The new version could not be put in place. It is tried again when the computer is restarted.";
+
+    // Since the computer was started.
+    private static long Slept => Environment.TickCount64 - Awake.Ms;
 
     /// <summary>A new version is here. It takes the place of this one while nobody is there to notice. Where that never happens, the user is asked once.</summary>
     private void OnUpdateWaits()
@@ -433,7 +439,9 @@ public partial class App : Application, ISettingsHost
         var isFirst = _waitsSince is null;
         _waitsSince ??= DateTime.UtcNow;
         if (_cannotTakeOver) return;
-        if (IsDoingNothing && IsLeftAlone) { if (_updates!.TakeOver(Program.Quietly, Program.InsteadOf + WindfallPaths.Version)) Shutdown(0); }
+        // Somebody who has just opened the lid is there, although nothing has been touched for as long as it was closed.
+        if (Slept - _slept > 60_000) (_slept, _lastUsed) = (Slept, Environment.TickCount64);
+        if (IsDoingNothing && IsLeftAlone) { if (TakeOver(Program.Quietly)) Shutdown(0); }
         else if (!isFirst && _waitsSince != DateTime.MaxValue && IsDoingNothing && IsSomeoneHere && DateTime.UtcNow - _waitsSince > TimeSpan.FromHours(24))
         {
             _waitsSince = DateTime.MaxValue;
@@ -443,17 +451,20 @@ public partial class App : Application, ISettingsHost
 
     private void Update()
     {
-        if (_updates?.TakeOver(Program.InsteadOf + WindfallPaths.Version) == true) Shutdown(0);
-        else Say(Face.Trouble, "The new version could not be put in place");
+        if (TakeOver()) Shutdown(0);
+        else Say(Face.Trouble, NotInPlace);
     }
 
-    /// <summary>Whether nothing of the user's would be lost or forgotten if Windfall were started again. A microphone that has been switched off would be on.</summary>
-    private bool IsDoingNothing => _capsule.Face == Face.Rest && _visualState == AgentVisualState.Idle && !_voice.IsSessionActive && !_assistant.IsBusy && !_jobs.IsWorking && Volatile.Read(ref _untold) == 0 && _connecting is null
-        && !_inputGuard.IsEmergencyStopped && !(_config.EnableWakeWord && _switchedOff) && new Window?[] { _settings, _activity, _appsWindow, _routinesWindow }.All(w => w is null);
+    // A microphone that has been switched off stays off.
+    private bool TakeOver(params string[] arguments) =>
+        _updates?.TakeOver([.. arguments, Program.InsteadOf + WindfallPaths.Version, .. _config.EnableWakeWord && _switchedOff ? [Program.MicrophoneOff] : Array.Empty<string>()]) == true;
 
-    /// <summary>Whether nobody has touched the computer or talked to Windfall for a while, and no other app has hold of its tools.</summary>
-    private bool IsLeftAlone => Math.Min(Environment.TickCount64 - _lastUsed, _inputGuard.Untouched.TotalMilliseconds) > TimeSpan.FromMinutes(10).TotalMilliseconds
-        && Process.GetProcessesByName(Path.GetFileNameWithoutExtension(AssistantDesk.ToolsFile(AppContext.BaseDirectory))).Length == 0;
+    /// <summary>Whether nothing of the user's would be lost or forgotten if Windfall were started again.</summary>
+    private bool IsDoingNothing => _capsule.Face == Face.Rest && _visualState == AgentVisualState.Idle && !_voice.IsSessionActive && !_assistant.IsBusy && !_jobs.IsWorking && Volatile.Read(ref _untold) == 0 && _connecting is null
+        && !_inputGuard.IsEmergencyStopped && !_beside.IsShown && new Window?[] { _settings, _activity, _appsWindow, _routinesWindow }.All(w => w is null);
+
+    /// <summary>Whether nobody has touched the computer for a while, and neither the user nor another app has used Windfall.</summary>
+    private bool IsLeftAlone => Math.Min(Environment.TickCount64 - _lastUsed, _inputGuard.Untouched.TotalMilliseconds) > TimeSpan.FromMinutes(10).TotalMilliseconds;
 
     private void Open(string what, string? folder = null)
     {
@@ -1319,8 +1330,9 @@ public partial class App : Application, ISettingsHost
         _routinesWindow.Activate();
     }
 
-    void ISettingsHost.ShowApps()
+    async void ISettingsHost.ShowApps()
     {
+        if (_appsWindow is null) await Task.Run(Program.HaveToolsForApps);
         if (_appsWindow is null)
         {
             _appsWindow = new AppsWindow(Program.Apps);
@@ -1467,6 +1479,7 @@ public partial class App : Application, ISettingsHost
 
     private async Task<IpcResponse> HandleIpcRequestAsync(IpcRequest req, CancellationToken ct)
     {
+        _lastUsed = Environment.TickCount64;
         // Work in the background is no part of what the user has asked for just now, and neither is the time it takes.
         var forJob = req.Role == nameof(AssistantRole.Work);
         if (forJob && await MayNotAsync(req.Method, ct) is { } mayNot) return new IpcResponse(req.Id, false, null, mayNot);

@@ -198,6 +198,12 @@ public sealed class ConnectorTests : IDisposable
         Assert.Equal(Path.Combine(npm, "npx.cmd"), AssistantCatalog.Find("npx", [npm, own, old]));
         Assert.Equal(Path.Combine(own, "npx.cmd"), AssistantCatalog.Find("npx", [npm, old, own]));
         Assert.Null(AssistantCatalog.Find("npx", [npm]));
+
+        // It is told where that Node is, for Windows does not know the one Windfall has fetched.
+        var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(npm, "npx.cmd"));
+        var path = start.Environment["PATH"];
+        AssistantCatalog.LetFindItsOwn(start, [npm, own, old]);
+        Assert.Equal($"{path};{own}", start.Environment["PATH"]);
     }
 
     [Theory]
@@ -212,7 +218,7 @@ public sealed class ConnectorTests : IDisposable
         File.WriteAllText(Path.Combine(_folder, "npx.cmd"), "");
         var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(_folder, "npx.cmd"));
         var path = start.Environment["PATH"];
-        AssistantCatalog.LetFindItsOwn(start);
+        AssistantCatalog.LetFindItsOwn(start, []);
         Assert.Equal(path, start.Environment["PATH"]);
         File.WriteAllText(Path.Combine(_folder, "node.exe"), "");
         AssistantCatalog.LetFindItsOwn(start);
