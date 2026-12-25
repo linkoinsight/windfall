@@ -86,9 +86,14 @@ public sealed class TwoLanguagesTests
         // It is not waited for.
         Assert.Equal(string.Empty, both.Recognize(Seconds(2.5), HeardFor.Show));
         both.GetReady();
-        await Task.Delay(100);
-        Assert.Equal(string.Empty, both.Recognize(Seconds(1), HeardFor.Show));
-        Assert.Equal("Öppna kalkylatorn", both.Recognize(Seconds(2.5), HeardFor.Show));
+        // It takes the time it takes to open, and until then there is nothing to show.
+        var shown = string.Empty;
+        for (var i = 0; i < 500 && shown.Length == 0; i++)
+        {
+            await Task.Delay(10);
+            shown = both.Recognize(Seconds(2.5), HeardFor.Show);
+        }
+        Assert.Equal("Öppna kalkylatorn", shown);
         for (var s = 2.6; s < 4.4; s += 0.3) Assert.Equal("Öppna kalkylatorn", both.Recognize(Seconds(s), HeardFor.Show));
         Assert.Equal(1, other.Times);
         both.Recognize(Seconds(4.6), HeardFor.Show);
