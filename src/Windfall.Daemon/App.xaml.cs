@@ -424,7 +424,6 @@ public partial class App : Application, ISettingsHost
         if (_assistant.IsBusy && onlyTold is not null)
         {
             // It tells the user itself what it would have done, and that is no tick.
-            _saidNo |= _safetyMode == SafetyMode.DryRun;
             if (_visualState == AgentVisualState.Acting) _visualState = AgentVisualState.Thinking;
             return;
         }
@@ -1105,6 +1104,8 @@ public partial class App : Application, ISettingsHost
     private void Came(ActionBatchResult result, string what, CancellationToken stopping, CancellationToken gone)
     {
         if (stopping.IsCancellationRequested) return;
+        // Whether it could have been done or not.
+        _saidNo |= _safetyMode == SafetyMode.DryRun;
         if (!gone.IsCancellationRequested) { Finish(result, what); return; }
         // The one who asked has gone, and nobody else will say that it is over.
         if (!_assistant.IsBusy) Say(Face.Rest);
