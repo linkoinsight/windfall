@@ -1065,6 +1065,15 @@ public sealed partial class AssistantTests : IDisposable
     }
 
     [Fact]
+    public void What_lies_in_an_open_document_may_be_done_through_its_program_with_a_way_back()
+    {
+        // Forty steps of pressing for a pivot table, against one command of half a second (25 December 2026). Excel forgets what can be undone when it is told from outside.
+        Assert.Contains("never in another copy of the program", AssistantPrompt.Rules);
+        Assert.Contains("save a copy with SaveCopyAs in the folder for temporary files first", AssistantPrompt.Rules);
+        Assert.Contains("Do not save the document unless they want it saved", AssistantPrompt.Rules);
+    }
+
+    [Fact]
     public void ARequest_HoldsWhatIsOnTheScreen_AndTheRulesSayWhoIsAsking()
     {
         var mail = Window(5, "Hello - Outlook", "outlook");
