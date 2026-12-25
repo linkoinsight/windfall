@@ -110,6 +110,9 @@ public sealed class HowControlsAreSetTests
             var routine = await executor.ExecuteBatchAsync(new ActionBatchRequest([step, step], PatienceMs: MacroStore.PatienceMs), SafetyMode.DryRun, new WindfallConfig());
             Assert.True(routine.IsOnlyTold);
             Assert.True(routine.ElapsedMs < MacroStore.PatienceMs, $"{routine.ElapsedMs} ms");
+            // To type is for the window that would have come, so nothing is waited for.
+            var typed = await executor.ExecuteBatchAsync(new ActionBatchRequest([opens, new ActionStep(ActionKind.TypeText, Text: "hello")]), SafetyMode.DryRun, new WindfallConfig());
+            Assert.True(typed.IsOnlyTold, typed.Summary);
             // What is never done, and what cannot be done, is told as that.
             var wrong = await executor.ExecuteBatchAsync(new ActionBatchRequest([opens, new ActionStep(ActionKind.ClickSemantic)]), SafetyMode.DryRun, new WindfallConfig());
             Assert.Equal((false, "invalid_args"), (wrong.Succeeded, wrong.Outcomes[^1].Status));

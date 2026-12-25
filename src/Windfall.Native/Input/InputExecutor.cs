@@ -237,6 +237,14 @@ public sealed partial class InputExecutor
 
                 if (ShutOut(step) is { } behind) return behind;
 
+                // Nothing before it was done, so what it is about may not be there yet, and what is there now has nothing to do with it. A routine says itself what it does.
+                var isAhead = effectiveMode == SafetyMode.DryRun && (i > 0 || isRoutine);
+                if (isAhead && step is { Kind: ActionKind.TypeText or ActionKind.SetValueOrType, ElementId: null } && string.IsNullOrWhiteSpace(step.TargetName))
+                {
+                    outcomes.Add(Ahead(i, step));
+                    continue;
+                }
+
                 // What is pressed or typed while a program is stuck is lost. Most come back by themselves.
                 if (effectiveMode != SafetyMode.DryRun && await WaitWhileStuckAsync(step, expectedWindow, config, () => Halted() is not null, ct) is { } silent)
                 {
@@ -294,10 +302,10 @@ public sealed partial class InputExecutor
                 }
                 if (Halted() is { } byNow) return byNow;
                 if (ShutOut(step) is { } behindIt) return behindIt;
-                // Nothing before it was done, so what it is about may not be there yet. A routine says itself what it does.
-                if (effectiveMode == SafetyMode.DryRun && (i > 0 || isRoutine) && target is { Refusal: not null, Status: "element_not_found" or "element_gone" or "window_unknown" or "wrong_window" or "ambiguous" })
+                // What is never done, and a step that says too little, is told as that.
+                if (isAhead && target is { Refusal: not null, Status: not ("hard_blocked" or "invalid_args") })
                 {
-                    outcomes.Add(new ActionStepOutcome(i, step.Kind, false, true, false, ActionBatchResult.OnlyTold, "What is there by then is not known."));
+                    outcomes.Add(Ahead(i, step));
                     continue;
                 }
                 if (target.Refusal is not null)
@@ -1132,6 +1140,9 @@ public sealed partial class InputExecutor
         kind is not (ActionKind.TypeText or ActionKind.SetValueOrType or ActionKind.Scroll or ActionKind.WaitMs or ActionKind.WaitUiChange or ActionKind.HoverId or ActionKind.HoverXy);
 
     private static string Label(UiElementNode el) => el.Name.Length > 0 ? el.Name : el.AutomationId ?? el.ControlType;
+
+    private static ActionStepOutcome Ahead(int index, ActionStep step) =>
+        new(index, step.Kind, false, true, false, ActionBatchResult.OnlyTold, "What is there by then is not known.");
 
     private static ActionStepOutcome Refusal(int index, ActionStep step, string status, string why, ScreenRect? bounds = null) =>
         new(index, step.Kind, false, false, status == "hard_blocked", status, why, bounds);
