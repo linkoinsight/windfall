@@ -99,7 +99,8 @@ public sealed partial class AssistantTests
         var anew = DateTimeOffset.Now.AddHours(3);
         await using var desk = Desk(async (a, c, p) =>
         {
-            if (TextOf(p).Contains("you rested")) { await Task.Delay(500); a.Says(c, "Ready."); return; }
+            // It is looked at twice more, and nothing comes of it.
+            if (TextOf(p).Contains("you rested")) { var looks = a.Sent("quota/status").Length; await Until(() => a.Sent("quota/status").Length > looks + 1); a.Says(c, "Ready."); return; }
             await Until(() => a.Sent("_session/steering").Length == 1);
             a.Says(c, "RESTING");
         }, finished.SetResult, told: (_, _) => "injected", plan: () => Plan(Limit("Hours", 91, anew), Limit("Hour", 85, anew.AddHours(-2))));
@@ -111,7 +112,6 @@ public sealed partial class AssistantTests
         Assert.Contains("Go on now, it is fine", TextOf(_started[0].Sent("session/prompt")[1]));
         Assert.Contains("Go on now, it is fine", desk.Latest!.Said!);
         Assert.Single(_started[0].Sent("_session/steering"));
-        Assert.True(_started[0].Sent("quota/status").Length > 2);
     }
 
     [Fact]
@@ -121,7 +121,7 @@ public sealed partial class AssistantTests
         await using var desk = Desk(async (a, c, p) =>
         {
             if (TextOf(p).Contains("you rested")) { a.Says(c, "Ready."); return; }
-            if (TextOf(p).Contains(AssistantPrompt.WorkBeforeRest)) { await Task.Delay(500); a.Says(c, "Shorter now.\n\nRESTING"); return; }
+            if (TextOf(p).Contains(AssistantPrompt.WorkBeforeRest)) { var looks = a.Sent("quota/status").Length; await Until(() => a.Sent("quota/status").Length > looks + 1); a.Says(c, "Shorter now.\n\nRESTING"); return; }
             await Until(() => a.Sent("_session/steering").Length == 2);
             a.Says(c, "RESTING");
         }, finished.SetResult, told: (_, _) => "injected", plan: () => Plan(Limit("Hours", 91, DateTimeOffset.Now.AddHours(3))));
@@ -159,7 +159,7 @@ public sealed partial class AssistantTests
         var finished = new TaskCompletionSource<Job>();
         await using var desk = Desk(async (a, c, p) =>
         {
-            if (TextOf(p).Contains("Go on")) { await Task.Delay(500); a.Says(c, "Ready."); return; }
+            if (TextOf(p).Contains("Go on")) { await Until(() => a.Sent("_session/steering").Length == 2); a.Says(c, "Ready."); return; }
             await Until(() => a.Sent("_session/steering").Length == 1);
             a.Says(c, "Half of it is done. Say so if I shall go on.");
         }, job => finished.TrySetResult(job), told: (_, _) => "injected", plan: () => Plan(Limit("Hours", 95, DateTimeOffset.Now.AddHours(1)), Limit("Week", 81, DateTimeOffset.Now.AddDays(3))));
