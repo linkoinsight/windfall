@@ -9,8 +9,6 @@ namespace Windfall.Core.Assistants;
 /// </summary>
 internal static class AdapterAtHand
 {
-    public static string Above => Path.Combine(Safety.WindfallPaths.DataDir, "adapters");
-
     /// <summary>What Node is to run, or null when it is not here as it should be.</summary>
     /// <param name="adapter">As npm knows it, with its version: "@agentclientprotocol/claude-agent-acp@0.119.2".</param>
     public static string? Script(string above, string adapter) => ScriptIn(Folder(above, adapter), adapter);
@@ -18,8 +16,8 @@ internal static class AdapterAtHand
     /// <summary>Fetches it, unless it is here already.</summary>
     /// <param name="npm">Runs npm with what it is told, and says how that ended.</param>
     /// <param name="leaveOut">Whether the copy of the assistant that comes along is left out: a quarter of a gigabyte, of no use when the user's own is used.</param>
-    /// <returns>Whether it is here now, or null when it did come and still cannot be used from here.</returns>
-    public static async Task<bool?> FetchAsync(string above, string adapter, bool leaveOut, Func<IReadOnlyList<string>, Task<int>> npm)
+    /// <returns>Whether it is here now.</returns>
+    public static async Task<bool> FetchAsync(string above, string adapter, bool leaveOut, Func<IReadOnlyList<string>, Task<int>> npm)
     {
         if (Script(above, adapter) is not null) return true;
         string folder = Folder(above, adapter), coming = folder + ".new";
@@ -29,15 +27,16 @@ internal static class AdapterAtHand
             Directory.CreateDirectory(coming);
             // The copy is left out here and not where the adapter is started: whatever the assistant itself runs would be told the same, such as an installation in one of
             // the user's own projects.
-            if (await npm(["install", "--prefix", coming, "--no-save", "--no-audit", "--no-fund", "--loglevel=error", .. leaveOut ? ["--omit=optional"] : Array.Empty<string>(), adapter]) != 0) return false;
-            if (ScriptIn(coming, adapter) is null) return null;
+            // Npx is asked next, and has patience enough with a connection that is not there.
+            if (await npm(["install", "--prefix", coming, "--no-save", "--no-audit", "--no-fund", "--loglevel=error", "--fetch-retries=1", .. leaveOut ? ["--omit=optional"] : Array.Empty<string>(), adapter]) != 0
+                || ScriptIn(coming, adapter) is null) return false;
             // All of it or nothing: half of it would be taken for the whole.
             Clear(folder);
             Directory.Move(coming, folder);
             foreach (var older in Directory.EnumerateDirectories(above, Name(adapter)[..(Name(adapter).LastIndexOf('@') + 1)] + "*").Where(f => !f.Equals(folder, StringComparison.OrdinalIgnoreCase))) Clear(older);
             return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Script(above, adapter) is not null ? true : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Script(above, adapter) is not null; }
         finally
         {
             try { Clear(coming); }

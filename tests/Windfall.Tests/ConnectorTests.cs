@@ -101,8 +101,8 @@ public sealed class ConnectorTests : IDisposable
         Assert.Null(AdapterAtHand.Script(Adapters, adapter));
         Assert.Equal(["claude-agent-acp@0.118.0", "codex-acp@2.16.1"], Kept());
         // Something came, and it is not what was asked for.
-        Assert.Null(await AdapterAtHand.FetchAsync(Adapters, adapter, true, Npm(0, version: "0.119.3")));
-        Assert.Null(await AdapterAtHand.FetchAsync(Adapters, adapter, true, Npm(0, isEmpty: true)));
+        Assert.False(await AdapterAtHand.FetchAsync(Adapters, adapter, true, Npm(0, version: "0.119.3")));
+        Assert.False(await AdapterAtHand.FetchAsync(Adapters, adapter, true, Npm(0, isEmpty: true)));
 
         asked.Clear();
         Assert.True(await AdapterAtHand.FetchAsync(Adapters, adapter, true, Npm(0)));
@@ -179,6 +179,14 @@ public sealed class ConnectorTests : IDisposable
         _here.UnionWith(["codex", "npx"]);
         var ex = await Assert.ThrowsAsync<AssistantProblem>(() => Here(_ => (1, "npm error network")).GetAsync(Known("codex"), _told.Add, default));
         Assert.EndsWith("Check the internet connection.", ex.Message);
+    }
+
+    [Fact]
+    public async Task WhereNpmIsOfNoUse_NpxSeesToIt()
+    {
+        _here.UnionWith(["codex", "npx"]);
+        await Here(line => (line.StartsWith("npm") ? -1 : 0, "")).GetAsync(Known("codex"), _told.Add, default);
+        Assert.Equal(["npm", "npx"], _ran.Select(r => r.Split(' ')[0]));
     }
 
     [Fact]

@@ -96,7 +96,7 @@ internal static class Program
         foreach (var program in ToolsProgram.Copies(WindfallPaths.ToolsDir))
             try { program.Kill(); }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { /* It has ended by itself. */ }
-        foreach (var folder in ToolsFolders.Concat([WindfallPaths.ModelsDir, WindfallPaths.WorkDir, WindfallPaths.BrowserDir]))
+        foreach (var folder in ToolsFolders.Concat([WindfallPaths.ModelsDir, WindfallPaths.WorkDir, WindfallPaths.BrowserDir, WindfallPaths.AdaptersDir, WindfallPaths.NodeDir]))
             // The browser in the background ends with Windfall, but takes a moment to let go of its files.
             for (var i = 0; i < 20 && Directory.Exists(folder); i++)
                 try { Directory.Delete(folder, recursive: true); }

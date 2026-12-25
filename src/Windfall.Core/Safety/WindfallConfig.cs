@@ -140,6 +140,9 @@ public static class WindfallPaths
 
     // Where the assistant is started, so that it does not take one of the user's own folders for its project.
     public static string WorkDir => Path.Combine(DataDir, "work");
+    /// <summary>What some assistants are spoken to through, and Node for those who had none.</summary>
+    public static string AdaptersDir => Path.Combine(DataDir, "adapters");
+    public static string NodeDir => Path.Combine(DataDir, "node");
     /// <summary>What other apps start to reach Windfall. See <see cref="Assistants.ToolsProgram.CopyTo"/>.</summary>
     public static string ToolsDir => Path.Combine(DataDir, "tools");
     public static string MemoryPath => Path.Combine(DataDir, "memory.json");

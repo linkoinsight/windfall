@@ -117,7 +117,7 @@ public static class AssistantCatalog
     internal static bool BringsItsOwn(string id, string? program) => All.FirstOrDefault(k => k.Id == id)?.Uses is not null && !IsUsedByAdapter(id, program);
 
     /// <summary>Node and the script it is to run, for one whose adapter is at hand. Null for all others, which are started as they say themselves.</summary>
-    internal static (string Node, string Script)? Straight(Assistant assistant) => Straight(assistant, AdapterAtHand.Above, Folders());
+    internal static (string Node, string Script)? Straight(Assistant assistant) => Straight(assistant, Safety.WindfallPaths.AdaptersDir, Folders());
 
     internal static (string Node, string Script)? Straight(Assistant assistant, string adapters, IReadOnlyList<string> folders)
     {

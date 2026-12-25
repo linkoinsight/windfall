@@ -37,7 +37,7 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
     private readonly Func<string, IReadOnlyList<string>, CancellationToken, Task<(int Code, string Said)>> _run = run ?? RunAsync;
     private readonly Func<IProgress<double>, CancellationToken, Task> _fetchNode = fetchNode ?? OwnNode.FetchAsync;
     private readonly Func<string, IReadOnlyList<string>, CancellationToken, Task> _show = show ?? ShowAsync;
-    private readonly string _adapters = adapters ?? AdapterAtHand.Above;
+    private readonly string _adapters = adapters ?? WindfallPaths.AdaptersDir;
 
     /// <summary>Those that could be connected besides the ones that already are.</summary>
     public static IReadOnlyList<Connectable> Besides(IEnumerable<Assistant> installed) => [.. All.Where(c => installed.All(a => a.Id != c.Id))];
@@ -76,11 +76,11 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
         {
             if (_find("npx") is not { } npx) return false;
             var program = _find(what.Command);
-            // Npm lies beside it, and runs the same Node.
+            var leaveOut = AssistantCatalog.IsUsedByAdapter(what.Id, program);
+            // Npm lies beside it most of the time, and runs the same Node.
             if (!AssistantCatalog.BringsItsOwn(what.Id, program)
-                && await AdapterAtHand.FetchAsync(_adapters, adapter, AssistantCatalog.IsUsedByAdapter(what.Id, program),
-                    async arguments => (await _run(Path.Combine(Path.GetDirectoryName(npx)!, "npm.cmd"), arguments, ct)).Code) is { } isHere) return isHere;
-            return (await _run(npx, ["-y", $"--package={adapter}", "-c", "node --version"], ct)).Code == 0;
+                && await AdapterAtHand.FetchAsync(_adapters, adapter, leaveOut, async arguments => (await _run(Path.Combine(Path.GetDirectoryName(npx)!, "npm.cmd"), arguments, ct)).Code)) return true;
+            return (await _run(npx, ["-y", .. leaveOut ? ["--omit=optional"] : Array.Empty<string>(), $"--package={adapter}", "-c", "node --version"], ct)).Code == 0;
         }
         finally { _oneAtATime.Release(); }
     }
@@ -177,7 +177,7 @@ internal static class OwnNode
     private static readonly SemaphoreSlim Fetching = new(1, 1);
 
     /// <summary>Where it is, or would be.</summary>
-    public static string Folder => Path.Combine(WindfallPaths.DataDir, "node", Name);
+    public static string Folder => Path.Combine(WindfallPaths.NodeDir, Name);
 
     public static Task FetchAsync(IProgress<double> progress, CancellationToken ct) =>
         FetchAsync($"https://nodejs.org/dist/{Name.Split('-')[1]}/{Name}.zip", Sha256, Folder, progress, ct);
