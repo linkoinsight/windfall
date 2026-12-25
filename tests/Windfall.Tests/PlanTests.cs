@@ -291,21 +291,23 @@ public sealed partial class AssistantTests
         Assert.Equal(3, _started.Count);
     }
 
-    [Fact]
-    public async Task WhatThePlanGivesOfTheModelInUse_IsLeftToo()
+    [Theory]
+    [InlineData("default", "Opus weekly 82 %", "Sonnet")]
+    [InlineData("sonnet", "Sonnet weekly 99 %", "Opus")]
+    public async Task WhatThePlanGivesOfTheModelInUse_IsLeftToo(string model, string told, string other)
     {
         await using var desk = Desk(async (a, c, _) => { await Until(() => a.Sent("_session/steering").Length == 1); a.Says(c, "RESTING"); }, told: (_, _) => "injected", plan: () =>
         {
-            var told = Plan(Limit("Week", 20, DateTimeOffset.Now.AddDays(3)));
-            foreach (var (model, used) in new[] { ("Sonnet weekly", 99), ("Opus weekly", 82) })
-                told["pools"]!.AsArray().Add(new JsonObject { ["label"] = model, ["state"] = "available", ["meters"] = new JsonArray(Limit("Weekly limit", used, DateTimeOffset.Now.AddHours(2))) });
-            return told;
-        });
+            var all = Plan(Limit("Week", 20, DateTimeOffset.Now.AddDays(3)));
+            foreach (var (name, used) in new[] { ("Sonnet weekly", 99), ("Opus weekly", 82) })
+                all["pools"]!.AsArray().Add(new JsonObject { ["label"] = name, ["state"] = "available", ["meters"] = new JsonArray(Limit("Weekly limit", used, DateTimeOffset.Now.AddHours(2))) });
+            return all;
+        }, models: Models.Replace("\"currentValue\":\"default\"", $"\"currentValue\":\"{model}\""));
         desk.Begin("Film", "Make a film", []);
         await Until(() => desk.Latest!.Latest.StartsWith("Resting until"));
         var said = _started.Single().Sent("_session/steering").Single().ToJsonString();
-        Assert.Contains("Opus weekly 82 %", said);
-        Assert.DoesNotContain("Sonnet", said);
+        Assert.Contains(told, said);
+        Assert.DoesNotContain(other, said);
     }
 
     [Fact]

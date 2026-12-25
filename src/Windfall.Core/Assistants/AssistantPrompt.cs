@@ -94,7 +94,7 @@ public static partial class AssistantPrompt
 
     /// <summary>For something the user says while the job goes on.</summary>
     /// <param name="isToEnd">True when it has been told to rest or to finish, to leave them the rest of their plan.</param>
-    public static string WorkMeanwhile(string text, IReadOnlyList<string> said, bool isToEnd = false) => $"{Said(said, text, ", while you work")}\n\n{(isToEnd ? "Take it in. What you were told about their plan still stands, unless they say that this work is to use the rest of it too." : "Take it in and go on with all of the work.")}";
+    public static string WorkMeanwhile(string text, IReadOnlyList<string> said, bool isToEnd = false) => $"{Said(said, text, ", while you work")}\n\n{(isToEnd ? $"Take it in. What you were told about their plan still stands. {UseTheRest}" : "Take it in and go on with all of the work.")}";
 
     /// <summary>For one that has said its last word while something it began is still going on.</summary>
     public static string WorkStillRunning(IEnumerable<string> what) =>
@@ -144,7 +144,10 @@ public static partial class AssistantPrompt
         $"{Said(job.Said ?? [], job.Goal)}\n\nFrom Windfall itself, not from the person: you rested for the sake of their plan, and now you can go on with this work in {job.Folder}. If you do not remember it, read NOTES.md there and look at what is done and what may be half done.";
 
     /// <summary>For a job that was told to rest and then something by the user, who knew nothing of the rest.</summary>
-    public const string WorkBeforeRest = "From Windfall itself, not from the person: after you were told to rest, the person said something. If that is not done yet, do it now and nothing else of the work. Only if they said that the work is to use the rest of their plan too, go on with all of it. Otherwise answer with nothing but the word " + Resting + " when it is done.";
+    public const string WorkBeforeRest = "From Windfall itself, not from the person: after you were told to rest, the person said something. If that is not done yet, do it now and nothing else of the work. When it is done, answer with nothing but the word " + Resting + ". " + UseTheRest;
+
+    // Once it has rested or stopped, a word from them is enough, and nothing stops it for the same reason again.
+    private const string UseTheRest = "If they want this work to use the rest of their plan too, tell them that they can say so as soon as you have stopped.";
 
     /// <summary>What is told about a job while it rests.</summary>
     /// <param name="isUsedUp">True when the plan gives nothing before then.</param>
