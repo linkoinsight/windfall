@@ -51,6 +51,9 @@ public sealed record WindfallConfig
     // Which assistant does the thinking, such as "antigravity" or "copilot". Null is the first one found on the computer.
     public string? Assistant { get; init; }
 
+    // Those Windfall has fetched and nobody has signed in to yet. They are still to be connected.
+    public IReadOnlyList<string> NotSignedIn { get; init; } = [];
+
     // A command line that starts an assistant Windfall does not know. It has to speak the Agent Client Protocol.
     public string? AssistantCommand { get; init; }
 

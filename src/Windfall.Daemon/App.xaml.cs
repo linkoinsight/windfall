@@ -247,6 +247,7 @@ public partial class App : Application, ISettingsHost
             if (!e.Args.Contains(Program.Quietly)) Say(_cannotTakeOver ? Face.Trouble : Face.Done, _cannotTakeOver ? NotInPlace : $"Windfall is now {WindfallPaths.Version}");
         }
         _ = Task.Run(Program.LetAppsFollowAsync);
+        _ = Task.Run(LookForSignInsAsync);
         if (!_voiceWaits && string.IsNullOrWhiteSpace(_config.AssistantCommand)) _ = Task.Run(() => AssistantCatalog.Choose(_config.Assistant, null) is null ? _connector.CompleteAsync(_config.Assistant, CancellationToken.None) : Task.CompletedTask);
         // The first time takes longer than the others, and somebody will be waiting then.
         _ = Task.Run(() => Glass.IsOn ? Glass.Source(new Int32Rect(0, 0, 48, 48)) : null);
@@ -416,10 +417,22 @@ public partial class App : Application, ISettingsHost
         try
         {
             await _connector.SignInAsync(what, _halt.Token);
-            if (await _connector.IsSignedInAsync(what, _halt.Token) == true) _halfway.Remove(what.Id);
+            if (await _connector.IsSignedInAsync(what, _halt.Token) == true) KeepSignIn(what.Id, true);
         }
         catch (OperationCanceledException) { }
         catch (AssistantProblem ex) { Say(Face.Trouble, ex.Message); }
+    }
+
+    /// <summary>Somebody can have signed in outside Windfall, or while it was closed.</summary>
+    private async Task LookForSignInsAsync()
+    {
+        foreach (var what in Connector.All.Where(c => _config.NotSignedIn.Contains(c.Id)))
+            if (await _connector.IsSignedInAsync(what, _halt.Token) == true) KeepSignIn(what.Id, true);
+    }
+
+    private void KeepSignIn(string id, bool isSignedIn)
+    {
+        if (_config.NotSignedIn.Contains(id) == isSignedIn) Change(c => c with { NotSignedIn = isSignedIn ? [.. c.NotSignedIn.Where(n => n != id)] : [.. c.NotSignedIn, id] }, nameof(WindfallConfig.NotSignedIn));
     }
 
     private long _lastUsed = Environment.TickCount64;
@@ -978,6 +991,7 @@ public partial class App : Application, ISettingsHost
             var (name, reply) = await _assistant.AskAsync(Make);
             timing.Complete("answered", true, assistant: name);
             Log("assistant_answered", true, $"{name}, {thought}{(_saidNo && _safetyMode == SafetyMode.DryRun ? Windfall.Core.Audit.Activity.OnlyTold : reply.Acted ? ", acted" : "")}");
+            if (Connector.All.FirstOrDefault(c => AssistantCatalog.NameOf(c.Id) == name) is { } works) KeepSignIn(works.Id, true);
             Remember(said, reply.Text.Length > 0 ? reply.Text : _lastDone?.What ?? "");
             // Something else has been asked since, and that is what the screen is for now.
             if (Interlocked.CompareExchange(ref _work, null, work) != work) return;
@@ -1144,12 +1158,10 @@ public partial class App : Application, ISettingsHost
 
     Task<string?> ISettingsHost.HearOnceAsync(CancellationToken ct) => Task.Run(() => _voice.HearOnceAsync(ct), CancellationToken.None);
 
-    IReadOnlyList<Assistant> ISettingsHost.Assistants => [.. AssistantCatalog.Installed().Where(a => !_halfway.Contains(a.Id))];
+    IReadOnlyList<Assistant> ISettingsHost.Assistants => [.. AssistantCatalog.Installed().Where(a => !_config.NotSignedIn.Contains(a.Id))];
 
     // These are used on the thread of the windows only. The settings can be closed and opened again while it goes on.
     private (Connectable What, string Text)? _connecting;
-    // Fetched, and nobody has signed in to them: they are still to be connected.
-    private readonly HashSet<string> _halfway = [];
 
     string? ISettingsHost.NewVersion => _updates?.Waiting;
 
@@ -1195,12 +1207,12 @@ public partial class App : Application, ISettingsHost
             {
                 if (await IsSignedInAsync()) break;
                 if (tries == 1) throw new AssistantProblem($"Nobody has signed in to {what.Program} yet. Choose it again to do so.");
-                _halfway.Add(what.Id);
+                KeepSignIn(what.Id, false);
                 tell(what.SignIn.Length > 0 ? $"Sign in to {what.Program} in the window that has opened." : $"Sign in to {what.Program} in the window that has opened, and close it.", true);
                 await Task.Run(() => _connector.SignInAsync(what, enough.Token));
             }
             isConnected = true;
-            _halfway.Remove(what.Id);
+            KeepSignIn(what.Id, true);
             return null;
 
             async Task<bool> IsSignedInAsync()
