@@ -1544,6 +1544,8 @@ public sealed partial class InputExecutor
     {
         var maxElements = includeText ? 160 : 100;
         var snap = await _inspector.InspectWithPageAsync(hwnd, config, maxDepth: 25, maxElements: maxElements, includeNonInteractiveText: includeText, ct);
+        // It can take a while on a busy computer.
+        ct.ThrowIfCancellationRequested();
         if (snap.TargetWindow.IsPrivacyExcluded)
             return null;
 
