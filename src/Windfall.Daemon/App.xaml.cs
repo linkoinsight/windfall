@@ -203,6 +203,7 @@ public partial class App : Application, ISettingsHost
         {
             MayDo = (name, step, ct) => MayDoAsync(name, step, ct),
             MayJudge = () => _safetyMode != SafetyMode.DryRun,
+            IsSignedIn = async (who, ct) => Connector.All.FirstOrDefault(c => c.Id == who.Id) is { } what ? await _connector.IsSignedInAsync(what, ct) : null,
             Doing = what => Say(Face.Working, PlainWords.Short(what, 60)),
             Remarked = text => Remark(PlainWords.Reading(text), aloud: true)
         };

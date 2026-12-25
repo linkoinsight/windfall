@@ -52,6 +52,9 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
     /// <summary>Whether it may judge by itself what is safe, for those that can.</summary>
     public Func<bool>? MayJudge { get; init; }
 
+    /// <summary>Finds out whether somebody is signed in to it without starting it, or null when that cannot be told.</summary>
+    public Func<Assistant, CancellationToken, Task<bool?>>? IsSignedIn { get; init; }
+
     /// <summary>What the assistant is doing by itself, in its own words.</summary>
     public Action<string>? Doing { get; init; }
 
@@ -201,7 +204,7 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
         if (_find(choice) is not { } assistant) return null;
         var client = new AssistantClient(assistant, _toolsFile, _folder, choice.Model, start: _start)
         {
-            MayDo = async (step, ct) => MayDo is { } ask && await ask(assistant.Name, step, ct), MayJudge = MayJudge
+            MayDo = async (step, ct) => MayDo is { } ask && await ask(assistant.Name, step, ct), MayJudge = MayJudge, IsSignedIn = IsSignedIn
         };
         client.Doing += what => Doing?.Invoke(what);
         client.Writing += text => Writing?.Invoke(text);

@@ -93,6 +93,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private volatile IReadOnlyList<PlanLimit> _plan = [];
     // Some are signed in by way of their settings, and then it has to come with those after all.
     private bool _withTheirSettings;
+    // Nobody was signed in to it when it was last asked. Only looked at by the one whose turn it is.
+    private bool _wasSignedOut;
     private bool _knowsTheRules;
     private volatile JsonArray _options = [];
     private volatile JsonObject? _modes;
@@ -123,6 +125,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
     /// <summary>Whether it may judge by itself what is safe, for those that can, and ask only about the rest. Otherwise it asks about everything.</summary>
     public Func<bool>? MayJudge { get; set; }
+
+    /// <summary>Finds out whether somebody is signed in without starting it, or null when that cannot be told.</summary>
+    public Func<Assistant, CancellationToken, Task<bool?>>? IsSignedIn { get; set; }
 
     /// <summary>What the assistant is doing by itself just now, in its own words.</summary>
     public event Action<string>? Doing;
@@ -334,9 +339,17 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private async Task<T> OneAtATimeAsync<T>(Func<Task<T>> work, CancellationToken ct)
     {
         await _one.WaitAsync(ct);
-        try { return await work(); }
+        try
+        {
+            // It ended when it said so. To start it only to hear the same again would let the user wait, long on a slow computer, for what they know already.
+            if (_wasSignedOut && await IsStillSignedOutAsync(ct)) throw new AcpException(AcpException.SignInNeeded, "Nobody is signed in.");
+            var came = await work();
+            _wasSignedOut = false;
+            return came;
+        }
         catch (Exception ex) when (ex is IOException or AcpException or TimeoutException)
         {
+            _wasSignedOut = ex is AcpException { Code: AcpException.SignInNeeded };
             // Whatever went wrong, the next request gets a program that has just been started. That a plan is used up is nothing wrong with the program.
             if (ex is not AcpException { Code: AcpException.PlanUsedUp }) _ = Close();
             throw ex switch
@@ -348,6 +361,16 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             };
         }
         finally { _one.Release(); }
+    }
+
+    private async Task<bool> IsStillSignedOutAsync(CancellationToken ct)
+    {
+        if (IsSignedIn is not { } ask) return false;
+        using var enough = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        enough.CancelAfter(TimeSpan.FromSeconds(10));
+        try { return await ask(_assistant, enough.Token) == false; }
+        // Then it is asked itself.
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return false; }
     }
 
     /// <summary>What goes wrong when nobody waits for it any more is nobody's problem.</summary>

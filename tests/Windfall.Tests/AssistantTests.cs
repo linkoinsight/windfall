@@ -422,6 +422,35 @@ public sealed partial class AssistantTests : IDisposable
     }
 
     [Fact]
+    public async Task OneThatNobodyIsSignedInTo_IsNotStartedAgain_OnlyToHearThat()
+    {
+        bool? isSignedIn = false;
+        var asked = 0;
+        var signedOut = true;
+        await using var client = Client((a, c, _) => { a.Says(c, "Yes."); return Task.CompletedTask; }, isSignedOut: _ => signedOut);
+        client.IsSignedIn = (_, _) => { asked++; return Task.FromResult(isSignedIn); };
+        await Assert.ThrowsAsync<AssistantProblem>(() => client.AskAsync(Ask("question 1")));
+        // Nothing was known before it said so itself.
+        Assert.Equal((1, 0), (_started.Count, asked));
+
+        await Assert.ThrowsAsync<AssistantProblem>(() => client.PrepareAsync());
+        var problem = await Assert.ThrowsAsync<AssistantProblem>(() => client.AskAsync(Ask("question 2")));
+        Assert.Equal(Someone, problem.SignInTo);
+        Assert.Equal((1, 2), (_started.Count, asked));
+
+        // Where that cannot be told, it is asked itself.
+        isSignedIn = null;
+        await Assert.ThrowsAsync<AssistantProblem>(() => client.AskAsync(Ask("question 3")));
+        Assert.Equal((2, 3), (_started.Count, asked));
+
+        (isSignedIn, signedOut) = (true, false);
+        Assert.Equal("Yes.", (await client.AskAsync(Ask("question 4"))).Text);
+        await client.AskAsync(Ask("question 5"));
+        // It has shown that it works.
+        Assert.Equal((3, 4), (_started.Count, asked));
+    }
+
+    [Fact]
     public void ClaudesOwnProgram_IsUsedWhenItIsNewEnough()
     {
         // Any program that says which version it is will do.
