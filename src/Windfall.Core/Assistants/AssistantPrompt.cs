@@ -189,6 +189,8 @@ public static partial class AssistantPrompt
 
     public const string ShutOut = "Windows shows a screen of its own: it asks the user for permission as administrator, or to sign in. Only the user can see and answer it, and nothing else can be seen or done until then. Wait for them (WaitMs) and look again, or tell them.";
 
+    public const string OnlyTells = "Nothing was done: the user has set Windfall to do nothing and just tell. Tell them in a few words what you would have done, all of it, and try nothing more.";
+
     /// <param name="hasPicture">Whether a picture of the window goes with the message.</param>
     /// <param name="routines">What the user says to start each of the routines they have saved.</param>
     /// <param name="work">How it goes with the work in the background (<see cref="AboutWork"/>).</param>

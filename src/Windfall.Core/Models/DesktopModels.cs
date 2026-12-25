@@ -308,7 +308,14 @@ public sealed record ActionBatchResult(
     int Unconfirmed = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Appeared = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ScreenshotResult? Screenshot = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AlsoOpened = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AlsoOpened = null)
+{
+    public const string OnlyTold = "dry_run_preview";
+
+    /// <summary>True when it was looked at what would be done, and nothing was.</summary>
+    [JsonIgnore]
+    public bool IsOnlyTold => Succeeded && Outcomes.Any(o => o.Status == OnlyTold);
+}
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum OverlayAnnotationKind

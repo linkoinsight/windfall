@@ -74,7 +74,22 @@ public sealed class InterfaceTests
     [InlineData("New tab", "Opened a new tab")]
     [InlineData("Copy", "Copied")]
     [InlineData("Backup plan", "Backup plan")]
+    [InlineData("Double-click “Report”", "Double-clicked “Report”")]
     public void WhatHasBeenDone_IsToldAsDone(string command, string done) => Assert.Equal(done, PlainWords.Done(command));
+
+    [Theory]
+    [InlineData("Open Paint", "Would open Paint")]
+    [InlineData("Open Paint, type, and 2 more", "Would open Paint, type, and 2 more")]
+    [InlineData("New tab", "Would open a new tab")]
+    [InlineData("Page down", "Would go a page down")]
+    [InlineData("Enter", "Would press Enter")]
+    [InlineData("Click 'Save'", "Would press 'Save'")]
+    [InlineData("Volume up", "Would turn the volume up")]
+    [InlineData("Move the window", "Would move the window")]
+    [InlineData("Playback notes", "Would do this: Playback notes")]
+    [InlineData("3 steps", "Would do this: 3 steps")]
+    [InlineData("", "Would do that")]
+    public void WhatIsOnlyTold_IsNotToldAsDone(string command, string would) => Assert.Equal(would, PlainWords.Would(command));
 
     [Theory]
     [InlineData("Could not start blender: The system cannot find the file specified. (412 ms)", "Could not start blender: The system cannot find the file specified")]

@@ -117,10 +117,29 @@ public static partial class PlainWords
     public static string Done(string command)
     {
         foreach (var (now, then) in Past)
-            if (command.StartsWith(now, StringComparison.Ordinal) && (command.Length == now.Length || !char.IsLetter(command[now.Length])))
+            if (Begins(command, now))
                 return then + command[now.Length..];
         return command;
     }
+
+    /// <summary>An everyday command as something that is not done, only told: "New tab" becomes "Would open a new tab".</summary>
+    public static string Would(string command)
+    {
+        if (command.Length == 0) return "Would do that";
+        foreach (var (now, bare) in Bare)
+            if (Begins(command, now)) return $"Would {bare}{command[now.Length..]}";
+        return Past.Any(p => Begins(command, p.Now)) ? $"Would {char.ToLowerInvariant(command[0])}{command[1..]}" : $"Would do this: {command}";
+    }
+
+    private static bool Begins(string command, string word) =>
+        command.StartsWith(word, StringComparison.Ordinal) && (command.Length == word.Length || !char.IsLetter(command[word.Length]));
+
+    // Those that are not said with the word for doing it.
+    private static readonly (string Now, string Bare)[] Bare =
+    [
+        ("New tab", "open a new tab"), ("New document", "open a new document"), ("Page", "go a page"), ("Enter", "press Enter"), ("Back", "go back"), ("Forward", "go forward"), ("Click", "press"),
+        ("Focus", "switch to"), ("Snap", "move"), ("To the", "go to the"), ("Next", "go to the next"), ("Previous", "go to the previous"), ("Volume", "turn the volume"), ("Play", "play"), ("Screenshot", "take a screenshot")
+    ];
 
     // The longer ones first.
     private static readonly (string Now, string Then)[] Past =
@@ -128,7 +147,7 @@ public static partial class PlainWords
         ("Select all", "Selected all"), ("New tab", "Opened a new tab"), ("New document", "Opened a new document"), ("Zoom", "Zoomed"), ("Scroll", "Scrolled"), ("Page", "Went a page"),
         ("Open", "Opened"), ("Reopen", "Reopened"), ("Close", "Closed"), ("Copy", "Copied"), ("Paste", "Pasted"), ("Undo", "Undone"), ("Redo", "Redone"), ("Save", "Saved"),
         ("Enter", "Pressed Enter"), ("Back", "Went back"), ("Forward", "Went forward"), ("Refresh", "Refreshed"), ("Search", "Searched"), ("Type", "Typed"), ("Click", "Pressed"),
-        ("Press", "Pressed"), ("Switch", "Switched"), ("Focus", "Switched to"), ("Snap", "Moved"), ("Move", "Moved"), ("Point", "Pointed"), ("Wait", "Waited"), ("Mute", "Muted"), ("Take", "Took"), ("Minimize", "Minimized"), ("Maximize", "Maximized"),
+        ("Press", "Pressed"), ("Double-click", "Double-clicked"), ("Right-click", "Right-clicked"), ("Drag", "Dragged"), ("Switch", "Switched"), ("Focus", "Switched to"), ("Snap", "Moved"), ("Move", "Moved"), ("Point", "Pointed"), ("Wait", "Waited"), ("Mute", "Muted"), ("Take", "Took"), ("Minimize", "Minimized"), ("Maximize", "Maximized"),
         ("Restore", "Restored"), ("Show", "Showed"), ("Lock", "Locked"), ("To the", "Went to the"), ("Next", "Went to the next"), ("Previous", "Went to the previous")
     ];
 

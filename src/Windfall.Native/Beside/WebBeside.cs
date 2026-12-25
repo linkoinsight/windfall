@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using Windfall.Core.Assistants;
 using Windfall.Core.Audit;
 using Windfall.Core.Formatting;
 using Windfall.Core.Models;
@@ -80,7 +81,7 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
         {
             IsActingForWork = request.ForWork;
             if (IsStopped?.Invoke() == true) return new WebResult(false, Stopped);
-            if (mode == SafetyMode.DryRun) return new WebResult(false, "Nothing done: Windfall is set to only show what it would do.");
+            if (mode == SafetyMode.DryRun) return new WebResult(false, AssistantPrompt.OnlyTells);
 
             var told = new StringBuilder();
             var (well, changed) = (true, false);

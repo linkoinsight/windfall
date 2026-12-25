@@ -3,6 +3,7 @@ using System.IO;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
+using Windfall.Core.Assistants;
 using Windfall.Core.Audit;
 using Windfall.Core.Formatting;
 using Windfall.Core.Models;
@@ -772,7 +773,7 @@ public class BesideTests(BesidePages pages) : IClassFixture<BesidePages>
         Assert.True((await OpenAsync("/new")).Succeeded);
 
         var told = await pages.Web.DoAsync(new WebRequest([new WebStep("open", Url: pages.Site)]), SafetyMode.DryRun, new WindfallConfig(), CancellationToken.None);
-        Assert.False(told.Succeeded);
+        Assert.Equal((false, AssistantPrompt.OnlyTells), (told.Succeeded, told.Text));
     }
 
     /// <summary>Whoever makes a page has to see how it turned out, and the user's screen is not needed for that.</summary>

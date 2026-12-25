@@ -406,8 +406,10 @@ public partial class App : Application, ISettingsHost
 
     /// <summary>Shows what came of something, and starts the silence over: the user may have more to say now.</summary>
     /// <param name="byVoice">True for what the user asked for directly, which can be done while the assistant works on something else.</param>
-    private void Finish(ActionBatchResult result, string what, bool byVoice = false)
+    /// <param name="command">What it does, for when Windfall is set to do nothing and just tell.</param>
+    private void Finish(ActionBatchResult result, string what, bool byVoice = false, string? command = null)
     {
+        var onlyTold = result.IsOnlyTold ? command is null ? "Nothing was done" : $"{PlainWords.Short(PlainWords.Would(command), 160)}. Nothing was done" : null;
         if (_assistant.IsBusy && byVoice)
         {
             if (_visualState == AgentVisualState.Acting) _visualState = AgentVisualState.Thinking;
@@ -416,6 +418,14 @@ public partial class App : Application, ISettingsHost
             // Done is done and can be seen. The assistant's work, with its Stop button, goes on.
             if (result.Succeeded || result.ConfirmationDenied) Say(Face.Working, Volatile.Read(ref _work)?.Text ?? "Working");
             else Say(Face.Trouble, PlainWords.Trouble(result.Summary));
+            if (onlyTold is not null) Remark(onlyTold);
+            return;
+        }
+        if (_assistant.IsBusy && onlyTold is not null)
+        {
+            // It tells the user itself what it would have done, and that is no tick.
+            _saidNo |= _safetyMode == SafetyMode.DryRun;
+            if (_visualState == AgentVisualState.Acting) _visualState = AgentVisualState.Thinking;
             return;
         }
         if (_assistant.IsBusy)
@@ -430,7 +440,8 @@ public partial class App : Application, ISettingsHost
         _voice.KeepAwake();
         // These have said so themselves.
         if (result.InterruptedByHuman || result.EmergencyStopped || result.ConfirmationDenied) return;
-        if (result.Succeeded && result.Unconfirmed == 0) Say(Face.Done, what);
+        if (onlyTold is not null) Say(Face.Notice, onlyTold);
+        else if (result.Succeeded && result.Unconfirmed == 0) Say(Face.Done, what);
         else if (result.Succeeded) Say(Face.Notice, $"{what}, but I could not see it happen");
         else Say(Face.Trouble, PlainWords.Trouble(result.Summary));
     }
@@ -632,7 +643,7 @@ public partial class App : Application, ISettingsHost
                 return;
             }
             _ = Task.Run(() => _worldModel.ForceRefreshNow(inBackground: true));
-            Finish(result, PlainWords.Done(known.Description), byVoice: true);
+            Finish(result, PlainWords.Done(known.Description), byVoice: true, known.Description);
             return;
         }
 
@@ -702,6 +713,12 @@ public partial class App : Application, ISettingsHost
             DateTimeOffset.UtcNow, "voice_dictation", _safetyMode.ToString(), "", "",
             "Dictate", result.Succeeded, $"{clock.ElapsedMilliseconds}ms: {result.Summary}"));
 
+        if (result.IsOnlyTold)
+        {
+            _dictation.Stop();
+            Finish(result, "Dictated", byVoice: true, "Type that");
+            return;
+        }
         if (!result.Succeeded || result.EmergencyStopped || result.InterruptedByHuman || result.UacBlocked || result.ConfirmationDenied)
         {
             var leftField = result.Outcomes.Any(o => o.Status == "wrong_window") ||
@@ -778,7 +795,7 @@ public partial class App : Application, ISettingsHost
                 Heard(said, goesOn: false);
                 await AskAssistantAsync(said, now, AssistantPrompt.Rest(name, steps, well, came.Summary, unsure), rescue, rescueRead);
             }
-            else Finish(came, name, byVoice: true);
+            else Finish(came, name, byVoice: true, PlainWords.Steps(steps));
         }
         catch (OperationCanceledException) { /* Taken back before its turn came. */ }
         finally

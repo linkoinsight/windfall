@@ -8,6 +8,7 @@ using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Threading;
+using Windfall.Core.Assistants;
 using Windfall.Core.Audit;
 using Windfall.Core.Formatting;
 using Windfall.Core.Macros;
@@ -99,6 +100,18 @@ public sealed class HowControlsAreSetTests
             // To look at what would be done moves nothing.
             var dry = await executor.ExecuteBatchAsync(new ActionBatchRequest([step]), SafetyMode.DryRun, new WindfallConfig());
             Assert.Equal("element_not_found", dry.Outcomes[0].Status);
+            Assert.False(dry.IsOnlyTold);
+            // After something that was not done either, what is there by then is not known, and neither is it for a routine.
+            var opens = new ActionStep(ActionKind.LaunchApp, AppOrTitle: "notepad.exe");
+            var after = await executor.ExecuteBatchAsync(new ActionBatchRequest([opens, step], IntentSummary: "Open and pick"), SafetyMode.DryRun, new WindfallConfig());
+            Assert.True(after.IsOnlyTold, after.Summary);
+            Assert.All(after.Outcomes, o => Assert.False(o.Executed));
+            Assert.Equal((2, AssistantPrompt.OnlyTells), (after.Outcomes.Count, after.Summary));
+            Assert.True((await executor.ExecuteBatchAsync(new ActionBatchRequest([step], PatienceMs: 50), SafetyMode.DryRun, new WindfallConfig())).IsOnlyTold);
+            // Asked to look first by the assistant itself, which may well go on afterwards.
+            var looked = await executor.ExecuteBatchAsync(new ActionBatchRequest([opens], DryRunOverride: true), SafetyMode.TieredLive, new WindfallConfig());
+            Assert.True(looked.IsOnlyTold);
+            Assert.DoesNotContain("the user has set", looked.Summary);
             Assert.Equal(0, window.Read(c => ((ListBox)c).SelectedIndex + 1));
 
             var result = await executor.ExecuteBatchAsync(new ActionBatchRequest([step]), SafetyMode.TieredLive, new WindfallConfig());

@@ -198,7 +198,11 @@ public static partial class LocalIntentRouter
             {
                 var target = singleSnap.Groups["target"].Value.Trim();
                 return new LocalFastPathMatch(
-                    $"Window {pos}",
+                    pos switch
+                    {
+                        WindowSnapPosition.Minimize or WindowSnapPosition.Maximize or WindowSnapPosition.Restore => $"{pos} the window",
+                        _ => "Move the window"
+                    },
                     [new ActionStep(ActionKind.SnapWindow, AppOrTitle: string.IsNullOrEmpty(target) ? null : ResolveWindowTarget(target), Snap: pos)]);
             }
         }

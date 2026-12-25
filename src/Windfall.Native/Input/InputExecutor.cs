@@ -294,6 +294,12 @@ public sealed partial class InputExecutor
                 }
                 if (Halted() is { } byNow) return byNow;
                 if (ShutOut(step) is { } behindIt) return behindIt;
+                // Nothing before it was done, so what it is about may not be there yet. A routine says itself what it does.
+                if (target.Refusal is not null && effectiveMode == SafetyMode.DryRun && (i > 0 || isRoutine))
+                {
+                    outcomes.Add(new ActionStepOutcome(i, step.Kind, false, true, false, ActionBatchResult.OnlyTold, "What is there by then is not known."));
+                    continue;
+                }
                 if (target.Refusal is not null)
                 {
                     StandBack?.Invoke();
@@ -337,7 +343,7 @@ public sealed partial class InputExecutor
 
                 if (effectiveMode == SafetyMode.DryRun)
                 {
-                    outcomes.Add(new ActionStepOutcome(i, step.Kind, false, true, false, "dry_run_preview", decision.Reason, targetEl?.Bounds));
+                    outcomes.Add(new ActionStepOutcome(i, step.Kind, false, true, false, ActionBatchResult.OnlyTold, decision.Reason, targetEl?.Bounds));
                     continue;
                 }
 
@@ -478,7 +484,9 @@ public sealed partial class InputExecutor
 
             var ms = batchClock.ElapsedMilliseconds;
             var unseen = outcomes.LastOrDefault(o => o.Verified == false);
-            var doneLabel = unseen is not null ? $"{unseen.Detail} ({ms} ms)"
+            var doneLabel = activeMode == SafetyMode.DryRun ? AssistantPrompt.OnlyTells
+                : effectiveMode == SafetyMode.DryRun ? "Nothing was done: this only looked at what would be."
+                : unseen is not null ? $"{unseen.Detail} ({ms} ms)"
                 : request.IntentSummary is not null ? $"✓ {request.IntentSummary} ({ms} ms)"
                 : $"✓ Done ({ms} ms)";
             if (SecureScreen.IsShown) doneLabel += $". {AssistantPrompt.ShutOut}";

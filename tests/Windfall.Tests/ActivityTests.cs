@@ -9,8 +9,8 @@ namespace Windfall.Tests;
 /// <summary>What the user is told about what has been done.</summary>
 public sealed class ActivityTests
 {
-    private static Activity? Tell(string kind, string summary, bool well = true, string? detail = null, string program = "") =>
-        Activity.Tell(new AuditEntry(DateTimeOffset.UtcNow, kind, "TieredLive", "", program, summary, well, detail));
+    private static Activity? Tell(string kind, string summary, bool well = true, string? detail = null, string program = "", SafetyMode mode = SafetyMode.TieredLive) =>
+        Activity.Tell(new AuditEntry(DateTimeOffset.UtcNow, kind, mode.ToString(), "", program, summary, well, detail));
 
     [Theory]
     [InlineData("voice_tier1_fastpath", "öppna Spotify -> Open Spotify", true, "23ms: ok", ActivityKind.Done, "Opened Spotify", "öppna Spotify", null)]
@@ -27,6 +27,18 @@ public sealed class ActivityTests
     {
         var told = Tell(kind, summary, well, detail, "Claude")!;
         Assert.Equal((becomes, what, said, more), (told.Kind, told.What, told.Said, told.More));
+    }
+
+    [Theory]
+    [InlineData("voice_tier1_fastpath", "öppna Spotify -> Open Spotify", true, "23ms: x", ActivityKind.Declined, "Would open Spotify", "Nothing was done")]
+    [InlineData("voice_tier1_fastpath", "open it -> Open it", false, "23ms: Nothing is called that.", ActivityKind.Failed, "Open it", "Nothing is called that")]
+    [InlineData("routine_run", "morning", true, "9ms: x", ActivityKind.Declined, "morning", "Your routine. Nothing was done")]
+    [InlineData("assistant_answered", "book a table", true, "2100ms: Claude Code, Quick, acted", ActivityKind.Declined, "book a table", "Claude Code told what it would do. Nothing was done")]
+    [InlineData("assistant_answered", "what is 2 + 2", true, "900ms: Claude Code, Quick", ActivityKind.Done, "what is 2 + 2", "Claude Code took care of it")]
+    public void WhatWasOnlyTold_IsNotToldAsDone(string kind, string summary, bool well, string detail, ActivityKind becomes, string what, string more)
+    {
+        var told = Tell(kind, summary, well, detail, mode: SafetyMode.DryRun)!;
+        Assert.Equal((becomes, what, more), (told.Kind, told.What, told.More));
     }
 
     [Fact]

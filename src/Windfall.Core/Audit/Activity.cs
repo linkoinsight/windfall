@@ -30,17 +30,24 @@ public sealed partial record Activity(DateTimeOffset At, ActivityKind Kind, stri
         // "1200ms: …" is for whoever looks for what is slow.
         var detail = entry.Detail is { } text && text.IndexOf("ms: ", StringComparison.Ordinal) is > 0 and < 9 and var end ? text[(end + 4)..] : entry.Detail;
         if (detail is not null) detail = Plain(detail);
+        var onlyTold = entry is { Succeeded: true, Mode: nameof(SafetyMode.DryRun) };
         switch (entry.EventType)
         {
             case "voice_tier1_fastpath" when entry.Summary.LastIndexOf(" -> ", StringComparison.Ordinal) is > 0 and var arrow:
                 var (said, command) = (entry.Summary[..arrow], entry.Summary[(arrow + 4)..]);
-                return entry.Succeeded ? new Activity(at, ActivityKind.Done, PlainWords.Done(command), said) : new Activity(at, ActivityKind.Failed, command, said, detail);
+                return onlyTold ? new Activity(at, ActivityKind.Declined, PlainWords.Would(command), said, NothingDone)
+                    : entry.Succeeded ? new Activity(at, ActivityKind.Done, PlainWords.Done(command), said) : new Activity(at, ActivityKind.Failed, command, said, detail);
+            case "routine_run" when onlyTold:
+                return new Activity(at, ActivityKind.Declined, entry.Summary, More: $"Your routine. {NothingDone}");
             case "routine_run":
                 return new Activity(at, entry.Succeeded ? ActivityKind.Done : ActivityKind.Failed, entry.Summary, More: entry.Succeeded ? "Your routine" : detail);
             case "routine_saved":
                 return new Activity(at, ActivityKind.Done, entry.Summary, More: "Saved as a routine");
             case "routine_updated":
                 return new Activity(at, ActivityKind.Done, entry.Summary, More: "Updated routine");
+            // To answer a question is all that was asked.
+            case "assistant_answered" when onlyTold && detail?.EndsWith(", acted", StringComparison.Ordinal) == true:
+                return new Activity(at, ActivityKind.Declined, entry.Summary, More: $"{detail.Split(',')[0]} told what it would do. {NothingDone}");
             case "assistant_answered":
                 return new Activity(at, ActivityKind.Done, entry.Summary, More: detail is null ? null : $"{detail.Split(',')[0]} took care of it");
             case "assistant_stopped":
@@ -67,6 +74,8 @@ public sealed partial record Activity(DateTimeOffset At, ActivityKind Kind, stri
                 return null;
         }
     }
+
+    private const string NothingDone = "Nothing was done";
 
     /// <summary>With the quotation marks of the rest of the window, and no full stop after a single sentence.</summary>
     private static string Plain(string text)
