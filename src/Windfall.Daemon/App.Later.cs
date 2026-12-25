@@ -40,12 +40,14 @@ public partial class App
     // How often it was begun, and what was said of it the last time.
     private readonly Dictionary<int, (int Times, string Came)> _begunBefore = [];
     private Task? _doing;
-    // Since when somebody has been there with that card on the screen. 0 when nobody has.
-    private long _seenSinceMs;
+    // For how many seconds somebody has been there with that card on the screen. Counted, for the clock goes on while the computer sleeps.
+    private int _seenFor;
     private volatile string? _whyNot;
 
     private volatile Card? _card;
     private Untold? _toldAloud;
+    // What they have said to it while it does what was arranged.
+    private volatile string? _askedMeanwhile;
     // Whether what is being done now has something left that takes a yes, with nobody there to give it.
     private volatile bool _isLeft;
     // What the assistant has arranged or taken away and the user has not been shown yet. Windfall shows it itself, whatever the assistant says.
@@ -77,11 +79,12 @@ public partial class App
         if (_card is { } card)
         {
             // Seen when somebody has closed it, or has been at the computer for a while since it came. Otherwise it is shown once more when they come.
-            var isWithIt = up is { } time && (_voice.IsSessionActive || (_inputGuard.IsTouched && _inputGuard.Untouched < time + ForSeeing));
-            _seenSinceMs = !isWithIt ? 0 : _seenSinceMs == 0 ? Environment.TickCount64 : _seenSinceMs;
-            var isSeen = _capsule.IsClosed || (isWithIt && Environment.TickCount64 - _seenSinceMs > ForSeeing.TotalMilliseconds);
+            var isUp = ReferenceEquals(_capsule.Topic, card);
+            var isWithIt = isUp && up is { } time && (_voice.IsSessionActive || (_inputGuard.IsTouched && _inputGuard.Untouched < time + ForSeeing)) && !SecureScreen.IsShown;
+            _seenFor = isWithIt ? _seenFor + 1 : 0;
+            var isSeen = _capsule.IsClosed(card) || _seenFor > ForSeeing.TotalSeconds;
             if (isSeen) card.Seen();
-            if (isSeen || up is null) _card = null;
+            if (isSeen || !isUp) _card = null;
         }
         if (IsInTheMiddle) return;
 
@@ -104,15 +107,15 @@ public partial class App
         foreach (var what in isNew) LogLater("reminded", what, now - what.Next > AsGoodAsNow ? "late" : "");
         foreach (var what in all) _ringing[(what.Id, what.Next)] = true;
         string Line(Arranged a) => now - a.Next > AsGoodAsNow ? $"{a.Was(now)}: {a.Text}" : a.Text;
+        (_seenFor, _card) = (0, new Card(true, () =>
+        {
+            foreach (var what in all) { _later.Done(what, DateTime.Now); _ringing.Remove((what.Id, what.Next)); }
+        }));
         _capsule.Answer(all.Count == 1 ? "Reminder" : "Reminders", string.Join('\n', all.Select(Line)), WithButton, ("In 10 minutes", () =>
         {
             foreach (var what in all) { _later.Done(what, DateTime.Now); _later.Again(what, DateTime.Now.AddMinutes(10)); }
             Say(Face.Done, "In 10 minutes");
-        }));
-        (_seenSinceMs, _card) = (0, new Card(true, () =>
-        {
-            foreach (var what in all) { _later.Done(what, DateTime.Now); _ringing.Remove((what.Id, what.Next)); }
-        }));
+        }), _card);
     }
 
     /// <summary>What was arranged or taken away, all of it, with a way back. A page that was read may have had a part in what the assistant did.</summary>
@@ -143,18 +146,24 @@ public partial class App
     {
         var all = untold[0].Rest is not null ? [untold[0]] : untold.TakeWhile(u => u.Rest is null).ToArray();
         (string, Action)? doIt = null;
+        (_seenFor, _card) = (0, new Card(false, () => { foreach (var told in all) _later.Told(told); }));
         if (all is [var one])
         {
-            if (one.Rest is { } rest) doIt = ("Do it now", () => { if (_later.Again(rest, DateTime.Now) is var again && one.IsBegun) _begunBefore[again.Id] = (1, one.Text); });
+            if (one.Rest is { } rest) doIt = ("Do it now", () =>
+            {
+                var again = _later.Again(rest, DateTime.Now);
+                if (one.IsBegun) _begunBefore[again.Id] = (1, one.Text);
+                // At once, also while Windfall listens. When something else is being done, it comes after that.
+                if (!IsInTheMiddle && _doing is null or { IsCompleted: true }) BeginArranged(again, DateTime.Now);
+            });
             else _hasAsked = _isOpen = Questions.IsAsked(one.Text);
             // It can be shown again to somebody who had gone, and is not told aloud twice.
             if (_tts.Enabled && !FullScreen.IsShown && _toldAloud != one) _tts.SpeakAsync(one.Text);
             _toldAloud = one;
             _voice.KeepAwake();
-            _capsule.Answer(one.Title, one.Text, doIt is null ? ForReading : WithButton, doIt);
+            _capsule.Answer(one.Title, one.Text, doIt is null ? ForReading : WithButton, doIt, _card);
         }
-        else _capsule.Answer("While you were away", string.Join("\n\n", all.Select(u => $"{u.At.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)} {u.Title}\n{u.Text}")), ForReading);
-        (_seenSinceMs, _card) = (0, new Card(false, () => { foreach (var told in all) _later.Told(told); }));
+        else _capsule.Answer("While you were away", string.Join("\n\n", all.Select(u => $"{u.At.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)} {u.Title}\n{u.Text}")), ForReading, null, _card);
     }
 
     /// <summary>Does it as if it had been asked for just now. Nothing else is going on.</summary>
@@ -176,7 +185,7 @@ public partial class App
         // Nobody is stopping anything now, and what was stopped earlier has nothing to do with this.
         _inputGuard.ResetSafetyLatches();
         NewRequest();
-        _isLeft = false;
+        (_isLeft, _askedMeanwhile) = (false, null);
         _spokenLanguage = SpokenLanguage.Detect(what.Asked, _spokenLanguage, UserLanguages.InWindows.Languages);
         lock (_said) { _said.Clear(); _said.AddRange(what.Said); }
         _doing = DoAsync();
@@ -220,7 +229,7 @@ public partial class App
             case "remove":
                 var id = req.Params?["id"] is JsonValue number && number.TryGetValue<int>(out var n) ? n : 0;
                 // "Until the parcel has come" is for the one itself to see to.
-                if (byItself is not null && byItself.Id != id) return new IpcResponse(req.Id, false, null, "What you do now was arranged before, and only that can be taken away by itself.");
+                if (byItself is not null && byItself.Id != id && byItself.Of != id) return new IpcResponse(req.Id, false, null, "What you do now was arranged before, and only that can be taken away by itself.");
                 if (_later.Remove(id) is not { } gone) return new IpcResponse(req.Id, false, null, $"There is nothing with id {id}. Use list.");
                 LogLater("arranged_removed", gone, "");
                 if (byItself is null) _justArranged.Enqueue((gone, true));

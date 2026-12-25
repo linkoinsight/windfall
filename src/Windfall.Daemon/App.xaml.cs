@@ -781,6 +781,7 @@ public partial class App : Application, ISettingsHost
         if (said == Said.Overtaken) return;
         if (said == Said.Heard)
         {
+            _askedMeanwhile = evt.Transcript;
             // Seen at once, since the answer has to wait for the step it is on.
             Remark($"“{PlainWords.Short(evt.Transcript, 90)}”");
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "assistant_told", _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "", evt.Transcript, true, $"{clock.ElapsedMilliseconds}ms"));
@@ -1029,9 +1030,8 @@ public partial class App : Application, ISettingsHost
             if (Connector.All.FirstOrDefault(c => AssistantCatalog.NameOf(c.Id) == name) is { } works) KeepSignIn(works.Id, true);
             Remember(arranged?.What.Asked ?? said, reply.Text.Length > 0 ? reply.Text : _lastDone?.What ?? "");
             // Asked something in the middle of what was arranged, the assistant has answered that too, and they are there to hear it.
-            var asked = arranged is { } a && !SaidNow().SequenceEqual(a.What.Said) ? SaidNow().LastOrDefault() : null;
             // What is left takes a button.
-            if (_isLeft) asked = null;
+            var asked = arranged is null || _isLeft ? null : _askedMeanwhile;
             if (arranged is { } done && asked is null) Hold(done.What, reply.Text.Length > 0 ? PlainWords.Reading(reply.Text) : _lastDone?.What ?? "It is done.", _isLeft);
             // Something else has been asked since, and that is what the screen is for now.
             if (Interlocked.CompareExchange(ref _work, null, work) != work) return HowItEnded.Answered;
@@ -1050,7 +1050,8 @@ public partial class App : Application, ISettingsHost
             Log("assistant_stopped", true, "stopped");
             var isTheirs = Interlocked.CompareExchange(ref _work, null, work) != work;
             if (_inputGuard.IsEmergencyStopped || _inputGuard.IsHumanInterrupted) return HowItEnded.Stopped;
-            if (isTheirs) return HowItEnded.Replaced;
+            // Nothing but another request ends what was arranged without a stop.
+            if (isTheirs || arranged is not null) return HowItEnded.Replaced;
             _visualState = RestingState;
             Say(Face.Notice, "Stopped");
             return HowItEnded.Stopped;
@@ -1092,7 +1093,8 @@ public partial class App : Application, ISettingsHost
         if (_tts.Enabled && text.Length > 0 && !reply.ShowedAnswer) _tts.SpeakAsync(text);
         // The guide is on the screen already, and what was arranged is told when it has gone.
         if (guiding) return;
-        if (ShowArranged(text) || reply.ShowedAnswer) return;
+        // They get to see what was arranged when they are back, if they have gone.
+        if ((IsSomeoneHere && ShowArranged(text)) || reply.ShowedAnswer) return;
 
         var last = _lastDone;
         if (rescue is not null && !_saidNo && !_hasAsked && last is { Well: true } &&
@@ -1194,9 +1196,10 @@ public partial class App : Application, ISettingsHost
             if (!answer.Asked) return false;
             using var _ = ct.Register(() => Dispatcher.BeginInvoke(() => _capsule.Deny(answer.Task)));
             using var waiting = _timings.MeasureWaitingForUser();
+            var since = Environment.TickCount64;
             var isYes = await answer.Task;
-            // They had gone just before it was asked.
-            return isYes || (!forJob && IsArrangedAndAlone && LeaveIt());
+            // They had gone just before it was asked, and it went out by itself. A no that is said comes sooner.
+            return isYes || (!forJob && IsArrangedAndAlone && Environment.TickCount64 - since > 50_000 && LeaveIt());
         }
         // Nobody came before something else was asked for, or it was stopped.
         catch (OperationCanceledException) when (forJob) { return false; }

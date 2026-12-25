@@ -40,7 +40,7 @@ public partial class CapsuleWindow : Window
     private readonly DispatcherTimer _later = new();
     private readonly DispatcherTimer _asking = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private (Face Face, string Text) _behind = (Face.Rest, "");
-    private (string? Title, string Body, TimeSpan AtLeast, (string Label, Action Do)? Help)? _unread;
+    private (string? Title, string Body, TimeSpan AtLeast, (string Label, Action Do)? Help, object? Topic)? _unread;
     // What is said while the work goes on stays below what is being done until it has been read, whatever is done meanwhile.
     private string _remark = "", _remarkOn = "";
     private readonly DispatcherTimer _remarked = new();
@@ -110,9 +110,13 @@ public partial class CapsuleWindow : Window
     public TimeSpan? UpFor => Face is Face.Answer or Face.Guide ? TimeSpan.FromMilliseconds(Environment.TickCount64 - _upSinceMs) : null;
 
     private long _upSinceMs;
+    private object? _topic, _closed;
 
-    /// <summary>True when somebody has closed the last answer, and false when it is still there or went away by itself.</summary>
-    public bool IsClosed { get; private set; }
+    /// <summary>What the answer is about that is on the screen, or that comes back to it when a question has been answered.</summary>
+    public object? Topic => Face == Face.Answer ? _topic : _unread?.Topic;
+
+    /// <summary>True when somebody has closed the answer about this. One that goes away by itself has not been closed.</summary>
+    public bool IsClosed(object topic) => ReferenceEquals(_closed, topic);
 
     /// <summary>Lets the mouse through to what the capsule covers, for as long as it takes Windfall to press it. Never while the user is asked something.</summary>
     /// <returns>True when it was in the way and no longer is.</returns>
@@ -240,12 +244,13 @@ public partial class CapsuleWindow : Window
     private static TimeSpan ReadingTime(string text) => TimeSpan.FromSeconds(Math.Min(60, 4 + text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length * 0.3));
 
     /// <param name="help">A button for what can be done with it, such as opening what it is about.</param>
-    public void Answer(string? title, string body, TimeSpan atLeast, (string Label, Action Do)? help = null)
+    /// <param name="topic">What to know it by afterwards (<see cref="Topic"/>).</param>
+    public void Answer(string? title, string body, TimeSpan atLeast, (string Label, Action Do)? help = null, object? topic = null)
     {
         if (IsStopped?.Invoke() == true) return;
         ForgetRemark();
-        if (_question is not null) { _unread = (title, body, atLeast, help); return; }
-        _help = help;
+        if (_question is not null) { _unread = (title, body, atLeast, help, topic); return; }
+        (_help, _topic) = (help, topic);
         Draw(Face.Answer, string.IsNullOrWhiteSpace(title) ? "Windfall" : title.Trim(), body.Trim());
         StayFor(TimeSpan.FromSeconds(Math.Min(60, Math.Max(ReadingTime(body).TotalSeconds, atLeast.TotalSeconds))));
     }
@@ -262,7 +267,7 @@ public partial class CapsuleWindow : Window
         // Stopped is stopped, and "Resume" stays where it is.
         if (IsStopped?.Invoke() == true) return Task.FromResult(false);
         // An answer the question comes in the way of is shown again afterwards.
-        var unread = Face == Face.Answer ? (TextNow, BodyText, TimeSpan.Zero, _help) : _unread;
+        var unread = Face == Face.Answer ? (TextNow, BodyText, TimeSpan.Zero, _help, _topic) : _unread;
         _unread = null;
         Deny();
         _unread = unread;
@@ -430,7 +435,7 @@ public partial class CapsuleWindow : Window
         if (_unread is not { } unread) return;
         _unread = null;
         // After a yes there is work going on, and its Stop button matters more.
-        if (!yes && face is not (Face.Stopped or Face.Paused)) Answer(unread.Title, unread.Body, unread.AtLeast, unread.Help);
+        if (!yes && face is not (Face.Stopped or Face.Paused)) Answer(unread.Title, unread.Body, unread.AtLeast, unread.Help, unread.Topic);
     }
 
     private enum Part { None, Card, No, Yes, All }
@@ -515,7 +520,7 @@ public partial class CapsuleWindow : Window
     public void Dismiss()
     {
         if (Face is not (Face.Answer or Face.Guide or Face.Notice or Face.Trouble or Face.Done)) return;
-        IsClosed |= Face == Face.Answer;
+        if (Face == Face.Answer) _closed = _topic;
         _later.Stop();
         Settle();
     }
@@ -537,7 +542,7 @@ public partial class CapsuleWindow : Window
 
     private void Draw(Face face, string text, string body, string lead = "")
     {
-        if (face is Face.Answer or Face.Guide) (_upSinceMs, IsClosed) = (Environment.TickCount64, false);
+        if (face is Face.Answer or Face.Guide) _upSinceMs = Environment.TickCount64;
         // Something new to say while the last thing is fading away has to bring the capsule back, not fade with it.
         var appearing = _leaving || Whole.Opacity < 0.05 || !IsVisible;
         Face = face;

@@ -143,6 +143,15 @@ public sealed class LaterTests : IDisposable
     }
 
     [Fact]
+    public void OnceMore_KnowsWhatItIsOnceMore_SoThatItCanEndThat()
+    {
+        var later = Store();
+        var hourly = later.Set(true, "See whether the parcel has come, and stop when it has", "+1 hours", "hour", Said, Now).Made!;
+        Assert.Equal(hourly.Id, later.Again(later.Again(hourly, Now), Now).Of);
+        Assert.Null(hourly.Of);
+    }
+
+    [Fact]
     public void ThereIsAnEndToHowMany()
     {
         var later = Store();

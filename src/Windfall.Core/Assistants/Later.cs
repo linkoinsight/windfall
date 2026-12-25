@@ -8,8 +8,9 @@ namespace Windfall.Core.Assistants;
 /// <param name="IsWork">True for something that is to be done then, false for words they are to hear.</param>
 /// <param name="First">The first time, by the clock on their wall. What comes again is counted from it, so that neither summer time nor a short month moves it.</param>
 /// <param name="Every">How often it comes again, such as "day", "weekday" or "20 minutes". Null for once.</param>
+/// <param name="Of">The one it is once more, when it is (<see cref="LaterStore.Again"/>).</param>
 /// <param name="Said">What they said when they asked for it, word for word. That is what they have asked for, and <paramref name="Text"/> is how it was understood.</param>
-public sealed record Arranged(int Id, bool IsWork, string Text, DateTime First, DateTime Next, string? Every, IReadOnlyList<string> Said, DateTime AskedFor)
+public sealed record Arranged(int Id, bool IsWork, string Text, DateTime First, DateTime Next, string? Every, IReadOnlyList<string> Said, DateTime AskedFor, int? Of = null)
 {
     /// <summary>What they asked for in their own words, for telling them what came of it.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public string Asked => Said is { Count: > 0 } ? Said[^1] : Text;
@@ -115,7 +116,7 @@ public sealed partial class LaterStore(string path)
     {
         lock (_gate)
         {
-            var again = what with { Id = NewId(), First = at, Next = at, Every = null };
+            var again = what with { Id = NewId(), First = at, Next = at, Every = null, Of = what.Of ?? what.Id };
             Known().Add(again);
             Save();
             return again;
