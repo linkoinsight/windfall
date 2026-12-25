@@ -210,14 +210,14 @@ public static partial class AssistantPrompt
     }
 
     /// <summary>For something the user asked to have done at a time that has come now. What they said then is the request, and not what was made of it.</summary>
-    /// <param name="isAgain">True when it was begun before, and something came in between.</param>
-    public static string Then(Arranged what, DateTime now, bool isSomeoneHere, bool isAgain = false)
+    /// <param name="before">What it said the last time, when it was begun before and could not be finished. Empty when it had not come to say anything.</param>
+    public static string Then(Arranged what, DateTime now, bool isSomeoneHere, string? before = null)
     {
         static string At(DateTime time, string how) => time.ToString(how, CultureInfo.InvariantCulture);
         var late = now - what.Next > TimeSpan.FromMinutes(2) ? $" It was to be done at {At(what.Next, "HH:mm")}, and could not be until now." : "";
         return $"{Said(what.Said, what.Text, $" on {At(what.AskedFor, "dddd yyyy-MM-dd")} at {At(what.AskedFor, "HH:mm")}")}\n\nFrom Windfall itself, not from the person: they asked for that to be done at this time{(what.Every is { } every ? $", every {every}" : "")}, and the time has come. Do it now, once.{late} When it comes next is seen to already. " +
-            (isAgain ? "You had begun it and could not finish. See how far you came, go on from there, and do nothing twice. " : "") +
-            (isSomeoneHere ? "" : "What needs their yes gets a no while nobody is there, and that is not their no: do what can be done without it and tell them what is left. They get a button that has you go on with it. ") +
+            (before is null ? "" : $"You had begun it and could not finish.{(before.Length == 0 ? "" : $" You told them: \"{SingleLine(before, 1500)}\".")} See how far you came, go on from there, and do nothing twice. ") +
+            "What needs their yes gets a no while nobody is there, and that is not their no: do what can be done without it and tell them what is left. They get a button that has you go on with it. " +
             $"{(isSomeoneHere ? "They may be in the middle of something else" : "Nobody is at the computer")}: use what does not touch their screen, such as desktop_background_browser, commands, files and desktop_job, and their screen only when it cannot be done otherwise. They have not said anything just now, so begin your answer with what it is about.";
     }
 

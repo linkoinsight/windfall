@@ -37,7 +37,8 @@ public partial class App
     // Only the thread of the windows touches these.
     // Reminders whose time has come and that nobody has seen yet, and whether each has been shown.
     private readonly Dictionary<(int Id, DateTime Time), bool> _ringing = [];
-    private readonly Dictionary<int, int> _begunBefore = [];
+    // How often it was begun, and what was said of it the last time.
+    private readonly Dictionary<int, (int Times, string Came)> _begunBefore = [];
     private Task? _doing;
     // Since when somebody has been there with that card on the screen. 0 when nobody has.
     private long _seenSinceMs;
@@ -144,7 +145,7 @@ public partial class App
         (string, Action)? doIt = null;
         if (all is [var one])
         {
-            if (one.Rest is { } rest) doIt = ("Do it now", () => { if (_later.Again(rest, DateTime.Now) is var again && one.IsBegun) _begunBefore[again.Id] = 1; });
+            if (one.Rest is { } rest) doIt = ("Do it now", () => { if (_later.Again(rest, DateTime.Now) is var again && one.IsBegun) _begunBefore[again.Id] = (1, one.Text); });
             else _hasAsked = _isOpen = Questions.IsAsked(one.Text);
             // It can be shown again to somebody who had gone, and is not told aloud twice.
             if (_tts.Enabled && !FullScreen.IsShown && _toldAloud != one) _tts.SpeakAsync(one.Text);
@@ -167,7 +168,8 @@ public partial class App
             _later.Keep(new Untold(now, $"Not done, {why}", $"{what.Was(now)}: {what.Asked}", _safetyMode == SafetyMode.DryRun ? null : what));
             return;
         }
-        _begunBefore.Remove(what.Id, out var times);
+        _begunBefore.Remove(what.Id, out var before);
+        var (times, came) = before;
         // Better not done than done twice, should Windfall be closed in the middle of it.
         _later.Done(what, now);
         LogLater("arranged_begun", what, times > 0 ? "again" : "");
@@ -181,12 +183,12 @@ public partial class App
 
         async Task DoAsync()
         {
-            var ended = await Task.Run(() => AskAssistantAsync(PlainWords.Short(what.Text, 200), _worldModel.Fresh(false), arranged: (what, IsAgain: times > 0)));
+            var ended = await Task.Run(() => AskAssistantAsync(PlainWords.Short(what.Text, 200), _worldModel.Fresh(false), arranged: (what, came)));
             if (ended is HowItEnded.Answered or HowItEnded.Stopped) return;
             // What they said instead may have been to leave it, so it is not begun again without them.
             if (ended == HowItEnded.Replaced) Hold(what, "This was put aside when you asked for something else.", isLeft: true);
             // The computer has just woken and is not on the net yet, perhaps. It stands in the list again meanwhile, where it can be taken away.
-            else if (times + 1 < Tries) _begunBefore[_later.Again(what, DateTime.Now.AddSeconds(90)).Id] = times + 1;
+            else if (times + 1 < Tries) _begunBefore[_later.Again(what, DateTime.Now.AddSeconds(90)).Id] = (times + 1, came ?? "");
             else Hold(what, $"This could not be done. {_whyNot}", isLeft: true);
         }
     }

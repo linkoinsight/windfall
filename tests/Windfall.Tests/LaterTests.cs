@@ -200,7 +200,9 @@ public sealed class LaterTests : IDisposable
         Assert.Contains("every weekday", text);
         Assert.Contains("was to be done at 07:00", text);
         Assert.Contains("Nobody is at the computer", text);
-        Assert.Contains("do nothing twice", AssistantPrompt.Then(what, what.Next, isSomeoneHere: true, isAgain: true));
+        Assert.DoesNotContain("do nothing twice", text);
+        Assert.Contains("You told them: \"Only the sending is left.\"", AssistantPrompt.Then(what, what.Next, isSomeoneHere: true, "Only the sending is left."));
+        Assert.Contains("do nothing twice", AssistantPrompt.Then(what, what.Next, isSomeoneHere: true, ""));
     }
 
     [Fact]
