@@ -36,6 +36,9 @@ public interface ISettingsHost
     /// <summary>The models of the assistant in use. Takes a few seconds, for it has to be started to tell.</summary>
     Task<IReadOnlyList<AssistantModel>> ModelsAsync();
 
+    /// <summary>How much of the user's plan is used, from those that tell.</summary>
+    Task<IReadOnlyList<PlanLimit>> PlanAsync();
+
     /// <summary>Whether Windfall is started when the user signs in to Windows.</summary>
     bool StartsWithWindows { get; set; }
 
@@ -110,7 +113,7 @@ public partial class SettingsWindow : Window
         // Nothing to choose between is nothing to ask about.
         if (_assistants.Length == 1) (Who.Visibility, OnlyOne.Visibility, OnlyOne.Text) = (Visibility.Collapsed, Visibility.Visible, _assistants[0].Name);
         var any = found.Count > 0 || !string.IsNullOrWhiteSpace(config.AssistantCommand);
-        WhoNote.Text = any ? "Uses the account you are signed in with." : "Install Antigravity, GitHub Copilot, Claude Code or another.";
+        WhoNote.Text = any ? SignedIn : "Install Antigravity, GitHub Copilot, Claude Code or another.";
         ModelRow.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
         ShowModels(null);
 
@@ -257,8 +260,11 @@ public partial class SettingsWindow : Window
         // One assistant's models are not another's.
         _host.Change(c => c with { Assistant = _assistants[Who.SelectedIndex].Id, AssistantModel = null }, nameof(WindfallConfig.Assistant), nameof(WindfallConfig.AssistantModel));
         ShowModels(null);
+        WhoNote.Text = SignedIn;
         FetchModels();
     }
+
+    private const string SignedIn = "Uses the account you are signed in with.";
 
     private async void FetchModels()
     {
@@ -266,7 +272,12 @@ public partial class SettingsWindow : Window
         IReadOnlyList<AssistantModel> models = [];
         try { models = await _host.ModelsAsync(); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { /* "Automatic" works without knowing them. */ }
-        if (IsLoaded && mine == _fetch) ShowModels(models);
+        if (!IsLoaded || mine != _fetch) return;
+        ShowModels(models);
+        IReadOnlyList<PlanLimit> plan = [];
+        try { plan = await _host.PlanAsync(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { /* It is good to know, and nothing depends on it. */ }
+        if (IsLoaded && mine == _fetch && plan.Count > 0) WhoNote.Text = $"{SignedIn} Used of it: {string.Join(", ", plan.Select(l => $"{char.ToLower(l.Name[0])}{l.Name[1..]} {l.Percent:0} %"))}.";
     }
 
     /// <param name="models">Null while they are being fetched.</param>

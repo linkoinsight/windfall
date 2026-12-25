@@ -6,10 +6,11 @@ using System.Text.Json.Nodes;
 namespace Windfall.Core.Assistants;
 
 /// <summary>The assistant answered with an error of its own.</summary>
-public sealed class AcpException(int code, string message) : Exception(message)
+public sealed class AcpException(int code, string message, JsonNode? details = null) : Exception(message)
 {
-    public const int SignInNeeded = -32000;
+    public const int SignInNeeded = -32000, PlanUsedUp = -32003;
     public int Code { get; } = code;
+    public JsonNode? Details { get; } = details;
 }
 
 /// <summary>
@@ -125,7 +126,7 @@ public sealed class AcpConnection : IDisposable
 
         if (id is not JsonValue value || !value.TryGetValue<long>(out var number) || !_waiting.TryGetValue(number, out var answer)) return;
         if (message["error"] is JsonObject error)
-            answer.TrySetException(new AcpException(error["code"] is JsonValue code && code.TryGetValue<int>(out var known) ? known : 0, error["message"].Text() ?? "The assistant reported an error."));
+            answer.TrySetException(new AcpException(error["code"] is JsonValue code && code.TryGetValue<int>(out var known) ? known : 0, error["message"].Text() ?? "The assistant reported an error.", error["data"]?.DeepClone()));
         else
             answer.TrySetResult(message["result"]?.DeepClone());
     }

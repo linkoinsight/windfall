@@ -106,7 +106,16 @@ public static partial class AssistantPrompt
     public static bool SaysItWaits(string text) => WaitsIn().IsMatch(text);
 
     /// <summary>What it said besides that word, which is for Windfall and for nobody else.</summary>
-    public static string WithoutWaiting(string text) => WaitsIn().Replace(text, "").Trim();
+    public static string WithoutWaiting(string text) => RestsIn().Replace(WaitsIn().Replace(text, ""), "").Trim();
+
+    /// <summary>What it answers when it rests until the user's plan has filled up again.</summary>
+    public const string Resting = "RESTING";
+
+    /// <summary>True when what it said ends with that word.</summary>
+    public static bool SaysItRests(string text) => RestsIn().IsMatch(text);
+
+    [GeneratedRegex(@"[\s*_`""]*(?<![\p{L}\p{N}])RESTING[\W_]*\z")]
+    private static partial Regex RestsIn();
 
     // An assistant puts a word in bold, in quotes or after a sentence of its own, or says more after it.
     [GeneratedRegex(@"^[^\p{L}\p{N}\n]*WAITING(?![\p{L}\p{N}])[^\n]*(?:\n\s*|\z)|[\s*_`""]*(?<![\p{L}\p{N}])WAITING[\W_]*\z|\A[\W_]*(?i:waiting)[\W_]*\z", RegexOptions.Multiline)]
@@ -115,9 +124,26 @@ public static partial class AssistantPrompt
     /// <summary>For one that something went wrong with after its last word.</summary>
     public const string WorkFell = "From Windfall itself, not from the person: something went wrong just now, while you went on by yourself. Look at how far you came and go on with the work.";
 
-    /// <summary>For a job that has gone on for so long that it is stopped soon.</summary>
-    public static string WorkSoonOver(TimeSpan left) =>
-        $"From Windfall itself, not from the person: this work has gone on for long and is stopped in {Math.Max(1, left.TotalMinutes):F0} minutes, so that it does not use up their plan. Begin nothing new. Leave the best finished version you have in the folder, write in NOTES.md what is left, and end by telling them how far it came and that you go on when they say so.";
+    /// <summary>For a job that is stopped soon: it has gone on for long, or has used what it may of the user's plan.</summary>
+    public static string WorkSoonOver(TimeSpan left, PlanLimit? used = null)
+    {
+        var soon = $"is stopped in {Math.Max(1, left.TotalMinutes):F0} minutes";
+        return "From Windfall itself, not from the person: " +
+            (used is null ? $"this work has gone on for long and {soon}, so that it does not use up their plan." : $"most of what their plan gives is used ({used}), and this work {soon}, so that the rest is left to them.") +
+            " Begin nothing new. Leave the best finished version you have in the folder, write in NOTES.md what is left, and end by telling them how far it came" +
+            (used is null ? "" : ", that you stopped to leave them the rest of their plan,") + " and that you go on when they say so.";
+    }
+
+    /// <summary>For a job that has used what it may of the user's plan, when that begins anew before long.</summary>
+    public static string WorkRest(PlanLimit used) =>
+        $"From Windfall itself, not from the person: most of what their plan gives for now is used ({used}), and the rest is left to them. Finish the step you are on and begin nothing new, write in NOTES.md what comes next, and then answer with nothing but the word {Resting}. You are told when the plan has begun anew, and go on then. A command that is running may go on: if you are told meanwhile that it has ended, answer {Resting} again. Only if all of the work is finished already, say your last words to them instead.";
+
+    /// <summary>For one that has rested. It may not remember anything.</summary>
+    public static string WorkRested(Job job) =>
+        $"{Said(job.Said ?? [], job.Goal)}\n\nFrom Windfall itself, not from the person: you rested, to leave them the rest of their plan, and now you can go on with this work in {job.Folder}. If you do not remember it, read NOTES.md there and look at what is done and what may be half done.";
+
+    /// <summary>What is told about a job while it rests.</summary>
+    public static string Rests(DateTimeOffset until) => $"Resting until {until.ToLocalTime():HH:mm}, to leave you the rest of your plan. It goes on by itself then, or now if you say so";
 
     /// <summary>How a job stands, for the one that talks with the user.</summary>
     public static string? AboutWork(Job? job, DateTimeOffset now)
@@ -158,7 +184,8 @@ public static partial class AssistantPrompt
     /// <param name="hasPicture">Whether a picture of the window goes with the message.</param>
     /// <param name="routines">What the user says to start each of the routines they have saved.</param>
     /// <param name="work">How it goes with the work in the background (<see cref="AboutWork"/>).</param>
-    public static string Request(string said, WorldSnapshot world, string? memory = null, string? controls = null, bool hasPicture = false, IReadOnlyCollection<string>? routines = null, string? work = null)
+    /// <param name="plan">How much of their plan is used, for when they ask (<see cref="PlanLimit.InWords"/>).</param>
+    public static string Request(string said, WorldSnapshot world, string? memory = null, string? controls = null, bool hasPicture = false, IReadOnlyCollection<string>? routines = null, string? work = null, string? plan = null)
     {
         var text = new StringBuilder(2000);
         text.AppendLine($"The user said: \"{said}\"").AppendLine();
@@ -166,6 +193,7 @@ public static partial class AssistantPrompt
         if (routines is { Count: > 0 }) text.AppendLine().AppendLine($"Their saved routines: {string.Join(", ", routines.Take(40).Select(r => $"\"{SingleLine(r, 60)}\""))}");
         if (!string.IsNullOrWhiteSpace(memory)) text.AppendLine().AppendLine(memory);
         if (work is not null) text.AppendLine().AppendLine(work);
+        if (plan is not null) text.AppendLine().AppendLine(SingleLine(plan, 300));
         return text.ToString().TrimEnd();
     }
 

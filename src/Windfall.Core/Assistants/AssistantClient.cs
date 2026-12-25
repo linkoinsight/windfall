@@ -24,7 +24,8 @@ public enum AssistantRole { Talk, Work }
 /// <param name="Text">What the assistant wrote last, after everything it did.</param>
 /// <param name="Acted">True when it used Windfall's tools to do something.</param>
 /// <param name="ShowedAnswer">True when it has already shown its answer with the tool for that.</param>
-public sealed record AssistantReply(string Text, bool Acted, bool ShowedAnswer);
+/// <param name="Rests">True when it has not finished and rests, as it was told to (<see cref="AssistantPrompt.WorkRest"/>).</param>
+public sealed record AssistantReply(string Text, bool Acted, bool ShowedAnswer, bool Rests = false);
 
 /// <summary>Something the assistant wants to do by other means than Windfall's own tools.</summary>
 /// <param name="What">The command, file or address, in full.</param>
@@ -44,6 +45,12 @@ public sealed class AssistantProblem(string message, Assistant? signInTo = null,
 
     /// <summary>True when the one the user has chosen is not there any more.</summary>
     public bool ChosenIsGone { get; init; }
+
+    /// <summary>True when the user's plan gives nothing more for now.</summary>
+    public bool PlanIsUsedUp { get; init; }
+
+    /// <summary>When it does again, if that is known.</summary>
+    public DateTimeOffset? FillsUp { get; init; }
 }
 
 /// <summary>
@@ -81,7 +88,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private volatile string? _conversation;
     private int _asked;
     private volatile bool _startOver;
-    private volatile bool _seesPictures, _takesRules, _hearsMeanwhile, _hasSaidHello;
+    private volatile bool _seesPictures, _takesRules, _hearsMeanwhile, _hasSaidHello, _tellsPlan;
+    private volatile IReadOnlyList<PlanLimit> _plan = [];
     // Some are signed in by way of their settings, and then it has to come with those after all.
     private bool _withTheirSettings;
     private bool _knowsTheRules;
@@ -127,6 +135,19 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     /// <summary>The models the assistant offers. Empty until it has been started.</summary>
     public IReadOnlyList<AssistantModel> Models { get; private set; } = [];
 
+    /// <summary>How much of the user's plan was used when it last told. Empty until then, and for one that does not tell.</summary>
+    public IReadOnlyList<PlanLimit> Plan => _plan;
+
+    /// <summary>Asks it how much of the user's plan is used. That uses nothing of it.</summary>
+    public async Task<IReadOnlyList<PlanLimit>> PlanAsync(CancellationToken ct = default)
+    {
+        // Before there is a conversation it does not know.
+        if (_tellsPlan && _connection is { } connection && _conversation is not null)
+            try { _plan = PlanLimit.Read(await connection.CallAsync("quota/status", [], ct).WaitAsync(TimeSpan.FromSeconds(15), ct), DateTimeOffset.Now); }
+            catch (Exception ex) when (ex is AcpException or IOException or TimeoutException) { /* What it told last still stands. */ }
+        return _plan;
+    }
+
     /// <summary>Gets everything ready, so that the first request does not have to wait for it.</summary>
     public async Task PrepareAsync(CancellationToken ct = default)
     {
@@ -135,6 +156,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             await OpenConversationAsync(ct);
             return true;
         }, ct);
+        // Nobody waits for this one.
+        Forgive(PlanAsync(ct));
     }
 
     /// <summary>The next request begins a new conversation.</summary>
@@ -240,7 +263,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     /// <returns>What it is to be told next, or null when it has finished.</returns>
     private async Task<string?> WhatIsLeftAsync(AcpConnection connection, Turn turn, CancellationToken ct)
     {
-        if (_role != AssistantRole.Work || !turn.HasBegunSomething && _running.IsEmpty) return null;
+        // One that rests is not held up by a command it has left running.
+        if (_role != AssistantRole.Work || turn.Rests || !turn.HasBegunSomething && _running.IsEmpty) return null;
         // Asked about it, it has said its last words once more: the work is done, and what is still on is left on.
         if (turn.IsAnswering && !turn.IsWaiting && !_running.Values.Any(r => r.IsTurn)) return null;
         turn.IsAnswering = false;
@@ -289,11 +313,12 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         try { return await work(); }
         catch (Exception ex) when (ex is IOException or AcpException or TimeoutException)
         {
-            // Whatever went wrong, the next request gets a program that has just been started.
-            _ = Close();
+            // Whatever went wrong, the next request gets a program that has just been started. That a plan is used up is nothing wrong with the program.
+            if (ex is not AcpException { Code: AcpException.PlanUsedUp }) _ = Close();
             throw ex switch
             {
                 AcpException { Code: AcpException.SignInNeeded } => new AssistantProblem($"Sign in to {Name} once, and ask again.", _assistant, ex),
+                AcpException { Code: AcpException.PlanUsedUp } used => new AssistantProblem($"{Name} could not answer. {ex.Message}", inner: ex) { PlanIsUsedUp = true, FillsUp = PlanLimit.At(used.Details.At("resetsAt")) },
                 TimeoutException => new AssistantProblem($"{Name} took too long to start. Try again.", inner: ex),
                 _ => new AssistantProblem($"{Name} could not answer. {ex.Message}", inner: ex)
             };
@@ -355,6 +380,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         _seesPictures = Is(hello.At("agentCapabilities").At("promptCapabilities").At("image"));
         _takesRules = hello.At("agentCapabilities").At("sessionCapabilities").At("systemPrompt").At("mode").At("override") is JsonObject;
         _hearsMeanwhile = Is(hello.At("_meta").At("steering").At("supported"));
+        _tellsPlan = hello.At("agentCapabilities").At("quota") is JsonObject;
         _hasSaidHello = true;
 
         static bool Is(JsonNode? said) => said is JsonValue value && value.TryGetValue<bool>(out var can) && can;
@@ -486,6 +512,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
     private void OnTold(string method, JsonObject parameters)
     {
+        if (method == "quota/status_update") _plan = PlanLimit.Read(parameters, DateTimeOffset.Now);
         if (method != "session/update" || parameters["update"] is not JsonObject update || parameters["sessionId"].Text() is not { } conversation || conversation != _conversation) return;
         // What comes after a stop is about something nobody waits for any more.
         var turn = _turn is { Stopped.IsCancellationRequested: false } going ? going : null;
@@ -603,6 +630,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         /// <summary>True when it said that it waits. That is no news for the user, and not its last word.</summary>
         public bool IsWaiting { get { lock (_gate) return AssistantPrompt.SaysItWaits(_last.ToString()); } }
 
+        /// <summary>True when it said that it rests.</summary>
+        public bool Rests { get { lock (_gate) return isWork && AssistantPrompt.SaysItRests(_last.ToString()); } }
+
         private string Said(StringBuilder words) => isWork ? AssistantPrompt.WithoutWaiting(words.ToString()) : words.ToString().Trim();
 
         /// <summary>True when what it waited for has ended and it has not gone on yet.</summary>
@@ -706,7 +736,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             {
                 var tools = _steps.Values.Select(s => s.Tool).OfType<string>().ToArray();
                 var text = Said(_last) is { Length: > 0 } last ? last : _before.Length > 0 ? _before : tools.Length == 0 ? Said(_all) : "";
-                return new AssistantReply(text, tools.Any(t => t is "desktop_act_batch" or "desktop_macro_run" or "desktop_overlay_guide"), tools.Contains("desktop_show_card"));
+                return new AssistantReply(text, tools.Any(t => t is "desktop_act_batch" or "desktop_macro_run" or "desktop_overlay_guide"), tools.Contains("desktop_show_card"), Rests);
             }
         }
     }

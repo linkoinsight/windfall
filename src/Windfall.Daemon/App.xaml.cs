@@ -879,7 +879,7 @@ public partial class App : Application, ISettingsHost
             var controls = world.ActiveUiTree is { } tree && (tree.Elements.Count > 0 || tree.RanOutOfTime) ? UiTreeFormatter.ToCompactText(tree) : null;
             var picture = world.ActiveWindow is { IsPrivacyExcluded: false } && (Questions.IsAboutLooks(said) || world.ActiveUiTree is not { Elements.Count: >= 6, RanOutOfTime: false }) ? Photograph() : null;
             var request = AssistantPrompt.Request(said, world, _memory.FormatCompactPromptHeader(), controls, picture is not null, [.. _macros.ListAll().Select(m => MacroStore.Phrases(m)[0])],
-                AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now));
+                AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now), _assistant.PlanInWords());
             return new AssistantRequest(request + (more is null ? "" : $"\n\n{more}"), AssistantPrompt.Rules, thought, picture, EarlierTalk());
         }
 
@@ -1056,6 +1056,8 @@ public partial class App : Application, ISettingsHost
     IReadOnlyList<Assistant> ISettingsHost.Assistants => AssistantCatalog.Installed();
 
     Task<IReadOnlyList<AssistantModel>> ISettingsHost.ModelsAsync() => Task.Run(_assistant.ModelsAsync);
+
+    Task<IReadOnlyList<PlanLimit>> ISettingsHost.PlanAsync() => Task.Run(_assistant.PlanAsync);
 
     bool ISettingsHost.StartsWithWindows
     {

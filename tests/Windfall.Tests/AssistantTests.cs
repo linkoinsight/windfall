@@ -62,19 +62,24 @@ public sealed partial class AssistantTests : IDisposable
                         ["agentCapabilities"] = new JsonObject
                         {
                             ["promptCapabilities"] = new JsonObject { ["image"] = SeesPictures },
-                            ["sessionCapabilities"] = TakesRules ? new JsonObject { ["systemPrompt"] = new JsonObject { ["mode"] = new JsonObject { ["override"] = new JsonObject() } } } : new JsonObject()
+                            ["sessionCapabilities"] = TakesRules ? new JsonObject { ["systemPrompt"] = new JsonObject { ["mode"] = new JsonObject { ["override"] = new JsonObject() } } } : new JsonObject(),
+                            ["quota"] = Plan is null ? null : new JsonObject()
                         },
                         ["_meta"] = Told is null ? null : new JsonObject { ["steering"] = new JsonObject { ["supported"] = true } }
                     }),
                     "_session/steering" => new JsonObject { ["outcome"] = Told!(this, parameters) },
                     "session/new" => NeedsSignIn ? null : new JsonObject { ["sessionId"] = $"talk-{++_conversations}", ["configOptions"] = options?.DeepClone(), ["modes"] = Modes?.DeepClone() },
                     "session/set_mode" => new JsonObject(),
+                    "quota/status" => Plan?.Invoke(),
+                    "session/prompt" when UsedUp?.Invoke() is { } used => used,
                     "session/prompt" when IsSignedOut?.Invoke(Sent("session/new")[^1]) == true => null,
                     "session/prompt" => await prompt(this, parameters),
                     "session/set_config_option" => Refuses ? null : Chosen(options!, parameters),
                     _ => null
                 };
-                Send(result is null
+                Send(result.At("usedUp") is { } details
+                    ? new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JsonObject { ["code"] = -32003, ["message"] = "You've hit your limit", ["data"] = details.DeepClone() } }
+                    : result is null
                     ? new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JsonObject { ["code"] = -32000, ["message"] = "Authentication required" } }
                     : new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = result });
             }
@@ -88,6 +93,10 @@ public sealed partial class AssistantTests : IDisposable
         /// <summary>Whether it can answer in a conversation that was opened like that.</summary>
         public Func<JsonObject, bool>? IsSignedOut { get; init; }
         public bool TakesRules { get; init; }
+        /// <summary>What it says of the user's plan. Null for one that does not tell.</summary>
+        public Func<JsonNode>? Plan { get; init; }
+        /// <summary>Something when the plan gives nothing more.</summary>
+        public Func<JsonNode?>? UsedUp { get; init; }
         /// <summary>What comes of it when it is told something while it works. Null for one that cannot be told.</summary>
         public Func<Actor, JsonObject, string>? Told { get; init; }
         public Task Wakes { get; init; } = Task.CompletedTask;
