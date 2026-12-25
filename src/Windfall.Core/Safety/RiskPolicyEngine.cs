@@ -579,7 +579,7 @@ public sealed partial class RiskPolicyEngine
             (safeLabel, autoId) = (RiskLexicon.WithoutLooks(safeLabel), RiskLexicon.WithoutLooks(autoId));
             if (context.NearbyText is { } near) context = context with { NearbyText = RiskLexicon.WithoutLooks(near) };
         }
-        else safeLabel = RiskLexicon.WithoutLooksInHelp(safeLabel);
+        else if (!RiskLexicon.IsAboutDisk(window?.Title)) safeLabel = RiskLexicon.WithoutLooksInHelp(safeLabel);
         var combined = $"{RiskLexicon.WithoutHarmless(safeLabel)} {autoId}".Trim();
         if (combined.Length == 0)
             return null;
@@ -617,7 +617,8 @@ public sealed partial class RiskPolicyEngine
 
         // A switch called "Send usage data" is put on or off, and can be put back. Nothing is sent by it. Nor by a tab that is called "Send to…": it shows what is
         // under it. That it is a tab must be seen, though, and not only said by the one that wants to press it.
-        if (found is { } sent && ((isTab && isFound) || can.HasFlag(UiaCapabilities.Toggle)) && RiskLexicon.IsSending(sent.Word))
+        var showsMore = isTab && isFound && RiskLexicon.MatchLabel(safeLabel, anywhereWhenLong: true) is not { Tier: RiskTier.Destructive };
+        if (found is { } sent && (showsMore || can.HasFlag(UiaCapabilities.Toggle)) && RiskLexicon.IsSending(sent.Word))
             return null;
 
         if (found is not null || ElevatedControlRegex.IsMatch(combined))

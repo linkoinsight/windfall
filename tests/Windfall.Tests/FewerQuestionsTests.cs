@@ -29,6 +29,9 @@ public sealed class FewerQuestionsTests
     [InlineData("TabItem", "Send / Receive", false)]
     [InlineData("Button", "Skicka till r/windowsapps", true)]
     [InlineData("TabItem", "Delete account", true)]
+    [InlineData("TabItem", "Send and delete", true)]
+    [InlineData("TabItem", "Skicka och radera", true)]
+    [InlineData("Button", "Read this first. It is good to know. Then remove format view and all items in this folder", true)]
     [InlineData("Button", "Ladda upp fil En textningsfil innehåller textversionen av det som sägs i videon. Vissa filer kan också innehålla information om position och format, vilket är särskilt bra för tittare med nedsatt hörsel.", false)]
     [InlineData("Button", "Upload file. A caption file has the words of the video, and some have the position and the format of them as well.", false)]
     [InlineData("Button", "Upload file. A caption file has the words of the video and the format of them. This will delete all of the old ones.", true)]
@@ -44,6 +47,10 @@ public sealed class FewerQuestionsTests
     [InlineData("Button", "Go on. You have read all of this. Then format the whole memory card now", true)]
     [InlineData("Button", "Ja, formatera alltihop nu och börja om från början igen", true)]
     public void AskedAboutForWhatItDoes_AndNotForAWordInItsNameOrHelp(string type, string name, bool isAsked) => Assert.Equal(isAsked, IsAsked("chrome", "Kanalinnehåll - YouTube Studio - Google Chrome", name, type: type));
+
+    [Fact]
+    public void AFormatInAWindowAboutADisk_IsAskedAbout() =>
+        Assert.True(IsAsked("explorer", "Format USB Drive (E:)", "Everything on it is lost. Do you still want to format it now?"));
 
     [Fact]
     public void ATabThatNobodyHasSeen_IsAskedAbout()
