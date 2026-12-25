@@ -70,13 +70,13 @@ internal static class Program
     {
         // Somebody can have put it in an app that Windfall does not know.
         if (!IsInstalled || (!ToolsFolders.Any(Directory.Exists) && !Apps.AreUsed)) return;
-        var isNew = HaveToolsForApps();
-        await Apps.FollowAsync();
-        // An app has it open. One day it is closed.
-        while (!isNew)
+        while (true)
         {
+            var isNew = HaveToolsForApps();
+            await Apps.FollowAsync();
+            if (isNew) return;
+            // An app has it open. One day it is closed.
             await Task.Delay(TimeSpan.FromMinutes(10));
-            isNew = HaveToolsForApps();
         }
     }
 
