@@ -152,6 +152,18 @@ public static class RiskLexicon
     /// <summary>The words without those for how something looks, which are also the ones for wiping a disk. "Remove formatting" is harmless as a whole, and what is left of it is not.</summary>
     public static string WithoutLooks(string text) => Looks.IsMatch(text) ? Looks.Replace(WithoutHarmless(text), " ").Trim() : text;
 
+    // What can be wiped by being formatted, as a part of a word too: "hårddisken", "Festplatte", "USB-minne".
+    private static readonly Regex Disk = new(
+        @"dis[kcq]|dysk|drive|enhet|volym|volum|usb|partition|partiz|partic|minne|sd-|flash|laufwerk|datenträger|platte|speicher|lecteur|clé|unidad|unidade|unità|memori|schijf|station|levy|asema|jednotk|meghajtó|lemez|unitat|pogon|диск|накопител|флеш|флаш|устройств|пристр|носи|δίσκ|μονάδ|ketas|kettast|diska|atmiņ|\b[a-z]:",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>
+    /// Some buttons have a whole help text in their name: "Upload file. A caption file can say something about position and format as well". There a format is how something looks,
+    /// when it is not what the button begins with and nothing is said of a disk.
+    /// </summary>
+    public static string WithoutLooksInHelp(string text) =>
+        IsLong(text) && Looks.Matches(text) is { Count: > 0 } found && found[0].Index > 0 && !Disk.IsMatch(text) ? WithoutLooks(text) : text;
+
     private static readonly Regex Sending = Words("send", "skicka", "sende?", "senden", "lähetä", "envoyer", "enviar", "invia", "verzenden", "versturen", "verstuur", "wyślij");
 
     /// <summary>True for the plain words for sending, which say nothing about money or about being able to undo it.</summary>

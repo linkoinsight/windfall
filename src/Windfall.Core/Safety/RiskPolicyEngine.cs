@@ -579,12 +579,14 @@ public sealed partial class RiskPolicyEngine
             (safeLabel, autoId) = (RiskLexicon.WithoutLooks(safeLabel), RiskLexicon.WithoutLooks(autoId));
             if (context.NearbyText is { } near) context = context with { NearbyText = RiskLexicon.WithoutLooks(near) };
         }
+        else safeLabel = RiskLexicon.WithoutLooksInHelp(safeLabel);
         var combined = $"{RiskLexicon.WithoutHarmless(safeLabel)} {autoId}".Trim();
         if (combined.Length == 0)
             return null;
 
         // A tab or a folder in a tree, or a row or link with a long name, is showing a title or a status, and a word inside it is not what a click does.
-        var isTitle = controlType.Equals("TabItem", StringComparison.OrdinalIgnoreCase) || controlType.Equals("TreeItem", StringComparison.OrdinalIgnoreCase) ||
+        var isTab = controlType.Equals("TabItem", StringComparison.OrdinalIgnoreCase);
+        var isTitle = isTab || controlType.Equals("TreeItem", StringComparison.OrdinalIgnoreCase) ||
                       (Titles.Contains(controlType) && !RiskLexicon.SpeaksForTheUser(safeLabel) && (RiskLexicon.IsLong(safeLabel) || FileName.IsMatch(safeLabel)));
         if (isTitle)
             combined = string.Empty;
@@ -613,8 +615,8 @@ public sealed partial class RiskPolicyEngine
                 return (about.Tier, $"“{label}{AnswersAbout}{about.Word}”.");
         }
 
-        // A switch called "Send usage data" is put on or off, and can be put back. Nothing is sent by it.
-        if (found is { } sent && can.HasFlag(UiaCapabilities.Toggle) && RiskLexicon.IsSending(sent.Word))
+        // A switch called "Send usage data" is put on or off, and can be put back. Nothing is sent by it. Nor by a tab that is called "Send to…": it shows what is under it.
+        if (found is { } sent && (isTab || can.HasFlag(UiaCapabilities.Toggle)) && RiskLexicon.IsSending(sent.Word))
             return null;
 
         if (found is not null || ElevatedControlRegex.IsMatch(combined))

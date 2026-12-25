@@ -23,6 +23,21 @@ public sealed class FewerQuestionsTests
     private bool IsAsked(string program, string title, string label, ActionContext? context = null, string type = "Button", bool isDialog = false) =>
         Judge(Click, It(type, label), Window(program, title, isDialog), context).RequiresConfirmation;
 
+    // Both were asked about when Windfall put its own film on YouTube and wrote about it on Reddit.
+    [Theory]
+    [InlineData("TabItem", "Skicka till r/windowsapps", false)]
+    [InlineData("TabItem", "Send / Receive", false)]
+    [InlineData("Button", "Skicka till r/windowsapps", true)]
+    [InlineData("TabItem", "Delete account", true)]
+    [InlineData("Button", "Ladda upp fil En textningsfil innehåller textversionen av det som sägs i videon. Vissa filer kan också innehålla information om position och format, vilket är särskilt bra för tittare med nedsatt hörsel.", false)]
+    [InlineData("Button", "Upload file. A caption file has the words of the video, and some have the position and the format of them as well.", false)]
+    [InlineData("Button", "Upload file. A caption file has the words of the video and the format of them. This will delete all of the old ones.", true)]
+    [InlineData("Button", "Go on when you have read all of this and then format the drive that you chose", true)]
+    [InlineData("Button", "Fortsätt när du har läst allt det här och formatera hårddisken som du valde", true)]
+    [InlineData("Button", "Format everything that is on it now and begin again from nothing", true)]
+    [InlineData("Button", "Formatera", true)]
+    public void AskedAboutForWhatItDoes_AndNotForAWordInItsNameOrHelp(string type, string name, bool isAsked) => Assert.Equal(isAsked, IsAsked("chrome", "Kanalinnehåll - YouTube Studio - Google Chrome", name, type: type));
+
     [Theory]
     [InlineData("soffice.bin", "Untitled 1 - LibreOffice Writer", "Format")]
     [InlineData("soffice.bin", "Find and Replace", "Format...")]
