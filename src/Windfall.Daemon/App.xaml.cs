@@ -427,7 +427,7 @@ public partial class App : Application, ISettingsHost
     private DateTime? _waitsSince;
     // Tried again only when the user asks for it, or Windfall would go on starting over.
     private bool _cannotTakeOver;
-    private const string NotInPlace = "The new version could not be put in place. It is tried again when the computer is restarted.";
+    private const string NotInPlace = "The new version could not be put in place. Restart the computer and try again.";
 
     // Since the computer was started.
     private static long Slept => Environment.TickCount64 - Awake.Ms;

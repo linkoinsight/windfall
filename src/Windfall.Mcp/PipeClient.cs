@@ -33,8 +33,8 @@ public sealed class WindfallPipeClient
         }
         catch (TimeoutException)
         {
-            // Auto-launch Windfall.Daemon if not already running.
-            if (TryStartDaemon())
+            // It is started if it does not run, but not while a new version is being put in its place: then it comes back by itself.
+            if (IsBeingUpdated() || TryStartDaemon())
             {
                 for (var attempt = 0; attempt < 20; attempt++)
                 {
@@ -74,6 +74,16 @@ public sealed class WindfallPipeClient
 
         return IpcSerializer.Deserialize<IpcResponse>(line)
                ?? new IpcResponse(req.Id, false, null, "Malformed daemon response JSON.");
+    }
+
+    private bool IsBeingUpdated()
+    {
+        if (Path.GetDirectoryName(Path.GetDirectoryName(_daemonExePath)) is not { Length: > 0 } root) return false;
+        return Process.GetProcessesByName("Update").Any(p =>
+        {
+            try { return Path.Combine(root, "Update.exe").Equals(p.MainModule?.FileName, StringComparison.OrdinalIgnoreCase); }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { return false; }
+        });
     }
 
     private bool TryStartDaemon()

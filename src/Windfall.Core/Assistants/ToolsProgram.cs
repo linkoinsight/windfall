@@ -42,14 +42,18 @@ public static class ToolsProgram
     /// with an editor that is never closed. The copy goes on, and finds the new Windfall by itself. One that is running is left as it is until another time, so an older one has to be understood too.
     /// </summary>
     /// <param name="file">The one that came with Windfall.</param>
-    public static void CopyTo(string folder, string file)
+    /// <returns>Whether the copy is of this one now.</returns>
+    public static bool CopyTo(string folder, string file)
     {
         lock (OneAtATime)
             try
             {
                 string next = folder + ".new", before = folder + ".old", from = Path.GetDirectoryName(file)!, windfall = Path.Combine(from, "Windfall.exe"), where = Path.Combine(folder, WhereWindfallIs);
+                // The computer was switched off in the middle of it.
+                if (!Directory.Exists(folder) && Directory.Exists(before)) Directory.Move(before, folder);
                 var copy = new FileInfo(Path.Combine(folder, Path.GetFileName(file)));
-                if (!File.Exists(file) || (copy.Exists && copy.LastWriteTimeUtc == File.GetLastWriteTimeUtc(file) && File.Exists(where) && File.ReadAllText(where) == windfall) || Copies(folder).Count > 0) return;
+                if (copy.Exists && copy.LastWriteTimeUtc == File.GetLastWriteTimeUtc(file) && File.Exists(where) && File.ReadAllText(where) == windfall) return true;
+                if (!File.Exists(file) || Copies(folder).Count > 0) return false;
                 foreach (var left in new[] { next, before }) if (Directory.Exists(left)) Directory.Delete(left, recursive: true);
                 Directory.CreateDirectory(next);
                 foreach (var name in FilesOf(file)) if (Path.Combine(from, name) is var part && File.Exists(part)) File.Copy(part, Path.Combine(next, name));
@@ -58,9 +62,11 @@ public static class ToolsProgram
                 if (Directory.Exists(folder)) Directory.Move(folder, before);
                 try { Directory.Move(next, folder); }
                 catch when (Directory.Exists(before)) { Directory.Move(before, folder); throw; }
+                Known.TryRemove(copy.FullName, out _);
                 if (Directory.Exists(before)) Directory.Delete(before, recursive: true);
+                return true;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { /* The one there is still works, and it is tried again the next time. */ }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return false; /* The one there is still works. */ }
     }
 
     /// <summary>Those of the copy that are running, for whoever is to take it away.</summary>

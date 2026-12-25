@@ -717,7 +717,7 @@ public sealed partial class AssistantTests : IDisposable
 
         var day = new DateTime(2026, 12, 25, 12, 0, 0, DateTimeKind.Utc);
         Comes("one", day);
-        ToolsProgram.CopyTo(copy, file);
+        Assert.True(ToolsProgram.CopyTo(copy, file));
         Assert.Equal(["coreclr.dll", "Windfall.Core.dll", "Windfall.Mcp.deps.json", "Windfall.Mcp.dll", "Windfall.Mcp.exe", "windfall.txt"], Directory.GetFiles(copy).Select(Path.GetFileName).Order(StringComparer.OrdinalIgnoreCase));
         Assert.Equal(Path.Combine(own, "Windfall.exe"), File.ReadAllText(Path.Combine(copy, ToolsProgram.WhereWindfallIs)));
 
@@ -737,10 +737,15 @@ public sealed partial class AssistantTests : IDisposable
         ToolsProgram.CopyTo(copy, file);
         Assert.Equal(Path.Combine(own, "Windfall.exe"), File.ReadAllText(Path.Combine(copy, ToolsProgram.WhereWindfallIs)));
 
+        // Switched off between the old one and the new.
+        Directory.Move(copy, copy + ".old");
+        Assert.True(ToolsProgram.CopyTo(copy, file));
+        Assert.Equal(["current", "tools"], Directory.GetDirectories(_folder).Select(Path.GetFileName).Order());
+
         // One that cannot be read changes nothing.
         File.WriteAllText(Path.Combine(own, "Windfall.Mcp.deps.json"), "{");
         Comes("three", day.AddDays(2));
-        ToolsProgram.CopyTo(copy, file);
+        Assert.False(ToolsProgram.CopyTo(copy, file));
         Assert.Equal("two", File.ReadAllText(Path.Combine(copy, "Windfall.Mcp.exe")));
     }
 

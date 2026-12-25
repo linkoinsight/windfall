@@ -56,17 +56,32 @@ internal static class Program
     private static bool IsInstalled => File.Exists(Path.Combine(AppContext.BaseDirectory, "..", "Update.exe"));
 
     /// <summary>What other apps are given is there after this.</summary>
-    public static void HaveToolsForApps() { if (IsInstalled) ToolsProgram.CopyTo(WindfallPaths.ToolsDir, Tools); }
+    /// <returns>Whether it is the one that came with this Windfall.</returns>
+    public static bool HaveToolsForApps()
+    {
+        if (!IsInstalled) return true;
+        var isNew = ToolsProgram.CopyTo(WindfallPaths.ToolsDir, Tools);
+        _ = ToolsProgram.ReadyAsync(ToolsCopy);
+        return isNew;
+    }
 
     /// <summary>Those that use Windfall go on with the one there is now.</summary>
     public static async Task LetAppsFollowAsync()
     {
         // Somebody can have put it in an app that Windfall does not know.
-        if (!IsInstalled || (!Directory.Exists(WindfallPaths.ToolsDir) && !Apps.AreUsed)) return;
-        HaveToolsForApps();
-        await ToolsProgram.ReadyAsync(ToolsCopy);
+        if (!IsInstalled || (!ToolsFolders.Any(Directory.Exists) && !Apps.AreUsed)) return;
+        var isNew = HaveToolsForApps();
         await Apps.FollowAsync();
+        // An app has it open. One day it is closed.
+        while (!isNew)
+        {
+            await Task.Delay(TimeSpan.FromMinutes(10));
+            isNew = HaveToolsForApps();
+        }
     }
+
+    // The two others are there for a moment, while a new one takes the place of the one before.
+    private static string[] ToolsFolders => [WindfallPaths.ToolsDir, WindfallPaths.ToolsDir + ".new", WindfallPaths.ToolsDir + ".old"];
 
     /// <summary>Goes off when the user opens Windfall and it is already there. They want to see something.</summary>
     public static EventWaitHandle Shown() => new(false, EventResetMode.AutoReset, ShowName);
@@ -81,7 +96,7 @@ internal static class Program
         foreach (var program in ToolsProgram.Copies(WindfallPaths.ToolsDir))
             try { program.Kill(); }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { /* It has ended by itself. */ }
-        foreach (var folder in new[] { WindfallPaths.ModelsDir, WindfallPaths.WorkDir, WindfallPaths.BrowserDir, WindfallPaths.ToolsDir })
+        foreach (var folder in ToolsFolders.Concat([WindfallPaths.ModelsDir, WindfallPaths.WorkDir, WindfallPaths.BrowserDir]))
             // The browser in the background ends with Windfall, but takes a moment to let go of its files.
             for (var i = 0; i < 20 && Directory.Exists(folder); i++)
                 try { Directory.Delete(folder, recursive: true); }
