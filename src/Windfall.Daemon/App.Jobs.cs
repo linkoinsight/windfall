@@ -53,7 +53,7 @@ public partial class App
         };
     }
 
-    private bool IsSomeoneHere => _voice.IsSessionActive || _inputGuard.Untouched < TimeSpan.FromMinutes(1);
+    private bool IsSomeoneHere => _voice.IsSessionActive || (_inputGuard.IsTouched && _inputGuard.Untouched < TimeSpan.FromMinutes(1));
 
     /// <summary>One that was going on when Windfall was closed goes on by itself. After a day or more, the user may have forgotten it.</summary>
     private void GoOnWithJob()
