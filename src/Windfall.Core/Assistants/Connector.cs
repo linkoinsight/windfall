@@ -1,0 +1,208 @@
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using Windfall.Core.Safety;
+
+namespace Windfall.Core.Assistants;
+
+/// <summary>An assistant many already have an account for, and what it takes to have it on the computer.</summary>
+/// <param name="Name">What people know it as.</param>
+/// <param name="Program">What the program is called.</param>
+/// <param name="Maker">Who makes it. It is fetched from them, on their terms, and they are the ones it signs in to.</param>
+/// <param name="Package">What Windows calls it when it fetches programs (winget).</param>
+/// <param name="SignIn">What it is told to sign somebody in. Nothing, for one that does so when it is opened.</param>
+/// <param name="IsSignedIn">What it is asked to find out whether somebody is: it ends with 0 then. Null for one that does not tell.</param>
+public sealed record Connectable(string Id, string Name, string Program, string Maker, string Package, string Command, string[] SignIn, string[]? IsSignedIn = null);
+
+/// <summary>
+/// Gets what is missing on the computer for an assistant to work with Windfall: its own program, fetched by Windows from those who make it, and Node for those that
+/// are spoken to through an adapter. Signing in is between the user and the assistant, in its own window. Windfall never sees any of it.
+/// </summary>
+public sealed class Connector(Func<string, string?>? find = null, Func<string, IReadOnlyList<string>, CancellationToken, Task<(int Code, string Said)>>? run = null,
+    Func<IProgress<double>, CancellationToken, Task>? fetchNode = null, Func<string, IReadOnlyList<string>, CancellationToken, Task>? show = null)
+{
+    // The names were read with "winget show" on 25 December 2026. Each is published by the maker.
+    public static readonly IReadOnlyList<Connectable> All =
+    [
+        new("claude", "Claude Code", "Claude Code", "Anthropic", "Anthropic.ClaudeCode", "claude", ["auth", "login"], ["auth", "status"]),
+        new("codex", "ChatGPT (Codex)", "Codex", "OpenAI", "OpenAI.Codex", "codex", ["login"], ["login", "status"]),
+        new("antigravity", "Google (Antigravity)", "Antigravity", "Google", "Google.AntigravityCLI", "agy", []),
+        new("copilot", "GitHub Copilot", "GitHub Copilot", "GitHub", "GitHub.Copilot", "copilot", ["login"])
+    ];
+
+    private readonly Func<string, string?> _find = find ?? AssistantCatalog.Find;
+    private readonly Func<string, IReadOnlyList<string>, CancellationToken, Task<(int Code, string Said)>> _run = run ?? RunAsync;
+    private readonly Func<IProgress<double>, CancellationToken, Task> _fetchNode = fetchNode ?? OwnNode.FetchAsync;
+    private readonly Func<string, IReadOnlyList<string>, CancellationToken, Task> _show = show ?? ShowAsync;
+
+    /// <summary>Those that could be connected besides the ones that already are.</summary>
+    public static IReadOnlyList<Connectable> Besides(IEnumerable<Assistant> installed) => [.. All.Where(c => installed.All(a => a.Id != c.Id))];
+
+    /// <summary>Gets what is not there yet.</summary>
+    /// <param name="tell">What is going on, in words for the user.</param>
+    /// <exception cref="AssistantProblem">It could not be had.</exception>
+    public async Task GetAsync(Connectable what, Action<string> tell, CancellationToken ct)
+    {
+        if (_find(what.Command) is null)
+        {
+            if (_find("winget") is not { } winget) throw new AssistantProblem($"Windows cannot fetch {what.Program} here. Install it from {what.Maker}, and choose it again.");
+            tell($"Getting {what.Program} from {what.Maker}. This can take a few minutes…");
+            var (_, said) = await _run(winget, ["install", "--id", what.Package, "--exact", "--source", "winget", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"], ct);
+            // Whether it is there now is what counts. Winget has a number of its own for "it was there already".
+            if (_find(what.Command) is null) throw new AssistantProblem($"Windows could not fetch {what.Program}. {LastLine(said)}".Trim());
+        }
+        if (AssistantCatalog.Adapter(what.Id) is not { } adapter) return;
+        if (_find("npx") is null)
+        {
+            try { await _fetchNode(new Telling(share => tell($"Getting what Windfall needs to talk to {what.Program}, {share:P0}…")), ct); }
+            catch (Exception ex) when (ex is IOException or HttpRequestException or InvalidDataException or UnauthorizedAccessException) { throw new AssistantProblem($"Something Windfall needs could not be fetched. {ex.Message}", inner: ex); }
+        }
+        tell($"Getting {what.Program} ready…");
+        // Fetched now, when there is time for it, or the first request would have to wait for it. Should it not come, that is told when something is asked.
+        if (_find("npx") is { } npx)
+            await _run(npx, ["-y", .. AssistantCatalog.IsUsedByAdapter(what.Id, _find(what.Command)) ? ["--omit=optional"] : Array.Empty<string>(), $"--package={adapter}", "-c", "node --version"], ct);
+    }
+
+    /// <summary>Whether somebody is signed in to it, or null when it does not tell.</summary>
+    public async Task<bool?> IsSignedInAsync(Connectable what, CancellationToken ct) =>
+        what.IsSignedIn is { } ask && _find(what.Command) is { } program ? (await _run(program, ask, ct)).Code == 0 : null;
+
+    /// <summary>Opens the assistant's own window to sign in, and waits until it is closed.</summary>
+    public Task SignInAsync(Connectable what, CancellationToken ct) => _find(what.Command) is { } program ? _show(program, what.SignIn, ct) : Task.CompletedTask;
+
+    /// <summary>Somebody can have an assistant that lacks nothing but Node. That is no reason to ask them for anything.</summary>
+    public async Task CompleteAsync(CancellationToken ct)
+    {
+        if (_find("npx") is not null || !All.Any(c => AssistantCatalog.Adapter(c.Id) is not null && _find(c.Command) is not null)) return;
+        try { await _fetchNode(new Telling(_ => { }), ct); }
+        catch (Exception ex) when (ex is IOException or HttpRequestException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException) { /* Tried again the next time, or when it is connected. */ }
+    }
+
+    private static string LastLine(string said) =>
+        said.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault(l => l.Any(char.IsLetter)) is { } line ? line.EndsWith('.') ? line : line + "." : "";
+
+    // Told at once. Progress<T> tells later, which can be after something else has been told.
+    private sealed class Telling(Action<double> tell) : IProgress<double>
+    {
+        public void Report(double value) => tell(value);
+    }
+
+    private static async Task<(int Code, string Said)> RunAsync(string file, IReadOnlyList<string> arguments, CancellationToken ct)
+    {
+        var start = new ProcessStartInfo(file) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = System.Text.Encoding.UTF8 };
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        AssistantCatalog.LetFindItsOwn(start);
+        try
+        {
+            using var process = Process.Start(start) ?? throw new IOException("Windows did not start it.");
+            process.StandardInput.Close();
+            var said = process.StandardOutput.ReadToEndAsync(ct);
+            var wrong = process.StandardError.ReadToEndAsync(ct);
+            try { await process.WaitForExitAsync(ct); }
+            catch (OperationCanceledException)
+            {
+                try { process.Kill(entireProcessTree: true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException) { /* It ended by itself just now. */ }
+                throw;
+            }
+            var all = await said;
+            return (process.ExitCode, all.Trim().Length > 0 ? all : await wrong);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException) { return (-1, ex.Message); }
+    }
+
+    /// <summary>In a window of its own, as if the user had opened it.</summary>
+    private static async Task ShowAsync(string file, IReadOnlyList<string> arguments, CancellationToken ct)
+    {
+        Directory.CreateDirectory(WindfallPaths.WorkDir);
+        var start = new ProcessStartInfo(file) { UseShellExecute = true, WorkingDirectory = WindfallPaths.WorkDir };
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        try
+        {
+            using var process = Process.Start(start);
+            if (process is not null) await process.WaitForExitAsync(ct);
+        }
+        catch (System.ComponentModel.Win32Exception ex) { throw new AssistantProblem(ex.Message, inner: ex); }
+    }
+}
+
+/// <summary>Node, for those who have none: the adapters are written for it. Lies in Windfall's own folder, and nothing else on the computer knows of it.</summary>
+internal static class OwnNode
+{
+    private const string Name = "node-v26.15.1-win-x64";
+    // From SHASUMS256.txt beside it.
+    private const string Sha256 = "d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e";
+    private static readonly SemaphoreSlim Fetching = new(1, 1);
+
+    /// <summary>Where it is, or would be.</summary>
+    public static string Folder => Path.Combine(WindfallPaths.DataDir, "node", Name);
+
+    public static Task FetchAsync(IProgress<double> progress, CancellationToken ct) =>
+        FetchAsync($"https://nodejs.org/dist/{Name.Split('-')[1]}/{Name}.zip", Sha256, Folder, progress, ct);
+
+    /// <param name="folder">What the archive holds is one folder of this name.</param>
+    internal static async Task FetchAsync(string address, string sha256, string folder, IProgress<double> progress, CancellationToken ct, HttpMessageHandler? handler = null)
+    {
+        await Fetching.WaitAsync(ct);
+        try
+        {
+            if (File.Exists(Path.Combine(folder, "npx.cmd"))) return;
+            var above = Path.GetDirectoryName(folder)!;
+            Directory.CreateDirectory(above);
+            string archive = folder + ".zip", coming = folder + ".new";
+            try
+            {
+                await DownloadAsync(address, archive, progress, ct, handler);
+                await using (var file = File.OpenRead(archive))
+                    if (Convert.ToHexStringLower(await SHA256.HashDataAsync(file, ct)) != sha256) throw new InvalidDataException("It did not arrive intact.");
+                if (Directory.Exists(coming)) Directory.Delete(coming, recursive: true);
+                await Task.Run(() => ZipFile.ExtractToDirectory(archive, coming), ct);
+                // All of it or nothing: half of it would be taken for the whole.
+                if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+                Directory.Move(Path.Combine(coming, Path.GetFileName(folder)), folder);
+            }
+            finally
+            {
+                try
+                {
+                    File.Delete(archive);
+                    if (Directory.Exists(coming)) Directory.Delete(coming, recursive: true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Written over the next time. */ }
+            }
+        }
+        finally { Fetching.Release(); }
+    }
+
+    private static async Task DownloadAsync(string address, string file, IProgress<double> progress, CancellationToken ct, HttpMessageHandler? handler)
+    {
+        using var http = handler is null ? new HttpClient() : new HttpClient(handler);
+        http.Timeout = Timeout.InfiniteTimeSpan;
+        http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Windfall", "1.0"));
+        // A connection that has gone quiet counts as lost.
+        using var quiet = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var patience = TimeSpan.FromSeconds(30);
+        quiet.CancelAfter(patience);
+        try
+        {
+            using var response = await http.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, quiet.Token);
+            response.EnsureSuccessStatusCode();
+            var size = response.Content.Headers.ContentLength ?? 0;
+            await using var from = await response.Content.ReadAsStreamAsync(quiet.Token);
+            await using var to = File.Create(file);
+            var buffer = new byte[1 << 18];
+            long have = 0;
+            var told = -1;
+            while (true)
+            {
+                quiet.CancelAfter(patience);
+                var n = await from.ReadAsync(buffer, quiet.Token);
+                if (n == 0) break;
+                await to.WriteAsync(buffer.AsMemory(0, n), ct);
+                have += n;
+                if (size > 0 && (int)(have * 100 / size) is var now && now != told) progress.Report((told = now) / 100.0);
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new IOException("The connection has gone quiet."); }
+    }
+}

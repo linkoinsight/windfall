@@ -33,6 +33,11 @@ public interface ISettingsHost
     /// <summary>The assistants on this computer.</summary>
     IReadOnlyList<Assistant> Assistants { get; }
 
+    /// <summary>Gets an assistant that is not here yet, has the user sign in to it, and uses it from then on.</summary>
+    /// <param name="tell">What is going on.</param>
+    /// <returns>What went wrong, or null.</returns>
+    Task<string?> ConnectAsync(Connectable what, Action<string> tell);
+
     /// <summary>The models of the assistant in use. Takes a few seconds, for it has to be started to tell.</summary>
     Task<IReadOnlyList<AssistantModel>> ModelsAsync();
 
@@ -74,7 +79,7 @@ public partial class SettingsWindow : Window
     ];
 
     private readonly ISettingsHost _host;
-    private readonly (string? Id, string Name)[] _assistants;
+    private (string? Id, string Name, Connectable? ToConnect)[] _assistants = [];
     private (string? Id, string Name)[] _models = [(null, "Automatic")];
     private bool _ready;
     private int _fetch;
@@ -102,20 +107,7 @@ public partial class SettingsWindow : Window
         Safety.SelectedIndex = Math.Max(0, Array.FindIndex(Safeties, s => s.Mode == config.DefaultSafetyMode));
         SafetyNote.Text = Safeties[Safety.SelectedIndex].Why;
 
-        var found = host.Assistants;
-        // One that has been taken off the computer is shown as what it is, so that another can be chosen.
-        var gone = config.Assistant is { Length: > 0 } chosen && found.All(a => !a.Id.Equals(chosen, StringComparison.OrdinalIgnoreCase)) ? chosen : null;
-        _assistants = !string.IsNullOrWhiteSpace(config.AssistantCommand) ? [(null, "My own")]
-            : [.. gone is null ? [] : new[] { ((string?)gone, $"{AssistantCatalog.NameOf(gone)} (not found)") }, .. found.Select(a => ((string?)a.Id, a.Name))];
-        if (_assistants.Length == 0) _assistants = [(null, "None found")];
-        Who.ItemsSource = _assistants.Select(a => a.Name).ToArray();
-        Who.SelectedIndex = Math.Max(0, Array.FindIndex(_assistants, a => a.Id is not null && a.Id.Equals(config.Assistant, StringComparison.OrdinalIgnoreCase)));
-        // Nothing to choose between is nothing to ask about.
-        if (_assistants.Length == 1) (Who.Visibility, OnlyOne.Visibility, OnlyOne.Text) = (Visibility.Collapsed, Visibility.Visible, _assistants[0].Name);
-        var any = found.Count > 0 || !string.IsNullOrWhiteSpace(config.AssistantCommand);
-        WhoNote.Text = any ? SignedIn : "Install Antigravity, GitHub Copilot, Claude Code or another.";
-        ModelRow.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
-        ShowModels(null);
+        var any = ShowAssistants();
 
         Aloud.IsChecked = config.EnableLocalTts;
         Stays.IsChecked = config.KeepLeafOnScreen;
@@ -133,6 +125,48 @@ public partial class SettingsWindow : Window
             // Typed and not tried. One that was tried and not heard is not kept.
             if (_typed) SavePhrase(Phrase.Text.Trim(), []);
         };
+    }
+
+    /// <summary>Those that are here, and after them those that could be.</summary>
+    /// <returns>Whether there is one to use.</returns>
+    private bool ShowAssistants()
+    {
+        var config = _host.Config;
+        var found = _host.Assistants;
+        var isOwn = !string.IsNullOrWhiteSpace(config.AssistantCommand);
+        // One that has been taken off the computer is shown as what it is, so that another can be chosen.
+        var gone = config.Assistant is { Length: > 0 } chosen && found.All(a => !a.Id.Equals(chosen, StringComparison.OrdinalIgnoreCase)) ? chosen : null;
+        _assistants = isOwn ? [(null, "My own", null)]
+            : [.. gone is null ? [] : new[] { ((string?)gone, $"{AssistantCatalog.NameOf(gone)} (not found)", (Connectable?)null) },
+                .. found.Count == 0 && gone is null ? new[] { ((string?)null, "Choose yours", (Connectable?)null) } : [],
+                .. found.Select(a => ((string?)a.Id, a.Name, (Connectable?)null)), .. Connector.Besides(found).Select(c => ((string?)c.Id, $"Connect {c.Name}…", (Connectable?)c))];
+        var ready = _ready;
+        _ready = false;
+        Who.ItemsSource = _assistants.Select(a => a.Name).ToArray();
+        Who.SelectedIndex = Math.Max(0, Array.FindIndex(_assistants, a => a.ToConnect is null && a.Id is not null && a.Id.Equals(config.Assistant, StringComparison.OrdinalIgnoreCase)));
+        _ready = ready;
+        // Nothing to choose between is nothing to ask about.
+        if (_assistants.Length == 1) (Who.Visibility, OnlyOne.Visibility, OnlyOne.Text) = (Visibility.Collapsed, Visibility.Visible, _assistants[0].Name);
+        var any = found.Count > 0 || isOwn;
+        WhoNote.Text = any ? SignedIn : "The AI you already have does the thinking. Everyday things work without one.";
+        ModelRow.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        ShowModels(null);
+        return any;
+    }
+
+    /// <summary>For somebody who has just asked for something that takes one.</summary>
+    public void OfferAssistants() => Who.IsDropDownOpen = true;
+
+    private async void Connect(Connectable what)
+    {
+        ++_fetch;
+        Who.IsEnabled = false;
+        var wrong = await _host.ConnectAsync(what, text => Dispatcher.BeginInvoke(() => { if (!Who.IsEnabled) WhoNote.Text = text; }));
+        Who.IsEnabled = true;
+        if (!IsLoaded) return;
+        var any = ShowAssistants();
+        if (wrong is not null) WhoNote.Text = wrong;
+        else if (any) FetchModels();
     }
 
     private void OnPhraseTyped(object sender, TextChangedEventArgs e)
@@ -256,7 +290,9 @@ public partial class SettingsWindow : Window
 
     private void OnWho(object sender, SelectionChangedEventArgs e)
     {
-        if (!_ready) return;
+        if (!_ready || Who.SelectedIndex < 0) return;
+        if (_assistants[Who.SelectedIndex].ToConnect is { } what) { Connect(what); return; }
+        if (_assistants[Who.SelectedIndex].Id is null) return;
         // One assistant's models are not another's.
         _host.Change(c => c with { Assistant = _assistants[Who.SelectedIndex].Id, AssistantModel = null }, nameof(WindfallConfig.Assistant), nameof(WindfallConfig.AssistantModel));
         ShowModels(null);

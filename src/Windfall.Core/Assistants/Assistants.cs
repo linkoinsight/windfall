@@ -105,6 +105,21 @@ public static class AssistantCatalog
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>The adapter a known assistant is spoken to through, as npm knows it. Null for one that needs none.</summary>
+    internal static string? Adapter(string id) => All.FirstOrDefault(k => k.Id == id) is { Needs: not null } known ? known.Arguments[^1] : null;
+
+    /// <summary>Whether its adapter uses this program of the user's own, and not the copy it would bring along.</summary>
+    internal static bool IsUsedByAdapter(string id, string? program) => program is not null && All.FirstOrDefault(k => k.Id == id)?.Uses is { } uses && Itself(program, uses.Oldest) is not null;
+
+    /// <summary>A script of Node's starts others, and they look for Node themselves. It is not always where Windows would find it.</summary>
+    internal static void LetFindItsOwn(ProcessStartInfo start)
+    {
+        if (Path.GetDirectoryName(start.FileName) is { Length: > 0 } folder && File.Exists(Path.Combine(folder, "node.exe")))
+            start.Environment["PATH"] = $"{folder};{start.Environment["PATH"]}";
+        // The copy an adapter would bring along is not used when the user's own is, and is a quarter of a gigabyte to fetch.
+        if (start.Environment.ContainsKey("CLAUDE_CODE_EXECUTABLE")) start.Environment.TryAdd("npm_config_omit", "optional");
+    }
+
     /// <summary>What a known assistant is called, also when it is not on the computer.</summary>
     public static string NameOf(string id) => All.FirstOrDefault(k => k.Id.Equals(id, StringComparison.OrdinalIgnoreCase))?.Name ?? id;
 
@@ -163,12 +178,15 @@ public static class AssistantCatalog
         string[] usual =
         [
             Path.Combine(home, ".gemini", "bin"), Path.Combine(home, ".local", "bin"), Path.Combine(home, ".bun", "bin"), Path.Combine(home, ".opencode", "bin"),
-            Path.Combine(roaming, "npm"), Path.Combine(local, "pnpm"), Path.Combine(local, "cursor-agent"), Path.Combine(local, "Microsoft", "WinGet", "Links"),
+            Path.Combine(roaming, "npm"), Path.Combine(local, "pnpm"), Path.Combine(local, "cursor-agent"), Path.Combine(local, "agy", "bin"), Path.Combine(local, "Microsoft", "WinGet", "Links"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "nodejs"),
             // Claude Code comes with its extension for VS Code too, and is nowhere else for those who only have that.
-            .. Newest(Path.Combine(home, ".vscode", "extensions"), "anthropic.claude-code-*").Select(e => Path.Combine(e, "resources", "native-binary"))
+            .. Newest(Path.Combine(home, ".vscode", "extensions"), "anthropic.claude-code-*").Select(e => Path.Combine(e, "resources", "native-binary")),
+            Path.Combine(local, "Microsoft", "WindowsApps"), OwnNode.Folder
         ];
-        return [.. (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        // The one Windfall was started with, and what has been installed since.
+        var paths = string.Join(Path.PathSeparator, new[] { EnvironmentVariableTarget.Process, EnvironmentVariableTarget.User, EnvironmentVariableTarget.Machine }.Select(t => Environment.GetEnvironmentVariable("PATH", t)));
+        return [.. paths.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             // "." in the PATH would be whichever folder Windfall happens to be in.
             .Select(p => p.Trim('"')).Where(Path.IsPathFullyQualified).Concat(usual).Distinct(StringComparer.OrdinalIgnoreCase)];
     }

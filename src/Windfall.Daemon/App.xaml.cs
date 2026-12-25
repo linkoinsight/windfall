@@ -62,6 +62,7 @@ public partial class App : Application, ISettingsHost
     private InstalledApps _apps = null!;
     private VoiceSessionController _voice = null!;
     private AssistantDesk _assistant = null!;
+    private readonly Connector _connector = new();
     private WindfallPipeServer _pipeServer = null!;
     private WebBeside _beside = null!;
     private volatile WebView? _seen;
@@ -239,6 +240,7 @@ public partial class App : Application, ISettingsHost
         GoOnWithJob();
         _updates = new Updates(() => _config.KeepUpToDate);
         if (_updates.IsInstalled) _ = Task.Run(Program.Apps.FollowAsync);
+        if (!_voiceWaits) _ = Task.Run(() => _connector.CompleteAsync(CancellationToken.None));
         // The first time takes longer than the others, and somebody will be waiting then.
         _ = Task.Run(() => Glass.IsOn ? Glass.Source(new Int32Rect(0, 0, 48, 48)) : null);
 
@@ -398,6 +400,13 @@ public partial class App : Application, ISettingsHost
     private AgentVisualState RestingState => _voice.IsSessionActive ? AgentVisualState.Listening : AgentVisualState.Idle;
 
     private void Say(Face face, string text = "", (string Label, Action Do)? help = null) => Dispatcher.BeginInvoke(() => _capsule.Say(face, text, help: help));
+
+    private async void SignIn(Connectable what)
+    {
+        try { await _connector.SignInAsync(what, _halt.Token); }
+        catch (OperationCanceledException) { }
+        catch (AssistantProblem ex) { Say(Face.Trouble, ex.Message); }
+    }
 
     private void Open(string what, string? folder = null)
     {
@@ -933,8 +942,8 @@ public partial class App : Application, ISettingsHost
             Say(Face.Trouble, ex.Message, ex switch
             {
                 { ChosenIsGone: true } => ("Open settings", OpenSettings),
-                { NothingInstalled: true } => ("See which to choose", () => Open("https://github.com/linkoinsight/windfall#assistants")),
-                { SignInTo.SignIn: { } program } => ("Sign in", () => Open(program, WindfallPaths.WorkDir)),
+                { NothingInstalled: true } => ("Connect", () => { OpenSettings(); _settings?.OfferAssistants(); }),
+                { SignInTo: { SignIn: { } program } who } => ("Sign in", () => { if (Connector.All.FirstOrDefault(c => c.Id == who.Id) is { } known) SignIn(known); else Open(program, WindfallPaths.WorkDir); }),
                 _ => null
             });
         }
@@ -1075,6 +1084,35 @@ public partial class App : Application, ISettingsHost
     Task<string?> ISettingsHost.HearOnceAsync(CancellationToken ct) => Task.Run(() => _voice.HearOnceAsync(ct), CancellationToken.None);
 
     IReadOnlyList<Assistant> ISettingsHost.Assistants => AssistantCatalog.Installed();
+
+    async Task<string?> ISettingsHost.ConnectAsync(Connectable what, Action<string> tell)
+    {
+        try
+        {
+            using var enough = CancellationTokenSource.CreateLinkedTokenSource(_halt.Token);
+            enough.CancelAfter(TimeSpan.FromMinutes(30));
+            await Task.Run(() => _connector.GetAsync(what, tell, enough.Token));
+            Change(c => c with { Assistant = what.Id, AssistantModel = null }, nameof(WindfallConfig.Assistant), nameof(WindfallConfig.AssistantModel));
+            for (var tries = 0; ; tries++)
+            {
+                if (await IsSignedInAsync()) break;
+                if (tries == 1) throw new AssistantProblem($"Nobody has signed in to {what.Program} yet. Choose it again to do so.");
+                tell(what.SignIn.Length > 0 ? $"Sign in to {what.Program} in the window that has opened." : $"Sign in to {what.Program} in the window that has opened, and close it.");
+                await Task.Run(() => _connector.SignInAsync(what, enough.Token));
+            }
+            Say(Face.Done, $"Connected to {what.Name}");
+            return null;
+
+            async Task<bool> IsSignedInAsync()
+            {
+                if (await Task.Run(() => _connector.IsSignedInAsync(what, enough.Token)) == false) return false;
+                try { await Task.Run(_assistant.ReadyAsync); return true; }
+                catch (AssistantProblem ex) when (ex.SignInTo is not null) { return false; }
+            }
+        }
+        catch (AssistantProblem ex) { return ex.Message; }
+        catch (OperationCanceledException) { return $"{what.Program} was not connected."; }
+    }
 
     Task<IReadOnlyList<AssistantModel>> ISettingsHost.ModelsAsync() => Task.Run(_assistant.ModelsAsync);
 

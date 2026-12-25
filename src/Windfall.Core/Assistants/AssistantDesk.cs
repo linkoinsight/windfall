@@ -132,7 +132,7 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
     internal static AssistantProblem Missing(AssistantChoice choice) =>
         !string.IsNullOrWhiteSpace(choice.Command) ? new AssistantProblem("The assistant in your configuration file was not found.")
         : !string.IsNullOrWhiteSpace(choice.Id) ? new AssistantProblem($"{AssistantCatalog.NameOf(choice.Id)} was not found on this computer. Choose another in the settings.") { ChosenIsGone = true }
-        : new AssistantProblem("Windfall needs an assistant for this, such as Antigravity, GitHub Copilot or Claude Code.") { NothingInstalled = true };
+        : new AssistantProblem("Windfall needs an AI for this. Connect the one you already have.") { NothingInstalled = true };
 
     /// <summary>Stops what is being done, if anything is.</summary>
     public void Cancel()
@@ -151,14 +151,21 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
     /// <summary>The models of the assistant in use, which has to be started to tell.</summary>
     public async Task<IReadOnlyList<AssistantModel>> ModelsAsync()
     {
+        try { return await ReadyAsync(); }
+        catch (Exception ex) when (ex is AssistantProblem or ObjectDisposedException) { return []; /* Told when something is asked. */ }
+    }
+
+    /// <summary>The same, and what is wrong is told.</summary>
+    /// <exception cref="AssistantProblem">It could not be started, or nobody is signed in to it.</exception>
+    public async Task<IReadOnlyList<AssistantModel>> ReadyAsync()
+    {
         lock (_gate) _preparing++;
         try
         {
-            if (Client() is not { } client) return [];
+            if (Client() is not { } client) throw Missing(_choice());
             await client.PrepareAsync();
             return client.Models;
         }
-        catch (Exception ex) when (ex is AssistantProblem or ObjectDisposedException) { return []; /* Told when something is asked. */ }
         finally
         {
             lock (_gate)

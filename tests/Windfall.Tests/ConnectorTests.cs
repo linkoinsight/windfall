@@ -1,0 +1,187 @@
+using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
+using Windfall.Core.Assistants;
+using Xunit;
+
+namespace Windfall.Tests;
+
+public sealed class ConnectorTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("windfall-connect-").FullName;
+    private readonly HashSet<string> _here = [];
+    private readonly List<string> _ran = [], _told = [];
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    private static Connectable Known(string id) => Connector.All.Single(c => c.Id == id);
+
+    private Connector Here(Func<string, (int, string)>? comes = null, Action? node = null) => new(
+        find: command => _here.Contains(command) ? Path.Combine(_folder, command + ".exe") : null,
+        run: (file, arguments, _) =>
+        {
+            var line = $"{Path.GetFileNameWithoutExtension(file)} {string.Join(' ', arguments)}";
+            _ran.Add(line);
+            return Task.FromResult(comes?.Invoke(line) ?? (0, ""));
+        },
+        fetchNode: (progress, _) =>
+        {
+            progress.Report(0.5);
+            node?.Invoke();
+            _here.Add("npx");
+            return Task.CompletedTask;
+        },
+        show: (file, arguments, _) =>
+        {
+            _ran.Add($"[{Path.GetFileNameWithoutExtension(file)} {string.Join(' ', arguments)}]");
+            return Task.CompletedTask;
+        });
+
+    [Fact]
+    public async Task WhatIsMissing_IsFetched_InTheOrderItIsNeeded()
+    {
+        _here.Add("winget");
+        await Here(line => { if (line.StartsWith("winget")) _here.Add("claude"); return (0, ""); }).GetAsync(Known("claude"), _told.Add, default);
+        Assert.Equal(2, _ran.Count);
+        Assert.StartsWith("winget install --id Anthropic.ClaudeCode --exact --source winget --silent", _ran[0]);
+        Assert.StartsWith("npx -y --package=@agentclientprotocol/claude-agent-acp@", _ran[1]);
+        Assert.StartsWith("Getting Claude Code from Anthropic", _told[0]);
+        Assert.Contains("50", _told[1]);
+        Assert.Equal("Getting Claude Code ready…", _told[2]);
+    }
+
+    [Fact]
+    public async Task WhatIsThereAlready_IsNotFetchedAgain()
+    {
+        _here.UnionWith(["codex", "npx"]);
+        await Here(node: () => Assert.Fail("Node is there")).GetAsync(Known("codex"), _told.Add, default);
+        Assert.StartsWith("npx -y --package=@agentclientprotocol/codex-acp@", Assert.Single(_ran));
+    }
+
+    [Fact]
+    public async Task OneThatSpeaksForItself_NeedsNoNode()
+    {
+        _here.Add("winget");
+        await Here(line => { _here.Add("agy"); return (0, ""); }, () => Assert.Fail("It needs no Node")).GetAsync(Known("antigravity"), _told.Add, default);
+        Assert.Contains("Google.AntigravityCLI", Assert.Single(_ran));
+    }
+
+    [Fact]
+    public async Task WhenWindowsCannotFetchIt_TheUserIsToldWhy()
+    {
+        var none = await Assert.ThrowsAsync<AssistantProblem>(() => Here().GetAsync(Known("codex"), _told.Add, default));
+        Assert.Contains("from OpenAI", none.Message);
+        _here.Add("winget");
+        var failed = await Assert.ThrowsAsync<AssistantProblem>(() => Here(_ => (1, "  - \r\nNo package found matching input criteria.\r\n")).GetAsync(Known("codex"), _told.Add, default));
+        Assert.Equal("Windows could not fetch Codex. No package found matching input criteria.", failed.Message);
+        // Its number says that something went wrong, and still it is there.
+        await Here(line => { _here.Add("codex"); return (-1978335189, "No available upgrade found."); }).GetAsync(Known("codex"), _told.Add, default);
+    }
+
+    [Fact]
+    public async Task WhatGoesWrongWithNode_IsToldAndNotThrown()
+    {
+        _here.Add("codex");
+        var ex = await Assert.ThrowsAsync<AssistantProblem>(() => Here(node: () => throw new IOException("The connection has gone quiet.")).GetAsync(Known("codex"), _told.Add, default));
+        Assert.EndsWith("The connection has gone quiet.", ex.Message);
+        await Here(node: () => throw new IOException()).CompleteAsync(default);
+    }
+
+    [Fact]
+    public async Task SigningIn_IsDoneInTheAssistantsOwnWindow()
+    {
+        _here.UnionWith(["claude", "agy"]);
+        var connector = Here(line => (line == "claude auth status" ? 1 : 0, ""));
+        Assert.False(await connector.IsSignedInAsync(Known("claude"), default));
+        // This one does not tell.
+        Assert.Null(await connector.IsSignedInAsync(Known("antigravity"), default));
+        await connector.SignInAsync(Known("claude"), default);
+        await connector.SignInAsync(Known("antigravity"), default);
+        Assert.Equal(["claude auth status", "[claude auth login]", "[agy ]"], _ran);
+    }
+
+    [Theory]
+    [InlineData("claude", true)]
+    [InlineData("claude,npx", false)]
+    [InlineData("agy", false)]
+    [InlineData("", false)]
+    public async Task SomebodyWhoLacksNothingButNode_GetsItWithoutBeingAsked(string here, bool isFetched)
+    {
+        _here.UnionWith(here.Split(',', StringSplitOptions.RemoveEmptyEntries));
+        var fetched = false;
+        await Here(node: () => fetched = true).CompleteAsync(default);
+        Assert.Equal(isFetched, fetched);
+    }
+
+    [Fact]
+    public void ThoseThatAreHere_AreNotOffered()
+    {
+        Assert.Equal(["claude", "codex", "antigravity", "copilot"], Connector.Besides([]).Select(c => c.Id));
+        Assert.DoesNotContain(Connector.Besides([new Assistant("codex", "Codex", "npx", [])]), c => c.Id == "codex");
+        // Each is one that Windfall knows how to start.
+        Assert.All(Connector.All, c => Assert.NotEqual(c.Id, AssistantCatalog.NameOf(c.Id)));
+        Assert.Equal(["claude", "codex"], Connector.All.Where(c => AssistantCatalog.Adapter(c.Id) is not null).Select(c => c.Id));
+    }
+
+    private sealed class Answers(byte[] body) : HttpMessageHandler
+    {
+        public int Asked;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Asked++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(body) });
+        }
+    }
+
+    [Fact]
+    public async Task Node_IsTakenOnlyWhole_AndOnlyOnce()
+    {
+        var made = Directory.CreateDirectory(Path.Combine(_folder, "made", "node-v1")).FullName;
+        File.WriteAllText(Path.Combine(made, "npx.cmd"), "npx");
+        File.WriteAllText(Path.Combine(made, "node.exe"), "node");
+        var zip = Path.Combine(_folder, "made.zip");
+        ZipFile.CreateFromDirectory(Path.Combine(_folder, "made"), zip);
+        var bytes = File.ReadAllBytes(zip);
+        var target = Path.Combine(_folder, "node", "node-v1");
+        var shares = new List<double>();
+        var answers = new Answers(bytes);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => OwnNode.FetchAsync("https://a.example/n.zip", new string('0', 64), target, new Shares(shares), default, new Answers(bytes)));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(target)!));
+
+        // Half of one, left by somebody who switched the computer off.
+        Directory.CreateDirectory(target);
+        var sha = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        await OwnNode.FetchAsync("https://a.example/n.zip", sha, target, new Shares(shares), default, answers);
+        await OwnNode.FetchAsync("https://a.example/n.zip", sha, target, new Shares(shares), default, answers);
+        Assert.Equal(1, answers.Asked);
+        Assert.Equal("npx", File.ReadAllText(Path.Combine(target, "npx.cmd")));
+        Assert.Equal(["node-v1"], Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(target)!).Select(Path.GetFileName));
+        Assert.Equal(1.0, shares[^1]);
+    }
+
+    private sealed class Shares(List<double> all) : IProgress<double>
+    {
+        public void Report(double value) => all.Add(value);
+    }
+
+    [Fact]
+    public void AScriptOfNodes_FindsTheNodeBesideIt()
+    {
+        File.WriteAllText(Path.Combine(_folder, "npx.cmd"), "");
+        var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(_folder, "npx.cmd"));
+        var path = start.Environment["PATH"];
+        AssistantCatalog.LetFindItsOwn(start);
+        Assert.Equal(path, start.Environment["PATH"]);
+        File.WriteAllText(Path.Combine(_folder, "node.exe"), "");
+        AssistantCatalog.LetFindItsOwn(start);
+        Assert.StartsWith(_folder + ";", start.Environment["PATH"]);
+        start.Environment.Remove("npm_config_omit");
+        start.Environment["CLAUDE_CODE_EXECUTABLE"] = "claude.exe";
+        AssistantCatalog.LetFindItsOwn(start);
+        Assert.Equal("optional", start.Environment["npm_config_omit"]);
+    }
+}
