@@ -15,21 +15,23 @@
 - **It can work beside you.** Say *"in the background"*, and Windfall goes to the web pages in a browser of its own while you go on with what you are doing.
 - **Out of the way.** One small capsule at the top of the screen while something is going on, and nothing at all when nothing is.
 
-Windows 11, open source, MIT. Not made, endorsed or sponsored by OpenAI, Anthropic, Google or GitHub.
+Windows 11, open source, MIT. Not made, endorsed or sponsored by OpenAI, Anthropic, Google, GitHub or any other company named here.
 
 ## Install
 
 1. Download **[Windfall-Setup.exe](https://github.com/linkoinsight/windfall/releases/latest/download/Windfall-Setup.exe)** and open it. It does not ask for an administrator, and everyday things work at once.
 2. The file is not signed yet, so Windows may say that it protected your PC. Choose **More info**, then **Run anyway**.
 3. Say *"Hey Windfall"*. The first time, it fetches the speech model: about 140 MB for English, 510 MB for English and Swedish, or 670 MB for English and 24 other European languages. It goes by the languages, keyboard and country you have in Windows, and you can change it in the settings.
-4. For everything that takes thought, connect the AI you already have. Open *Terminal* in Windows, paste the line for yours and press Enter. Then open *Terminal* once more, type its name and sign in. That is done once, and Windfall finds it by itself.
+4. For everything that takes thought, connect the AI you already have. Press the Windows key, type *Terminal* and press Enter. Paste the first line for yours and press Enter; if it asks whether you agree, type `Y`. Then close Terminal, open it again, and type the second to sign in. That is done once, and Windfall finds it.
 
-   | You have | Paste | Then, in a new Terminal, type |
+   | You have | First | Then, in a new Terminal |
    | :--- | :--- | :--- |
-   | Claude (a paid plan) | `winget install Anthropic.ClaudeCode OpenJS.NodeJS.LTS` | `claude` |
-   | ChatGPT | `winget install OpenAI.Codex OpenJS.NodeJS.LTS` | `codex` |
+   | Claude (a paid plan) | `winget install Anthropic.ClaudeCode OpenJS.NodeJS.LTS` | `claude auth login` |
+   | ChatGPT | `winget install OpenAI.Codex OpenJS.NodeJS.LTS` | `codex login` |
    | A Google account | `winget install Google.AntigravityCLI` | `agy` |
-   | GitHub Copilot | `winget install GitHub.Copilot` | `copilot` |
+   | GitHub Copilot | `winget install GitHub.Copilot` | `copilot login` |
+
+   Claude and ChatGPT need Node.js, for which Windows asks for an administrator once. Is nothing found under *AI assistant* in the settings? Quit Windfall from the leaf by the clock and open it again.
 
    *AI assistant* in the settings shows which one is in use. A model on your own computer works too: see [Assistants](#assistants).
 
