@@ -65,7 +65,7 @@ public partial class App
         || _visualState is AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode;
 
     /// <summary>True when somebody is at the computer just now, and did not leave it a moment ago.</summary>
-    private bool IsSomeoneAtIt => (_voice.IsSessionActive || (_inputGuard.IsTouched && _inputGuard.Untouched < ForSeeing)) && !SecureScreen.IsShown;
+    private bool IsSomeoneAtIt => HasBeenHere(ForSeeing);
 
     private void SeeWhatIsDue()
     {
@@ -81,7 +81,7 @@ public partial class App
         {
             // Seen when somebody has closed it, or has been at the computer for a while since it came. Otherwise it is shown once more when they come.
             var isUp = ReferenceEquals(_capsule.Topic, card);
-            var isWithIt = isUp && up is { } time && (_voice.IsSessionActive || (_inputGuard.IsTouched && _inputGuard.Untouched < time + ForSeeing)) && !SecureScreen.IsShown;
+            var isWithIt = isUp && up is { } time && HasBeenHere(time + ForSeeing);
             _seenFor = isWithIt ? _seenFor + 1 : 0;
             var isSeen = _capsule.IsClosed(card) || _seenFor > ForSeeing.TotalSeconds;
             if (isSeen) card.Seen();
