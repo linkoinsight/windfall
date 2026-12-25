@@ -896,6 +896,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         // Somebody who has already said which one to use has a reason for it.
         if (assistant.Uses is { } uses) start.Environment.TryAdd(uses.Name, uses.Value);
         AssistantCatalog.LetFindItsOwn(start);
+        AssistantCatalog.LetKeepItsOwn(start);
         var process = Process.Start(start) ?? throw new IOException("Windows did not start it.");
         // What it writes to its log has to go somewhere, or it stops when the pipe is full.
         process.ErrorDataReceived += (_, _) => { };

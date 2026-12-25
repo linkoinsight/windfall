@@ -211,6 +211,27 @@ public sealed class ConnectorTests : IDisposable
         Assert.Equal($"{path};{own}", start.Environment["PATH"]);
     }
 
+    [Fact]
+    public void AnAssistant_KeepsItsTemporaryFilesApartFromEverybodyElses()
+    {
+        string Own(string folder)
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c echo %TEMP%&echo %TMP%&echo %TMPDIR%") { WorkingDirectory = folder, RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
+            AssistantCatalog.LetKeepItsOwn(start);
+            using var process = System.Diagnostics.Process.Start(start)!;
+            return Assert.Single(process.StandardOutput.ReadToEnd().Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Distinct());
+        }
+
+        var (one, other) = (Directory.CreateDirectory(Path.Combine(_folder, "Iceland by car")).FullName, Directory.CreateDirectory(Path.Combine(_folder, "Paris")).FullName);
+        var its = Own(one);
+        Assert.True(Directory.Exists(its));
+        Assert.StartsWith(Path.GetTempPath(), its);
+        Assert.NotEqual(Path.GetTempPath().TrimEnd('\\'), its);
+        // Work that goes on after a break finds what it had, and other work does not.
+        Assert.Equal(its, Own(one.ToLowerInvariant()));
+        Assert.NotEqual(its, Own(other));
+    }
+
     [Theory]
     [InlineData(@"C:\Users\a\AppData\Local\Programs\Microsoft VS Code\bin\copilot-shim", true)]
     [InlineData(@"C:\Users\a\AppData\Roaming\Code\User\globalStorage\github.copilot-chat\copilotCli\", true)]
