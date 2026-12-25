@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -110,6 +112,35 @@ public static class AssistantCatalog
 
     /// <summary>Whether its adapter uses this program of the user's own, and not the copy it would bring along.</summary>
     internal static bool IsUsedByAdapter(string id, string? program) => program is not null && All.FirstOrDefault(k => k.Id == id)?.Uses is { } uses && Itself(program, uses.Oldest) is not null;
+
+    /// <summary>
+    /// What an assistant is started with. Npx looks through what it has fetched every time, and starts Node three times on the way: 2.2 seconds until the adapter answers, against
+    /// 0.8 when Node is told which script to run (measured on 25 December 2026). Until it has been fetched, and wherever else it lies, npx sees to it.
+    /// </summary>
+    internal static (string File, IReadOnlyList<string> Arguments) Straight(Assistant assistant) => Straight(assistant,
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "npm-cache", "_npx"), Folders());
+
+    internal static (string File, IReadOnlyList<string> Arguments) Straight(Assistant assistant, string fetched, IReadOnlyList<string> folders)
+    {
+        var asIs = (assistant.File, assistant.Arguments);
+        if (Adapter(assistant.Id) is not { } adapter || assistant.Arguments is not ["-y", var asked] || asked != adapter) return asIs;
+        var node = Path.Combine(Path.GetDirectoryName(assistant.File)!, "node.exe");
+        if (!File.Exists(node) && Find("node", folders) is { } named) node = named;
+        var folder = Fetched(fetched, adapter);
+        try
+        {
+            // Npm writes this last, when everything is there.
+            if (!File.Exists(node) || JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "package.json"))).At("_npx").At("packages") is not JsonArray { Count: 1 } kept || kept[0].Text() != adapter) return asIs;
+            var package = Path.Combine(folder, "node_modules", adapter[..adapter.LastIndexOf('@')]);
+            var its = JsonNode.Parse(File.ReadAllText(Path.Combine(package, "package.json"))).At("bin");
+            var script = its is JsonObject { Count: 1 } bins ? bins.First().Value.Text() : its.Text();
+            return script is not null && Path.GetFullPath(Path.Combine(package, script)) is var file && File.Exists(file) ? (node, [file]) : asIs;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return asIs; }
+    }
+
+    /// <summary>Where npx keeps something: npm calls the folder by the first 16 signs of what was asked for, as SHA-512.</summary>
+    internal static string Fetched(string folder, string package) => Path.Combine(folder, Convert.ToHexStringLower(SHA512.HashData(Encoding.UTF8.GetBytes(package)))[..16]);
 
     /// <summary>A script of Node's starts others, and they look for Node themselves. It is not always where Windows would find it.</summary>
     internal static void LetFindItsOwn(ProcessStartInfo start) => LetFindItsOwn(start, Folders());

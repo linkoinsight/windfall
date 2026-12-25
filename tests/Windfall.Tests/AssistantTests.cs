@@ -451,6 +451,33 @@ public sealed partial class AssistantTests : IDisposable
     }
 
     [Fact]
+    public void AnAdapterThatHasBeenFetched_IsRunByNodeItself()
+    {
+        var npx = Path.Combine(_folder, "npx.cmd");
+        foreach (var file in new[] { npx, Path.Combine(_folder, "node.exe"), Path.Combine(_folder, "claude.exe") }) File.WriteAllText(file, "");
+        var who = AssistantCatalog.Installed([_folder]).Single(a => a.Id == "claude");
+        var adapter = who.Arguments[^1];
+        (string, string) Started() => AssistantCatalog.Straight(who, _folder, [_folder]) is var (file, arguments) ? (Path.GetFileName(file), Path.GetFileName(arguments[^1])) : default;
+        Assert.Equal(("npx.cmd", Path.GetFileName(adapter)), Started());
+
+        // As npm lays it down. The number is what npm made of 0.119.2.
+        if (adapter.EndsWith("claude-agent-acp@0.119.2")) Assert.Equal("429a2131fdfdd71c", Path.GetFileName(AssistantCatalog.Fetched(_folder, adapter)));
+        var package = Directory.CreateDirectory(Path.Combine(AssistantCatalog.Fetched(_folder, adapter), "node_modules", adapter[..adapter.LastIndexOf('@')], "dist")).Parent!.FullName;
+        File.WriteAllText(Path.Combine(package, "package.json"), """{"bin":{"claude-agent-acp":"dist/index.js"}}""");
+        File.WriteAllText(Path.Combine(package, "dist", "index.js"), "");
+        // Npm is still at it, or was stopped half-way.
+        Assert.Equal("npx.cmd", Started().Item1);
+        var list = Path.Combine(AssistantCatalog.Fetched(_folder, adapter), "package.json");
+        File.WriteAllText(list, """{"dependencies":{}}""");
+        Assert.Equal("npx.cmd", Started().Item1);
+
+        File.WriteAllText(list, new JsonObject { ["_npx"] = new JsonObject { ["packages"] = new JsonArray(adapter) } }.ToJsonString());
+        Assert.Equal(("node.exe", "index.js"), Started());
+        File.Delete(Path.Combine(package, "dist", "index.js"));
+        Assert.Equal("npx.cmd", Started().Item1);
+    }
+
+    [Fact]
     public void ClaudesOwnProgram_IsUsedWhenItIsNewEnough()
     {
         // Any program that says which version it is will do.

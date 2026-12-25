@@ -887,11 +887,12 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private static Line Start(Assistant assistant, string folder)
     {
         Directory.CreateDirectory(folder);
-        var start = new ProcessStartInfo(assistant.File)
+        var (file, arguments) = AssistantCatalog.Straight(assistant);
+        var start = new ProcessStartInfo(file)
         {
             WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
-        foreach (var argument in assistant.Arguments) start.ArgumentList.Add(argument);
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
         if (assistant.AskFirst is { } told) start.Environment[told.Name] = told.Value;
         // Somebody who has already said which one to use has a reason for it.
         if (assistant.Uses is { } uses) start.Environment.TryAdd(uses.Name, uses.Value);
