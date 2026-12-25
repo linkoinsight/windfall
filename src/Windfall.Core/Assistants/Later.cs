@@ -33,16 +33,23 @@ public sealed record Arranged(int Id, bool IsWork, string Text, DateTime First, 
     }
 }
 
+/// <summary>What came of something that was arranged, until somebody has been told.</summary>
+public sealed record Untold(DateTime At, string Asked, string Text);
+
 /// <summary>What the user has asked for at times to come. It is written down, so that it is still there when the computer has been off.</summary>
 public sealed partial class LaterStore(string path)
 {
-    public const int Most = 50;
+    /// <summary>The most there can be, and the longest that something can be: all of it is shown to the user, and nobody reads more than that.</summary>
+    public const int Most = 50, Longest = 1000;
+    private const int MostUntold = 20;
     private static readonly TimeSpan BetweenWork = TimeSpan.FromMinutes(30);
     private static readonly JsonSerializerOptions Plain = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly Lock _gate = new();
-    private List<Arranged>? _all;
+    private Kept? _kept;
     private int _last;
+
+    private sealed record Kept(List<Arranged> Arranged, List<Untold> Untold);
 
     /// <summary>All of it, what comes first first.</summary>
     public IReadOnlyList<Arranged> All { get { lock (_gate) return [.. Known().OrderBy(a => a.Next)]; } }
@@ -55,6 +62,7 @@ public sealed partial class LaterStore(string path)
     public (Arranged? Made, string? Problem) Set(bool isWork, string? text, string? at, string? every, IReadOnlyList<string> said, DateTime now)
     {
         if (string.IsNullOrWhiteSpace(text)) return (null, "text is missing: what they are to hear, or what you are to do then.");
+        if (text.Trim().Length > Longest) return (null, "text is too long to be shown to them. Say it in a few sentences.");
         if (ReadEvery(every) is not { } again) return (null, "every is left out for once, or is hour, day, weekday, week, month, year or a number of them, such as \"20 minutes\".");
         if (isWork && again.Unit == "minute" && again.Count < BetweenWork.TotalMinutes) return (null, "Work can be done every 30 minutes at the most, or it uses up their plan.");
         DateTime first;
@@ -126,6 +134,23 @@ public sealed partial class LaterStore(string path)
         }
     }
 
+    /// <summary>What nobody has been told yet, the oldest first. Work that was done in the night is still to be told in the morning, also when Windows has started again meanwhile.</summary>
+    public IReadOnlyList<Untold> Untold { get { lock (_gate) return [.. Read().Untold]; } }
+
+    public Untold Keep(string asked, string text, DateTime now)
+    {
+        lock (_gate)
+        {
+            var untold = new Untold(now, asked, text);
+            Read().Untold.Add(untold);
+            if (Read().Untold.Count > MostUntold) Read().Untold.RemoveAt(0);
+            Save();
+            return untold;
+        }
+    }
+
+    public void Told(Untold what) { lock (_gate) if (Read().Untold.Remove(what)) Save(); }
+
     /// <summary>The first time after now for something that comes again.</summary>
     internal static DateTime After(DateTime first, string every, DateTime now)
     {
@@ -181,16 +206,19 @@ public sealed partial class LaterStore(string path)
     private int NewId() => _last = Math.Max(_last, Known().Select(a => a.Id).DefaultIfEmpty().Max()) + 1;
 
     // Called with the gate held.
-    private List<Arranged> Known()
+    private List<Arranged> Known() => Read().Arranged;
+
+    // Called with the gate held.
+    private Kept Read()
     {
-        if (_all is not null) return _all;
+        if (_kept is not null) return _kept;
         try
         {
-            if (File.Exists(path) && JsonSerializer.Deserialize<List<Arranged?>>(File.ReadAllText(path), Plain) is { } kept)
-                return _all = [.. kept.OfType<Arranged>().Where(a => a is { Text.Length: > 0, Said: not null } && ReadEvery(a.Every) is not null)];
+            if (File.Exists(path) && JsonSerializer.Deserialize<Kept>(File.ReadAllText(path), Plain) is { } kept)
+                return _kept = new([.. (kept.Arranged ?? []).Where(a => a is { Text.Length: > 0, Said: not null } && ReadEvery(a.Every) is not null)], [.. (kept.Untold ?? []).Where(u => u is { Asked: not null, Text: not null })]);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { /* What cannot be read is left where it is until something new is written. */ }
-        return _all = [];
+        return _kept = new([], []);
     }
 
     private bool Save()
@@ -199,7 +227,7 @@ public sealed partial class LaterStore(string path)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             // All of it or nothing, also when the power goes in the middle.
-            File.WriteAllText(path + ".new", JsonSerializer.Serialize(_all, Plain));
+            File.WriteAllText(path + ".new", JsonSerializer.Serialize(_kept, Plain));
             File.Move(path + ".new", path, overwrite: true);
             return true;
         }

@@ -135,13 +135,37 @@ public sealed class LaterTests : IDisposable
     public void AFileThatCannotBeRead_IsNoReasonToFall()
     {
         Directory.CreateDirectory(_folder);
-        File.WriteAllText(PathOf, "[{\"Id\":1,\"Text\":null},null,{\"Id\":2,\"Text\":\"x\",\"Every\":\"never\",\"Said\":[]}]");
-        Assert.Empty(Store().All);
+        foreach (var half in new[] { "{\"Arranged\":[{\"Id\":1,\"Text\":null},null,{\"Id\":2,\"Text\":\"x\",\"Every\":\"never\",\"Said\":[]}],\"Untold\":[null]}", "{}", "[]", "null" })
+        {
+            File.WriteAllText(PathOf, half);
+            Assert.Empty(Store().All);
+            Assert.Empty(Store().Untold);
+        }
         File.WriteAllText(PathOf, "not json");
         Assert.Empty(Store().All);
         Assert.Null(Store().Set(false, "Tea", "+10 minutes", null, Said, Now).Problem);
         Assert.Single(Store().All);
     }
+
+    [Fact]
+    public void WhatCameOfIt_IsKeptUntilSomebodyHasBeenTold()
+    {
+        var later = Store();
+        later.Set(false, "Tea", "+10 minutes", null, Said, Now);
+        var first = later.Keep("look at the weather", "It rains.", Now);
+        later.Keep("look at the mail", "Nothing new.", Now);
+        // Windows has started again in the night.
+        Assert.Equal(["It rains.", "Nothing new."], Store().Untold.Select(u => u.Text));
+        later.Told(first);
+        Assert.Equal("Nothing new.", Assert.Single(Store().Untold).Text);
+        Assert.Single(Store().All);
+        for (var i = 0; i < 30; i++) later.Keep("look at the mail", $"{i}", Now);
+        Assert.Equal((20, "29"), (Store().Untold.Count, Store().Untold[^1].Text));
+    }
+
+    [Fact]
+    public void WhatIsTooLongToBeShown_IsNotArranged() =>
+        Assert.Contains("too long", Store().Set(true, new string('x', LaterStore.Longest + 1), "+1 hours", null, Said, Now).Problem);
 
     [Fact]
     public void WhatWasSaidThen_IsTheRequest_AndNotWhatWasMadeOfIt()

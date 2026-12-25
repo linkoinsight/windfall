@@ -29,7 +29,7 @@ public partial class App
     private enum HowItEnded { Answered, Stopped, Replaced, Failed }
 
     /// <summary>Something to tell when there is somebody to tell it to.</summary>
-    private sealed record News(string Title, string Text, (string Label, Action Do)? Help = null, bool IsAnswer = false);
+    private sealed record News(string Title, string Text, (string Label, Action Do)? Help = null, bool IsAnswer = false, Untold? Kept = null);
 
     private LaterStore _later = null!;
     private DispatcherTimer? _clock;
@@ -46,12 +46,13 @@ public partial class App
     // The reminders that are on the screen.
     private volatile IReadOnlyList<Arranged>? _onCard;
     private readonly ConcurrentQueue<News> _held = new();
-    // What the assistant has arranged and the user has not been shown yet. Windfall shows it itself, whatever the assistant says.
-    private readonly ConcurrentQueue<Arranged> _justArranged = new();
+    // What the assistant has arranged or taken away and the user has not been shown yet. Windfall shows it itself, whatever the assistant says.
+    private readonly ConcurrentQueue<(Arranged What, bool IsGone)> _justArranged = new();
 
     private void SetUpLater()
     {
         _later = new LaterStore(WindfallPaths.LaterPath);
+        foreach (var untold in _later.Untold) _held.Enqueue(new News(untold.Asked, untold.Text, Kept: untold));
         _clock = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Normal, (_, _) => SeeWhatIsDue(), Dispatcher);
     }
 
@@ -86,7 +87,7 @@ public partial class App
         if (reminders.Length > 0) { if (isFree || _onCard is not null) ShowReminders([.. due.Where(a => _ringing.ContainsKey(a.Id))], now); }
         else if (!isFree) return;
         else if (!_justArranged.IsEmpty) ShowArranged(null);
-        else if (isHere && _held.TryDequeue(out var news)) Tell(news);
+        else if (isHere && !_held.IsEmpty) TellHeld();
         else if (!_voice.IsSessionActive && _doing is null or { IsCompleted: true } && due.FirstOrDefault(a => a.IsWork) is { } work) BeginArranged(work, now);
     }
 
@@ -107,22 +108,37 @@ public partial class App
         (_onCard, _readSinceMs) = (all, Environment.TickCount64);
     }
 
-    /// <summary>What was arranged, in Windfall's own words, with a way to take it back. A page that was read may have had a part in what the assistant did.</summary>
+    /// <summary>What was arranged or taken away, all of it, with a way back. A page that was read may have had a part in what the assistant did.</summary>
     /// <param name="answer">What the assistant said, when it has just answered.</param>
     private bool ShowArranged(string? answer)
     {
-        var all = new List<Arranged>();
+        var all = new List<(Arranged What, bool IsGone)>();
         while (_justArranged.TryDequeue(out var one)) all.Add(one);
         if (all.Count == 0) return false;
         var now = DateTime.Now;
-        var body = string.Join('\n', all.Select(a => $"{(all.Count == 1 ? "" : $"{a.When(now)}: ")}{PlainWords.Short(a.Text, 300)}"));
-        if (!string.IsNullOrWhiteSpace(answer) && (all.Exists(a => a.IsWork) || answer.Length > 140)) body = $"{answer}\n\n{body}";
-        _ = Dispatcher.BeginInvoke(() => _capsule.Answer(all.Count > 1 ? "Arranged" : $"{(all[0].IsWork ? "To be done" : "Reminder")}: {all[0].When(now)}", body, TimeSpan.FromSeconds(12), ("Undo", () =>
+        string Title((Arranged What, bool IsGone) one) => one.IsGone ? "Taken away" : $"{(one.What.IsWork ? "To be done" : "Reminder")}: {one.What.When(now)}";
+        var body = string.Join('\n', all.Select(a => all.Count == 1 ? a.What.Text : $"{Title(a)}: {a.What.Text}"));
+        _ = Dispatcher.BeginInvoke(() => _capsule.Answer(all.Count == 1 ? Title(all[0]) : "Arranged", string.IsNullOrWhiteSpace(answer) ? body : $"{answer}\n\n{body}", TimeSpan.FromSeconds(12), ("Undo", () =>
         {
-            foreach (var what in all) if (_later.Remove(what.Id) is { } gone) LogLater("arranged_removed", gone, "undone");
-            Say(Face.Done, "Taken away");
+            foreach (var (what, isGone) in all)
+            {
+                if (isGone) _later.PutBack(what);
+                else if (_later.Remove(what.Id) is null) continue;
+                LogLater(isGone ? "arranged" : "arranged_removed", what, "undone");
+            }
+            Say(Face.Done, "Undone");
         })));
         return true;
+    }
+
+    /// <summary>What came of things while nobody was there, together, except what the user can do something about.</summary>
+    private void TellHeld()
+    {
+        var all = new List<News>();
+        while (_held.TryPeek(out var next) && (all.Count == 0 || (all[0].Help is null && next.Help is null)) && _held.TryDequeue(out var news)) all.Add(news);
+        if (all.Count == 0) return;
+        Tell(all.Count == 1 ? all[0] : new News("While you were away", string.Join("\n\n", all.Select(n => $"{n.Kept?.At.ToString("HH:mm ", System.Globalization.CultureInfo.InvariantCulture)}{n.Title}\n{n.Text}"))));
+        foreach (var kept in all.Select(n => n.Kept).OfType<Untold>()) _later.Told(kept);
     }
 
     private void Tell(News news)
@@ -153,6 +169,8 @@ public partial class App
         // Better not done than done twice, should Windfall be closed in the middle of it.
         _later.Done(what, now);
         LogLater("arranged_begun", what, times > 0 ? "again" : "");
+        // Nobody is stopping anything now, and what was stopped earlier has nothing to do with this.
+        _inputGuard.ResetSafetyLatches();
         NewRequest();
         lock (_said) { _said.Clear(); _said.AddRange(what.Said); }
         _doing = DoAsync();
@@ -161,18 +179,28 @@ public partial class App
         {
             var ended = await Task.Run(() => AskAssistantAsync(PlainWords.Short(what.Text, 200), _worldModel.Fresh(false), arranged: (what, IsAgain: times > 0)));
             if (ended is HowItEnded.Answered or HowItEnded.Stopped) return;
-            // They wanted something else first, or the computer has just woken and is not on the net yet. It stands in the list again meanwhile, where it can be taken away.
-            if (times + 1 < Tries) _begunBefore[_later.Again(what, DateTime.Now.AddSeconds(ended == HowItEnded.Replaced ? 5 : 90)).Id] = times + 1;
-            else Hold(what, ended == HowItEnded.Replaced ? "This was put aside, since there was always something else." : $"This could not be done. {_whyNot}", doIt, isAnswer: false);
+            // What they said instead may have been to leave it, so it is not begun again without them.
+            if (ended == HowItEnded.Replaced) Hold(what, "This was put aside when you asked for something else.", doIt);
+            // The computer has just woken and is not on the net yet, perhaps. It stands in the list again meanwhile, where it can be taken away.
+            else if (times + 1 < Tries) _begunBefore[_later.Again(what, DateTime.Now.AddSeconds(90)).Id] = times + 1;
+            else Hold(what, $"This could not be done. {_whyNot}", doIt);
         }
     }
 
     /// <summary>What came of something that was arranged. It waits until there is somebody to read it.</summary>
-    private void Hold(Arranged what, string text, (string Label, Action Do)? help = null, bool isAnswer = true)
+    private void Hold(Arranged what, string text, (string Label, Action Do)? help = null)
     {
-        _visualState = RestingState;
-        _held.Enqueue(new News(PlainWords.Short(what.Asked, 90), text, help, isAnswer));
-        _ = Dispatcher.BeginInvoke(() => _capsule.Say(Face.Rest));
+        var asked = PlainWords.Short(what.Asked, 90);
+        _held.Enqueue(new News(asked, text, help, IsAnswer: help is null, _later.Keep(asked, text, DateTime.Now)));
+    }
+
+    /// <summary>Work that was arranged for a time when nobody is there waits for them with what it has to ask, or it would all be a no.</summary>
+    private async Task UntilSomeoneIsHereAsync(CancellationToken ct)
+    {
+        if (Volatile.Read(ref _work)?.Arranged is null || IsSomeoneHere) return;
+        using var _ = _timings.MeasureWaitingForUser();
+        using var asking = _assistant.Asking();
+        while (!IsSomeoneHere) await Task.Delay(500, ct);
     }
 
     private void LogLater(string action, Arranged what, string how) => _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, action, _safetyMode.ToString(), "", "", what.Text, true, how));
@@ -193,7 +221,7 @@ public partial class App
                 var (made, problem) = _later.Set(Given("kind") == "do", Given("text"), Given("at"), Given("every"), SaidNow(), now);
                 if (made is null) return new IpcResponse(req.Id, false, null, problem);
                 LogLater("arranged", made, made.When(now));
-                _justArranged.Enqueue(made);
+                _justArranged.Enqueue((made, false));
                 _lastDone = (made.When(now), true);
                 return new IpcResponse(req.Id, true, new JsonObject { ["arranged"] = Tell(made), ["problem"] = problem });
             case "remove":
@@ -202,6 +230,7 @@ public partial class App
                 if (byItself is not null && byItself.Id != id) return new IpcResponse(req.Id, false, null, "What you do now was arranged before, and only that can be taken away by itself.");
                 if (_later.Remove(id) is not { } gone) return new IpcResponse(req.Id, false, null, $"There is nothing with id {id}. Use list.");
                 LogLater("arranged_removed", gone, "");
+                if (byItself is null) _justArranged.Enqueue((gone, true));
                 _lastDone = ($"Taken away: {PlainWords.Short(gone.Text, 60)}", true);
                 return new IpcResponse(req.Id, true, new JsonObject { ["removed"] = Tell(gone) });
             case "list":

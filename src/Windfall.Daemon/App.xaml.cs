@@ -1027,11 +1027,16 @@ public partial class App : Application, ISettingsHost
             timing.Complete("answered", true, assistant: name);
             Log("assistant_answered", true, $"{name}, {thought}{(_saidNo && _safetyMode == SafetyMode.DryRun ? Windfall.Core.Audit.Activity.OnlyTold : reply.Acted ? ", acted" : "")}");
             if (Connector.All.FirstOrDefault(c => AssistantCatalog.NameOf(c.Id) == name) is { } works) KeepSignIn(works.Id, true);
-            Remember(said, reply.Text.Length > 0 ? reply.Text : _lastDone?.What ?? "");
+            Remember(arranged?.What.Asked ?? said, reply.Text.Length > 0 ? reply.Text : _lastDone?.What ?? "");
+            if (arranged is { } done) Hold(done.What, reply.Text.Length > 0 ? PlainWords.Reading(reply.Text) : _lastDone?.What ?? "It is done.");
             // Something else has been asked since, and that is what the screen is for now.
             if (Interlocked.CompareExchange(ref _work, null, work) != work) return HowItEnded.Answered;
-            if (arranged is { } done) Hold(done.What, reply.Text.Length > 0 ? PlainWords.Reading(reply.Text) : _lastDone?.What ?? "It is done.");
-            else Show(name, said, reply, rescue);
+            if (arranged is null) Show(name, said, reply, rescue);
+            else
+            {
+                _visualState = RestingState;
+                _ = Dispatcher.BeginInvoke(() => _capsule.Say(Face.Rest));
+            }
             return HowItEnded.Answered;
         }
         catch (OperationCanceledException)
@@ -1140,8 +1145,7 @@ public partial class App : Application, ISettingsHost
         if (!step.IsDoubted && (step.Kind is "read" or "search" || (_safetyMode == SafetyMode.FullLive && step.Kind == "fetch"))) return Log(true, "only looks something up");
 
         var question = PlainWords.Ask(name, step, _spokenLanguage);
-        // What was arranged for a time when nobody is there waits for them, or everything it has to ask would be a no.
-        while (!forJob && Volatile.Read(ref _work)?.Arranged is not null && !IsSomeoneHere) await Task.Delay(500, ct);
+        if (!forJob) await UntilSomeoneIsHereAsync(ct);
         var yes = forJob ? await AskForJobAsync(question, ct) : await AskAloneAsync(question, AgentVisualState.Thinking, ct);
         return Log(yes, yes ? "the user said yes" : "no yes");
     }
@@ -1179,6 +1183,7 @@ public partial class App : Application, ISettingsHost
         {
             // The work in the background can wait for somebody to come, and gives way to what the user asks for then.
             if (forJob && !await SomeoneAsync(orLater ? question.Text : null, ct)) return false;
+            if (!forJob) await UntilSomeoneIsHereAsync(ct);
             var answer = await Dispatcher.InvokeAsync(() => ct.IsCancellationRequested || _inputGuard.IsEmergencyStopped
                 ? (Asked: false, Task: Task.FromResult(false))
                 : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page, question.Cancel, question.CancelIn, SayYes, question.All)));
@@ -1188,7 +1193,7 @@ public partial class App : Application, ISettingsHost
             return await answer.Task;
         }
         // Nobody came before something else was asked for, or it was stopped.
-        catch (OperationCanceledException) when (forJob) { return false; }
+        catch (OperationCanceledException) { return false; }
         finally
         {
             if (quick is not null) Interlocked.CompareExchange(ref _quickAsks, null, quick);
