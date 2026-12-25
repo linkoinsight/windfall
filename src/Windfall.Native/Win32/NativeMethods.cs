@@ -305,6 +305,19 @@ public static class NativeMethods
     public static extern void SwitchToThisWindow(nint hWnd, [MarshalAs(UnmanagedType.Bool)] bool altTab);
 
     [DllImport("user32.dll")]
+    private static extern bool GetLastInputInfo(ref LastInput last);
+
+    private struct LastInput { public uint Size, At; }
+
+    /// <summary>How long ago somebody used the mouse or the keyboard.</summary>
+    public static TimeSpan SinceLastInput()
+    {
+        var last = new LastInput { Size = 8 };
+        // Both begin again at the same time, after 49 days.
+        return GetLastInputInfo(ref last) ? TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - last.At)) : TimeSpan.Zero;
+    }
+
+    [DllImport("user32.dll")]
     public static extern bool AllowSetForegroundWindow(int processId);
 
     public const int HALFTONE = 4;

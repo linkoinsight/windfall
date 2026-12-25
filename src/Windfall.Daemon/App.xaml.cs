@@ -239,6 +239,12 @@ public partial class App : Application, ISettingsHost
         _capsule.Say(Face.Rest);
         GoOnWithJob();
         _updates = new Updates(() => _config.KeepUpToDate);
+        _updates.Waits += () => Dispatcher.BeginInvoke(OnUpdateWaits);
+        if (e.Args.FirstOrDefault(a => a.StartsWith(Program.InsteadOf, StringComparison.Ordinal)) is { } before)
+        {
+            _cannotTakeOver = before == Program.InsteadOf + WindfallPaths.Version;
+            if (!e.Args.Contains(Program.Quietly)) Say(_cannotTakeOver ? Face.Trouble : Face.Done, _cannotTakeOver ? "The new version could not be put in place" : $"Windfall is now {WindfallPaths.Version}");
+        }
         if (_updates.IsInstalled) _ = Task.Run(Program.Apps.FollowAsync);
         if (!_voiceWaits && string.IsNullOrWhiteSpace(_config.AssistantCommand)) _ = Task.Run(() => AssistantCatalog.Choose(_config.Assistant, null) is null ? _connector.CompleteAsync(_config.Assistant, CancellationToken.None) : Task.CompletedTask);
         // The first time takes longer than the others, and somebody will be waiting then.
@@ -352,6 +358,7 @@ public partial class App : Application, ISettingsHost
         };
         _voice.SessionStateChanged += active =>
         {
+            _lastUsed = Environment.TickCount64;
             if (!active) _dictation.Stop();
             // It takes a moment to start, and that moment is while the user is still talking.
             if (active) _assistant.GetReady();
@@ -413,6 +420,40 @@ public partial class App : Application, ISettingsHost
         catch (OperationCanceledException) { }
         catch (AssistantProblem ex) { Say(Face.Trouble, ex.Message); }
     }
+
+    private long _lastUsed = Environment.TickCount64;
+    private DateTime? _waitsSince;
+    // Tried again only when the user asks for it, or Windfall would go on starting over.
+    private bool _cannotTakeOver;
+
+    /// <summary>A new version is here. It takes the place of this one while nobody is there to notice. Where that never happens, the user is asked once.</summary>
+    private void OnUpdateWaits()
+    {
+        _settings?.TellVersion();
+        var isFirst = _waitsSince is null;
+        _waitsSince ??= DateTime.UtcNow;
+        if (_cannotTakeOver) return;
+        if (IsDoingNothing && IsLeftAlone) { if (_updates!.TakeOver(Program.Quietly, Program.InsteadOf + WindfallPaths.Version)) Shutdown(0); }
+        else if (!isFirst && _waitsSince != DateTime.MaxValue && IsDoingNothing && DateTime.UtcNow - _waitsSince > TimeSpan.FromHours(24))
+        {
+            _waitsSince = DateTime.MaxValue;
+            _capsule.Say(Face.Notice, $"Windfall {_updates!.Waiting} is here. It takes a few seconds.", help: ("Update", Update));
+        }
+    }
+
+    private void Update()
+    {
+        if (_updates?.TakeOver(Program.InsteadOf + WindfallPaths.Version) == true) Shutdown(0);
+        else Say(Face.Trouble, "The new version could not be put in place");
+    }
+
+    /// <summary>Whether nothing of the user's would be lost or forgotten if Windfall were started again. A microphone that has been switched off would be on.</summary>
+    private bool IsDoingNothing => _capsule.Face == Face.Rest && _visualState == AgentVisualState.Idle && !_voice.IsSessionActive && !_assistant.IsBusy && !_jobs.IsWorking && _connecting is null
+        && !_inputGuard.IsEmergencyStopped && !(_config.EnableWakeWord && _switchedOff) && new Window?[] { _settings, _activity, _appsWindow, _routinesWindow }.All(w => w is null);
+
+    /// <summary>Whether nobody has touched the computer or talked to Windfall for a while, and no other app has hold of its tools.</summary>
+    private bool IsLeftAlone => Math.Min(Environment.TickCount64 - _lastUsed, NativeMethods.SinceLastInput().TotalMilliseconds) > TimeSpan.FromMinutes(10).TotalMilliseconds
+        && Process.GetProcessesByName(Path.GetFileNameWithoutExtension(AssistantDesk.ToolsFile(AppContext.BaseDirectory))).Length == 0;
 
     private void Open(string what, string? folder = null)
     {
@@ -1099,6 +1140,12 @@ public partial class App : Application, ISettingsHost
     // Fetched, and nobody has signed in to them: they are still to be connected.
     private readonly HashSet<string> _halfway = [];
 
+    string? ISettingsHost.NewVersion => _updates?.Waiting;
+
+    void ISettingsHost.LookForNewVersion() => _ = Task.Run(() => _updates?.LookAsync(TimeSpan.FromMinutes(10)) ?? Task.CompletedTask);
+
+    void ISettingsHost.Update() => Update();
+
     (Connectable What, string Text)? ISettingsHost.Connecting => _connecting;
 
     async void ISettingsHost.Connect(Connectable what)
@@ -1115,7 +1162,7 @@ public partial class App : Application, ISettingsHost
         }));
         _connecting = null;
         if (wrong is null) Say(Face.Done, $"Connected to {what.Name}");
-        else if (_settings is null) Say(Face.Trouble, wrong);
+        else if (_settings is null) Say(Face.Trouble, wrong, Connecting);
         _settings?.TellConnected(wrong);
     }
 
@@ -1133,7 +1180,6 @@ public partial class App : Application, ISettingsHost
             using var enough = CancellationTokenSource.CreateLinkedTokenSource(_halt.Token);
             enough.CancelAfter(TimeSpan.FromMinutes(30));
             await Task.Run(() => _connector.GetAsync(what, text => tell(text, false), enough.Token));
-            Change(c => c with { Assistant = what.Id, AssistantModel = null }, nameof(WindfallConfig.Assistant), nameof(WindfallConfig.AssistantModel));
             for (var tries = 0; ; tries++)
             {
                 if (await IsSignedInAsync()) break;
@@ -1149,12 +1195,14 @@ public partial class App : Application, ISettingsHost
             async Task<bool> IsSignedInAsync()
             {
                 if (await Task.Run(() => _connector.IsSignedInAsync(what, enough.Token)) == false) return false;
-                try { await Task.Run(_assistant.ReadyAsync); return true; }
+                // Not before: what is asked for meanwhile goes to the one that works.
+                if (_config.Assistant != what.Id) Change(c => c with { Assistant = what.Id, AssistantModel = null }, nameof(WindfallConfig.Assistant), nameof(WindfallConfig.AssistantModel));
+                try { await Task.Run(_assistant.ReadyAsync).WaitAsync(enough.Token); return true; }
                 catch (AssistantProblem ex) when (ex.SignInTo is not null) { return false; }
             }
         }
         catch (AssistantProblem ex) { return ex.Message; }
-        catch (OperationCanceledException) { return $"{what.Program} was not connected."; }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException) { return $"{what.Program} was not connected."; }
         finally
         {
             // The one that worked goes on working. Another may have been chosen meanwhile.

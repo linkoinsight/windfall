@@ -32,6 +32,7 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
         new("copilot", "GitHub Copilot", "GitHub Copilot", "GitHub", "GitHub.Copilot", "copilot", ["login"])
     ];
 
+    private readonly SemaphoreSlim _oneAtATime = new(1, 1);
     private readonly Func<string, string?> _find = find ?? AssistantCatalog.Find;
     private readonly Func<string, IReadOnlyList<string>, CancellationToken, Task<(int Code, string Said)>> _run = run ?? RunAsync;
     private readonly Func<IProgress<double>, CancellationToken, Task> _fetchNode = fetchNode ?? OwnNode.FetchAsync;
@@ -58,7 +59,7 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
         {
             tell($"Getting what Windfall needs to talk to {what.Program}…");
             try { await _fetchNode(new Telling(share => tell($"Getting what Windfall needs to talk to {what.Program}, {share:P0}…")), ct); }
-            catch (Exception ex) when (ex is IOException or HttpRequestException or InvalidDataException or UnauthorizedAccessException) { throw new AssistantProblem($"Something Windfall needs could not be fetched. {ex.Message}", inner: ex); }
+            catch (Exception ex) when (ex is IOException or HttpRequestException or InvalidDataException or UnauthorizedAccessException) { throw new AssistantProblem($"Something Windfall needs could not be fetched. {(ex is HttpRequestException ? "Check the internet connection." : ex.Message)}", inner: ex); }
         }
         tell($"Getting {what.Program} ready…");
         if (!await GetAdapterAsync(what, adapter, ct)) throw new AssistantProblem($"What Windfall needs to talk to {what.Program} could not be fetched. Check the internet connection.");
@@ -70,9 +71,17 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
     /// started: whatever the assistant itself runs would be told the same, such as an installation in one of the user's own projects.
     /// </summary>
     /// <returns>Whether it is here now.</returns>
-    private async Task<bool> GetAdapterAsync(Connectable what, string adapter, CancellationToken ct) =>
-        _find("npx") is { } npx
-        && (await _run(npx, ["-y", .. AssistantCatalog.IsUsedByAdapter(what.Id, _find(what.Command)) ? ["--omit=optional"] : Array.Empty<string>(), $"--package={adapter}", "-c", "node --version"], ct)).Code == 0;
+    private async Task<bool> GetAdapterAsync(Connectable what, string adapter, CancellationToken ct)
+    {
+        // Two at the same time would write into the same folder: one begun when Windfall started, and one the user asks for.
+        await _oneAtATime.WaitAsync(ct);
+        try
+        {
+            return _find("npx") is { } npx
+                && (await _run(npx, ["-y", .. AssistantCatalog.IsUsedByAdapter(what.Id, _find(what.Command)) ? ["--omit=optional"] : Array.Empty<string>(), $"--package={adapter}", "-c", "node --version"], ct)).Code == 0;
+        }
+        finally { _oneAtATime.Release(); }
+    }
 
     /// <summary>Whether somebody is signed in to it, or null when it does not tell.</summary>
     public async Task<bool?> IsSignedInAsync(Connectable what, CancellationToken ct) =>
@@ -107,10 +116,9 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
 
     private static async Task<(int Code, string Said)> RunAsync(string file, IReadOnlyList<string> arguments, CancellationToken ct)
     {
-        // Not wherever Windfall was started from: npm reads the settings of the project it is in.
-        Directory.CreateDirectory(WindfallPaths.WorkDir);
         var start = new ProcessStartInfo(file)
         {
+            // Not wherever Windfall was started from: npm reads the settings of the project it is in.
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = WindfallPaths.WorkDir,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = System.Text.Encoding.UTF8
         };
@@ -118,6 +126,7 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
         AssistantCatalog.LetFindItsOwn(start);
         try
         {
+            Directory.CreateDirectory(WindfallPaths.WorkDir);
             using var process = Process.Start(start) ?? throw new IOException("Windows did not start it.");
             process.StandardInput.Close();
             var said = process.StandardOutput.ReadToEndAsync(ct);
@@ -131,21 +140,21 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
             var all = await said;
             return (process.ExitCode, all.Trim().Length > 0 ? all : await wrong);
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException) { return (-1, ex.Message); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException) { return (-1, ex.Message); }
     }
 
     /// <summary>In a window of its own, as if the user had opened it.</summary>
     private static async Task ShowAsync(string file, IReadOnlyList<string> arguments, CancellationToken ct)
     {
-        Directory.CreateDirectory(WindfallPaths.WorkDir);
         var start = new ProcessStartInfo(file) { UseShellExecute = true, WorkingDirectory = WindfallPaths.WorkDir };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         try
         {
+            Directory.CreateDirectory(WindfallPaths.WorkDir);
             using var process = Process.Start(start);
             if (process is not null) await process.WaitForExitAsync(ct);
         }
-        catch (System.ComponentModel.Win32Exception ex) { throw new AssistantProblem(ex.Message, inner: ex); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException) { throw new AssistantProblem(ex.Message, inner: ex); }
     }
 }
 

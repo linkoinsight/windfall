@@ -39,6 +39,15 @@ public interface ISettingsHost
     /// <summary>What is going on while one is being connected. Null when none is.</summary>
     (Connectable What, string Text)? Connecting { get; }
 
+    /// <summary>The newer version that is here and has not taken over yet, or null.</summary>
+    string? NewVersion { get; }
+
+    /// <summary>The window is told when there is one.</summary>
+    void LookForNewVersion();
+
+    /// <summary>Ends Windfall and starts the new one.</summary>
+    void Update();
+
     /// <summary>The models of the assistant in use. Takes a few seconds, for it has to be started to tell.</summary>
     Task<IReadOnlyList<AssistantModel>> ModelsAsync();
 
@@ -117,6 +126,9 @@ public partial class SettingsWindow : Window
         Starts.IsChecked = host.StartsWithWindows;
         BrowserRow.Visibility = host.CanWorkBeside ? Visibility.Visible : Visibility.Collapsed;
         ShowSignIns();
+        Version.Text = $"Windfall {WindfallPaths.Version}. Your voice stays on this computer.";
+        TellVersion();
+        host.LookForNewVersion();
         _ready = true;
         if (any && host.Connecting is null) Loaded += (_, _) => FetchModels();
 
@@ -128,6 +140,15 @@ public partial class SettingsWindow : Window
             if (_typed) SavePhrase(Phrase.Text.Trim(), []);
         };
     }
+
+    public void TellVersion()
+    {
+        if (_host.NewVersion is not { } newer) return;
+        NewVersion.Text = $"Windfall {newer} is here";
+        Newer.Visibility = Visibility.Visible;
+    }
+
+    private void OnUpdate(object sender, RoutedEventArgs e) => _host.Update();
 
     /// <summary>Those that are here, and after them those that could be.</summary>
     /// <returns>Whether there is one to use.</returns>
@@ -142,7 +163,7 @@ public partial class SettingsWindow : Window
         _assistants = isOwn ? [(null, "My own", null)]
             : [.. gone is null ? [] : new[] { ((string?)gone, $"{AssistantCatalog.NameOf(gone)} (not found)", (Connectable?)null) },
                 .. found.Count == 0 && gone is null ? new[] { ((string?)null, "Choose yours", (Connectable?)null) } : [],
-                .. found.Select(a => ((string?)a.Id, a.Name, (Connectable?)null)), .. Connector.Besides(found).Select(c => ((string?)c.Id, $"Connect {c.Name}…", (Connectable?)c))];
+                .. found.Select(a => ((string?)a.Id, a.Name, (Connectable?)null)), .. Connector.Besides(found).Select(c => ((string?)c.Id, c.Id == coming ? c.Name : $"Connect {c.Name}…", (Connectable?)c))];
         var ready = _ready;
         _ready = false;
         Who.ItemsSource = _assistants.Select(a => a.Name).ToArray();
@@ -164,6 +185,7 @@ public partial class SettingsWindow : Window
     public void TellConnecting()
     {
         if (_host.Connecting is not { Text: var text }) return;
+        if (Who.IsEnabled) ShowAssistants();
         ++_fetch;
         Who.IsEnabled = false;
         // It holds the models of the one before.
@@ -176,8 +198,8 @@ public partial class SettingsWindow : Window
     {
         Who.IsEnabled = true;
         var any = ShowAssistants();
+        if (any) FetchModels(wrong);
         if (wrong is not null) WhoNote.Text = wrong;
-        else if (any) FetchModels();
     }
 
     private void OnPhraseTyped(object sender, TextChangedEventArgs e)
@@ -302,7 +324,7 @@ public partial class SettingsWindow : Window
     private void OnWho(object sender, SelectionChangedEventArgs e)
     {
         if (!_ready || Who.SelectedIndex < 0) return;
-        if (_assistants[Who.SelectedIndex].ToConnect is { } what) { _host.Connect(what); return; }
+        if (_assistants[Who.SelectedIndex].ToConnect is { } what) { Dispatcher.BeginInvoke(() => _host.Connect(what)); return; }
         if (_assistants[Who.SelectedIndex].Id is null) return;
         // One assistant's models are not another's.
         _host.Change(c => c with { Assistant = _assistants[Who.SelectedIndex].Id, AssistantModel = null }, nameof(WindfallConfig.Assistant), nameof(WindfallConfig.AssistantModel));
@@ -313,7 +335,8 @@ public partial class SettingsWindow : Window
 
     private const string SignedIn = "Uses the account you are signed in with.";
 
-    private async void FetchModels()
+    /// <param name="wrong">What the user has just been told, and should have time to read.</param>
+    private async void FetchModels(string? wrong = null)
     {
         var mine = ++_fetch;
         IReadOnlyList<AssistantModel> models = [];
@@ -324,7 +347,7 @@ public partial class SettingsWindow : Window
         IReadOnlyList<PlanLimit> plan = [];
         try { plan = await _host.PlanAsync(); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { /* It is good to know, and nothing depends on it. */ }
-        if (IsLoaded && mine == _fetch && plan.Count > 0) WhoNote.Text = $"{SignedIn} Used of it: {string.Join(", ", plan.Select(l => $"{char.ToLower(l.Name[0])}{l.Name[1..]} {l.Percent:0} %"))}.";
+        if (IsLoaded && mine == _fetch && plan.Count > 0 && wrong is null) WhoNote.Text = $"{SignedIn} Used of it: {string.Join(", ", plan.Select(l => $"{char.ToLower(l.Name[0])}{l.Name[1..]} {l.Percent:0} %"))}.";
     }
 
     /// <param name="models">Null while they are being fetched.</param>

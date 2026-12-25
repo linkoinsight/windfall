@@ -45,6 +45,16 @@
             <TextBlock Text="Windfall" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </StackPanel>
 
+        <Border x:Name="Newer" Style="{StaticResource Group}" Visibility="Collapsed">
+            <DockPanel Style="{StaticResource Row}">
+                <Button Style="{StaticResource Side}" Content="Update" AutomationProperties.Name="Update Windfall now" Click="OnUpdate"/>
+                <StackPanel Style="{StaticResource Text}">
+                    <TextBlock x:Name="NewVersion"/>
+                    <TextBlock Style="{StaticResource Why}" Text="It takes a few seconds, and is done by itself while you are away."/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
         <Border Style="{StaticResource Group}">
             <StackPanel>
                 <DockPanel Style="{StaticResource Row}">
@@ -155,7 +165,7 @@
                         <CheckBox x:Name="Updates" Style="{StaticResource OnOff}" AutomationProperties.Name="Keep Windfall up to date" Click="OnUpdates"/>
                         <StackPanel Style="{StaticResource Text}">
                             <TextBlock Text="Keep Windfall up to date"/>
-                            <TextBlock Style="{StaticResource Why}" Text="Looks on GitHub once a day. A new version takes over the next time Windfall starts."/>
+                            <TextBlock Style="{StaticResource Why}" Text="Looks on GitHub a few times a day. A new version takes over while you are away from the computer."/>
                         </StackPanel>
                     </DockPanel>
                     <Rectangle Style="{StaticResource Between}"/>
@@ -200,7 +210,7 @@
 
         <DockPanel Margin="4,6,4,0">
             <TextBlock Style="{StaticResource Why}" Margin="0" DockPanel.Dock="Right"><Hyperlink Foreground="{DynamicResource Leaf}" TextDecorations="{x:Null}" Click="OnActivity">Recent activity ›</Hyperlink></TextBlock>
-            <TextBlock Style="{StaticResource Why}" Margin="0" Text="Your voice stays on this computer."/>
+            <TextBlock x:Name="Version" Style="{StaticResource Why}" Margin="0"/>
         </DockPanel>
     </StackPanel>
     </ScrollViewer>

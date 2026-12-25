@@ -19,6 +19,9 @@ internal static class Program
     /// <summary>Said by those who start Windfall without anybody having asked to see it.</summary>
     public const string Quietly = "--quietly";
 
+    /// <summary>Said, with the version there was, when a new one has been put in its place. If it is still the same one, that went wrong.</summary>
+    public const string InsteadOf = "--instead-of=";
+
     [STAThread]
     public static void Main()
     {
