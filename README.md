@@ -26,7 +26,7 @@ Windows 11, open source, MIT. Not made, endorsed or sponsored by OpenAI, Anthrop
 
    Claude Code takes a paid Claude plan; the others have a free one too. Windfall never sees your password or your sign-in. A model on your own computer works as well: see [Assistants](#assistants).
 
-Windfall starts with Windows and keeps itself up to date: a few times a day it looks here on GitHub for a newer version, which takes over while you are away from the computer, or right away with *Update* in the settings. The version you have stands at the bottom of the settings. Both can be switched off in the settings. Remove it like any other program, under *Installed apps* in Windows.
+Windfall starts with Windows and keeps itself up to date: a few times a day it looks here on GitHub for a newer version, which takes over while you are away from the computer, or right away with *Update* in the settings. Both can be switched off in the settings, where the version you have stands at the bottom. Remove it like any other program, under *Installed apps* in Windows.
 
 **From source:** install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), clone this repository and run `.\scripts\pack.ps1 -Install`.
 
