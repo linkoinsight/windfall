@@ -59,7 +59,16 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
             catch (Exception ex) when (ex is IOException or HttpRequestException or InvalidDataException or UnauthorizedAccessException) { throw new AssistantProblem($"Something Windfall needs could not be fetched. {ex.Message}", inner: ex); }
         }
         tell($"Getting {what.Program} ready…");
-        // Fetched now, when there is time for it, or the first request would have to wait for it. Should it not come, that is told when something is asked.
+        await GetAdapterAsync(what, adapter, ct);
+    }
+
+    /// <summary>
+    /// Fetched when there is time for it, or the first request would have to wait for it. Should it not come, that is told when something is asked. The copy of the
+    /// assistant that an adapter brings along is a quarter of a gigabyte, and is left out when the user's own is used. That is said here and not where the adapter is
+    /// started: whatever the assistant itself runs would be told the same, such as an installation in one of the user's own projects.
+    /// </summary>
+    private async Task GetAdapterAsync(Connectable what, string adapter, CancellationToken ct)
+    {
         if (_find("npx") is { } npx)
             await _run(npx, ["-y", .. AssistantCatalog.IsUsedByAdapter(what.Id, _find(what.Command)) ? ["--omit=optional"] : Array.Empty<string>(), $"--package={adapter}", "-c", "node --version"], ct);
     }
@@ -74,8 +83,12 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
     /// <summary>Somebody can have an assistant that lacks nothing but Node. That is no reason to ask them for anything.</summary>
     public async Task CompleteAsync(CancellationToken ct)
     {
-        if (_find("npx") is not null || !All.Any(c => AssistantCatalog.Adapter(c.Id) is not null && _find(c.Command) is not null)) return;
-        try { await _fetchNode(new Telling(_ => { }), ct); }
+        if (_find("npx") is not null || All.FirstOrDefault(c => AssistantCatalog.Adapter(c.Id) is not null && _find(c.Command) is not null) is not { } waiting) return;
+        try
+        {
+            await _fetchNode(new Telling(_ => { }), ct);
+            await GetAdapterAsync(waiting, AssistantCatalog.Adapter(waiting.Id)!, ct);
+        }
         catch (Exception ex) when (ex is IOException or HttpRequestException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException) { /* Tried again the next time, or when it is connected. */ }
     }
 

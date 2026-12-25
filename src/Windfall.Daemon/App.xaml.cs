@@ -1085,8 +1085,15 @@ public partial class App : Application, ISettingsHost
 
     IReadOnlyList<Assistant> ISettingsHost.Assistants => AssistantCatalog.Installed();
 
+    // On the thread of the windows only. The settings can be closed and opened again while it goes on.
+    private Connectable? _connecting;
+
     async Task<string?> ISettingsHost.ConnectAsync(Connectable what, Action<string> tell)
     {
+        if (_connecting is { } other) return $"{other.Program} is still being connected.";
+        _connecting = what;
+        var before = _config;
+        var isConnected = false;
         try
         {
             using var enough = CancellationTokenSource.CreateLinkedTokenSource(_halt.Token);
@@ -1100,6 +1107,7 @@ public partial class App : Application, ISettingsHost
                 tell(what.SignIn.Length > 0 ? $"Sign in to {what.Program} in the window that has opened." : $"Sign in to {what.Program} in the window that has opened, and close it.");
                 await Task.Run(() => _connector.SignInAsync(what, enough.Token));
             }
+            isConnected = true;
             Say(Face.Done, $"Connected to {what.Name}");
             return null;
 
@@ -1112,6 +1120,13 @@ public partial class App : Application, ISettingsHost
         }
         catch (AssistantProblem ex) { return ex.Message; }
         catch (OperationCanceledException) { return $"{what.Program} was not connected."; }
+        finally
+        {
+            _connecting = null;
+            // The one that worked goes on working. Another may have been chosen meanwhile.
+            if (!isConnected && _config.Assistant == what.Id && before.Assistant != what.Id)
+                Change(c => c with { Assistant = before.Assistant, AssistantModel = before.AssistantModel }, nameof(WindfallConfig.Assistant), nameof(WindfallConfig.AssistantModel));
+        }
     }
 
     Task<IReadOnlyList<AssistantModel>> ISettingsHost.ModelsAsync() => Task.Run(_assistant.ModelsAsync);

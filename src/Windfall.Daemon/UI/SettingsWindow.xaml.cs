@@ -161,6 +161,8 @@ public partial class SettingsWindow : Window
     {
         ++_fetch;
         Who.IsEnabled = false;
+        // It holds the models of the one before.
+        ModelRow.Visibility = Visibility.Collapsed;
         var wrong = await _host.ConnectAsync(what, text => Dispatcher.BeginInvoke(() => { if (!Who.IsEnabled) WhoNote.Text = text; }));
         Who.IsEnabled = true;
         if (!IsLoaded) return;

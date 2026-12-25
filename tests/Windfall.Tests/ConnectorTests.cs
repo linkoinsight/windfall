@@ -113,6 +113,8 @@ public sealed class ConnectorTests : IDisposable
         var fetched = false;
         await Here(node: () => fetched = true).CompleteAsync(default);
         Assert.Equal(isFetched, fetched);
+        // And what is fetched with it, for somebody will be waiting later.
+        Assert.Equal(isFetched, _ran.Any(r => r.Contains("claude-agent-acp")));
     }
 
     [Fact]
@@ -179,9 +181,5 @@ public sealed class ConnectorTests : IDisposable
         File.WriteAllText(Path.Combine(_folder, "node.exe"), "");
         AssistantCatalog.LetFindItsOwn(start);
         Assert.StartsWith(_folder + ";", start.Environment["PATH"]);
-        start.Environment.Remove("npm_config_omit");
-        start.Environment["CLAUDE_CODE_EXECUTABLE"] = "claude.exe";
-        AssistantCatalog.LetFindItsOwn(start);
-        Assert.Equal("optional", start.Environment["npm_config_omit"]);
     }
 }

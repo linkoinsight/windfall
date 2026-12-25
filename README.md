@@ -22,18 +22,9 @@ Windows 11, open source, MIT. Not made, endorsed or sponsored by OpenAI, Anthrop
 1. Download **[Windfall-Setup.exe](https://github.com/linkoinsight/windfall/releases/latest/download/Windfall-Setup.exe)** and open it. It does not ask for an administrator, and everyday things work at once.
 2. The file is not signed yet, so Windows may say that it protected your PC. Choose **More info**, then **Run anyway**.
 3. Say *"Hey Windfall"*. The first time, it fetches the speech model: about 140 MB for English, 510 MB for English and Swedish, or 670 MB for English and 24 other European languages. It goes by the languages, keyboard and country you have in Windows, and you can change it in the settings.
-4. For everything that takes thought, connect the AI you already have. Press the Windows key, type *Terminal* and press Enter. Paste the first line for yours and press Enter; if it asks whether you agree, type `Y`. Then close Terminal, open it again, and type the second to sign in. That is done once, and Windfall finds it.
+4. For everything that takes thought, connect the AI you already have: click the leaf by the clock, and under *AI assistant* choose *Connect Claude Code…*, *Connect ChatGPT (Codex)…*, *Connect Google (Antigravity)…* or *Connect GitHub Copilot…*. Windows fetches the program from the company that makes it, and its own sign-in opens. That is done once. One that is on the computer already is found by itself.
 
-   | You have | First | Then, in a new Terminal |
-   | :--- | :--- | :--- |
-   | Claude (a paid plan) | `winget install Anthropic.ClaudeCode OpenJS.NodeJS.LTS` | `claude auth login` |
-   | ChatGPT | `winget install OpenAI.Codex OpenJS.NodeJS.LTS` | `codex login` |
-   | A Google account | `winget install Google.AntigravityCLI` | `agy` |
-   | GitHub Copilot | `winget install GitHub.Copilot` | `copilot login` |
-
-   Claude and ChatGPT need Node.js, for which Windows asks for an administrator once. Is nothing found under *AI assistant* in the settings? Quit Windfall from the leaf by the clock and open it again.
-
-   *AI assistant* in the settings shows which one is in use. A model on your own computer works too: see [Assistants](#assistants).
+   Claude Code takes a paid Claude plan; the others have a free one too. Windfall never sees your password or your sign-in. A model on your own computer works as well: see [Assistants](#assistants).
 
 Windfall starts with Windows and keeps itself up to date: once a day it looks here on GitHub for a newer version, which takes over the next time it starts. Both can be switched off in the settings. Remove it like any other program, under *Installed apps* in Windows.
 
@@ -78,9 +69,11 @@ Anything that takes thought goes to an assistant you already have. Windfall uses
 | Antigravity | The Antigravity command line (`agy`), signed in |
 | GitHub Copilot | Copilot CLI (`copilot`), signed in |
 | Cursor | Cursor CLI (`cursor-agent`), signed in |
-| Codex | Codex CLI (`codex`), signed in, and [Node.js](https://nodejs.org) |
-| Claude Code | Claude Code (`claude`), signed in, and [Node.js](https://nodejs.org) |
+| Codex | Codex CLI (`codex`), signed in |
+| Claude Code | Claude Code (`claude`), signed in |
 | Gemini CLI, Goose, OpenCode, Qwen Code, Kimi, Cline, Mistral Vibe | Their command line, set up |
+
+Codex and Claude Code are spoken to through small open source adapters that run on Node.js. When you have no Node.js, Windfall fetches it from nodejs.org into its own folder (41 MB).
 
 Antigravity and Claude Code have been tried with real requests. The others follow the same protocol but have not been tried yet; please [tell us](https://github.com/linkoinsight/windfall/issues) how they do.
 

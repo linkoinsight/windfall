@@ -116,8 +116,6 @@ public static class AssistantCatalog
     {
         if (Path.GetDirectoryName(start.FileName) is { Length: > 0 } folder && File.Exists(Path.Combine(folder, "node.exe")))
             start.Environment["PATH"] = $"{folder};{start.Environment["PATH"]}";
-        // The copy an adapter would bring along is not used when the user's own is, and is a quarter of a gigabyte to fetch.
-        if (start.Environment.ContainsKey("CLAUDE_CODE_EXECUTABLE")) start.Environment.TryAdd("npm_config_omit", "optional");
     }
 
     /// <summary>What a known assistant is called, also when it is not on the computer.</summary>
