@@ -648,12 +648,28 @@ public sealed partial class AssistantTests : IDisposable
     }
 
     [Fact]
-    public async Task OneThatEndsWithoutAWord_IsStartedInAnotherWayTheNextTime()
+    public async Task OneThatEndsWithoutAWord_IsStartedInAnotherWayAtOnce()
     {
-        var spoiled = 0;
-        await using var client = new AssistantClient(Someone, "Windfall.Mcp.exe", _folder, start: (_, _) => new(new MemoryStream(), new MemoryStream(), new MemoryStream(), () => spoiled++));
-        await Assert.ThrowsAsync<AssistantProblem>(() => client.AskAsync(Ask("first")));
-        Assert.Equal(1, spoiled);
+        int spoiled = 0, started = 0;
+        var works = false;
+        AssistantClient.Line Start(bool canSpoil)
+        {
+            started++;
+            if (!works) return new(new MemoryStream(), new MemoryStream(), new MemoryStream(), canSpoil ? () => { spoiled++; works = true; } : null);
+            var actor = new Actor(async (a, p) => { a.Says(p["sessionId"]!.ToString(), "Yes."); await Task.Yield(); return EndTurn.DeepClone(); }, null);
+            _started.Add(actor);
+            return actor.Line;
+        }
+
+        await using (var client = new AssistantClient(Someone, "Windfall.Mcp.exe", _folder, start: (_, _) => Start(true)))
+            Assert.Equal("Yes.", (await client.AskAsync(Ask("first"))).Text);
+        Assert.Equal((1, 2), (spoiled, started));
+
+        // One for which there is no other way is not tried over and over.
+        (works, started) = (false, 0);
+        await using (var client = new AssistantClient(Someone, "Windfall.Mcp.exe", _folder, start: (_, _) => Start(false)))
+            await Assert.ThrowsAsync<AssistantProblem>(() => client.AskAsync(Ask("first")));
+        Assert.Equal(1, started);
     }
 
     [Fact]

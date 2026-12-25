@@ -60,7 +60,7 @@ public sealed class AssistantProblem(string message, Assistant? signInTo = null,
 public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 {
     /// <summary>The two ends of the conversation, and the program behind them.</summary>
-    /// <param name="Spoiled">What is to be done when it ends without having said hello, so that it is started in another way the next time.</param>
+    /// <param name="Spoiled">What is to be done when it ends without having said hello, so that it is started in another way after that.</param>
     public sealed record Line(Stream To, Stream From, IDisposable Program, Action? Spoiled = null);
 
     // Quick enough for "press Save", in the order they were measured on 19 December 2026, and Claude's on the 23rd. Other assistants choose for themselves.
@@ -89,6 +89,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private volatile string? _conversation;
     private int _asked;
     private volatile bool _startOver;
+    // It could not be started the way it was, and can be in another.
+    private volatile bool _hasAnotherWay;
     private volatile bool _seesPictures, _takesRules, _hearsMeanwhile, _hasSaidHello, _tellsPlan;
     private long _planAt = long.MinValue / 2;
     private volatile IReadOnlyList<PlanLimit> _plan = [];
@@ -422,7 +424,11 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         catch (Exception ex)
         {
             // It ended by itself, and nobody here had let go of it.
-            if (ex is IOException && _line == line) line.Spoiled?.Invoke();
+            if (ex is IOException && _line == line && line.Spoiled is { } spoiled)
+            {
+                spoiled();
+                _hasAnotherWay = true;
+            }
             // Perhaps nobody waits for it any more, and then nobody else would clear it away.
             _ = Close(line);
             throw;
@@ -437,6 +443,16 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     }
 
     private async Task<AcpConnection> OpenConversationAsync(CancellationToken ct)
+    {
+        try { return await TryConversationAsync(ct); }
+        catch (IOException) when (_hasAnotherWay)
+        {
+            _hasAnotherWay = false;
+            return await TryConversationAsync(ct);
+        }
+    }
+
+    private async Task<AcpConnection> TryConversationAsync(CancellationToken ct)
     {
         Task opening;
         lock (_life)
