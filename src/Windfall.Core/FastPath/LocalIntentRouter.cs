@@ -87,6 +87,11 @@ public static partial class LocalIntentRouter
         return !string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(value);
     }
 
+    private static string InEnglish(string said) => NormalizeConversationalIntent(SpokenCommands.ToEnglish(NormalizeConversationalIntent(said)) ?? said);
+
+    /// <summary>Whether something on the screen is to be pressed that goes by a name, and nothing more.</summary>
+    public static bool IsPress(string said) => ClickControlRegex().Match(InEnglish(said)) is { Success: true } press && !LooksComplexQuery(press.Groups["label"].Value);
+
     public static LocalFastPathMatch? TryMatch(
         string rawTranscript,
         IReadOnlyList<WindowInfo>? openWindows = null,
@@ -111,7 +116,7 @@ public static partial class LocalIntentRouter
 
         var mem = memory ?? DefaultMemory;
         // The same commands in any of the languages Windfall hears. What is left is looked at as it was said.
-        var clean = NormalizeConversationalIntent(SpokenCommands.ToEnglish(NormalizeConversationalIntent(rawTranscript)) ?? rawTranscript);
+        var clean = InEnglish(rawTranscript);
         if (string.IsNullOrWhiteSpace(clean) || AsksForWriting(clean) || AsksForWriting(NormalizeConversationalIntent(rawTranscript)))
             return null;
 

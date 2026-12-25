@@ -62,6 +62,15 @@ public sealed class SpokenLanguageTests
         Assert.Equal(what, LocalIntentRouter.TryMatch(said, [], null, null, Apps)?.Description);
 
     [Theory]
+    [InlineData("press send.", true)]
+    [InlineData("Can you click the Save button, please", true)]
+    [InlineData("tryck på Skicka", true)]
+    [InlineData("what does the send button do", false)]
+    [InlineData("press send and then close the window where I wrote it", false)]
+    [InlineData("open Paint", false)]
+    public void WhatIsToBePressed_IsLookedForOnceMore(string said, bool isPress) => Assert.Equal(isPress, LocalIntentRouter.IsPress(said));
+
+    [Theory]
     [InlineData("Open my browser and go to example.com", null)]      // the one the person uses, whichever that is
     [InlineData("Open Firefox and go to example.com", "firefox.exe")]
     [InlineData("Open a new tab and go to example.com", null)]

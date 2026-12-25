@@ -693,7 +693,16 @@ public partial class App : Application, ISettingsHost
         }
 
         // 2. Something everyday that needs no model. What it would have to guess is for the assistant, when there is one.
-        if (LocalIntentRouter.TryMatch(evt.Transcript, world.VisibleWindows, world.ActiveUiTree, _memory, _apps.Current) is { } known &&
+        var known = LocalIntentRouter.TryMatch(evt.Transcript, world.VisibleWindows, world.ActiveUiTree, _memory, _apps.Current);
+        // What it goes by can have come up since the window was read, and a browser tells of a page that has just been opened a moment after it was first asked.
+        if (known is null && LocalIntentRouter.IsPress(evt.Transcript) && world.ActiveWindow is { IsPrivacyExcluded: false } front)
+        {
+            var readClock = Stopwatch.StartNew();
+            world = world with { ActiveUiTree = await _inspector.InspectWithPageAsync(front.Handle, _config, maxDepth: 20, maxElements: 220, includeNonInteractiveText: false) };
+            worldRead += readClock.Elapsed;
+            known = LocalIntentRouter.TryMatch(evt.Transcript, world.VisibleWindows, world.ActiveUiTree, _memory, _apps.Current);
+        }
+        if (known is not null &&
             (!known.IsGuess || AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is null))
         {
             NewRequest();
