@@ -366,6 +366,7 @@ public sealed partial class AssistantTests : IDisposable
     public async Task ClaudeComesAfresh_WithWindfallsRulesInPlaceOfItsOwn()
     {
         File.WriteAllText(Path.Combine(_folder, "npx.cmd"), "");
+        File.WriteAllText(Path.Combine(_folder, "node.exe"), "");
         File.WriteAllText(Path.Combine(_folder, "claude.cmd"), "");
         var claude = Assert.Single(AssistantCatalog.Installed([_folder]), a => a.Id == "claude");
         await using var client = Client((a, c, _) => { a.Says(c, "Yes."); return Task.CompletedTask; }, who: claude, takesRules: true);
@@ -430,6 +431,7 @@ public sealed partial class AssistantTests : IDisposable
         Assert.Null(AssistantCatalog.Itself(program, new Version(99, 0)));
 
         File.WriteAllText(Path.Combine(_folder, "npx.cmd"), "");
+        File.WriteAllText(Path.Combine(_folder, "node.exe"), "");
         var claude = Assert.Single(AssistantCatalog.Installed([_folder]), a => a.Id == "claude");
         Assert.Equal(("CLAUDE_CODE_EXECUTABLE", program), claude.Uses);
 
@@ -831,6 +833,7 @@ public sealed partial class AssistantTests : IDisposable
         Assert.Empty(AssistantCatalog.Installed([_folder]));
         Assert.Null(AssistantCatalog.Choose(null, null, [_folder]));
         Put("npx.cmd");
+        Put("node.exe");
         Assert.Empty(AssistantCatalog.Installed([_folder]));
         Put("claude.exe");
         Put("goose.exe");

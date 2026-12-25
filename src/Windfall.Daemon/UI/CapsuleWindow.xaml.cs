@@ -181,7 +181,7 @@ public partial class CapsuleWindow : Window
 
     public void Hear(float level) { if (Face is Face.Listening or Face.Hearing) Mark.Level = level; }
 
-    private bool CanBeHelped(Face face) => face is Face.Trouble or Face.Done && _help is not null;
+    private bool CanBeHelped(Face face) => face is Face.Trouble or Face.Done or Face.Notice && _help is not null;
 
     /// <param name="lead">Comes before the text and matters less, such as how far one has come.</param>
     /// <param name="help">A button that takes care of the trouble, or takes back what was done.</param>
@@ -586,7 +586,7 @@ public partial class CapsuleWindow : Window
         Trail.ToolTip = face == Face.Working ? "Stop" : "Close";
         AutomationProperties.SetName(Trail, face == Face.Working ? "Stop" : "Close");
 
-        (First.Content, Second.Content) = face switch { Face.Question => (_cancel, (object?)_yes), Face.Answer => ("Copy", _help?.Label), Face.Stopped => (null, "Resume"), Face.Trouble or Face.Done => (null, _help?.Label), _ => (null, null) };
+        (First.Content, Second.Content) = face switch { Face.Question => (_cancel, (object?)_yes), Face.Answer => ("Copy", _help?.Label), Face.Stopped => (null, "Resume"), Face.Trouble or Face.Done or Face.Notice => (null, _help?.Label), _ => (null, null) };
         ForAll.Content = face == Face.Question ? _all?.Label : null;
         ForAll.Visibility = ForAll.Content is null ? Visibility.Collapsed : Visibility.Visible;
         First.Visibility = First.Content is null ? Visibility.Collapsed : Visibility.Visible;

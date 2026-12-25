@@ -187,16 +187,17 @@ public sealed class ConnectorTests : IDisposable
     [Fact]
     public void AnOldNode_IsPassedBy()
     {
-        string old = Directory.CreateDirectory(Path.Combine(_folder, "old")).FullName, own = Directory.CreateDirectory(Path.Combine(_folder, "own")).FullName;
-        File.WriteAllText(Path.Combine(old, "npx.cmd"), "");
-        File.WriteAllText(Path.Combine(own, "npx.cmd"), "");
-        // One that says no version is taken for what it is.
+        string Folder(string name) { var folder = Directory.CreateDirectory(Path.Combine(_folder, name)).FullName; File.WriteAllText(Path.Combine(folder, "npx.cmd"), ""); return folder; }
+        string old = Folder("old"), own = Folder("own"), npm = Folder("npm");
+        // One that says no version is taken for what it is. A program of Windows' own, with version 10, stands for Node 10.
         File.WriteAllText(Path.Combine(own, "node.exe"), "");
-        Assert.Equal(Path.Combine(old, "npx.cmd"), AssistantCatalog.Find("npx", [old, own]));
-        // A program of Windows' own with version 10 stands for Node 10.
         File.Copy(Path.Combine(Environment.SystemDirectory, "notepad.exe"), Path.Combine(old, "node.exe"));
         Assert.Equal(Path.Combine(own, "npx.cmd"), AssistantCatalog.Find("npx", [old, own]));
         Assert.Null(AssistantCatalog.Find("npx", [old]));
+        // The one npm keeps beside its other programs runs the Node that comes first, and none when there is none.
+        Assert.Equal(Path.Combine(npm, "npx.cmd"), AssistantCatalog.Find("npx", [npm, own, old]));
+        Assert.Equal(Path.Combine(own, "npx.cmd"), AssistantCatalog.Find("npx", [npm, old, own]));
+        Assert.Null(AssistantCatalog.Find("npx", [npm]));
     }
 
     [Theory]

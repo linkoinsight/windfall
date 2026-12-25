@@ -37,7 +37,7 @@ public interface ISettingsHost
     void Connect(Connectable what);
 
     /// <summary>What is going on while one is being connected. Null when none is.</summary>
-    string? Connecting { get; }
+    (Connectable What, string Text)? Connecting { get; }
 
     /// <summary>The models of the assistant in use. Takes a few seconds, for it has to be started to tell.</summary>
     Task<IReadOnlyList<AssistantModel>> ModelsAsync();
@@ -75,7 +75,7 @@ public partial class SettingsWindow : Window
     private static readonly (SafetyMode Mode, string Text, string Why)[] Safeties =
     [
         (SafetyMode.TieredLive, "Before risky steps", "Asks before it sends, pays, deletes, installs or runs a command."),
-        (SafetyMode.FullLive, "Only the serious ones", "Asks only before what costs money or cannot be undone."),
+        (SafetyMode.FullLive, "Only the serious ones", "Asks before it pays or deletes. Sends and posts without asking."),
         (SafetyMode.DryRun, "Do nothing, just tell", "Says what it would do, and does nothing.")
     ];
 
@@ -136,8 +136,9 @@ public partial class SettingsWindow : Window
         var config = _host.Config;
         var found = _host.Assistants;
         var isOwn = !string.IsNullOrWhiteSpace(config.AssistantCommand);
+        var coming = _host.Connecting?.What.Id;
         // One that has been taken off the computer is shown as what it is, so that another can be chosen.
-        var gone = config.Assistant is { Length: > 0 } chosen && found.All(a => !a.Id.Equals(chosen, StringComparison.OrdinalIgnoreCase)) ? chosen : null;
+        var gone = coming is null && config.Assistant is { Length: > 0 } chosen && found.All(a => !a.Id.Equals(chosen, StringComparison.OrdinalIgnoreCase)) ? chosen : null;
         _assistants = isOwn ? [(null, "My own", null)]
             : [.. gone is null ? [] : new[] { ((string?)gone, $"{AssistantCatalog.NameOf(gone)} (not found)", (Connectable?)null) },
                 .. found.Count == 0 && gone is null ? new[] { ((string?)null, "Choose yours", (Connectable?)null) } : [],
@@ -145,7 +146,7 @@ public partial class SettingsWindow : Window
         var ready = _ready;
         _ready = false;
         Who.ItemsSource = _assistants.Select(a => a.Name).ToArray();
-        Who.SelectedIndex = Math.Max(0, Array.FindIndex(_assistants, a => a.ToConnect is null && a.Id is not null && a.Id.Equals(config.Assistant, StringComparison.OrdinalIgnoreCase)));
+        Who.SelectedIndex = Math.Max(0, Array.FindIndex(_assistants, a => coming is null ? a.ToConnect is null && a.Id is not null && a.Id.Equals(config.Assistant, StringComparison.OrdinalIgnoreCase) : a.Id == coming));
         _ready = ready;
         // Nothing to choose between is nothing to ask about.
         if (_assistants.Length == 1) (Who.Visibility, OnlyOne.Visibility, OnlyOne.Text) = (Visibility.Collapsed, Visibility.Visible, _assistants[0].Name);
@@ -162,7 +163,7 @@ public partial class SettingsWindow : Window
     /// <summary>While one is being connected there is nothing to choose.</summary>
     public void TellConnecting()
     {
-        if (_host.Connecting is not { } text) return;
+        if (_host.Connecting is not { Text: var text }) return;
         ++_fetch;
         Who.IsEnabled = false;
         // It holds the models of the one before.

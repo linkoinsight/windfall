@@ -163,12 +163,15 @@ public static class AssistantCatalog
 
     internal static string? Find(string command, IReadOnlyList<string> folders) =>
         folders.SelectMany(_ => Path.GetExtension(command).ToLowerInvariant() is ".exe" or ".cmd" or ".bat" ? (string[])[""] : [".exe", ".cmd", ".bat"], (folder, ext) => Path.Combine(folder, command + ext))
-            .FirstOrDefault(f => File.Exists(f) && (command != "npx" || IsNodeOfUse(Path.Combine(Path.GetDirectoryName(f)!, "node.exe"))));
+            .FirstOrDefault(f => File.Exists(f) && (command != "npx" || IsNodeOfUse(f, folders)));
 
-    /// <summary>The adapters are written for Node 22 and later, and end at once on an older one. One that cannot be told is tried.</summary>
-    private static bool IsNodeOfUse(string node)
+    /// <summary>The adapters are written for Node 22 and later, and end at once on an older one. One that does not say is tried.</summary>
+    private static bool IsNodeOfUse(string npx, IReadOnlyList<string> folders)
     {
-        try { return !File.Exists(node) || FileVersionInfo.GetVersionInfo(node).FileMajorPart is 0 or >= 22; }
+        // An npx that npm has brought up to date lies in a folder of its own, also when Node has been taken off the computer, and runs whichever Node is found by name.
+        var node = Path.Combine(Path.GetDirectoryName(npx)!, "node.exe");
+        if (!File.Exists(node) && Find("node", folders) is { } named) node = named;
+        try { return File.Exists(node) && FileVersionInfo.GetVersionInfo(node).FileMajorPart is 0 or >= 22; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }
     }
 

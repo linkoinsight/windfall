@@ -405,7 +405,11 @@ public partial class App : Application, ISettingsHost
 
     private async void SignIn(Connectable what)
     {
-        try { await _connector.SignInAsync(what, _halt.Token); }
+        try
+        {
+            await _connector.SignInAsync(what, _halt.Token);
+            if (await _connector.IsSignedInAsync(what, _halt.Token) == true) _halfway.Remove(what.Id);
+        }
         catch (OperationCanceledException) { }
         catch (AssistantProblem ex) { Say(Face.Trouble, ex.Message); }
     }
@@ -1091,21 +1095,21 @@ public partial class App : Application, ISettingsHost
     IReadOnlyList<Assistant> ISettingsHost.Assistants => [.. AssistantCatalog.Installed().Where(a => !_halfway.Contains(a.Id))];
 
     // These are used on the thread of the windows only. The settings can be closed and opened again while it goes on.
-    private string? _connecting;
+    private (Connectable What, string Text)? _connecting;
     // Fetched, and nobody has signed in to them: they are still to be connected.
     private readonly HashSet<string> _halfway = [];
 
-    string? ISettingsHost.Connecting => _connecting;
+    (Connectable What, string Text)? ISettingsHost.Connecting => _connecting;
 
     async void ISettingsHost.Connect(Connectable what)
     {
         if (_connecting is not null) return;
-        _connecting = $"Connecting {what.Program}…";
+        _connecting = (what, $"Connecting {what.Program}…");
         _settings?.TellConnecting();
         var wrong = await ConnectAsync(what, (text, isForUser) => Dispatcher.BeginInvoke(() =>
         {
             if (_connecting is null) return;
-            _connecting = text;
+            _connecting = (what, text);
             _settings?.TellConnecting();
             if (isForUser && _settings is null) Say(Face.Notice, text);
         }));
@@ -1120,6 +1124,9 @@ public partial class App : Application, ISettingsHost
     private async Task<string?> ConnectAsync(Connectable what, Action<string, bool> tell)
     {
         var before = _config;
+        // The first there is, when nothing has been chosen. That could be the new one from now on.
+        var inUse = AssistantCatalog.Choose(before.Assistant, null)?.Id;
+        if (inUse != what.Id) before = before with { Assistant = before.Assistant ?? inUse };
         var isConnected = false;
         try
         {
