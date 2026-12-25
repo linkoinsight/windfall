@@ -100,6 +100,8 @@ public sealed class TwoLanguagesTests
         Assert.Equal(2, other.Times);
         // The next sentence begins with nothing.
         Assert.Equal(string.Empty, both.Recognize(Seconds(0.5), HeardFor.Show));
+        Assert.Equal(string.Empty, both.Recognize(Seconds(1), HeardFor.Show));
+        Assert.Equal(2, other.Times);
     }
 
     [Fact]

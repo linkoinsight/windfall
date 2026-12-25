@@ -306,9 +306,10 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     private sealed record Told(PlanLimit Limit, IReadOnlyList<PlanLimit> Alike, long At, bool Rests);
 
     /// <summary>Nothing is used meanwhile, and the clock for the longest time stands still.</summary>
+    /// <param name="said">What it said before that, such as an answer to the user.</param>
     /// <param name="isUsedUp">True when the plan gives nothing before then, whatever the user says.</param>
     /// <returns>What it is told when it goes on.</returns>
-    private async Task<string> RestAsync(DateTimeOffset until, CancellationTokenSource going, bool isUsedUp = false)
+    private async Task<string> RestAsync(DateTimeOffset until, CancellationTokenSource going, string said = "", bool isUsedUp = false)
     {
         var woken = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         TimeSpan left;
@@ -321,7 +322,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             _soonOver.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             _resting = woken;
             if (_hasMore) woken.SetResult(AssistantPrompt.WorkBeforeRest);
-            Keep(job = _job! with { Latest = AssistantPrompt.Rests(until, isUsedUp) });
+            Keep(job = _job! with { Latest = $"{said}\n\n{AssistantPrompt.Rests(until, isUsedUp)}".Trim() });
         }
         if (!woken.Task.IsCompleted && until > DateTimeOffset.Now) Remarked?.Invoke(job);
         try
@@ -366,7 +367,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
                 var told = ToldLast;
                 if (reply.Rests && rests++ < MostRests && told is not { Rests: false })
                 {
-                    request = await RestAsync(told?.Limit.FillsUp ?? DateTimeOffset.Now, going);
+                    request = await RestAsync(told?.Limit.FillsUp ?? DateTimeOffset.Now, going, reply.Text);
                     tries = -1;
                     continue;
                 }

@@ -144,7 +144,7 @@ public static partial class AssistantPrompt
         $"{Said(job.Said ?? [], job.Goal)}\n\nFrom Windfall itself, not from the person: you rested for the sake of their plan, and now you can go on with this work in {job.Folder}. If you do not remember it, read NOTES.md there and look at what is done and what may be half done.";
 
     /// <summary>For a job that was told to rest and then something by the user, who knew nothing of the rest.</summary>
-    public const string WorkBeforeRest = "From Windfall itself, not from the person: after you were told to rest, the person said something. If that is not done yet, do it now and nothing else of the work. When it is done, answer with nothing but the word " + Resting + ". " + UseTheRest;
+    public const string WorkBeforeRest = "From Windfall itself, not from the person: after you were told to rest, the person said something. If that is not done yet, do it now and nothing else of the work. When it is done, tell them so in a sentence, and end with the word " + Resting + " on a line of its own. " + UseTheRest;
 
     // Once it has rested or stopped, a word from them is enough, and nothing stops it for the same reason again.
     private const string UseTheRest = "If they want this work to use the rest of their plan too, tell them that they can say so as soon as you have stopped.";

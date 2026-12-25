@@ -132,9 +132,10 @@ public sealed partial class AssistantTests
         Assert.Contains("still stands", _started[0].Sent("_session/steering")[1].ToJsonString());
         await Until(() => _started[0].Sent("session/prompt").Length == 2);
         // Only that, and not all of the work. Then it rests until the time it was told, without being told again.
-        await Until(() => desk.Latest!.Latest.StartsWith("Resting until"));
+        await Until(() => desk.Latest!.Latest.Contains("Resting until"));
         await Task.Delay(300);
-        Assert.StartsWith("Resting until", desk.Latest!.Latest);
+        // What it answered them is told too.
+        Assert.StartsWith("Shorter now.\n\nResting until", desk.Latest!.Latest);
         Assert.Equal((2, 2), (_started[0].Sent("session/prompt").Length, _started[0].Sent("_session/steering").Length));
         Assert.Null(await desk.TellAsync("Go on now", ["Go on now"]));
         Assert.Equal("Ready.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(10))).Answer);
