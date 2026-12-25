@@ -202,6 +202,8 @@ public sealed class TwoLanguagesRecognizer : ISpeechRecognizer
     private static readonly TimeSpan KeptFor = TimeSpan.FromMinutes(10);
     // How much more is said before the words on the screen are brought up to date. The other one takes too long to do it all the time.
     private const int ShowEvery = 2 * 16000;
+    // Five names that were said came out between -0.14 and -0.20. Of 291 short pieces of Swedish, 6 in 100 were made into English words with more than this.
+    private const double NameAtLeast = -0.25;
 
     private readonly Func<float[], HeardWords> _english;
     private readonly IDisposable? _owned;
@@ -237,10 +239,12 @@ public sealed class TwoLanguagesRecognizer : ISpeechRecognizer
         // The name belongs to no language. What comes after it tells.
         if (!_wakePhrase().TryStrip(text, out var said)) said = text;
         // Stopping is not to wait for a second opinion.
-        var isEnglish = said.Length == 0 || VoiceSessionController.IsLocalStopWord(text) || IsEnglish(said, heard.SurenessOf(said), _wasEnglish);
-        if (what == HeardFor.Use) _wasEnglish = isEnglish;
-        // A name of two words can be either, however clearly it is said. Heard letter for letter, it is no chance.
-        isEnglish = isEnglish || _isName(said);
+        var sureness = heard.SurenessOf(said);
+        var isEnglish = said.Length == 0 || VoiceSessionController.IsLocalStopWord(text) || IsEnglish(said, sureness, _wasEnglish);
+        // A name of two words can be either, also when it is said clearly. Heard letter for letter it is hardly chance, and it tells nothing about the language of what comes next.
+        var isName = !isEnglish && sureness > NameAtLeast && _isName(said);
+        if (what == HeardFor.Use && !isName) _wasEnglish = isEnglish;
+        isEnglish |= isName;
         // What it makes of another language is nothing to show.
         if (what == HeardFor.Show && !isEnglish && IsNothingNewToShow(samples.Length)) return _shown.Text;
         if (!isEnglish && ByOther(samples) is { } other) text = WithWakePhrase(text, other);

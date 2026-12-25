@@ -74,15 +74,24 @@ public sealed class TwoLanguagesTests
     [Fact]
     public void WhatTheUserCallsSomething_IsHeardAsThat()
     {
-        HeardWords english = Heard("Hey Windfall, family menu.", -0.3);
+        HeardWords english = Heard("Hey Windfall, family menu.", -0.22);
         var other = new Other(_ => "Family menyer.");
         using var both = new TwoLanguagesRecognizer(_ => english, () => other, () => new WakePhrase("Hey Windfall"), said => said.Trim('.').Equals("family menu", StringComparison.OrdinalIgnoreCase));
         Assert.Equal("Hey Windfall, family menu.", both.Recognize(Seconds(2), HeardFor.Show));
         Assert.Equal("Hey Windfall, family menu.", both.Recognize(Seconds(2), HeardFor.Use));
         Assert.Equal(0, other.Times);
-        // It says nothing about the language of what comes next.
+        // It says nothing about the language of what comes next, whichever was spoken before.
         english = Heard("Sure.", -0.18);
         Assert.Equal("Family menyer.", both.Recognize(Seconds(1), HeardFor.Use));
+        english = Heard("Open Notepad.", Sure);
+        both.Recognize(Seconds(1), HeardFor.Use);
+        english = Heard("Family menu.", -0.22);
+        Assert.Equal("Family menu.", both.Recognize(Seconds(2), HeardFor.Use));
+        english = Heard("Sure.", -0.18);
+        Assert.Equal("Sure.", both.Recognize(Seconds(1), HeardFor.Use));
+        // Another language can by chance be made into a name, but not with any sureness.
+        english = Heard("Family menu.", Unsure);
+        Assert.Equal("Family menyer.", both.Recognize(Seconds(2), HeardFor.Use));
     }
 
     [Fact]
