@@ -26,6 +26,9 @@ public sealed partial class AssistantTests
              {"poolId":"extra_usage","label":"Extra usage","state":"unavailable","meters":[]}]}
             """);
         Assert.Equal([("5-hour limit", 80.5), ("Weekly limit", 1.1), ("Full", 100)], PlanLimit.Read(told, now).Select(l => (l.Name, l.Percent)));
+        // One for the model in use counts too.
+        Assert.Contains(("Fable weekly", 99), PlanLimit.Read(told, now, "Default (recommended) Fable 5.2").Select(l => (l.Name, l.Percent)));
+        Assert.DoesNotContain("Fable weekly", PlanLimit.Read(told, now, "Opus 5.6 For complex work").Select(l => l.Name));
         Assert.Contains("Weekly limit 1 %, begins anew 2027-01-01", PlanLimit.InWords(PlanLimit.Read(told, now), "Claude Code", now));
         // The week is another one by then.
         Assert.DoesNotContain("Weekly", PlanLimit.InWords(PlanLimit.Read(told, now), "Claude Code", now.AddDays(8)));
@@ -33,6 +36,7 @@ public sealed partial class AssistantTests
         foreach (var other in new[] { "{}", """{"pools":[]}""", """{"pools":7}""", """{"pools":[7]}""", """{"pools":[{"meters":[7,null]}]}""", """{"pools":[{"state":"unavailable","meters":[{"usedPercent":90}]}]}""" })
             Assert.Empty(PlanLimit.Read(JsonNode.Parse(other), now));
         Assert.Empty(PlanLimit.Read(null, now));
+        Assert.Equal("Limit", Assert.Single(PlanLimit.Read(JsonNode.Parse("""{"pools":[{"meters":[{"label":"","usedPercent":5}]}]}"""), now)).Name);
         Assert.Null(PlanLimit.InWords([], "Claude Code", now));
     }
 
@@ -40,7 +44,8 @@ public sealed partial class AssistantTests
     [InlineData("RESTING", true, "")]
     [InlineData("Notes are written.\n\n**RESTING**", true, "Notes are written.")]
     [InlineData("The film about resting birds is ready.", false, "The film about resting birds is ready.")]
-    [InlineData("RESTING is what the title says now.", false, "RESTING is what the title says now.")]
+    [InlineData("RESTING. The film is still being put together.", true, "")]
+    [InlineData("The title says RESTING now.", false, "The title says RESTING now.")]
     public void TheWordForResting_IsHeardAndNeverPassedOn(string said, bool rests, string rest)
     {
         Assert.Equal(rests, AssistantPrompt.SaysItRests(said));
@@ -59,7 +64,7 @@ public sealed partial class AssistantTests
             if (TextOf(p).Contains("you rested")) { wentOn = DateTimeOffset.Now; a.Says(c, "Ready."); return; }
             await Until(() => a.Sent("_session/steering").Length == 1);
             a.Says(c, "RESTING");
-        }, finished.SetResult, told: (_, _) => "injected", heard: heard, plan: () => DateTimeOffset.Now < anew ? Plan(Limit("Week", 85, DateTimeOffset.Now.AddSeconds(1)), Limit("Hours", 80, anew)) : Plan(Limit("Hours", 1, anew.AddHours(5))));
+        }, finished.SetResult, told: (_, _) => "injected", heard: heard, longest: TimeSpan.FromSeconds(3), plan: () => DateTimeOffset.Now < anew ? Plan(Limit("Week", 85, DateTimeOffset.Now.AddSeconds(1)), Limit("Hours", 80, anew)) : Plan(Limit("Hours", 1, anew.AddHours(5))));
         desk.Begin("Film", "Make a film", ["Make us a film"]);
 
         await Until(() => heard.Any(h => h.StartsWith("Resting until")));
@@ -72,11 +77,13 @@ public sealed partial class AssistantTests
         var said = _started[0].Sent("_session/steering").Single().ToJsonString();
         Assert.Contains("Hours 80 %", said);
         Assert.Contains("not from the person", said);
+        Assert.Contains(AssistantPrompt.Resting, said);
         // The same conversation, and enough to go on with if that should be gone.
         Assert.Single(_started);
         var again = TextOf(_started[0].Sent("session/prompt")[1]);
         Assert.Contains("\"Make us a film\"", again);
         Assert.Contains(job.Folder, again);
+        Assert.DoesNotContain(heard, h => h.Contains(AssistantPrompt.Resting));
     }
 
     [Fact]
@@ -89,7 +96,7 @@ public sealed partial class AssistantTests
             if (TextOf(p).Contains("you rested")) { await Task.Delay(500); a.Says(c, "Ready."); return; }
             await Until(() => a.Sent("_session/steering").Length == 1);
             a.Says(c, "RESTING");
-        }, finished.SetResult, told: (_, _) => "injected", plan: () => Plan(Limit("Hours", 91, anew)));
+        }, finished.SetResult, told: (_, _) => "injected", plan: () => Plan(Limit("Hours", 91, anew), Limit("Hour", 85, anew.AddHours(-2))));
         desk.Begin("Film", "Make a film", []);
         await Until(() => desk.Latest!.Latest.StartsWith("Resting until"));
 
@@ -99,6 +106,38 @@ public sealed partial class AssistantTests
         Assert.Contains("Go on now, it is fine", desk.Latest!.Said!);
         Assert.Single(_started[0].Sent("_session/steering"));
         Assert.True(_started[0].Sent("quota/status").Length > 2);
+    }
+
+    [Fact]
+    public async Task WhatTheUserSaysBeforeItRests_IsDoneFirst()
+    {
+        var finished = new TaskCompletionSource<Job>();
+        await using var desk = Desk(async (a, c, p) =>
+        {
+            if (TextOf(p).Contains("you rested")) { await Task.Delay(500); a.Says(c, "Shorter now."); return; }
+            await Until(() => a.Sent("_session/steering").Length == 2);
+            a.Says(c, "RESTING");
+        }, finished.SetResult, told: (_, _) => "injected", plan: () => Plan(Limit("Hours", 91, DateTimeOffset.Now.AddHours(3))));
+        desk.Begin("Film", "Make a film", []);
+        await Until(() => _started.Count == 1 && _started[0].Sent("_session/steering").Length == 1);
+        // They know nothing of the rest, and it is not three hours before anything comes of it.
+        Assert.Null(await desk.TellAsync("Make it shorter", ["Make it shorter"]));
+        Assert.Equal("Shorter now.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(10))).Answer);
+        Assert.Contains("\"Make it shorter\"", TextOf(_started[0].Sent("session/prompt")[1]));
+        // Not at once again.
+        Assert.Equal(2, _started[0].Sent("_session/steering").Length);
+    }
+
+    [Fact]
+    public async Task OneThatShouldFinishAndOnlyRests_IsOver_AndSaysWhy()
+    {
+        var finished = new TaskCompletionSource<Job>();
+        await using var desk = Desk(async (a, c, _) => { await Until(() => a.Sent("_session/steering").Length == 1); a.Says(c, "RESTING"); }, finished.SetResult, told: (_, _) => "injected",
+            plan: () => Plan(Limit("Week", 81, DateTimeOffset.Now.AddDays(3))));
+        desk.Begin("Film", "Make a film", []);
+        var job = await finished.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(JobState.Failed, job.State);
+        Assert.Contains("to leave you the rest", job.Answer);
     }
 
     [Fact]
@@ -116,12 +155,14 @@ public sealed partial class AssistantTests
         Assert.StartsWith("Half of it", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(10))).Answer);
         var said = _started[0].Sent("_session/steering").Single().ToJsonString();
         Assert.Contains("Week 81 %", said);
-        Assert.Contains("NOTES.md", said);
+        Assert.Contains("is stopped in 20 minutes", said);
+        Assert.DoesNotContain(AssistantPrompt.Resting, said);
 
         finished = new TaskCompletionSource<Job>();
         Assert.Null(await desk.TellAsync("Go on", ["Go on"]));
         Assert.Equal("Ready.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(10))).Answer);
         // They have let it go beyond what the week gives, and have said nothing of the hours.
+        Assert.Contains("Hours 95 %", _started[0].Sent("_session/steering")[1].ToJsonString());
         Assert.DoesNotContain(_started[0].Sent("_session/steering").Skip(1), t => t.ToJsonString().Contains("Week"));
     }
 
@@ -139,6 +180,42 @@ public sealed partial class AssistantTests
     }
 
     [Fact]
+    public async Task WhatTheUserSaysWhileItFinishes_DoesNotGiveItHoursAgain()
+    {
+        var finished = new TaskCompletionSource<Job>();
+        await using var desk = Desk((_, _, _) => Task.Delay(Timeout.Infinite), finished.SetResult, told: (_, _) => "injected", longest: TimeSpan.FromSeconds(48), plan: () => Plan(Limit("Week", 81, DateTimeOffset.Now.AddDays(3))));
+        desk.Begin("Film", "Make a film", []);
+        await Until(() => _started.Count == 1 && _started[0].Sent("_session/steering").Length == 1);
+        await Task.Delay(200);
+        Assert.Null(await desk.TellAsync("Make it shorter", ["Make it shorter"]));
+        Assert.Contains("Week 81 %", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(20))).Answer);
+    }
+
+    [Fact]
+    public async Task OneThatRestsWhileACommandIsRunning_RestsAtOnce()
+    {
+        var finished = new TaskCompletionSource<Job>();
+        var anew = DateTimeOffset.Now.AddSeconds(4);
+        await using var desk = Desk(async (a, c, p) =>
+        {
+            if (TextOf(p).Contains("you rested")) { a.Tell(c, Over("film")); a.Says(c, "Ready.", "9"); return; }
+            a.Tell(c, Begun("film", "bash make.sh"));
+            a.Says(c, "WAITING", "1");
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(300);
+                a.Tell(c, Begun("autonomous-turn-1", "Halfway", "turn"));
+                a.Says(c, "RESTING", "2");
+                a.Tell(c, Over("autonomous-turn-1"));
+            });
+            await Task.CompletedTask;
+        }, finished.SetResult, plan: () => DateTimeOffset.Now < anew ? Plan(Limit("Hours", 85, anew)) : Plan());
+        desk.Begin("Film", "Make a film", []);
+        Assert.Equal("Ready.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(20))).Answer);
+        Assert.DoesNotContain(_started.Single().Sent("session/prompt"), p => TextOf(p).Contains("still running"));
+    }
+
+    [Fact]
     public async Task APlanThatGivesNothingMore_IsWaitedForWhenItIsSoon_AndOtherwiseTold()
     {
         var finished = new TaskCompletionSource<Job>();
@@ -147,6 +224,9 @@ public sealed partial class AssistantTests
             usedUp: () => DateTimeOffset.Now < anew ? new JsonObject { ["usedUp"] = new JsonObject { ["resetsAt"] = anew.ToString("O") } } : null))
         {
             desk.Begin("Film", "Make a film", []);
+            await Until(() => desk.Latest!.Latest.StartsWith("Resting until"));
+            // To say that it can go on now would not be true.
+            Assert.DoesNotContain("if you say so", desk.Latest!.Latest);
             Assert.Equal("Ready.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(15))).Answer);
             Assert.True(DateTimeOffset.Now >= anew);
             // It was tried once, and not again and again.
@@ -182,11 +262,18 @@ public sealed partial class AssistantTests
             Assert.True(desk.Stop());
             Assert.Equal((JobState.Stopped, false), (desk.Latest!.State, desk.IsWorking));
             Assert.True(desk.GoOn());
-            await Until(() => desk.Latest!.Latest.StartsWith("Resting until") && _started.Count == 2);
+            Assert.Equal("", desk.Latest!.Latest);
+            await Until(() => desk.Latest!.Latest.StartsWith("Resting until"));
+            Assert.Equal(2, _started.Count);
         }
         Assert.Equal(0, ended);
-        await using var after = Desk(Play);
+        await using var after = Desk(Play, told: (_, _) => "injected", plan: plan);
         Assert.Equal("Film", after.Interrupted!.Title);
+        // It is told anew, for the plan is as it was.
+        Assert.True(after.GoOn());
+        Assert.Equal("", after.Latest!.Latest);
+        await Until(() => after.Latest!.Latest.StartsWith("Resting until"));
+        Assert.Equal(3, _started.Count);
     }
 
     [Fact]
@@ -198,14 +285,16 @@ public sealed partial class AssistantTests
             _started.Add(actor);
             return actor.Line;
         });
-        Assert.Null(desk.PlanInWords());
         Assert.Empty(await desk.PlanAsync());
-        await desk.ModelsAsync();
-        await Until(() => desk.PlanInWords() is not null);
-        Assert.Contains("Week 39 %", desk.PlanInWords());
-        Assert.Contains("Week 39 %", AssistantPrompt.Request("How much is left?", new WorldSnapshot(DateTimeOffset.UtcNow, null, [], null, null, []), plan: desk.PlanInWords()));
+        // Also the first time, when it has only just been started.
+        await desk.AskAsync(() => new AssistantRequest("How much is left?", "Rules", Thought.Quick));
+        Assert.Contains("Week 39 %", TextOf(_started[0].Sent("session/prompt")[0]));
+        Assert.Equal("Week", Assert.Single(await desk.PlanAsync()).Name);
         // Told by itself when it changes.
         _started[0].Write(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = "quota/status_update", ["params"] = Plan(Limit("Week", 41, DateTimeOffset.Now.AddDays(3))) }.ToJsonString());
-        await Until(() => desk.PlanInWords()!.Contains("41 %"));
+        // By the time it has answered once more, that has come.
+        await desk.AskAsync(() => new AssistantRequest("Thanks", "Rules", Thought.Quick));
+        await desk.AskAsync(() => new AssistantRequest("And now?", "Rules", Thought.Quick));
+        Assert.Contains("Week 41 %", TextOf(_started.Single().Sent("session/prompt")[2]));
     }
 }

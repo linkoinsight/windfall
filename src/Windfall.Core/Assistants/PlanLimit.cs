@@ -10,9 +10,14 @@ namespace Windfall.Core.Assistants;
 public sealed record PlanLimit(string Name, double Percent, DateTimeOffset? FillsUp)
 {
     /// <summary>What an assistant tells of its quota (agentclientprotocol.com). The first pool is the plan itself. Those after it are for one model, or cost money besides.</summary>
-    internal static IReadOnlyList<PlanLimit> Read(JsonNode? told, DateTimeOffset now) =>
-        told.At("pools") is not JsonArray { Count: > 0 } pools || pools[0].At("state").Text() is "unavailable" || pools[0].At("meters") is not JsonArray meters ? []
-            : [.. meters.Select(m => new PlanLimit(m.At("label").Text() ?? "Limit", Used(m), At(m.At("resetsAt")))).Where(l => l.Percent >= 0 && !l.IsPast(now))];
+    /// <param name="model">What the assistant calls the model in use. A pool that is named after it ("Opus weekly") counts too, and one for another model does not.</param>
+    internal static IReadOnlyList<PlanLimit> Read(JsonNode? told, DateTimeOffset now, string model = "") =>
+        [.. (told.At("pools") as JsonArray ?? []).Where((p, i) => p.At("state").Text() is not "unavailable" && (i == 0 || IsFor(model, p.At("label").Text())))
+            .SelectMany(p => (p.At("meters") as JsonArray ?? []).Select(m => new PlanLimit((p == told.At("pools")!.AsArray()[0] ? m : p).At("label").Text() is { Length: > 0 } name ? name : "Limit", Used(m), At(m.At("resetsAt")))))
+            .Where(l => l.Percent >= 0 && !l.IsPast(now))];
+
+    private static bool IsFor(string model, string? pool) =>
+        pool?.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [{ Length: > 2 } its, ..] && model.Split(' ').Contains(its, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>It has begun anew since this was told, and nothing is known about the new one.</summary>
     public bool IsPast(DateTimeOffset now) => FillsUp <= now;

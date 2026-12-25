@@ -169,14 +169,6 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
         }
     }
 
-    /// <summary>How much of the user's plan is used, in words for the assistant itself, or null when it has not told.</summary>
-    public string? PlanInWords()
-    {
-        AssistantClient? client;
-        lock (_gate) client = _current?.Client;
-        return client is null ? null : PlanLimit.InWords(client.Plan, client.Name, DateTimeOffset.Now);
-    }
-
     /// <summary>How much of the user's plan is used just now. Empty for an assistant that does not tell, or that has not been started.</summary>
     public async Task<IReadOnlyList<PlanLimit>> PlanAsync()
     {

@@ -88,7 +88,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private volatile string? _conversation;
     private int _asked;
     private volatile bool _startOver;
-    private volatile bool _seesPictures, _takesRules, _hearsMeanwhile, _hasSaidHello, _tellsPlan;
+    private volatile bool _seesPictures, _takesRules, _hearsMeanwhile, _hasSaidHello, _tellsPlan, _hasToldPlan;
     private volatile IReadOnlyList<PlanLimit> _plan = [];
     // Some are signed in by way of their settings, and then it has to come with those after all.
     private bool _withTheirSettings;
@@ -138,14 +138,19 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     /// <summary>How much of the user's plan was used when it last told. Empty until then, and for one that does not tell.</summary>
     public IReadOnlyList<PlanLimit> Plan => _plan;
 
+    // "Default" says which one it is in its description.
+    private string ModelInUse => Option("model") is { } o && (o["options"] as JsonArray ?? []).SelectMany(v => v.At("options") as JsonArray ?? [v]).FirstOrDefault(v => v.At("value").Text() == o["currentValue"].Text()) is { } model
+        ? $"{model.At("name").Text()} {model.At("description").Text()}" : "";
+
     /// <summary>Asks it how much of the user's plan is used. That uses nothing of it.</summary>
     public async Task<IReadOnlyList<PlanLimit>> PlanAsync(CancellationToken ct = default)
     {
         // Before there is a conversation it does not know.
-        if (_tellsPlan && _connection is { } connection && _conversation is not null)
-            try { _plan = PlanLimit.Read(await connection.CallAsync("quota/status", [], ct).WaitAsync(TimeSpan.FromSeconds(15), ct), DateTimeOffset.Now); }
-            catch (Exception ex) when (ex is AcpException or IOException or TimeoutException) { /* What it told last still stands. */ }
-        return _plan;
+        if (!_tellsPlan || _connection is not { } connection || _conversation is null) return [];
+        try { _plan = PlanLimit.Read(await connection.CallAsync("quota/status", [], ct).WaitAsync(TimeSpan.FromSeconds(15), ct), DateTimeOffset.Now, ModelInUse); }
+        catch (Exception ex) when (ex is AcpException or IOException or TimeoutException) { /* What it told last still stands. */ }
+        _hasToldPlan = true;
+        return [.. _plan.Where(l => !l.IsPast(DateTimeOffset.Now))];
     }
 
     /// <summary>Gets everything ready, so that the first request does not have to wait for it.</summary>
@@ -217,6 +222,17 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         await SetThoughtAsync(connection, request.Thought, ct);
 
         var said = _asked == 0 && request.Earlier is { Length: > 0 } earlier ? $"{request.Text}\n\n{earlier}" : request.Text;
+        // The one that talks with the user is asked how much of their plan is used. One that has just been started has not told yet: that takes a moment and uses nothing.
+        if (_role == AssistantRole.Talk && _tellsPlan)
+        {
+            if (!_hasToldPlan)
+            {
+                var plan = PlanAsync(ct);
+                Forgive(plan);
+                await Task.WhenAny(plan, Task.Delay(1000, ct));
+            }
+            if (PlanLimit.InWords(_plan, Name, DateTimeOffset.Now) is { } used) said += $"\n\n{used}";
+        }
         var content = new JsonArray { Text(_asked == 0 && !_knowsTheRules ? $"{request.Rules}{(_hearsMeanwhile ? AssistantPrompt.WhileAtWork : "")}\n\n{said}" : said) };
         if (request.Picture is { } picture && _seesPictures)
             content.Add(new JsonObject { ["type"] = "image", ["mimeType"] = "image/jpeg", ["data"] = Convert.ToBase64String(picture) });
@@ -275,6 +291,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         {
             if (connection.Closed.IsCompleted) throw new IOException("It has closed.");
             if (turn.IsTold) return turn.LetGo();
+            // Told to rest while it waited for something: that goes on meanwhile.
+            if (turn.Rests && !_running.Values.Any(r => r.IsTurn)) return turn.LetGo();
             if (_running.IsEmpty)
             {
                 // It takes a moment to notice that something has ended, and longer on a computer that has just put a film together.
@@ -512,7 +530,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
     private void OnTold(string method, JsonObject parameters)
     {
-        if (method == "quota/status_update") _plan = PlanLimit.Read(parameters, DateTimeOffset.Now);
+        if (method == "quota/status_update") _plan = PlanLimit.Read(parameters, DateTimeOffset.Now, ModelInUse);
         if (method != "session/update" || parameters["update"] is not JsonObject update || parameters["sessionId"].Text() is not { } conversation || conversation != _conversation) return;
         // What comes after a stop is about something nobody waits for any more.
         var turn = _turn is { Stopped.IsCancellationRequested: false } going ? going : null;

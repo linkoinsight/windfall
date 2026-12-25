@@ -45,11 +45,13 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     private long _over;
     private bool _disposed;
     // What it has been told to rest or to stop for, and when.
-    private (PlanLimit Limit, long At)? _told;
+    private Told? _told;
     // What the user has let it go beyond.
     private readonly List<PlanLimit> _let = [];
     // Done when the user says something while it rests, with what it is to be told.
     private TaskCompletionSource<string>? _resting;
+    // The user has said something after it was told to rest and before it did, without knowing of that. It does what they said first.
+    private bool _hasMore;
 
     /// <param name="root">The folder that gets a folder for each job.</param>
     /// <param name="memo">The file that remembers the job when Windfall is closed.</param>
@@ -101,7 +103,6 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             if (_going is not null) return $"\"{_job!.Title}\" is still being worked on, and there is one job at a time. Tell it something with tell, stop it with stop, or do this one afterwards. Ask the person which.";
             Forget();
             _let.Clear();
-            _told = null;
             string folder;
             try { folder = NewFolder(title); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return $"Its folder could not be made: {ex.Message}"; }
@@ -126,12 +127,12 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             CancellationToken going;
             lock (_gate)
             {
+                if (_disposed) return "Windfall is closing.";
                 if (_job is null) return "There is no job. Begin one with start.";
                 if (_going is null)
                 {
-                    if (_disposed) return "Windfall is closing.";
                     // It has said that it stopped to leave them the rest, and they want it to go on.
-                    if (_told is { } told) _let.Add(told.Limit);
+                    LetItGoBeyond();
                     // Its own words of how far it came are still in the conversation when that is open. In a new one they are in the folder.
                     var more = _client is not null ? AssistantPrompt.WorkMore(text, said) : AssistantPrompt.WorkAgain(_job, text, said);
                     Go(_job with { State = JobState.Working, Ended = null, Answer = "", Said = [.. _job.Said ?? [], .. said] }, more);
@@ -139,6 +140,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
                 }
                 if (_resting?.TrySetResult(AssistantPrompt.WorkMore(text, said)) == true)
                 {
+                    if (_told is { } told) _let.AddRange(told.Alike);
                     Keep(_job with { Said = [.. _job.Said ?? [], .. said] });
                     return null;
                 }
@@ -151,8 +153,14 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
                 lock (_gate)
                 {
                     if (_job is { } job) Keep(job with { Said = [.. job.Said ?? [], .. said] });
-                    // Somebody follows it and wants more of it.
-                    if (!_disposed && _going is { } on && on.Token == going) Wind(on);
+                    // Somebody follows it and wants more of it. One that finishes to leave them the rest of their plan does so all the same.
+                    if (!_disposed && _going is { } on && on.Token == going)
+                    {
+                        if (_resting is null && _told is not { Rests: false }) Wind(on);
+                        // It has just gone to rest, and what they said came before that or after it.
+                        _resting?.TrySetResult(AssistantPrompt.WorkMore(text, said));
+                        _hasMore = _told is { Rests: true };
+                    }
                 }
                 return null;
             }
@@ -167,7 +175,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         lock (_gate)
         {
             if (_disposed || _going is not null || _job is null) return false;
-            if (_told is { } told) _let.Add(told.Limit);
+            LetItGoBeyond();
             Go(_job with { State = JobState.Working, Ended = null, Answer = "" }, AssistantPrompt.WorkAgain(_job));
             return true;
         }
@@ -181,7 +189,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         {
             if (_job is not { IsWorking: true } job) return false;
             // It is over now, however long the assistant takes to notice.
-            (going, _going) = (_going, null);
+            (going, _going, _resting) = (_going, null, null);
             Keep(job with { State = JobState.Stopped, Ended = DateTimeOffset.Now });
         }
         going?.Cancel();
@@ -190,11 +198,16 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         return true;
     }
 
+    /// <summary>It has said that it stopped to leave the user the rest of their plan, and they want it to go on. Called with the gate held.</summary>
+    private void LetItGoBeyond() { if (_told is { Rests: false } told) _let.AddRange(told.Alike); }
+
     // Called with the gate held.
     private void Go(Job job, string request)
     {
         var going = _going = new CancellationTokenSource();
-        _told = null;
+        (_told, _resting, _hasMore) = (null, null, false);
+        // What it said last was about the time before this, such as that it rests.
+        job = job with { Latest = "" };
         Wind(going);
         _look.Change(_between, _between);
         _rest.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -258,67 +271,82 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             }
             if (client?.CanBeTold(going) != true) return;
             var limits = await client.PlanAsync(going);
-            PlanLimit? used;
+            Told? before;
+            Told told;
             lock (_gate)
             {
-                if (_going?.Token != going) return;
+                if (_going?.Token != going || _resting is not null) return;
                 // The one that begins anew last decides. It is told again after a while, for it can have had other things to think of.
-                used = limits.Where(l => l.Percent >= Share && !l.IsPast(DateTimeOffset.Now) && !_let.Any(l.IsSameAs)).MaxBy(l => l.FillsUp ?? DateTimeOffset.MaxValue);
-                if (used is null || (_told is { } told && told.Limit.IsSameAs(used) && Awake.Ms - told.At < 15 * 60_000)) return;
-                _told = (used, Awake.Ms);
+                var past = limits.Where(l => l.Percent >= Share && !l.IsPast(DateTimeOffset.Now) && !_let.Any(l.IsSameAs)).ToArray();
+                if (past.MaxBy(l => l.FillsUp ?? DateTimeOffset.MaxValue) is not { } used) return;
+                before = _told;
+                if (before?.Limit.IsSameAs(used) == true && Awake.Ms - before.At < 15 * 60_000) return;
+                var rests = IsSoonAnew(used);
+                (_told, _hasMore) = (told = new Told(used, [.. past.Where(l => IsSoonAnew(l) == rests)], Awake.Ms, rests), false);
             }
-            if (!await client.TellAsync(IsSoonAnew(used) ? AssistantPrompt.WorkRest(used) : AssistantPrompt.WorkSoonOver(Closing, used), going))
+            if (!await client.TellAsync(told.Rests ? AssistantPrompt.WorkRest(told.Limit) : AssistantPrompt.WorkSoonOver(Closing, told.Limit), going))
             {
-                lock (_gate) if (_going?.Token == going) _told = null;
+                // It has just answered what it was told before this, or finished.
+                lock (_gate) if (_told == told) _told = before;
                 return;
             }
-            lock (_gate) if (!IsSoonAnew(used) && _going is { } on && on.Token == going) Wind(on, Closing);
+            lock (_gate) if (!told.Rests && _going is { } on && on.Token == going) Wind(on, Closing);
         }
         catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException) { /* Then it is over already. */ }
     }
 
     private static bool IsSoonAnew(PlanLimit limit) => limit.FillsUp - DateTimeOffset.Now <= WorthWaiting;
 
+    /// <summary>What the job has been told about the plan.</summary>
+    /// <param name="Limit">The one it was about.</param>
+    /// <param name="Alike">All those that it was told the same for, that one too. When the user lets it go on, it is not told of the next one two minutes later.</param>
+    /// <param name="Rests">True when it was to rest, and otherwise to finish.</param>
+    private sealed record Told(PlanLimit Limit, IReadOnlyList<PlanLimit> Alike, long At, bool Rests);
+
     /// <summary>Nothing is used meanwhile, and the clock for the longest time stands still.</summary>
+    /// <param name="isUsedUp">True when the plan gives nothing before then, whatever the user says.</param>
     /// <returns>What it is told when it goes on.</returns>
-    private async Task<string> RestAsync(DateTimeOffset until, CancellationTokenSource going)
+    private async Task<string> RestAsync(DateTimeOffset until, CancellationTokenSource going, bool isUsedUp = false)
     {
         var woken = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         TimeSpan left;
         Job job;
         lock (_gate)
         {
-            if (_going != going || _disposed) throw new OperationCanceledException();
             left = Left;
+            if (_going != going || _disposed || left <= TimeSpan.Zero) throw new OperationCanceledException();
             going.CancelAfter(Timeout.InfiniteTimeSpan);
             _soonOver.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             _resting = woken;
-            Keep(job = _job! with { Latest = AssistantPrompt.Rests(until) });
+            if (_hasMore) woken.SetResult("");
+            Keep(job = _job! with { Latest = AssistantPrompt.Rests(until, isUsedUp) });
         }
-        Remarked?.Invoke(job);
+        if (!woken.Task.IsCompleted && until > DateTimeOffset.Now) Remarked?.Invoke(job);
         try
         {
             // By the clock on the wall, a little at a time: the computer can sleep meanwhile.
             while (until - DateTimeOffset.Now is { Ticks: > 0 } more && !woken.Task.IsCompleted)
+            {
                 await Task.WhenAny(woken.Task, Task.Delay(more < _between ? more : _between, going.Token));
-            going.Token.ThrowIfCancellationRequested();
+                going.Token.ThrowIfCancellationRequested();
+            }
         }
         finally
         {
             lock (_gate)
             {
-                _resting = null;
+                if (_resting == woken) _resting = null;
                 if (_going == going && !_disposed)
                 {
-                    // They know that it rested, and want it to go on all the same.
-                    if (woken.Task.IsCompleted && _told is { } told) _let.Add(told.Limit);
-                    _told = null;
+                    // One that has more to do first is told to rest again after a while.
+                    _told = _hasMore && _told is { } told ? told with { At = Awake.Ms } : null;
+                    _hasMore = false;
                     Wind(going, woken.Task.IsCompleted ? null : left);
                     Keep(job = _job! with { Latest = "" });
                 }
             }
         }
-        return AssistantPrompt.WorkRested(job) + (woken.Task.IsCompleted ? $"\n\n{await woken.Task}" : "");
+        return $"{AssistantPrompt.WorkRested(job)}\n\n{(woken.Task.IsCompleted ? await woken.Task : left <= Closing ? AssistantPrompt.WorkSoonOver(left) : "")}".TrimEnd();
     }
 
     private async Task WorkAsync(Job job, string request, CancellationTokenSource going)
@@ -333,13 +361,15 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             {
                 var client = Client(job, going);
                 var reply = await client.AskAsync(new AssistantRequest(request, AssistantPrompt.WorkRules, Thought.Thorough), going.Token);
-                if (reply.Rests && rests++ < MostRests)
+                var told = ToldLast;
+                if (reply.Rests && rests++ < MostRests && told is not { Rests: false })
                 {
-                    request = await RestAsync(Told?.FillsUp ?? DateTimeOffset.Now, going);
+                    request = await RestAsync(told?.Limit.FillsUp ?? DateTimeOffset.Now, going);
                     tries = -1;
                     continue;
                 }
-                (state, answer) = (JobState.Done, reply.Text);
+                // One that was to finish and rests instead has not finished, whatever else it says.
+                (state, answer) = reply.Rests ? (JobState.Failed, $"{reply.Text}\n\n{TooLong.Answer}".Trim()) : (JobState.Done, reply.Text);
                 break;
             }
             catch (OperationCanceledException) { (state, answer) = TooLong; break; }
@@ -351,7 +381,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
                 {
                     // Others can have used it up, on another computer too. To try again before it gives anything more is no use.
                     if (ex.FillsUp is not { } anew || anew - DateTimeOffset.Now > WorthWaiting || rests++ >= MostRests) break;
-                    try { request = await RestAsync(anew < DateTimeOffset.Now + _pause ? DateTimeOffset.Now + _pause : anew, going); }
+                    try { request = await RestAsync(anew < DateTimeOffset.Now + _pause ? DateTimeOffset.Now + _pause : anew, going, isUsedUp: true); }
                     catch (OperationCanceledException) { (state, answer) = TooLong; break; }
                     tries = -1;
                     continue;
@@ -394,9 +424,9 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
 
     private const int MostRests = 20;
 
-    private PlanLimit? Told { get { lock (_gate) return _told?.Limit; } }
+    private Told? ToldLast { get { lock (_gate) return _told; } }
 
-    private (JobState, string) TooLong => (JobState.Failed, (Told is { } used && !IsSoonAnew(used) ? $"Most of your plan is used ({used}), and it was stopped to leave you the rest."
+    private (JobState State, string Answer) TooLong => (JobState.Failed, (ToldLast is { Rests: false } told ? $"Most of your plan is used ({told.Limit}), and it was stopped to leave you the rest."
         : $"It had been going on for {_longest.TotalHours:F0} hours, and was stopped so that it does not use up your plan.") + " What was done so far is kept: tell it to go on, and it does.");
 
     private AssistantClient Client(Job job, CancellationTokenSource going)
