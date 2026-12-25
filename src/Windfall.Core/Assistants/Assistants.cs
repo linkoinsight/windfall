@@ -161,11 +161,24 @@ public static class AssistantCatalog
     /// <summary>Where a program that is started by name is, or null.</summary>
     internal static string? Find(string command) => Find(command, Folders());
 
-    private static string? Find(string command, IReadOnlyList<string> folders) =>
-        folders.SelectMany(_ => Path.GetExtension(command).ToLowerInvariant() is ".exe" or ".cmd" or ".bat" ? (string[])[""] : [".exe", ".cmd", ".bat"], (folder, ext) => Path.Combine(folder, command + ext)).FirstOrDefault(File.Exists);
+    internal static string? Find(string command, IReadOnlyList<string> folders) =>
+        folders.SelectMany(_ => Path.GetExtension(command).ToLowerInvariant() is ".exe" or ".cmd" or ".bat" ? (string[])[""] : [".exe", ".cmd", ".bat"], (folder, ext) => Path.Combine(folder, command + ext))
+            .FirstOrDefault(f => File.Exists(f) && (command != "npx" || IsNodeOfUse(Path.Combine(Path.GetDirectoryName(f)!, "node.exe"))));
+
+    /// <summary>The adapters are written for Node 22 and later, and end at once on an older one. One that cannot be told is tried.</summary>
+    private static bool IsNodeOfUse(string node)
+    {
+        try { return !File.Exists(node) || FileVersionInfo.GetVersionInfo(node).FileMajorPart is 0 or >= 22; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }
+    }
+
+    // VS Code puts programs with the name of GitHub's here. They offer to install the real one, and are not it.
+    private static readonly string[] OnlyByName = ["copilot-shim", "copilotCli"];
 
     private static IEnumerable<string> Newest(string folder, string pattern) =>
         Directory.Exists(folder) ? Directory.EnumerateDirectories(folder, pattern).OrderByDescending(Directory.GetCreationTimeUtc) : [];
+
+    internal static bool IsOnlyByName(string folder) => OnlyByName.Contains(Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)), StringComparer.OrdinalIgnoreCase);
 
     private static string[] Folders()
     {
@@ -186,6 +199,6 @@ public static class AssistantCatalog
         var paths = string.Join(Path.PathSeparator, new[] { EnvironmentVariableTarget.Process, EnvironmentVariableTarget.User, EnvironmentVariableTarget.Machine }.Select(t => Environment.GetEnvironmentVariable("PATH", t)));
         return [.. paths.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             // "." in the PATH would be whichever folder Windfall happens to be in.
-            .Select(p => p.Trim('"')).Where(Path.IsPathFullyQualified).Concat(usual).Distinct(StringComparer.OrdinalIgnoreCase)];
+            .Select(p => p.Trim('"')).Where(p => Path.IsPathFullyQualified(p) && !IsOnlyByName(p)).Concat(usual).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 }

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using Windfall.Core.Safety;
 
 namespace Windfall.Core.Assistants;
@@ -55,23 +56,23 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
         if (AssistantCatalog.Adapter(what.Id) is not { } adapter) return;
         if (_find("npx") is null)
         {
+            tell($"Getting what Windfall needs to talk to {what.Program}…");
             try { await _fetchNode(new Telling(share => tell($"Getting what Windfall needs to talk to {what.Program}, {share:P0}…")), ct); }
             catch (Exception ex) when (ex is IOException or HttpRequestException or InvalidDataException or UnauthorizedAccessException) { throw new AssistantProblem($"Something Windfall needs could not be fetched. {ex.Message}", inner: ex); }
         }
         tell($"Getting {what.Program} ready…");
-        await GetAdapterAsync(what, adapter, ct);
+        if (!await GetAdapterAsync(what, adapter, ct)) throw new AssistantProblem($"What Windfall needs to talk to {what.Program} could not be fetched. Check the internet connection.");
     }
 
     /// <summary>
-    /// Fetched when there is time for it, or the first request would have to wait for it. Should it not come, that is told when something is asked. The copy of the
+    /// Fetched when there is time for it, or the first request would have to wait for it. The copy of the
     /// assistant that an adapter brings along is a quarter of a gigabyte, and is left out when the user's own is used. That is said here and not where the adapter is
     /// started: whatever the assistant itself runs would be told the same, such as an installation in one of the user's own projects.
     /// </summary>
-    private async Task GetAdapterAsync(Connectable what, string adapter, CancellationToken ct)
-    {
-        if (_find("npx") is { } npx)
-            await _run(npx, ["-y", .. AssistantCatalog.IsUsedByAdapter(what.Id, _find(what.Command)) ? ["--omit=optional"] : Array.Empty<string>(), $"--package={adapter}", "-c", "node --version"], ct);
-    }
+    /// <returns>Whether it is here now.</returns>
+    private async Task<bool> GetAdapterAsync(Connectable what, string adapter, CancellationToken ct) =>
+        _find("npx") is { } npx
+        && (await _run(npx, ["-y", .. AssistantCatalog.IsUsedByAdapter(what.Id, _find(what.Command)) ? ["--omit=optional"] : Array.Empty<string>(), $"--package={adapter}", "-c", "node --version"], ct)).Code == 0;
 
     /// <summary>Whether somebody is signed in to it, or null when it does not tell.</summary>
     public async Task<bool?> IsSignedInAsync(Connectable what, CancellationToken ct) =>
@@ -81,9 +82,11 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
     public Task SignInAsync(Connectable what, CancellationToken ct) => _find(what.Command) is { } program ? _show(program, what.SignIn, ct) : Task.CompletedTask;
 
     /// <summary>Somebody can have an assistant that lacks nothing but Node. That is no reason to ask them for anything.</summary>
-    public async Task CompleteAsync(CancellationToken ct)
+    /// <param name="chosen">The one they have chosen, or null when it can be any.</param>
+    public async Task CompleteAsync(string? chosen, CancellationToken ct)
     {
-        if (_find("npx") is not null || All.FirstOrDefault(c => AssistantCatalog.Adapter(c.Id) is not null && _find(c.Command) is not null) is not { } waiting) return;
+        if (_find("npx") is not null
+            || All.FirstOrDefault(c => (string.IsNullOrEmpty(chosen) || c.Id == chosen) && AssistantCatalog.Adapter(c.Id) is not null && _find(c.Command) is not null) is not { } waiting) return;
         try
         {
             await _fetchNode(new Telling(_ => { }), ct);
@@ -92,8 +95,9 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
         catch (Exception ex) when (ex is IOException or HttpRequestException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException) { /* Tried again the next time, or when it is connected. */ }
     }
 
+    // Programs for a console draw over what they have written, and write it in colours.
     private static string LastLine(string said) =>
-        said.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault(l => l.Any(char.IsLetter)) is { } line ? line.EndsWith('.') ? line : line + "." : "";
+        Regex.Replace(said, @"\x1B\[[0-9;?]*[ -/]*[@-~]", "").Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault(l => l.Any(char.IsLetter)) is { } line ? line.EndsWith('.') ? line : line + "." : "";
 
     // Told at once. Progress<T> tells later, which can be after something else has been told.
     private sealed class Telling(Action<double> tell) : IProgress<double>
@@ -103,7 +107,13 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
 
     private static async Task<(int Code, string Said)> RunAsync(string file, IReadOnlyList<string> arguments, CancellationToken ct)
     {
-        var start = new ProcessStartInfo(file) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = System.Text.Encoding.UTF8 };
+        // Not wherever Windfall was started from: npm reads the settings of the project it is in.
+        Directory.CreateDirectory(WindfallPaths.WorkDir);
+        var start = new ProcessStartInfo(file)
+        {
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = WindfallPaths.WorkDir,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = System.Text.Encoding.UTF8
+        };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         AssistantCatalog.LetFindItsOwn(start);
         try

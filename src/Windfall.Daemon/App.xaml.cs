@@ -240,7 +240,7 @@ public partial class App : Application, ISettingsHost
         GoOnWithJob();
         _updates = new Updates(() => _config.KeepUpToDate);
         if (_updates.IsInstalled) _ = Task.Run(Program.Apps.FollowAsync);
-        if (!_voiceWaits) _ = Task.Run(() => _connector.CompleteAsync(CancellationToken.None));
+        if (!_voiceWaits && string.IsNullOrWhiteSpace(_config.AssistantCommand)) _ = Task.Run(() => AssistantCatalog.Choose(_config.Assistant, null) is null ? _connector.CompleteAsync(_config.Assistant, CancellationToken.None) : Task.CompletedTask);
         // The first time takes longer than the others, and somebody will be waiting then.
         _ = Task.Run(() => Glass.IsOn ? Glass.Source(new Int32Rect(0, 0, 48, 48)) : null);
 
@@ -401,6 +401,8 @@ public partial class App : Application, ISettingsHost
 
     private void Say(Face face, string text = "", (string Label, Action Do)? help = null) => Dispatcher.BeginInvoke(() => _capsule.Say(face, text, help: help));
 
+    private (string Label, Action Do) Connecting => ("Connect", () => { OpenSettings(); _settings?.OfferAssistants(); });
+
     private async void SignIn(Connectable what)
     {
         try { await _connector.SignInAsync(what, _halt.Token); }
@@ -473,7 +475,10 @@ public partial class App : Application, ISettingsHost
 
     private void Introduce()
     {
-        Dispatcher.BeginInvoke(() => _capsule.Say(Face.Notice, _config.EnableWakeWord ? $"Say “{_config.WakePhrase}”, or press {TalkKeysText}" : $"Press {TalkKeysText} and say what you want done", TimeSpan.FromSeconds(12)));
+        var how = _config.EnableWakeWord ? $"Say “{_config.WakePhrase}”, or press {TalkKeysText}" : $"Press {TalkKeysText} and say what you want done";
+        // Nobody should have to ask for something first to learn that it takes one.
+        var lacksOne = AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is null;
+        Dispatcher.BeginInvoke(() => _capsule.Say(Face.Notice, lacksOne ? $"{how}. For more than everyday things, connect the AI you already have." : how, TimeSpan.FromSeconds(lacksOne ? 25 : 12), help: lacksOne ? Connecting : null));
         Change(c => c with { Introduced = true }, nameof(WindfallConfig.Introduced));
     }
 
@@ -942,7 +947,7 @@ public partial class App : Application, ISettingsHost
             Say(Face.Trouble, ex.Message, ex switch
             {
                 { ChosenIsGone: true } => ("Open settings", OpenSettings),
-                { NothingInstalled: true } => ("Connect", () => { OpenSettings(); _settings?.OfferAssistants(); }),
+                { NothingInstalled: true } => Connecting,
                 { SignInTo: { SignIn: { } program } who } => ("Sign in", () => { if (Connector.All.FirstOrDefault(c => c.Id == who.Id) is { } known) SignIn(known); else Open(program, WindfallPaths.WorkDir); }),
                 _ => null
             });
@@ -1083,32 +1088,55 @@ public partial class App : Application, ISettingsHost
 
     Task<string?> ISettingsHost.HearOnceAsync(CancellationToken ct) => Task.Run(() => _voice.HearOnceAsync(ct), CancellationToken.None);
 
-    IReadOnlyList<Assistant> ISettingsHost.Assistants => AssistantCatalog.Installed();
+    IReadOnlyList<Assistant> ISettingsHost.Assistants => [.. AssistantCatalog.Installed().Where(a => !_halfway.Contains(a.Id))];
 
-    // On the thread of the windows only. The settings can be closed and opened again while it goes on.
-    private Connectable? _connecting;
+    // These are used on the thread of the windows only. The settings can be closed and opened again while it goes on.
+    private string? _connecting;
+    // Fetched, and nobody has signed in to them: they are still to be connected.
+    private readonly HashSet<string> _halfway = [];
 
-    async Task<string?> ISettingsHost.ConnectAsync(Connectable what, Action<string> tell)
+    string? ISettingsHost.Connecting => _connecting;
+
+    async void ISettingsHost.Connect(Connectable what)
     {
-        if (_connecting is { } other) return $"{other.Program} is still being connected.";
-        _connecting = what;
+        if (_connecting is not null) return;
+        _connecting = $"Connecting {what.Program}…";
+        _settings?.TellConnecting();
+        var wrong = await ConnectAsync(what, (text, isForUser) => Dispatcher.BeginInvoke(() =>
+        {
+            if (_connecting is null) return;
+            _connecting = text;
+            _settings?.TellConnecting();
+            if (isForUser && _settings is null) Say(Face.Notice, text);
+        }));
+        _connecting = null;
+        if (wrong is null) Say(Face.Done, $"Connected to {what.Name}");
+        else if (_settings is null) Say(Face.Trouble, wrong);
+        _settings?.TellConnected(wrong);
+    }
+
+    /// <param name="tell">What is going on, and whether it is for the user to do something.</param>
+    /// <returns>What went wrong, or null.</returns>
+    private async Task<string?> ConnectAsync(Connectable what, Action<string, bool> tell)
+    {
         var before = _config;
         var isConnected = false;
         try
         {
             using var enough = CancellationTokenSource.CreateLinkedTokenSource(_halt.Token);
             enough.CancelAfter(TimeSpan.FromMinutes(30));
-            await Task.Run(() => _connector.GetAsync(what, tell, enough.Token));
+            await Task.Run(() => _connector.GetAsync(what, text => tell(text, false), enough.Token));
             Change(c => c with { Assistant = what.Id, AssistantModel = null }, nameof(WindfallConfig.Assistant), nameof(WindfallConfig.AssistantModel));
             for (var tries = 0; ; tries++)
             {
                 if (await IsSignedInAsync()) break;
                 if (tries == 1) throw new AssistantProblem($"Nobody has signed in to {what.Program} yet. Choose it again to do so.");
-                tell(what.SignIn.Length > 0 ? $"Sign in to {what.Program} in the window that has opened." : $"Sign in to {what.Program} in the window that has opened, and close it.");
+                _halfway.Add(what.Id);
+                tell(what.SignIn.Length > 0 ? $"Sign in to {what.Program} in the window that has opened." : $"Sign in to {what.Program} in the window that has opened, and close it.", true);
                 await Task.Run(() => _connector.SignInAsync(what, enough.Token));
             }
             isConnected = true;
-            Say(Face.Done, $"Connected to {what.Name}");
+            _halfway.Remove(what.Id);
             return null;
 
             async Task<bool> IsSignedInAsync()
@@ -1122,7 +1150,6 @@ public partial class App : Application, ISettingsHost
         catch (OperationCanceledException) { return $"{what.Program} was not connected."; }
         finally
         {
-            _connecting = null;
             // The one that worked goes on working. Another may have been chosen meanwhile.
             if (!isConnected && _config.Assistant == what.Id && before.Assistant != what.Id)
                 Change(c => c with { Assistant = before.Assistant, AssistantModel = before.AssistantModel }, nameof(WindfallConfig.Assistant), nameof(WindfallConfig.AssistantModel));

@@ -48,8 +48,9 @@ public sealed class ConnectorTests : IDisposable
         Assert.StartsWith("winget install --id Anthropic.ClaudeCode --exact --source winget --silent", _ran[0]);
         Assert.StartsWith("npx -y --package=@agentclientprotocol/claude-agent-acp@", _ran[1]);
         Assert.StartsWith("Getting Claude Code from Anthropic", _told[0]);
-        Assert.Contains("50", _told[1]);
-        Assert.Equal("Getting Claude Code ready…", _told[2]);
+        Assert.StartsWith("Getting what Windfall needs", _told[1]);
+        Assert.Contains("50", _told[2]);
+        Assert.Equal("Getting Claude Code ready…", _told[3]);
     }
 
     [Fact]
@@ -76,8 +77,11 @@ public sealed class ConnectorTests : IDisposable
         _here.Add("winget");
         var failed = await Assert.ThrowsAsync<AssistantProblem>(() => Here(_ => (1, "  - \r\nNo package found matching input criteria.\r\n")).GetAsync(Known("codex"), _told.Add, default));
         Assert.Equal("Windows could not fetch Codex. No package found matching input criteria.", failed.Message);
+        // As it is written to a console.
+        failed = await Assert.ThrowsAsync<AssistantProblem>(() => Here(_ => (1, "  10 %\r  \u001b[31mThe server cannot be reached\u001b[0m\r\n")).GetAsync(Known("codex"), _told.Add, default));
+        Assert.Equal("Windows could not fetch Codex. The server cannot be reached.", failed.Message);
         // Its number says that something went wrong, and still it is there.
-        await Here(line => { _here.Add("codex"); return (-1978335189, "No available upgrade found."); }).GetAsync(Known("codex"), _told.Add, default);
+        await Here(line => { if (!line.StartsWith("winget")) return (0, ""); _here.Add("codex"); return (-1978335189, "No available upgrade found."); }).GetAsync(Known("codex"), _told.Add, default);
     }
 
     [Fact]
@@ -86,7 +90,15 @@ public sealed class ConnectorTests : IDisposable
         _here.Add("codex");
         var ex = await Assert.ThrowsAsync<AssistantProblem>(() => Here(node: () => throw new IOException("The connection has gone quiet.")).GetAsync(Known("codex"), _told.Add, default));
         Assert.EndsWith("The connection has gone quiet.", ex.Message);
-        await Here(node: () => throw new IOException()).CompleteAsync(default);
+        await Here(node: () => throw new IOException()).CompleteAsync(null, default);
+    }
+
+    [Fact]
+    public async Task WhenTheAdapterDoesNotCome_ThatIsToldAtOnce()
+    {
+        _here.UnionWith(["codex", "npx"]);
+        var ex = await Assert.ThrowsAsync<AssistantProblem>(() => Here(_ => (1, "npm error network")).GetAsync(Known("codex"), _told.Add, default));
+        Assert.EndsWith("Check the internet connection.", ex.Message);
     }
 
     [Fact]
@@ -103,15 +115,17 @@ public sealed class ConnectorTests : IDisposable
     }
 
     [Theory]
-    [InlineData("claude", true)]
-    [InlineData("claude,npx", false)]
-    [InlineData("agy", false)]
-    [InlineData("", false)]
-    public async Task SomebodyWhoLacksNothingButNode_GetsItWithoutBeingAsked(string here, bool isFetched)
+    [InlineData("claude", null, true)]
+    [InlineData("claude", "claude", true)]
+    [InlineData("claude", "goose", false)]
+    [InlineData("claude,npx", null, false)]
+    [InlineData("agy", null, false)]
+    [InlineData("", null, false)]
+    public async Task SomebodyWhoLacksNothingButNode_GetsItWithoutBeingAsked(string here, string? chosen, bool isFetched)
     {
         _here.UnionWith(here.Split(',', StringSplitOptions.RemoveEmptyEntries));
         var fetched = false;
-        await Here(node: () => fetched = true).CompleteAsync(default);
+        await Here(node: () => fetched = true).CompleteAsync(chosen, default);
         Assert.Equal(isFetched, fetched);
         // And what is fetched with it, for somebody will be waiting later.
         Assert.Equal(isFetched, _ran.Any(r => r.Contains("claude-agent-acp")));
@@ -169,6 +183,27 @@ public sealed class ConnectorTests : IDisposable
     {
         public void Report(double value) => all.Add(value);
     }
+
+    [Fact]
+    public void AnOldNode_IsPassedBy()
+    {
+        string old = Directory.CreateDirectory(Path.Combine(_folder, "old")).FullName, own = Directory.CreateDirectory(Path.Combine(_folder, "own")).FullName;
+        File.WriteAllText(Path.Combine(old, "npx.cmd"), "");
+        File.WriteAllText(Path.Combine(own, "npx.cmd"), "");
+        // One that says no version is taken for what it is.
+        File.WriteAllText(Path.Combine(own, "node.exe"), "");
+        Assert.Equal(Path.Combine(old, "npx.cmd"), AssistantCatalog.Find("npx", [old, own]));
+        // A program of Windows' own with version 10 stands for Node 10.
+        File.Copy(Path.Combine(Environment.SystemDirectory, "notepad.exe"), Path.Combine(old, "node.exe"));
+        Assert.Equal(Path.Combine(own, "npx.cmd"), AssistantCatalog.Find("npx", [old, own]));
+        Assert.Null(AssistantCatalog.Find("npx", [old]));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\a\AppData\Local\Programs\Microsoft VS Code\bin\copilot-shim", true)]
+    [InlineData(@"C:\Users\a\AppData\Roaming\Code\User\globalStorage\github.copilot-chat\copilotCli\", true)]
+    [InlineData(@"C:\Users\a\AppData\Local\Microsoft\WinGet\Links", false)]
+    public void AProgramThatOnlyHasTheName_IsNotTheAssistant(string folder, bool isOnlyByName) => Assert.Equal(isOnlyByName, AssistantCatalog.IsOnlyByName(folder));
 
     [Fact]
     public void AScriptOfNodes_FindsTheNodeBesideIt()

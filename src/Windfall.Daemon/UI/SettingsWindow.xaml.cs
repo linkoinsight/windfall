@@ -33,10 +33,11 @@ public interface ISettingsHost
     /// <summary>The assistants on this computer.</summary>
     IReadOnlyList<Assistant> Assistants { get; }
 
-    /// <summary>Gets an assistant that is not here yet, has the user sign in to it, and uses it from then on.</summary>
-    /// <param name="tell">What is going on.</param>
-    /// <returns>What went wrong, or null.</returns>
-    Task<string?> ConnectAsync(Connectable what, Action<string> tell);
+    /// <summary>Gets an assistant that is not here yet, has the user sign in to it, and uses it from then on. The window is told how it goes, and can be closed meanwhile.</summary>
+    void Connect(Connectable what);
+
+    /// <summary>What is going on while one is being connected. Null when none is.</summary>
+    string? Connecting { get; }
 
     /// <summary>The models of the assistant in use. Takes a few seconds, for it has to be started to tell.</summary>
     Task<IReadOnlyList<AssistantModel>> ModelsAsync();
@@ -108,6 +109,7 @@ public partial class SettingsWindow : Window
         SafetyNote.Text = Safeties[Safety.SelectedIndex].Why;
 
         var any = ShowAssistants();
+        TellConnecting();
 
         Aloud.IsChecked = config.EnableLocalTts;
         Stays.IsChecked = config.KeepLeafOnScreen;
@@ -116,7 +118,7 @@ public partial class SettingsWindow : Window
         BrowserRow.Visibility = host.CanWorkBeside ? Visibility.Visible : Visibility.Collapsed;
         ShowSignIns();
         _ready = true;
-        if (any) Loaded += (_, _) => FetchModels();
+        if (any && host.Connecting is null) Loaded += (_, _) => FetchModels();
 
         Closed += (_, _) =>
         {
@@ -155,17 +157,23 @@ public partial class SettingsWindow : Window
     }
 
     /// <summary>For somebody who has just asked for something that takes one.</summary>
-    public void OfferAssistants() => Who.IsDropDownOpen = true;
+    public void OfferAssistants() => Dispatcher.BeginInvoke(() => Who.IsDropDownOpen = Who.IsEnabled, System.Windows.Threading.DispatcherPriority.ContextIdle);
 
-    private async void Connect(Connectable what)
+    /// <summary>While one is being connected there is nothing to choose.</summary>
+    public void TellConnecting()
     {
+        if (_host.Connecting is not { } text) return;
         ++_fetch;
         Who.IsEnabled = false;
         // It holds the models of the one before.
         ModelRow.Visibility = Visibility.Collapsed;
-        var wrong = await _host.ConnectAsync(what, text => Dispatcher.BeginInvoke(() => { if (!Who.IsEnabled) WhoNote.Text = text; }));
+        WhoNote.Text = text;
+    }
+
+    /// <param name="wrong">Why it was not, or null.</param>
+    public void TellConnected(string? wrong)
+    {
         Who.IsEnabled = true;
-        if (!IsLoaded) return;
         var any = ShowAssistants();
         if (wrong is not null) WhoNote.Text = wrong;
         else if (any) FetchModels();
@@ -293,7 +301,7 @@ public partial class SettingsWindow : Window
     private void OnWho(object sender, SelectionChangedEventArgs e)
     {
         if (!_ready || Who.SelectedIndex < 0) return;
-        if (_assistants[Who.SelectedIndex].ToConnect is { } what) { Connect(what); return; }
+        if (_assistants[Who.SelectedIndex].ToConnect is { } what) { _host.Connect(what); return; }
         if (_assistants[Who.SelectedIndex].Id is null) return;
         // One assistant's models are not another's.
         _host.Change(c => c with { Assistant = _assistants[Who.SelectedIndex].Id, AssistantModel = null }, nameof(WindfallConfig.Assistant), nameof(WindfallConfig.AssistantModel));
