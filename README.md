@@ -3,26 +3,35 @@
 [![CI](https://github.com/linkoinsight/windfall/actions/workflows/ci.yml/badge.svg)](https://github.com/linkoinsight/windfall/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-38bdf8.svg)](./LICENSE)
 
-**The free, open source alternative to Skydive on Windows. Use your computer by talking to it, with the AI subscription you already have.** Say *"Hey Windfall"* and then what you want, in any of 25 European languages. Windfall opens, clicks, types and answers on the screen, and asks before it sends, pays or deletes.
+**A free, open source alternative to Skydive for Windows 11. Use your computer by talking to it, with the AI subscription you already have.** Say *"Hey Windfall"* and then what you want, in any of 25 European languages. Windfall opens, clicks, types and answers on the screen, and asks before it sends, pays or deletes.
 
-- **Connect the plan you already pay for.** Claude (through Claude Code), Google (Antigravity), ChatGPT (Codex), GitHub Copilot, Cursor and others. Install the assistant, sign in to it once, and Windfall finds it: no API key, no second subscription, and nothing to pay for Windfall. Goose and OpenCode can use a model on your own computer. See [Assistants](#assistants) for which ones have been tried.
-- **Free for anyone, anywhere.** Skydive takes ChatGPT Pro or a Premium seat in ChatGPT Business (Plus has an hour a week until 2 January 2027), and [ChatGPT Pro does not include it](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows) in the EU/EEA, the UK or Switzerland (read on 25 December 2026). Windfall costs nothing and works there too. It has nothing to do with OpenAI.
+- **It runs on the AI you already have.** Your own Claude Code, Codex (ChatGPT), Antigravity (Google), GitHub Copilot, Cursor or another. You sign in to it yourself, as always; Windfall finds it and starts it, and there is no second subscription. Claude Code and Antigravity have been tried with real requests, the others not yet. [How to connect it](#install).
+- **Windfall itself costs nothing, wherever you are.** Skydive takes ChatGPT Pro or a Premium seat in ChatGPT Business, apart from a trial until 2 January 2027, and [ChatGPT Pro does not include it](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows) in the EU/EEA, the UK or Switzerland (read on 25 December 2026).
 - **Your voice stays on the computer.** Speech is recognised there, without a cloud service and without an account.
-- **Everyday things need no assistant.** Without one, too, you can use Windfall: opening programs, closing tabs, scrolling, volume, copying and undoing are done on the computer itself, in all the languages.
+- **Everyday things need no AI at all.** Opening programs, closing tabs, scrolling, volume, copying and undoing are done on the computer itself, in all the languages.
 - **Easy on your plan.** Listening and everyday things use nothing of it, small tasks little, and a big job leaves the last fifth to you.
 - **Your mouse stays yours.** Windfall presses buttons through Windows itself and shows where with a pointer of its own. Touch the mouse or the keyboard and it stops.
 - **It takes on big jobs.** *"Make a presentation about our company"*, or a film, a report or a little program: with Claude Code it is done in the background, from research to finished file, while you go on with your day.
 - **It can work beside you.** Say *"in the background"*, and Windfall goes to the web pages in a browser of its own while you go on with what you are doing.
 - **Out of the way.** One small capsule at the top of the screen while something is going on, and nothing at all when nothing is.
 
-Windows 11, open source, MIT.
+Windows 11, open source, MIT. Not made, endorsed or sponsored by OpenAI, Anthropic, Google or GitHub.
 
 ## Install
 
-1. Download **[Windfall-Setup.exe](https://github.com/linkoinsight/windfall/releases/latest/download/Windfall-Setup.exe)** and open it. Nothing else is needed, and it does not ask for an administrator.
+1. Download **[Windfall-Setup.exe](https://github.com/linkoinsight/windfall/releases/latest/download/Windfall-Setup.exe)** and open it. It does not ask for an administrator, and everyday things work at once.
 2. The file is not signed yet, so Windows may say that it protected your PC. Choose **More info**, then **Run anyway**.
 3. Say *"Hey Windfall"*. The first time, it fetches the speech model: about 140 MB for English, 510 MB for English and Swedish, or 670 MB for English and 24 other European languages. It goes by the languages, keyboard and country you have in Windows, and you can change it in the settings.
-4. Connect your AI subscription, for everything that takes thought. With Claude, for example: install [Claude Code](https://claude.com/claude-code) and [Node.js](https://nodejs.org), and sign in to Claude Code once. Windfall finds it by itself. *AI assistant* in the settings shows which one is in use, and with Claude Code how much of your plan is used.
+4. For everything that takes thought, connect the AI you already have. Open *Terminal* in Windows, paste the line for yours and press Enter. Then open *Terminal* once more, type its name and sign in. That is done once, and Windfall finds it by itself.
+
+   | You have | Paste | Then, in a new Terminal, type |
+   | :--- | :--- | :--- |
+   | Claude (a paid plan) | `winget install Anthropic.ClaudeCode OpenJS.NodeJS.LTS` | `claude` |
+   | ChatGPT | `winget install OpenAI.Codex OpenJS.NodeJS.LTS` | `codex` |
+   | A Google account | `winget install Google.AntigravityCLI` | `agy` |
+   | GitHub Copilot | `winget install GitHub.Copilot` | `copilot` |
+
+   *AI assistant* in the settings shows which one is in use. A model on your own computer works too: see [Assistants](#assistants).
 
 Windfall starts with Windows and keeps itself up to date: once a day it looks here on GitHub for a newer version, which takes over the next time it starts. Both can be switched off in the settings. Remove it like any other program, under *Installed apps* in Windows.
 
