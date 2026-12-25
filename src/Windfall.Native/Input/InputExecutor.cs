@@ -262,7 +262,7 @@ public sealed partial class InputExecutor
                 }
 
                 var program = effectiveMode != SafetyMode.DryRun && step.Program is { Length: > 0 } its ? its : null;
-                var stepPatienceMs = isRoutine ? request.PatienceMs : StepControlWaitMs(step, effectiveMode);
+                var stepPatienceMs = isRoutine && effectiveMode != SafetyMode.DryRun ? request.PatienceMs : StepControlWaitMs(step, effectiveMode);
                 // While waiting in a window that is still being built, match the name exactly
                 // so a near match that paints first ("Save as…") is never pressed instead of "Save".
                 var matchExactly = isRoutine || stepPatienceMs > 0;
@@ -295,7 +295,7 @@ public sealed partial class InputExecutor
                 if (Halted() is { } byNow) return byNow;
                 if (ShutOut(step) is { } behindIt) return behindIt;
                 // Nothing before it was done, so what it is about may not be there yet. A routine says itself what it does.
-                if (target.Refusal is not null && effectiveMode == SafetyMode.DryRun && (i > 0 || isRoutine))
+                if (effectiveMode == SafetyMode.DryRun && (i > 0 || isRoutine) && target is { Refusal: not null, Status: "element_not_found" or "element_gone" or "window_unknown" or "wrong_window" or "ambiguous" })
                 {
                     outcomes.Add(new ActionStepOutcome(i, step.Kind, false, true, false, ActionBatchResult.OnlyTold, "What is there by then is not known."));
                     continue;

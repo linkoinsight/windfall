@@ -107,7 +107,12 @@ public sealed class HowControlsAreSetTests
             Assert.True(after.IsOnlyTold, after.Summary);
             Assert.All(after.Outcomes, o => Assert.False(o.Executed));
             Assert.Equal((2, AssistantPrompt.OnlyTells), (after.Outcomes.Count, after.Summary));
-            Assert.True((await executor.ExecuteBatchAsync(new ActionBatchRequest([step], PatienceMs: 50), SafetyMode.DryRun, new WindfallConfig())).IsOnlyTold);
+            var routine = await executor.ExecuteBatchAsync(new ActionBatchRequest([step, step], PatienceMs: MacroStore.PatienceMs), SafetyMode.DryRun, new WindfallConfig());
+            Assert.True(routine.IsOnlyTold);
+            Assert.True(routine.ElapsedMs < MacroStore.PatienceMs, $"{routine.ElapsedMs} ms");
+            // What is never done, and what cannot be done, is told as that.
+            var wrong = await executor.ExecuteBatchAsync(new ActionBatchRequest([opens, new ActionStep(ActionKind.ClickSemantic)]), SafetyMode.DryRun, new WindfallConfig());
+            Assert.Equal((false, "invalid_args"), (wrong.Succeeded, wrong.Outcomes[^1].Status));
             // Asked to look first by the assistant itself, which may well go on afterwards.
             var looked = await executor.ExecuteBatchAsync(new ActionBatchRequest([opens], DryRunOverride: true), SafetyMode.TieredLive, new WindfallConfig());
             Assert.True(looked.IsOnlyTold);

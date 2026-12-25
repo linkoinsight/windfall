@@ -85,6 +85,7 @@ public partial class App
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, $"job_{action}", _safetyMode.ToString(), "", "", Given("title") ?? Given("text") ?? _jobs.Latest?.Title ?? "", problem is null, problem ?? ""));
             if (action != "tell") { _screen.Release(); _askedInVain.Clear(); _executor.NewRequest(forWork: true); }
             if (problem is null) _lastDone = (_jobs.Latest!.Title, true);
+            _saidNo |= problem == OnlyLooks;
             _ = Dispatcher.BeginInvoke(RefreshTray);
         }
         return problem is not null ? new IpcResponse(req.Id, false, null, problem)

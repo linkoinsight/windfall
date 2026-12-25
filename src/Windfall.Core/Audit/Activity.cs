@@ -45,9 +45,8 @@ public sealed partial record Activity(DateTimeOffset At, ActivityKind Kind, stri
                 return new Activity(at, ActivityKind.Done, entry.Summary, More: "Saved as a routine");
             case "routine_updated":
                 return new Activity(at, ActivityKind.Done, entry.Summary, More: "Updated routine");
-            // To answer a question is all that was asked.
-            case "assistant_answered" when onlyTold && detail?.EndsWith(", acted", StringComparison.Ordinal) == true:
-                return new Activity(at, ActivityKind.Declined, entry.Summary, More: $"{detail.Split(',')[0]} told what it would do. {NothingDone}");
+            case "assistant_answered" when detail?.EndsWith(OnlyTold, StringComparison.Ordinal) == true:
+                return new Activity(at, ActivityKind.Declined, entry.Summary, More: $"{detail!.Split(',')[0]} told what it would do. {NothingDone}");
             case "assistant_answered":
                 return new Activity(at, ActivityKind.Done, entry.Summary, More: detail is null ? null : $"{detail.Split(',')[0]} took care of it");
             case "assistant_stopped":
@@ -76,6 +75,9 @@ public sealed partial record Activity(DateTimeOffset At, ActivityKind Kind, stri
     }
 
     private const string NothingDone = "Nothing was done";
+
+    /// <summary>How the entry of an answer ends when something was to be done, and Windfall is set to just tell.</summary>
+    public const string OnlyTold = ", only told";
 
     /// <summary>With the quotation marks of the rest of the window, and no full stop after a single sentence.</summary>
     private static string Plain(string text)

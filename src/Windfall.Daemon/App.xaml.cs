@@ -907,7 +907,7 @@ public partial class App : Application, ISettingsHost
         {
             var (name, reply) = await _assistant.AskAsync(Make);
             timing.Complete("answered", true, assistant: name);
-            Log("assistant_answered", true, $"{name}, {thought}{(reply.Acted ? ", acted" : "")}");
+            Log("assistant_answered", true, $"{name}, {thought}{(_saidNo && _safetyMode == SafetyMode.DryRun ? Windfall.Core.Audit.Activity.OnlyTold : reply.Acted ? ", acted" : "")}");
             Remember(said, reply.Text.Length > 0 ? reply.Text : _lastDone?.What ?? "");
             // Something else has been asked since, and that is what the screen is for now.
             if (Interlocked.CompareExchange(ref _work, null, work) != work) return;
@@ -997,7 +997,11 @@ public partial class App : Application, ISettingsHost
             return yes;
         }
 
-        if (_safetyMode == SafetyMode.DryRun) return Log(false, "does nothing in this mode");
+        if (_safetyMode == SafetyMode.DryRun)
+        {
+            _saidNo |= !forJob;
+            return Log(false, "does nothing in this mode");
+        }
         if (step.Kind == "think") return true;
         // Looking things up changes nothing. An address the assistant has thought of itself can tell somebody something, so that is asked about unless the user has chosen
         // to be asked only about what is serious. What its own judge would not let through is always asked about.
@@ -1134,6 +1138,7 @@ public partial class App : Application, ISettingsHost
             else if (_assistant.IsBusy)
             {
                 // Pages that were only looked at are no news. What was found there is told by the assistant.
+                _saidNo |= !forJob && result?.Text == AssistantPrompt.OnlyTells;
                 if (!forJob && result is { Changed: true }) _lastDone = (result.Succeeded ? what : "That could not be done on the page", result.Succeeded);
                 if (_visualState == AgentVisualState.Acting) _visualState = AgentVisualState.Thinking;
             }

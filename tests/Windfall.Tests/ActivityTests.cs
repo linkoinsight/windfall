@@ -33,8 +33,9 @@ public sealed class ActivityTests
     [InlineData("voice_tier1_fastpath", "öppna Spotify -> Open Spotify", true, "23ms: x", ActivityKind.Declined, "Would open Spotify", "Nothing was done")]
     [InlineData("voice_tier1_fastpath", "open it -> Open it", false, "23ms: Nothing is called that.", ActivityKind.Failed, "Open it", "Nothing is called that")]
     [InlineData("routine_run", "morning", true, "9ms: x", ActivityKind.Declined, "morning", "Your routine. Nothing was done")]
-    [InlineData("assistant_answered", "book a table", true, "2100ms: Claude Code, Quick, acted", ActivityKind.Declined, "book a table", "Claude Code told what it would do. Nothing was done")]
+    [InlineData("assistant_answered", "book a table", true, "2100ms: Claude Code, Quick" + Activity.OnlyTold, ActivityKind.Declined, "book a table", "Claude Code told what it would do. Nothing was done")]
     [InlineData("assistant_answered", "what is 2 + 2", true, "900ms: Claude Code, Quick", ActivityKind.Done, "what is 2 + 2", "Claude Code took care of it")]
+    [InlineData("assistant_answered", "show me where to press", true, "900ms: Claude Code, Quick, acted", ActivityKind.Done, "show me where to press", "Claude Code took care of it")]
     public void WhatWasOnlyTold_IsNotToldAsDone(string kind, string summary, bool well, string detail, ActivityKind becomes, string what, string more)
     {
         var told = Tell(kind, summary, well, detail, mode: SafetyMode.DryRun)!;
