@@ -76,7 +76,7 @@ Anything that takes thought goes to an assistant you already have. Windfall uses
 | Claude Code | Claude Code (`claude`), signed in |
 | Gemini CLI, Goose, OpenCode, Qwen Code, Kimi, Cline, Mistral Vibe | Their command line, set up |
 
-Codex and Claude Code are spoken to through small open source adapters that run on Node.js. When you have no Node.js, Windfall fetches it from nodejs.org into its own folder (41 MB).
+Codex and Claude Code are spoken to through small open source adapters that run on Node.js. Windfall fetches them into its own folder (about 80 MB for Claude Code and 500 MB for Codex, which brings a copy of its program along), and Node.js as well when you have none (41 MB). They go away with Windfall when you remove it.
 
 Antigravity and Claude Code have been tried with real requests. The others follow the same protocol but have not been tried yet; please [tell us](https://github.com/linkoinsight/windfall/issues) how they do.
 
