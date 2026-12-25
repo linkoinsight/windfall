@@ -305,8 +305,10 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         {
             if (connection.Closed.IsCompleted) throw new IOException("It has closed.");
             if (turn.IsTold) return turn.LetGo();
+            // Looked at once, and before what it has said: when its turn is over, all of that has come.
+            var isInTurn = _running.Values.Any(r => r.IsTurn);
             // Told to rest while it waited for something: that goes on meanwhile.
-            if (turn.Rests && !_running.Values.Any(r => r.IsTurn)) return turn.LetGo();
+            if (turn.Rests && !isInTurn) return turn.LetGo();
             if (_running.IsEmpty)
             {
                 // It takes a moment to notice that something has ended, and longer on a computer that has just put a film together.
@@ -318,7 +320,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             }
             quietSince = Awake.Ms;
             // Only it knows whether it waits for that or has left it behind, such as a server it tried a page with.
-            if (!turn.IsAskedWhy && !_running.Values.Any(r => r.IsTurn))
+            if (!turn.IsAskedWhy && !isInTurn)
             {
                 // Sometimes it says so without being asked.
                 if (turn.IsWaiting)
@@ -333,7 +335,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 return AssistantPrompt.WorkStillRunning(_running.Values.Select(r => r.Name));
             }
             if (turn.SilentFor < _silence) continue;
-            if (_running.Values.Any(r => r.IsTurn)) return turn.LetGo();
+            if (isInTurn) return turn.LetGo();
             // A command can take hours without a word. The longest time a job may take ends one that never does.
             turn.IsAskedWhy = false;
         }

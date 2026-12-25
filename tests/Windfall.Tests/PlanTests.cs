@@ -228,7 +228,8 @@ public sealed partial class AssistantTests
         await Until(() => desk.Latest!.Latest.StartsWith("Resting until"));
         Assert.Equal("Ready.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(20))).Answer);
         Assert.True(DateTimeOffset.Now >= anew);
-        Assert.Equal(2, _started.Single().Sent("session/prompt").Length);
+        // It was asked nothing in between, such as whether the command is still needed.
+        Assert.Collection(_started.Single().Sent("session/prompt"), p => Assert.Contains("Make a film", TextOf(p)), p => Assert.Contains("you rested", TextOf(p)));
     }
 
     [Fact]
