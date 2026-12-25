@@ -212,6 +212,48 @@ public sealed class TrustOnRealWindowTests : IDisposable
         Assert.Equal(2, _questions.Count);
     }
 
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    public async Task WhatTheProgramAsksAfterAYes_IsOnlyAnsweredByIt_WhenItWasNotThereBefore(bool stoodThere, int questions)
+    {
+        _answer = true;
+        void ShowQuestion() => _window.Run(w => { w.Asks.Text = "Vill du ta bort 3 filer?"; w.Question.Visibility = Visibility.Visible; });
+        _window.Run(w => w.Send.Content = "Ta bort");
+        if (stoodThere) ShowQuestion();
+        Assert.Contains(stoodThere ? "Vill du ta bort 3 filer?" : "Fritext", LiveElementReader.AllWordsIn(new nint(_window.Handle)) + "Fritext");
+
+        Assert.True((await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: Find(Look(), "Ta bort").Id))).Succeeded);
+        Assert.Single(_questions);
+        if (!stoodThere) ShowQuestion();
+        var answered = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: Find(Look(), "OK").Id));
+        Assert.True(answered.Succeeded, answered.Summary);
+        Assert.Equal(["Ta bort", "OK"], _window.PressedSoFar());
+        Assert.Equal(questions, _questions.Count);
+    }
+
+    [Fact]
+    public async Task YesToAll_IsOfferedTheSecondTime_AndThenNobodyIsAsked()
+    {
+        var offered = new List<bool>();
+        _executor.ConfirmationHandler = (_, decision, question, _) =>
+        {
+            if (Environment.IsPrivilegedProcess && decision.Reason.Contains("runs as administrator")) return Task.FromResult(true);
+            offered.Add(question.All is not null);
+            question.All?.Do();
+            return Task.FromResult(true);
+        };
+        _window.Run(w => w.Send.Content = "Ta bort");
+        for (var i = 0; i < 4; i++) Assert.True((await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: Find(Look(), "Ta bort").Id))).Succeeded);
+        Assert.Equal([false, true], offered);
+        Assert.Equal(4, _window.PressedSoFar().Length);
+
+        // What is asked for next is something else.
+        _executor.NewRequest();
+        Assert.True((await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: Find(Look(), "Ta bort").Id))).Succeeded);
+        Assert.Equal([false, true, false], offered);
+    }
+
     [Fact]
     public async Task AYes_DoesNotCoverAButtonThatChangedWhileTheQuestionWasOpen()
     {
@@ -463,6 +505,7 @@ public sealed class TrustOnRealWindowTests : IDisposable
         public Button Cancel = null!, Save = null!, Send = null!, Dead = null!;
         public CheckBox Remember = null!;
         public GroupBox Question = null!;
+        public TextBlock Asks = null!;
         public TextBox Free = null!;
         public PasswordBox Secret = null!;
         private readonly List<string> _pressed = [];
@@ -496,7 +539,8 @@ public sealed class TrustOnRealWindowTests : IDisposable
                 row.Children.Add(new TextBlock { Text = "Visa inte det här igen" });
                 row.Children.Add(Make("OK"));
                 var question = new StackPanel();
-                question.Children.Add(new TextBlock { Text = "Alla filer raderas." });
+                Asks = new TextBlock { Text = "Alla filer raderas." };
+                question.Children.Add(Asks);
                 question.Children.Add(new GroupBox { Content = row });
                 Question = new GroupBox { Content = question, Visibility = Visibility.Collapsed };
 

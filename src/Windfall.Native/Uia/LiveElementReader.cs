@@ -340,11 +340,13 @@ public static class LiveElementReader
     /// <summary>All that is written in the window, also further down. Null when it takes too long to say, or is more than anybody reads.</summary>
     public static string? AllWordsIn(nint window) => Bounded(() =>
     {
+        // Asked for before only the names are: with nothing but those it could not be searched.
+        var top = AutomationElement.FromHandle(window);
         var names = new CacheRequest { AutomationElementMode = AutomationElementMode.None };
         names.Add(AutomationElement.NameProperty);
         using var _ = names.Activate();
         var all = new System.Text.StringBuilder();
-        foreach (AutomationElement text in AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)))
+        foreach (AutomationElement text in top.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)))
         {
             all.Append(text.Cached.Name).Append(". ");
             if (all.Length > 200_000) return null;
