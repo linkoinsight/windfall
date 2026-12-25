@@ -160,7 +160,17 @@ public partial class App
         Dispatcher.BeginInvoke(() => { if (_capsule.Face is Face.Rest or Face.Listening) _capsule.Say(Face.Notice, PlainWords.Short(PlainWords.Reading(job.Latest), 160)); });
     }
 
+    // How many ended jobs the user has not been told about yet.
+    private int _untold;
+
     private async Task TellEndAsync(Job job)
+    {
+        Interlocked.Increment(ref _untold);
+        try { await TellAsync(job); }
+        finally { Interlocked.Decrement(ref _untold); }
+    }
+
+    private async Task TellAsync(Job job)
     {
         _screen.Release();
         _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "job_ended", _safetyMode.ToString(), "", "", job.Title, job.State == JobState.Done, $"{(job.Ended - job.Begun)?.TotalMinutes:F0} min"));

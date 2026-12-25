@@ -145,6 +145,7 @@ public partial class SettingsWindow : Window
     {
         if (_host.NewVersion is not { } newer) return;
         NewVersion.Text = $"Windfall {newer} is here";
+        NewerNote.Text = _host.Config.KeepUpToDate ? "It takes a few seconds, and is done by itself while you are away." : "It takes a few seconds.";
         Newer.Visibility = Visibility.Visible;
     }
 

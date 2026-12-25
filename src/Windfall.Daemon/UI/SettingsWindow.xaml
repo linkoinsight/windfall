@@ -50,7 +50,7 @@
                 <Button Style="{StaticResource Side}" Content="Update" AutomationProperties.Name="Update Windfall now" Click="OnUpdate"/>
                 <StackPanel Style="{StaticResource Text}">
                     <TextBlock x:Name="NewVersion"/>
-                    <TextBlock Style="{StaticResource Why}" Text="It takes a few seconds, and is done by itself while you are away."/>
+                    <TextBlock x:Name="NewerNote" Style="{StaticResource Why}"/>
                 </StackPanel>
             </DockPanel>
         </Border>

@@ -434,7 +434,7 @@ public partial class App : Application, ISettingsHost
         _waitsSince ??= DateTime.UtcNow;
         if (_cannotTakeOver) return;
         if (IsDoingNothing && IsLeftAlone) { if (_updates!.TakeOver(Program.Quietly, Program.InsteadOf + WindfallPaths.Version)) Shutdown(0); }
-        else if (!isFirst && _waitsSince != DateTime.MaxValue && IsDoingNothing && DateTime.UtcNow - _waitsSince > TimeSpan.FromHours(24))
+        else if (!isFirst && _waitsSince != DateTime.MaxValue && IsDoingNothing && IsSomeoneHere && DateTime.UtcNow - _waitsSince > TimeSpan.FromHours(24))
         {
             _waitsSince = DateTime.MaxValue;
             _capsule.Say(Face.Notice, $"Windfall {_updates!.Waiting} is here. It takes a few seconds.", help: ("Update", Update));
@@ -448,11 +448,11 @@ public partial class App : Application, ISettingsHost
     }
 
     /// <summary>Whether nothing of the user's would be lost or forgotten if Windfall were started again. A microphone that has been switched off would be on.</summary>
-    private bool IsDoingNothing => _capsule.Face == Face.Rest && _visualState == AgentVisualState.Idle && !_voice.IsSessionActive && !_assistant.IsBusy && !_jobs.IsWorking && _connecting is null
+    private bool IsDoingNothing => _capsule.Face == Face.Rest && _visualState == AgentVisualState.Idle && !_voice.IsSessionActive && !_assistant.IsBusy && !_jobs.IsWorking && Volatile.Read(ref _untold) == 0 && _connecting is null
         && !_inputGuard.IsEmergencyStopped && !(_config.EnableWakeWord && _switchedOff) && new Window?[] { _settings, _activity, _appsWindow, _routinesWindow }.All(w => w is null);
 
     /// <summary>Whether nobody has touched the computer or talked to Windfall for a while, and no other app has hold of its tools.</summary>
-    private bool IsLeftAlone => Math.Min(Environment.TickCount64 - _lastUsed, NativeMethods.SinceLastInput().TotalMilliseconds) > TimeSpan.FromMinutes(10).TotalMilliseconds
+    private bool IsLeftAlone => Math.Min(Environment.TickCount64 - _lastUsed, _inputGuard.Untouched.TotalMilliseconds) > TimeSpan.FromMinutes(10).TotalMilliseconds
         && Process.GetProcessesByName(Path.GetFileNameWithoutExtension(AssistantDesk.ToolsFile(AppContext.BaseDirectory))).Length == 0;
 
     private void Open(string what, string? folder = null)
