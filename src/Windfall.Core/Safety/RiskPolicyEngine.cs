@@ -7,6 +7,7 @@ namespace Windfall.Core.Safety;
 /// <summary>What the decision needs to know beyond the step itself: where the keyboard is, what a drop lands on, and what a dialog is asking.</summary>
 /// <param name="FocusUnknown">It was looked for and the program did not say. Not the same as nobody having looked.</param>
 /// <param name="NearbyUnknown">The question next to a plain "OK" could not be read in time.</param>
+/// <param name="Around">What stands around a button that takes something away. It is not judged, only remembered: a program that asks "Are you sure?" afterwards asks about the same thing.</param>
 /// <param name="IsEnterKnown">It is known what Enter does in the field, such as searching, so what the page is called says nothing more about it.</param>
 public sealed record ActionContext(
     UiElementNode? Focused = null,
@@ -18,7 +19,8 @@ public sealed record ActionContext(
     RunBoxText? RunBox = null,
     IReadOnlyList<string>? SelectedNames = null,
     int SelectedCount = 0,
-    AlsoThere? AlsoThere = null);
+    AlsoThere? AlsoThere = null,
+    string? Around = null);
 
 /// <summary>Another control at the place that is pressed, with the question that stands next to it.</summary>
 public sealed record AlsoThere(UiElementNode Node, string? NearbyText = null, bool NearbyUnknown = false);
@@ -80,8 +82,39 @@ public sealed partial class RiskPolicyEngine
     // The message box in a code editor belongs to an assistant as well. Its terminal is recognised separately.
     private static readonly HashSet<string> EditorProcesses = new(StringComparer.OrdinalIgnoreCase) { "code", "code - insiders", "vscodium" };
 
-    // What is taken away in a document comes back with Ctrl+Z. The title tells the document from a box such as "Save as", where Delete takes away a file.
+    // What is taken away in a document comes back with Ctrl+Z, and in the program's own boxes, such as "Find and Replace", there is only what one has written. "Save as" is one of
+    // Windows' own, and there Delete takes away a file.
     private static bool IsDocument(WindowInfo? window) => window is not null && DocumentProcesses.Contains(window.ProcessName) && DocumentTitle().IsMatch(window.Title);
+
+    // Where files, templates or names are kept there is nothing to take back either.
+    private static bool IsWrittenInBox(WindowInfo? window, UiElementNode? focused) => window is { IsDialog: false, Title.Length: > 0 } && DocumentProcesses.Contains(window.ProcessName) && !Keeps().IsMatch(window.Title) &&
+        focused is null or { ControlType: "Window" or "Pane" or "Group" or "Custom" or "Button" or "CheckBox" or "RadioButton" };
+
+    [GeneratedRegex(@"open|save|template|organi|manage|gallery|building|recover|version|librar|macro|office|öppna|spara|mall|hanter|ordna|galleri|makro|öffnen|speicher|vorlage|verwalt|ouvrir|enregistrer|modèle|gérer|abrir|guardar|salvar|plantilla|modelo|administra|gerenci|apri|salva|modello|gesti|openen|opslaan|sjabloon|beheer", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Keeps();
+
+    // In these one writes, and "Format" is about how it looks.
+    private static bool IsWrittenIn(WindowInfo? window) => window is not null &&
+        (DocumentProcesses.Contains(window.ProcessName) || EditorProcesses.Contains(window.ProcessName) || MailProcesses.Contains(window.ProcessName) || WritingProcesses.Contains(window.ProcessName));
+
+    private static readonly HashSet<string> WritingProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "notepad", "wordpad", "onenote", "onenotem", "mspub", "visio", "notepad++", "sublime_text", "cursor", "windsurf", "devenv", "obsidian", "typora", "wps", "et", "wpp", "scribus", "gimp", "photoshop", "indesign",
+        "illustrator", "acrobat", "acrord32", "foxitpdfeditor"
+    };
+
+    /// <summary>
+    /// "OK" in a box where one sets something in a document, such as "Paragraph". Some programs are too slow to say what is written in theirs, but what is set there comes back with
+    /// Ctrl+Z. A question has the program's own name over it, or a question mark, and what is about safety or taking away says so.
+    /// </summary>
+    private static bool IsSettingInDocument(WindowInfo? window, string label) => window is { Title: { Length: > 0 } title } && DocumentProcesses.Contains(window.ProcessName) && !window.IsDialog &&
+        (Okays.Value.Contains(label.Trim(' ', '.')) || label.Equals("apply", StringComparison.OrdinalIgnoreCase)) && !title.TrimEnd().EndsWith('?') && !MoreThanLooks().IsMatch(title) &&
+        RiskLexicon.WithoutLooks(RiskLexicon.Normalize(title)) is var about && RiskLexicon.MatchLabel(about, anywhereWhenLong: true) is null && !DestructiveControlRegex.IsMatch(about);
+
+    private static readonly Lazy<HashSet<string>> Okays = new(() => new(QuestionWords.Languages.Select(l => QuestionWords.For(l).Yes.Ok), StringComparer.OrdinalIgnoreCase));
+
+    [GeneratedRegex("office|microsoft|word|excel|powerpoint|paint|ma[ck]ro|securi|sécuri|seguri|sicurez|säkerhet|sicherheit|sikkerhed|sikkerhet|beveilig|trust|certifi|exten|password|lösenord|kennwort|warning|varning|error|confirm|bekräfta|mail|merge|kopplad|koppla dok|serie|print|skriv ut|udskriv|drucken|imprim|stamp|afdruk|share|dela|teilen|partag|compart|condivid|delen|send|post|online|connect|anslut", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex MoreThanLooks();
 
     // Beside the document, such as the queries of a workbook or recent files, there is nothing to take back. Microsoft's programs have such lists and say when the cursor is in one.
     private static bool IsBeside(UiElementNode? focused, string process) => focused is null
@@ -107,7 +140,7 @@ public sealed partial class RiskPolicyEngine
         "pagamento", "cassa", "afrekenen", "płatność", "maksu", "order", "purchase", "buy", "köp", "köpet", "beställning", "bestilling", "bestellung", "commande", "pedido", "ordine",
         "bestelling", "zamówienie", "tilaus", "card number", "name on card", "cardholder", "kortnummer", "korthållare", "namn på kortet", .. RiskyWords.Of("checkout")]);
 
-    private static readonly Regex RecycleBin = RiskLexicon.Words(["recycle bin", "trash", "papperskorgen", "papirkurven?", "papierkorb", "corbeille", "papelera", "cestino", "prullenbak", "roskakori", "kosz", "lixeira", .. RiskyWords.Of("bin")]);
+    internal static readonly Regex RecycleBin = RiskLexicon.Words(["recycle bin", "trash", "papperskorgen", "papirkurven?", "papierkorb", "corbeille", "papelera", "cestino", "prullenbak", "roskakori", "kosz", "lixeira", .. RiskyWords.Of("bin")]);
 
     // "example.com", "example.com:8080/page" or "localhost:3000", with nothing that could be a path or another kind of address.
     private static readonly Regex WebHost = new(
@@ -148,6 +181,31 @@ public sealed partial class RiskPolicyEngine
     // Windows takes a folder with an identity in its name for something else than a folder.
     private static bool IsFolder(string path) => !path.Contains('{') && Directory.Exists(path) && !IsOnNetworkDrive(path);
 
+    /// <summary>
+    /// What Explorer finds when it is asked to search in a folder on this computer: "search-ms:query=ext:.mp4&crumb=location:C:\Users". It shows a list and nothing more. One in a
+    /// place that is not named, or on another computer, is something else.
+    /// </summary>
+    public static bool IsSearchHere(string? address)
+    {
+        const string search = "search-ms:";
+        if (address?.Trim().Trim('"') is not { } asked || !asked.StartsWith(search, StringComparison.OrdinalIgnoreCase)) return false;
+        // What stands for a sign can stand for the sign that stands for another.
+        var plain = asked[search.Length..];
+        for (var i = 0; i < 4 && Uri.UnescapeDataString(plain) is var next; i++) { if (next == plain) break; plain = next; }
+        if (plain.Contains('%') || plain.Contains('"') || plain.Any(char.IsControl) || OtherComputer().IsMatch(plain) || plain.Contains("subquery", StringComparison.OrdinalIgnoreCase)) return false;
+        var places = SearchedPlace().Matches(plain);
+        return places.Count > 0 && places.Count == Location().Count(plain) && places.All(p => !IsOnNetworkDrive(p.Groups[1].Value));
+    }
+
+    [GeneratedRegex(@"location:\s*([a-z]:)(?=[\\/&]|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SearchedPlace();
+
+    [GeneratedRegex(@"[\\/]\s*[\\/]")]
+    private static partial Regex OtherComputer();
+
+    [GeneratedRegex("location", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Location();
+
     // A letter can stand for a folder on another computer.
     private static bool IsOnNetworkDrive(string file) => new DriveInfo(file[..1]).DriveType == DriveType.Network;
 
@@ -162,6 +220,13 @@ public sealed partial class RiskPolicyEngine
 
     private static bool TakesClick(RiskTier tier, string reason) =>
         tier >= RiskTier.Destructive || (tier == RiskTier.Elevated && !WordIsEnough.Contains(reason) && !reason.Contains(AnswersAbout, StringComparison.Ordinal));
+
+    /// <summary>Whether it is asked about because something is taken away, and not for money, a command or anything else.</summary>
+    public static bool IsAboutLosing(RiskDecision decision) => decision is { Tier: RiskTier.Destructive, HardBlocked: false, Command: null } &&
+        (decision.Reason == RiskLexicon.Consequence("delete") || decision.Reason.StartsWith(DeleteRemoves, StringComparison.Ordinal) || decision.Reason == DangerousKeyCombos["shift+delete"] ||
+         (decision.Reason.IndexOf(AnswersAbout, StringComparison.Ordinal) is >= 0 and var at && !RiskLexicon.MayCostMoney(decision.Reason[(at + AnswersAbout.Length)..].TrimEnd('.', '”'))));
+
+    private const string DeleteRemoves = "Delete removes what";
 
     public RiskDecision Evaluate(
         ActionStep step,
@@ -304,6 +369,7 @@ public sealed partial class RiskPolicyEngine
         if (line.Length == 0) return (RiskTier.Elevated, "The command could not be read. " + unsure);
         if (CommandText.FindRisk(line) is { } risk) return (RiskTier.Destructive, risk);
         if (InnerPages.IsWindowsSettings(line) || (WindowsFolder().IsMatch(line) && !HasNamesakeAtHome("explorer"))) return (RiskTier.Benign, "Shows a page in Settings or a folder.");
+        if (IsSearchHere(line) || (ControlPanel().IsMatch(line) && !HasNamesakeAtHome("control"))) return (RiskTier.Benign, "Shows a search or a page in the Control Panel.");
 
         var full = Environment.ExpandEnvironmentVariables(line).Trim();
         var opener = Opener().Match(full) is { Success: true } named ? named : null;
@@ -313,6 +379,10 @@ public sealed partial class RiskPolicyEngine
             return (RiskTier.Benign, "Shows a folder or a text.");
         return PlainWebAddress().IsMatch(full) || IsInstalledProgram(full) ? (RiskTier.Benign, $"Opens {full}.") : (RiskTier.Elevated, unsure);
     }
+
+    // The pages that Windows itself has a name for. Anything else after "control" is a file that is loaded.
+    [GeneratedRegex(@"^control(?:\.exe)?(?:\s+(?:/name\s+Microsoft\.[a-z]+|admintools|color|date/time|desktop|folders|fonts|international|keyboard|mouse|netconnections|printers|schedtasks|userpasswords))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ControlPanel();
 
     // Explorer shows a folder it is given, and Notepad the text of any file. Neither runs anything.
     [GeneratedRegex(@"^(?:explorer|notepad)(?:\.exe)?\s+(?=""?[a-z]:[\\/])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -477,12 +547,12 @@ public sealed partial class RiskPolicyEngine
         // Anything else has to be clicked before it can be typed in, and a click is judged as one.
         if (step.Kind != ActionKind.KeyCombo && !(typing && (targetElement is null || IsTextField(targetElement))))
         {
-            var risk = ClassifyLabel(targetElement?.ControlType ?? step.ControlType ?? string.Empty, label, autoId, targetElement?.Capabilities ?? UiaCapabilities.None, context);
+            var risk = ClassifyLabel(targetElement?.ControlType ?? step.ControlType ?? string.Empty, label, autoId, targetElement?.Capabilities ?? UiaCapabilities.None, context, targetWindow);
             if (risk is not null)
                 return risk.Value;
             // What the picture shows at a place counts as well. "Drawing area" is no name for the button that is drawn there.
             if (step.X is not null && targetElement is not null && !string.IsNullOrWhiteSpace(step.TargetName) && RiskLexicon.Normalize(step.TargetName) != RiskLexicon.Normalize(label) &&
-                ClassifyLabel(string.Empty, step.TargetName, string.Empty, UiaCapabilities.None, context) is { } seen)
+                ClassifyLabel(string.Empty, step.TargetName, string.Empty, UiaCapabilities.None, context, targetWindow) is { } seen)
                 return seen;
         }
 
@@ -497,13 +567,18 @@ public sealed partial class RiskPolicyEngine
         return (RiskTier.Benign, "Standard UI interaction.");
     }
 
-    private static (RiskTier Tier, string Reason)? ClassifyLabel(string controlType, string label, string autoId, UiaCapabilities can, ActionContext context)
+    private static (RiskTier Tier, string Reason)? ClassifyLabel(string controlType, string label, string autoId, UiaCapabilities can, ActionContext context, WindowInfo? window)
     {
         // "Run ▸" in a menu bar only opens its menu; the items in it are judged when one of them is chosen.
         if (controlType.Equals("MenuItem", StringComparison.OrdinalIgnoreCase) && can.HasFlag(UiaCapabilities.ExpandCollapse))
             return null;
 
         var safeLabel = RiskLexicon.Normalize(label);
+        if (IsWrittenIn(window))
+        {
+            (safeLabel, autoId) = (RiskLexicon.WithoutLooks(safeLabel), RiskLexicon.WithoutLooks(autoId));
+            if (context.NearbyText is { } near) context = context with { NearbyText = RiskLexicon.WithoutLooks(near) };
+        }
         var combined = $"{RiskLexicon.WithoutHarmless(safeLabel)} {autoId}".Trim();
         if (combined.Length == 0)
             return null;
@@ -529,7 +604,7 @@ public sealed partial class RiskPolicyEngine
         if (RiskLexicon.IsPlainYes(safeLabel))
         {
             if (context.NearbyUnknown)
-                return (RiskTier.Elevated, $"The question that “{label}” answers could not be read.");
+                return IsSettingInDocument(window, safeLabel) ? null : (RiskTier.Elevated, $"The question that “{label}” answers could not be read.");
             var asked = RiskLexicon.MatchDialogText(context.NearbyText);
             // "Continue to approve": what is approved is that somebody gets in.
             if (asked is not { Tier: RiskTier.Destructive } && RiskLexicon.AsksForAccess(context.NearbyText))
@@ -589,7 +664,7 @@ public sealed partial class RiskPolicyEngine
 
         switch (norm)
         {
-            case "delete" when !inTextField && !(IsDocument(window) && !IsBeside(focused, process)):
+            case "delete" when !inTextField && !((IsDocument(window) || IsWrittenInBox(window, focused)) && !IsBeside(focused, process)):
             case "ctrl+d" when process.Equals("explorer", StringComparison.OrdinalIgnoreCase) && !inTextField:
                 var selected = FormatSelectedForDelete(focused, context.SelectedNames, context.SelectedCount);
                 return (RiskTier.Destructive, selected is null
@@ -605,7 +680,7 @@ public sealed partial class RiskPolicyEngine
             case var _ when (PressesEnter(norm) || PressesSpace(norm)) && focused is not null && !inTextField && !IsWebPage(focused):
             {
                 // Enter and Space press the button that has the keyboard.
-                var pressed = ClassifyLabel(focused.ControlType, focused.Name, focused.AutomationId ?? string.Empty, focused.Capabilities, context);
+                var pressed = ClassifyLabel(focused.ControlType, focused.Name, focused.AutomationId ?? string.Empty, focused.Capabilities, context, window);
                 if (pressed is not null)
                     return pressed;
                 break;
@@ -649,8 +724,12 @@ public sealed partial class RiskPolicyEngine
 
     private static (RiskTier Tier, string Reason) ClassifyLaunch(string app, string? called = null)
     {
-        if (IsOwnFolder(app))
+        // What it stands for is judged, and not that it is written in Windows' own way.
+        if (app.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) && LocalFile(app) is { } real) app = real;
+        if (IsOwnFolder(app) || (LocalFile(app) is { } place && IsFolder(place)))
             return (RiskTier.Benign, "Shows one of the user's own folders.");
+        if (IsSearchHere(app))
+            return (RiskTier.Benign, "Shows what is found in a folder.");
         if (InnerPages.IsWindowsSettings(app))
             return (RiskTier.Benign, "Shows a page in Settings.");
 
@@ -699,6 +778,8 @@ public sealed partial class RiskPolicyEngine
             return (RiskTier.Benign, "Shows a page in Settings.");
         if (IsOwnFolder(url))
             return (RiskTier.Benign, "Shows one of the user's own folders.");
+        if (IsSearchHere(url))
+            return (RiskTier.Benign, "Shows what is found in a folder.");
         if (InnerPages.BrowserOf(url) is not null)
             return InnerPages.IsBrowserPage(url) ? (RiskTier.Benign, "Shows one of the browser's own pages.") : (RiskTier.Elevated, "This is a page for those who make the browser. It can do more than show something.");
 
@@ -718,10 +799,11 @@ public sealed partial class RiskPolicyEngine
         return (RiskTier.Benign, $"Navigating browser to '{url}'.");
     }
 
-    /// <summary>The path in "C:\…" or "file:///C:/…", or null when it is something else or on another computer.</summary>
+    /// <summary>The path in "C:\…", "file:///C:/…" or "shell:Downloads\…", or null when it is something else or on another computer.</summary>
     public static string? LocalFile(string address)
     {
         var file = address.Trim(' ', '"');
+        if (file.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)) file = Assistants.UserFolders.InShell(file) ?? "";
         if (file.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) file = Uri.TryCreate(file, UriKind.Absolute, out var uri) && !uri.IsUnc && uri.IsFile ? uri.LocalPath : "";
         return file.Length > 3 && char.IsAsciiLetter(file[0]) && file[1] == ':' && file[2] is '\\' or '/' && !IsOnAnotherComputer(file) ? file : null;
     }

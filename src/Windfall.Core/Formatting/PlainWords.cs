@@ -13,7 +13,11 @@ namespace Windfall.Core.Formatting;
 /// <param name="Page">The page in the background that it is about, with a mark around what will be pressed.</param>
 /// <param name="Cancel">What the safe button says, in the language the user spoke.</param>
 /// <param name="CancelIn">Format string for the countdown when the question is about to close itself.</param>
-public sealed record Question(string Text, string Why, string Yes, bool IsSerious, string? Code = null, WebView? Page = null, string Cancel = "Cancel", string? CancelIn = null);
+public sealed record Question(string Text, string Why, string Yes, bool IsSerious, string? Code = null, WebView? Page = null, string Cancel = "Cancel", string? CancelIn = null)
+{
+    /// <summary>A second way to say yes, that goes for the rest of the same thing too: what the button says, and what it does before the yes is given.</summary>
+    public (string Label, Action Do)? All { get; init; }
+}
 
 /// <summary>Says what a step is the way a person would, for the question on the screen.</summary>
 public static partial class PlainWords

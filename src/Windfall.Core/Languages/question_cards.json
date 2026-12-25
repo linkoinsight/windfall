@@ -19,7 +19,8 @@
       "move": "Move it",
       "let": "Let it",
       "openSignIn": "Open",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Yes to all"
     },
     "ask": {
       "runCommand": "Run this command?",
@@ -127,7 +128,8 @@
       "move": "Flytta",
       "let": "Tillåt",
       "openSignIn": "Öppna",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Ja till alla"
     },
     "ask": {
       "runCommand": "Köra det här kommandot?",
@@ -235,7 +237,8 @@
       "move": "Flytt",
       "let": "Tillat",
       "openSignIn": "Åpne",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Ja til alle"
     },
     "ask": {
       "runCommand": "Kjøre denne kommandoen?",
@@ -343,7 +346,8 @@
       "move": "Flyt",
       "let": "Tillad",
       "openSignIn": "Åbn",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Ja til alle"
     },
     "ask": {
       "runCommand": "Køre denne kommando?",
@@ -451,7 +455,8 @@
       "move": "Siirrä",
       "let": "Salli",
       "openSignIn": "Avaa",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Kyllä kaikkiin"
     },
     "ask": {
       "runCommand": "Suoritetaanko tämä komento?",
@@ -559,7 +564,8 @@
       "move": "Verschieben",
       "let": "Erlauben",
       "openSignIn": "Öffnen",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Ja, alle"
     },
     "ask": {
       "runCommand": "Diesen Befehl ausführen?",
@@ -667,7 +673,8 @@
       "move": "Verplaatsen",
       "let": "Toestaan",
       "openSignIn": "Openen",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Ja op alles"
     },
     "ask": {
       "runCommand": "Deze opdracht uitvoeren?",
@@ -775,7 +782,8 @@
       "move": "Déplacer",
       "let": "Autoriser",
       "openSignIn": "Ouvrir",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Oui pour tout"
     },
     "ask": {
       "runCommand": "Exécuter cette commande ?",
@@ -883,7 +891,8 @@
       "move": "Mover",
       "let": "Permitir",
       "openSignIn": "Abrir",
-      "ok": "Aceptar"
+      "ok": "Aceptar",
+      "all": "Sí a todo"
     },
     "ask": {
       "runCommand": "¿Ejecutar este comando?",
@@ -991,7 +1000,8 @@
       "move": "Mover",
       "let": "Permitir",
       "openSignIn": "Abrir",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Sim para todos"
     },
     "ask": {
       "runCommand": "Executar este comando?",
@@ -1099,7 +1109,8 @@
       "move": "Sposta",
       "let": "Consenti",
       "openSignIn": "Apri",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Sì a tutti"
     },
     "ask": {
       "runCommand": "Eseguire questo comando?",
@@ -1207,7 +1218,8 @@
       "move": "Mută",
       "let": "Permite",
       "openSignIn": "Deschide",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Da pentru toate"
     },
     "ask": {
       "runCommand": "Rulezi această comandă?",
@@ -1315,7 +1327,8 @@
       "move": "Przenieś",
       "let": "Pozwól",
       "openSignIn": "Otwórz",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Tak dla wszystkich"
     },
     "ask": {
       "runCommand": "Uruchomić to polecenie?",
@@ -1423,7 +1436,8 @@
       "move": "Přesunout",
       "let": "Povolit",
       "openSignIn": "Otevřít",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Ano pro všechny"
     },
     "ask": {
       "runCommand": "Spustit tento příkaz?",
@@ -1531,7 +1545,8 @@
       "move": "Presunúť",
       "let": "Povoliť",
       "openSignIn": "Otvoriť",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Áno pre všetky"
     },
     "ask": {
       "runCommand": "Spustiť tento príkaz?",
@@ -1639,7 +1654,8 @@
       "move": "Áthelyezés",
       "let": "Engedélyezés",
       "openSignIn": "Megnyitás",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Igen, mindre"
     },
     "ask": {
       "runCommand": "Futtassuk ezt a parancsot?",
@@ -1747,7 +1763,8 @@
       "move": "Premjesti",
       "let": "Dopusti",
       "openSignIn": "Otvori",
-      "ok": "U redu"
+      "ok": "U redu",
+      "all": "Da za sve"
     },
     "ask": {
       "runCommand": "Pokrenuti ovu naredbu?",
@@ -1855,7 +1872,8 @@
       "move": "Premakni",
       "let": "Dovoli",
       "openSignIn": "Odpri",
-      "ok": "V redu"
+      "ok": "V redu",
+      "all": "Da za vse"
     },
     "ask": {
       "runCommand": "Zagnati ta ukaz?",
@@ -1963,7 +1981,8 @@
       "move": "Премести",
       "let": "Позволи",
       "openSignIn": "Отвори",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Да за всички"
     },
     "ask": {
       "runCommand": "Да се изпълни ли тази команда?",
@@ -2071,7 +2090,8 @@
       "move": "Μετακίνηση",
       "let": "Επιτρέπεται",
       "openSignIn": "Άνοιγμα",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Ναι σε όλα"
     },
     "ask": {
       "runCommand": "Εκτέλεση αυτής της εντολής;",
@@ -2179,7 +2199,8 @@
       "move": "Teisalda",
       "let": "Luba",
       "openSignIn": "Ava",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Jah kõigile"
     },
     "ask": {
       "runCommand": "Kas käivitada see käsk?",
@@ -2287,7 +2308,8 @@
       "move": "Pārvietot",
       "let": "Atļaut",
       "openSignIn": "Atvērt",
-      "ok": "Labi"
+      "ok": "Labi",
+      "all": "Jā visiem"
     },
     "ask": {
       "runCommand": "Palaist šo komandu?",
@@ -2395,7 +2417,8 @@
       "move": "Perkelti",
       "let": "Leisti",
       "openSignIn": "Atidaryti",
-      "ok": "Gerai"
+      "ok": "Gerai",
+      "all": "Taip visiems"
     },
     "ask": {
       "runCommand": "Paleisti šią komandą?",
@@ -2503,7 +2526,8 @@
       "move": "Переместить",
       "let": "Разрешить",
       "openSignIn": "Открыть",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Да для всех"
     },
     "ask": {
       "runCommand": "Запустить эту команду?",
@@ -2611,7 +2635,8 @@
       "move": "Перемістити",
       "let": "Дозволити",
       "openSignIn": "Відкрити",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Так для всіх"
     },
     "ask": {
       "runCommand": "Запустити цю команду?",
@@ -2719,7 +2744,8 @@
       "move": "Mexxi",
       "let": "Ħalli",
       "openSignIn": "Iftaħ",
-      "ok": "OK"
+      "ok": "OK",
+      "all": "Iva għal kollox"
     },
     "ask": {
       "runCommand": "Tħaddem dan il-kmand?",

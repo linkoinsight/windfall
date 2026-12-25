@@ -62,7 +62,7 @@ public static class WindowEnumerator
                 IsForeground: hWnd == fg,
                 IsMinimized: NativeMethods.IsIconic(hWnd),
                 IsElevated: elevated,
-                IsPrivacyExcluded: excluded) { IsNotAnswering = IsStuck(hWnd) }.ToDiscreet());
+                IsPrivacyExcluded: excluded) { IsNotAnswering = IsStuck(hWnd), IsDialog = Uia.Islands.IsDialog(hWnd) }.ToDiscreet());
 
             return true;
         }, nint.Zero);
@@ -104,7 +104,7 @@ public static class WindowEnumerator
             IsForeground: hWnd == NativeMethods.GetForegroundWindow(),
             IsMinimized: NativeMethods.IsIconic(hWnd),
             IsElevated: elevated,
-            IsPrivacyExcluded: excluded) { IsNotAnswering = IsStuck(hWnd) }.ToDiscreet();
+            IsPrivacyExcluded: excluded) { IsNotAnswering = IsStuck(hWnd), IsDialog = Uia.Islands.IsDialog(hWnd) }.ToDiscreet();
     }
 
     /// <summary>

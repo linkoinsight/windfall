@@ -171,6 +171,31 @@ public sealed partial class CapsuleOnRealWindowTests
     });
 
     [Fact]
+    public Task YesToAll_IsAYes_AndIsOnlyThereWhenItMeansSomething() => OnScreen(async capsule =>
+    {
+        var forAll = 0;
+        var answer = capsule.AskAsync("Press “Delete” in Microsoft Edge?", "Something may be lost for good.", "Delete", serious: true, all: ("Yes to all", () => forAll++));
+        Assert.Equal("Yes to all", Find(capsule, "ForAll").Content);
+        Click(Find(capsule, "ForAll"));
+        Assert.False(answer.IsCompleted);
+        Assert.True(await Until(() => Find(capsule, "ForAll").IsEnabled));
+        Click(Find(capsule, "ForAll"));
+        Assert.True(await answer);
+        Assert.Equal(1, forAll);
+
+        answer = capsule.AskAsync("Press “Delete” in Microsoft Edge?", "Something may be lost for good.", "Delete", serious: true);
+        Assert.False(Find(capsule, "ForAll").IsVisible);
+        Assert.True(await Until(() => Find(capsule, "Second").IsEnabled));
+        Click(Find(capsule, "ForAll"));
+        Assert.False(answer.IsCompleted);
+        Click(Find(capsule, "First"));
+        Assert.False(await answer);
+        Assert.Equal(1, forAll);
+        capsule.Say(Face.Done, "Done");
+        Assert.False(Find(capsule, "ForAll").IsVisible);
+    });
+
+    [Fact]
     public Task WhatTheCapsuleCovers_CanBePressedByWindfallAndAQuestionIsForTheUser() => OnScreen(async capsule =>
     {
         capsule.Say(Face.Working, "Looking for trains");

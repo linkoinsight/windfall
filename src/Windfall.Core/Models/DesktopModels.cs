@@ -58,6 +58,10 @@ public sealed record WindowInfo(
     /// <summary>Its program is stuck just now. Windows shows a picture in its place, and nothing that is pressed or typed gets there.</summary>
     public bool IsNotAnswering { get; init; }
 
+    /// <summary>One of Windows' own boxes, such as the one for opening and saving files. An assistant has no use for knowing it.</summary>
+    [JsonIgnore]
+    public bool IsDialog { get; init; }
+
     /// <summary>What a private window is called. Its own title can hold the name of a page, a bank or an account, and titles go to the assistant and the log.</summary>
     public const string Private = "Private window";
 

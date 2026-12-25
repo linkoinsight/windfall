@@ -45,6 +45,7 @@ public partial class CapsuleWindow : Window
     private string _remark = "", _remarkOn = "";
     private readonly DispatcherTimer _remarked = new();
     private (string Label, Action Do)? _help;
+    private (string Label, Action Do)? _all;
     private string _yes = "";
     private string _cancel = "Cancel";
     private string _cancelIn = "Cancels itself in {0} s";
@@ -247,7 +248,8 @@ public partial class CapsuleWindow : Window
     /// <param name="code">A command, a file or an address, shown exactly as it is.</param>
     /// <param name="about">The page in the background that it is about, which then has to be seen.</param>
     /// <param name="aloud">What the user can say instead of pressing the button, when they can be heard. What is serious always takes a click.</param>
-    public Task<bool> AskAsync(string question, string reason, string yes = "Go ahead", bool serious = false, string? code = null, WebView? about = null, string cancel = "Cancel", string? cancelIn = null, string? aloud = null)
+    /// <param name="all">A button for saying yes to the rest of the same thing too, and what is to be done before that yes is given.</param>
+    public Task<bool> AskAsync(string question, string reason, string yes = "Go ahead", bool serious = false, string? code = null, WebView? about = null, string cancel = "Cancel", string? cancelIn = null, string? aloud = null, (string Label, Action Do)? all = null)
     {
         // Stopped is stopped, and "Resume" stays where it is.
         if (IsStopped?.Invoke() == true) return Task.FromResult(false);
@@ -261,12 +263,13 @@ public partial class CapsuleWindow : Window
         StandBack();
         (_reason, _yes, _cancel, _cancelIn, _serious, _code, _about) = (reason, yes, string.IsNullOrWhiteSpace(cancel) ? "Cancel" : cancel, string.IsNullOrWhiteSpace(cancelIn) ? "Cancels itself in {0} s" : cancelIn, serious, code, about);
         _aloud = serious ? null : aloud;
+        _all = all;
         _open = Tuple.Create(_question.Task, yes);
         _ending = null;
         _askedAt = _opened = DateTime.UtcNow;
         _later.Stop();
         Draw(Face.Question, question, reason);
-        Second.IsEnabled = false;
+        Second.IsEnabled = ForAll.IsEnabled = false;
         // The pause is for reading, so it starts when the question can be seen and not while it is being drawn.
         Dispatcher.BeginInvoke(() => { _askedAt = DateTime.UtcNow; if (_question is null) return; _asking.Start(); OnAsking(); }, DispatcherPriority.ContextIdle);
         return _question.Task;
@@ -398,6 +401,13 @@ public partial class CapsuleWindow : Window
     /// <summary>Closes that question with a no, and leaves alone one that has come after it.</summary>
     public void Deny(Task<bool> question) { if (_question?.Task == question) Reply(false); }
 
+    private void ReplyForAll()
+    {
+        if (_question is null || _all is not { } all) return;
+        all.Do();
+        Reply(true);
+    }
+
     private void Reply(bool yes)
     {
         if (_question is not { } question) return;
@@ -415,12 +425,12 @@ public partial class CapsuleWindow : Window
         if (!yes && face is not (Face.Stopped or Face.Paused)) Answer(unread.Title, unread.Body, unread.AtLeast, unread.Help);
     }
 
-    private enum Part { None, Card, No, Yes }
+    private enum Part { None, Card, No, Yes, All }
 
     // Where the open question is, for the thread that sees the mouse before any other program does. A yes that can not be given yet is not there.
-    private sealed record Places(Task<bool> Question, ScreenRect Card, ScreenRect Yes, ScreenRect No, bool IsOverMenu)
+    private sealed record Places(Task<bool> Question, ScreenRect Card, ScreenRect Yes, ScreenRect All, ScreenRect No, bool IsOverMenu)
     {
-        public Part At(int x, int y) => Yes.Contains(x, y) ? Part.Yes : No.Contains(x, y) ? Part.No : IsOverMenu && Card.Contains(x, y) ? Part.Card : Part.None;
+        public Part At(int x, int y) => Yes.Contains(x, y) ? Part.Yes : All.Contains(x, y) ? Part.All : No.Contains(x, y) ? Part.No : IsOverMenu && Card.Contains(x, y) ? Part.Card : Part.None;
     }
 
     private sealed record Pressed(Task<bool> Question, Part Part);
@@ -446,6 +456,7 @@ public partial class CapsuleWindow : Window
         if (Interlocked.Exchange(ref _pressed, null) is not { } pressed || _question?.Task != pressed.Question) return;
         if (pressed.Part == Part.No && PlaceOf(First).Contains(x, y)) Deny();
         else if (pressed.Part == Part.Yes && Second.IsEnabled && PlaceOf(Second).Contains(x, y)) Reply(true);
+        else if (pressed.Part == Part.All && ForAll.IsEnabled && PlaceOf(ForAll).Contains(x, y)) ReplyForAll();
     });
 
     private static ScreenRect PlaceOf(FrameworkElement part)
@@ -462,7 +473,7 @@ public partial class CapsuleWindow : Window
     /// <returns>True when something did.</returns>
     private bool CameToTheFront()
     {
-        if (!IsCovered(PlaceOf(Second)) && !IsCovered(PlaceOf(First))) return false;
+        if (!IsCovered(PlaceOf(Second)) && !IsCovered(PlaceOf(ForAll)) && !IsCovered(PlaceOf(First))) return false;
         NativeMethods.SetWindowPos(_handle, -1, 0, 0, 0, 0, NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOACTIVATE);
         return true;
 
@@ -476,11 +487,11 @@ public partial class CapsuleWindow : Window
         if (!IsVisible || _leaving || Whole.Opacity < 0.9 || SecureScreen.IsShown || CameToTheFront()) _askedAt = DateTime.UtcNow;
         if (_askedAt - _opened > AnswerWithin) { Deny(); return; }
         var open = DateTime.UtcNow - _askedAt;
-        Second.IsEnabled = open >= ReadFirst;
+        Second.IsEnabled = ForAll.IsEnabled = open >= ReadFirst;
         var left = AnswerWithin - open;
         if (left <= TimeSpan.Zero) { Deny(); return; }
         var card = PlaceOf(Surface);
-        _places = _question is { } asked ? new Places(asked.Task, card, Second.IsEnabled ? PlaceOf(Second) : default, PlaceOf(First), LiveElementReader.HasMenuOver(NativeMethods.GetForegroundWindow(), card)) : null;
+        _places = _question is { } asked ? new Places(asked.Task, card, Second.IsEnabled ? PlaceOf(Second) : default, Second.IsEnabled ? PlaceOf(ForAll) : default, PlaceOf(First), LiveElementReader.HasMenuOver(NativeMethods.GetForegroundWindow(), card)) : null;
         var ending = left.TotalSeconds < 15 ? string.Format(CultureInfo.InvariantCulture, _cancelIn, Math.Ceiling(left.TotalSeconds)) : null;
         if (ending == _ending) return;
         _ending = ending;
@@ -576,6 +587,8 @@ public partial class CapsuleWindow : Window
         AutomationProperties.SetName(Trail, face == Face.Working ? "Stop" : "Close");
 
         (First.Content, Second.Content) = face switch { Face.Question => (_cancel, (object?)_yes), Face.Answer => ("Copy", _help?.Label), Face.Stopped => (null, "Resume"), Face.Trouble or Face.Done => (null, _help?.Label), _ => (null, null) };
+        ForAll.Content = face == Face.Question ? _all?.Label : null;
+        ForAll.Visibility = ForAll.Content is null ? Visibility.Collapsed : Visibility.Visible;
         First.Visibility = First.Content is null ? Visibility.Collapsed : Visibility.Visible;
         Second.Visibility = Second.Content is null ? Visibility.Collapsed : Visibility.Visible;
         Answers.Visibility = First.Content is null && Second.Content is null ? Visibility.Collapsed : Visibility.Visible;
@@ -606,14 +619,17 @@ public partial class CapsuleWindow : Window
         Grid.SetColumnSpan(Answers, beside ? 1 : 3);
         Answers.Margin = beside ? new Thickness(-2, 6, 6, 6) : new Thickness(14, 14, 14, 14);
         First.Margin = new Thickness(Second.Visibility == Visibility.Visible ? 8 : 0, 0, 0, 0);
-        First.Height = Second.Height = beside ? 24 : 32;
-        First.MinWidth = Second.MinWidth = beside ? 0 : 92;
-        First.Tag = Second.Tag = new CornerRadius(beside ? 12 : 8);
+        ForAll.Margin = new Thickness(8, 0, 0, 0);
+        First.Height = Second.Height = ForAll.Height = beside ? 24 : 32;
+        First.MinWidth = Second.MinWidth = ForAll.MinWidth = beside ? 0 : 92;
+        First.Tag = Second.Tag = ForAll.Tag = new CornerRadius(beside ? 12 : 8);
         // The safe answer is the one that stands out. The other says what it does, and has to be chosen on purpose. What takes care of the trouble stands out too, but not what takes back something that went well.
         Paint(First, asks ? "Calm" : "Wash", asks ? "OnCalm" : "Ink", asks ? null : "Trim");
         if (asks) Paint(Second, _serious ? "WrongWash" : "AskWash", _serious ? "Wrong" : "Ask", _serious ? "WrongLine" : "AskLine");
         else if (isCard && face == Face.Trouble) Paint(Second, "Calm", "OnCalm");
         else Paint(Second, "Wash", "Ink", "Trim");
+        // The same colour as the yes beside it, since it is one too.
+        Paint(ForAll, _serious ? "WrongWash" : "AskWash", _serious ? "Wrong" : "Ask", _serious ? "WrongLine" : "AskLine");
     }
 
     private static void Paint(System.Windows.Controls.Button button, string back, string front, string? line = null)
@@ -881,4 +897,6 @@ public partial class CapsuleWindow : Window
         else if ((CanBeHelped(Face) || Face == Face.Answer) && _help is { } help) { Dismiss(); help.Do(); }
         else ResumeClicked?.Invoke();
     }
+
+    private void OnForAll(object sender, RoutedEventArgs e) => ReplyForAll();
 }

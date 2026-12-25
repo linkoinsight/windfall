@@ -593,7 +593,7 @@ public partial class App : Application, ISettingsHost
         }
         if (_macros.MatchVoiceTrigger(evt.Transcript) is { } routine)
         {
-            _macros.NewRequest();
+            NewRequest();
             await RunRoutineAsync(routine, evt.Transcript);
             return;
         }
@@ -602,7 +602,7 @@ public partial class App : Application, ISettingsHost
         if (LocalIntentRouter.TryMatch(evt.Transcript, world.VisibleWindows, world.ActiveUiTree, _memory, _apps.Current) is { } known &&
             (!known.IsGuess || AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is null))
         {
-            _macros.NewRequest();
+            NewRequest();
             using var timing = _timings.BeginTask("fastpath", hasAi: false, initialReading: worldRead);
             var quick = _quick.Value = new CancellationTokenSource();
             ActionBatchResult result;
@@ -639,7 +639,7 @@ public partial class App : Application, ISettingsHost
         // 3. "Start the morning report". A program that is called that comes first.
         if (_macros.MatchStarted(evt.Transcript) is { } started)
         {
-            _macros.NewRequest();
+            NewRequest();
             await RunRoutineAsync(started, evt.Transcript);
             return;
         }
@@ -660,8 +660,14 @@ public partial class App : Application, ISettingsHost
         }
         // It did not reach what was going on, so what was taken back with that is no part of it.
         Heard(evt.Transcript, goesOn: isAnswer);
-        _macros.NewRequest();
+        NewRequest();
         await AskAssistantAsync(evt.Transcript, world, initialReading: worldRead);
+    }
+
+    private void NewRequest()
+    {
+        _macros.NewRequest();
+        _executor.NewRequest();
     }
 
     private DictationTarget? CaptureDictationTarget() =>
@@ -1020,7 +1026,7 @@ public partial class App : Application, ISettingsHost
             if (forJob && !await SomeoneAsync(orLater ? question.Text : null, ct)) return false;
             var answer = await Dispatcher.InvokeAsync(() => ct.IsCancellationRequested || _inputGuard.IsEmergencyStopped
                 ? (Asked: false, Task: Task.FromResult(false))
-                : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page, question.Cancel, question.CancelIn, SayYes)));
+                : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page, question.Cancel, question.CancelIn, SayYes, question.All)));
             if (!answer.Asked) return false;
             using var _ = ct.Register(() => Dispatcher.BeginInvoke(() => _capsule.Deny(answer.Task)));
             using var waiting = _timings.MeasureWaitingForUser();

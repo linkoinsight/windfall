@@ -83,7 +83,7 @@ public partial class App
         if (action is "start" or "tell" or "stop")
         {
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, $"job_{action}", _safetyMode.ToString(), "", "", Given("title") ?? Given("text") ?? _jobs.Latest?.Title ?? "", problem is null, problem ?? ""));
-            if (action != "tell") { _screen.Release(); _askedInVain.Clear(); }
+            if (action != "tell") { _screen.Release(); _askedInVain.Clear(); _executor.NewRequest(forWork: true); }
             if (problem is null) _lastDone = (_jobs.Latest!.Title, true);
             _ = Dispatcher.BeginInvoke(RefreshTray);
         }

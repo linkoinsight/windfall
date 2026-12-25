@@ -91,7 +91,7 @@ public static class RiskLexicon
         @"(?:godkänn|approve|bekräfta|confirm|genehmigen|approuver|aprobar|approva|goedkeuren) (?:alla|all|alle|alles|tout|todo|tutto)?\s?(?:cookies|kakor|nödvändiga|necessary)",
         @"send(?: to)? back(?:ward|wards)?", @"send backward", @"bring forward", @"placera längst bak",
         @"sign (?:in|up|out|on|off)", @"don't (?:run|install|send)", @"kör inte", @"installera inte", @"skicka inte", @"order (?:by|history|details|status|number|summary|confirmation)", @"post(?:al)? ?(?:code|number)", @"postnummer",
-        @"book ?marks?", @"stäng av (?:ljud(?:et)?|mikrofon(?:en)?|kamera(?:n)?|video(?:n)?|undertexter|aviseringar|notiser|bildtext)", @"reset zoom",
+        @"book ?marks?", @"book (?:view|layout|fold|mode|style|title|cover|page)s?", @"stäng av (?:ljud(?:et)?|mikrofon(?:en)?|kamera(?:n)?|video(?:n)?|undertexter|aviseringar|notiser|bildtext)", @"reset zoom",
         @"transfer(?:s|red)? (?:history|status|speed)", @"starta om (?:video(?:n)?|från början)", @"töm sökfältet", @"check ?out (?:branch|tag|a branch)");
 
     private static readonly Regex DestructiveAnywhere = Words(Destructive.Select(Regex.Escape).ToArray());
@@ -143,6 +143,14 @@ public static class RiskLexicon
 
     /// <summary>The label without phrases that only sound risky, such as "remove filter" or "sign in".</summary>
     public static string WithoutHarmless(string label) => Harmless.Replace(label, " ").Trim();
+
+    // In a program one writes in, "Format" is about how the text looks. There is no disk in it.
+    private static readonly Regex Looks = new(
+        @"(?<!\p{L})(?:na|if)?form[aá]t(?:s|ed|ting|era|eras|ering|ieren|er|ear|ta|ta|uj|ează|are|ovat|ovať|iraj|ēt|uoti|tja)?(?!\p{L})|(?<!\p{L})(?:форматирай|форматиране|форматировать|форматувати|vorminda)(?!\p{L})",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>The words without those for how something looks, which are also the ones for wiping a disk. "Remove formatting" is harmless as a whole, and what is left of it is not.</summary>
+    public static string WithoutLooks(string text) => Looks.IsMatch(text) ? Looks.Replace(WithoutHarmless(text), " ").Trim() : text;
 
     private static readonly Regex Sending = Words("send", "skicka", "sende?", "senden", "lähetä", "envoyer", "enviar", "invia", "verzenden", "versturen", "verstuur", "wyślij");
 
@@ -244,6 +252,28 @@ public static class RiskLexicon
     /// <param name="word">The word that was found, or null when it was found in another way than by its words.</param>
     public static string Consequence(string? word) =>
         word is null ? "This may cost money, or lose something for good." : Money.IsMatch(word) ? "This may cost you money." : "Something may be lost for good.";
+
+    /// <summary>Whether that is about money, and not about losing something. Also when nobody can tell.</summary>
+    public static bool MayCostMoney(string? word) => word is null || Money.IsMatch(word) || Amount.IsMatch(word) || Charges.IsMatch(word);
+
+    // Said where something is taken away, and about something else than that.
+    private static readonly Regex Charges = Words("will be (?:charged|sent|billed)", "charged?", "charges", "fees?", "costs?", "penalty", "refund(?:ed|s)?", "debiteras", "dras från", "avgift(?:en|er)?", "kostar", "gebyr", "maksu", "gebühr(?:en)?",
+        "kosten", "frais", "coûte", "cargo", "tarifa", "costo", "addebit\\p{L}*", "taxa", "opłat\\p{L}*", "poplat\\p{L}*", "díj", "naknada", "такса", "χρέωση", "комисси\\p{L}*", "комісі\\p{L}*");
+
+    /// <summary>The question in the text about taking something away, or null when there is none, or when money or access to an account is spoken of as well.</summary>
+    public static string? QuestionAboutLosing(string? text)
+    {
+        var norm = Normalize(text);
+        // A whole page is no question.
+        if (norm.Length is 0 or > 2000 || Amount.IsMatch(norm) || AsksForAccess(norm) || Charges.IsMatch(norm) || ElevatedAnywhere.IsMatch(WithoutHarmless(norm)) || DestructiveAnywhere.Matches(norm).Any(m => Money.IsMatch(m.Value))) return null;
+        return Question.Matches(norm).Select(m => m.Value.Trim()).FirstOrDefault(q => DestructiveAnywhere.IsMatch(q) || DialogConsequence.IsMatch(q) || RiskPolicyEngine.RecycleBin.IsMatch(q));
+    }
+
+    // One sentence. A full stop in the name of a file does not end it, and in Greek the question mark looks like a semicolon.
+    private static readonly Regex Question = new(@"(?:[^.!?;]|[.!;](?!\s))+(?:\?|(?<=[\u0370-\u03FF][^.!?;]*);)", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>Whether it says that something can not be had back.</summary>
+    public static bool SaysForGood(string? text) => DialogConsequence.IsMatch(Normalize(text));
 
     /// <summary>True for "OK", "Ja", "Continue" and the like, whose meaning is in the question next to them.</summary>
     public static bool IsPlainYes(string? label) => PlainYes.Contains(Normalize(label).Trim(' ', '.', '!', '…'));

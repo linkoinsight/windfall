@@ -102,6 +102,7 @@
                     <TextBlock x:Name="PageIs" Grid.Row="3" Grid.ColumnSpan="3" FontSize="12" Foreground="{DynamicResource Soft}" Text="Picture of the page" VerticalAlignment="Center" Margin="18,0,0,0" Visibility="Collapsed"/>
                     <StackPanel x:Name="Answers" Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button x:Name="Second" Style="{StaticResource Word}" Click="OnSecond"/>
+                        <Button x:Name="ForAll" Style="{StaticResource Word}" Click="OnForAll" Visibility="Collapsed"/>
                         <Button x:Name="First" Style="{StaticResource Word}" Click="OnFirst"/>
                     </StackPanel>
                 </Grid>

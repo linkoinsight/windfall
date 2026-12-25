@@ -46,6 +46,11 @@ public sealed partial class InputExecutor
     /// <summary>Tells Windfall's own windows apart, so that no action can press the buttons on them.</summary>
     public Func<WindowInfo, bool>? IsOwnWindow { get; set; }
 
+    private readonly GivenYes _given = new(windows: () => WindowEnumerator.ListVisibleWindows(new WindfallConfig()).Select(w => w.Handle));
+
+    /// <summary>The user has asked for something new, and what they said yes to before was for something else.</summary>
+    public void NewRequest(bool forWork = false) => _given.Forget(forWork);
+
     /// <summary>Has the window of Windfall's own that stood aside for a press (<see cref="LiveElementReader.StandAside"/>) take the mouse again.</summary>
     public Action? StandBack { get; set; }
 
@@ -74,6 +79,8 @@ public sealed partial class InputExecutor
         _audit = audit;
         _macros = macros;
         _capturer = capturer;
+        // Nothing says no more clearly.
+        _guard.EmergencyStopTriggered += _ => _given.Forget();
     }
 
     /// <summary>Asks about something that is done elsewhere. Nothing here moves while the question is open, and there is one question at a time.</summary>
@@ -334,15 +341,21 @@ public sealed partial class InputExecutor
                     continue;
                 }
 
-                if (decision.RequiresConfirmation)
+                var yes = decision.RequiresConfirmation ? _given.For(step, targetEl, window, decision, target.Context, request.ForWork) : null;
+                if (decision.RequiresConfirmation && yes is null)
                 {
-                    var approved = await AskUserAsync(step, decision, PlainWords.Ask(step, decision.About ?? targetEl, window, decision, QuestionLanguage?.Invoke()), ct);
+                    var question = PlainWords.Ask(step, decision.About ?? targetEl, window, decision, QuestionLanguage?.Invoke());
+                    var forAll = false;
+                    if (_given.CanGoForAll(step, targetEl, window, decision, target.Context, request.ForWork))
+                        question = question with { All = (QuestionWords.For(QuestionLanguage?.Invoke()).Yes.All, () => forAll = true) };
+                    var approved = await AskUserAsync(step, decision, question, ct);
 
                     if (_guard.IsEmergencyStopped)
                         return Finish(false, false, true, false, false, batchClock.ElapsedMilliseconds, "Halted by emergency stop (Esc x2).", outcomes);
 
                     if (!approved)
                     {
+                        _given.Forget(request.ForWork);
                         outcomes.Add(new ActionStepOutcome(i, step.Kind, false, false, true, "confirmation_denied", decision.Reason, targetEl?.Bounds));
                         _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "confirmation_denied", effectiveMode.ToString(), window?.Title ?? "", window?.ProcessName ?? "", PlainWords.Step(step, targetEl, window), false, decision.Reason));
                         return Finish(false, false, false, true, false, batchClock.ElapsedMilliseconds, $"Denied: {decision.Reason}", outcomes);
@@ -364,6 +377,7 @@ public sealed partial class InputExecutor
                             : null;
                         return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, again.Refusal, outcomes, stoppedLook);
                     }
+                    yes = _given.Said(step, targetEl, window, decision, target.Context, request.ForWork, forAll);
                     target = again;
                 }
 
@@ -393,6 +407,7 @@ public sealed partial class InputExecutor
                     stepOutcome = await WithWhatStartedAsync(stepOutcome, new nint(target.Window!.Handle), openBefore, request.Steps.Skip(i + 1).FirstOrDefault(s => s.Kind is not (ActionKind.WaitMs or ActionKind.WaitUiChange)), config, ct);
                 if (menusBefore is not null && stepOutcome.Executed) stepOutcome = await WithMenuAsync(stepOutcome, target, menusBefore, ct);
                 outcomes.Add(stepOutcome);
+                if (stepOutcome.Executed) _given.Did(step, yes);
 
                 if (beforeUi is not null && stepOutcome.Executed)
                 {
@@ -922,8 +937,9 @@ public sealed partial class InputExecutor
     // Only "OK", "Yes" and "Approve" need the question next to them; reading it costs time.
     private static ActionContext WithQuestion(ActionContext context, UiElementNode? node, AutomationElement? handle, nint top)
     {
-        if (node is null || handle is null || !(RiskLexicon.IsPlainYes(node.Name) || RiskLexicon.IsApproval(node.Name)))
-            return context;
+        if (node is null || handle is null) return context;
+        if (!(RiskLexicon.IsPlainYes(node.Name) || RiskLexicon.IsApproval(node.Name)))
+            return LiveElementReader.IsPressable(node.ControlType) && RiskLexicon.MatchLabel(node.Name, anywhereWhenLong: true) is { Tier: RiskTier.Destructive } ? context with { Around = LiveElementReader.NearbyText(handle, out _) } : context;
         var text = LiveElementReader.NearbyText(handle, out var inTime);
         // A slow program is no reason to ask the user about "OK" in what lies open and plain to read.
         if (!inTime && OldControls.WordsIn(top) is { } kept) (text, inTime) = (kept, true);
@@ -2636,7 +2652,10 @@ public sealed partial class InputExecutor
 
     /// <summary>Windows can take "C:\Tools" for "Tools.exe" when both are there. Only a folder ends with a stroke.</summary>
     internal static string AsFolder(string address) =>
-        RiskPolicyEngine.LocalFile(address) is { } path && !Path.EndsInDirectorySeparator(path) && Directory.Exists(path) ? path + Path.DirectorySeparatorChar : address;
+        RiskPolicyEngine.LocalFile(address) is not { } path ? address
+        : !Path.EndsInDirectorySeparator(path) && Directory.Exists(path) ? path + Path.DirectorySeparatorChar
+        // Not every program that is given it knows Windows' own way of writing it.
+        : address.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) ? path : address;
 
     private async Task<ActionStepOutcome> OpenUrlAsync(int index, ActionStep step, bool hasFollowUp, WindfallConfig config, CancellationToken ct)
     {
@@ -2706,7 +2725,7 @@ public sealed partial class InputExecutor
             try
             {
                 WindowEnumerator.EarnTheFront();
-                using var started = Process.Start(new ProcessStartInfo { FileName = program, UseShellExecute = true });
+                using var started = Process.Start(new ProcessStartInfo { FileName = AsFolder(program), UseShellExecute = true });
                 return null;
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException) { return ex.Message; }

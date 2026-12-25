@@ -26,6 +26,25 @@ public static class UserFolders
         bool IsUsual((string Name, string Path) f) => f.Path.TrimEnd('\\').Equals(home.TrimEnd('\\') + '\\' + f.Name, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>What "shell:Downloads\Photos" is on this computer. Null for a folder it has no name for here, and for one without anything after it, which Windows opens by itself.</summary>
+    public static string? InShell(string address)
+    {
+        const string shell = "shell:";
+        if (!address.StartsWith(shell, StringComparison.OrdinalIgnoreCase) || address.IndexOfAny(['\\', '/']) is not (> 6 and var end) || address[(end + 1)..].Trim('\\', '/', ' ') is not { Length: > 0 } rest || rest.Contains(':')) return null;
+        var folder = address[shell.Length..end].Trim().ToLowerInvariant() switch
+        {
+            "downloads" => Downloads(),
+            "desktop" => Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            "personal" or "documents" or "my documents" => Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            "my pictures" or "pictures" => Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
+            "my music" or "music" => Environment.GetFolderPath(Environment.SpecialFolder.MyMusic),
+            "my video" or "videos" => Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
+            "profile" => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            _ => null
+        };
+        return string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, rest);
+    }
+
     private static string? Downloads()
     {
         try { return SHGetKnownFolderPath(new Guid("374DE290-123F-4565-9164-39C4925E467B"), 0, 0, out var path) == 0 ? path : null; }

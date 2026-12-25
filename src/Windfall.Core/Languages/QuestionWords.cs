@@ -11,7 +11,7 @@ public static class QuestionWords
 {
     public sealed record YesWords(
         string Run, string Type, string Press, string Open, string Drop, string GoAhead,
-        string Search, string Read, string Change, string Delete, string Move, string Let, string OpenSignIn, string Ok);
+        string Search, string Read, string Change, string Delete, string Move, string Let, string OpenSignIn, string Ok, string All);
 
     public sealed record AskWords(
         string RunCommand, string Type, string PressKeys, string Open,

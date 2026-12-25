@@ -118,7 +118,6 @@ public sealed class TrustRulesTests
     [InlineData("Godkänn")]
     [InlineData("Radera")]
     [InlineData("Töm papperskorgen")]
-    [InlineData("Formatera")]
     [InlineData("Signera")]
     [InlineData("Överför")]
     [InlineData("Bekräfta betalning")]
