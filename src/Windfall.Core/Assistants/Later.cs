@@ -11,6 +11,12 @@ namespace Windfall.Core.Assistants;
 /// <param name="Said">What they said when they asked for it, word for word. That is what they have asked for, and <paramref name="Text"/> is how it was understood.</param>
 public sealed record Arranged(int Id, bool IsWork, string Text, DateTime First, DateTime Next, string? Every, IReadOnlyList<string> Said, DateTime AskedFor)
 {
+    /// <summary>What they asked for in their own words, for telling them what came of it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string Asked => Said is { Count: > 0 } ? Said[^1] : Text;
+
+    /// <summary>When it was to be, in a few words.</summary>
+    public string Was(DateTime now) => Next.ToString(Next.Date == now.Date ? "HH:mm" : "d MMM HH:mm", CultureInfo.InvariantCulture);
+
     /// <summary>When it comes next, in a few words.</summary>
     public string When(DateTime now)
     {

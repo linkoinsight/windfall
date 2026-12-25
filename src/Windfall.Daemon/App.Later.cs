@@ -22,7 +22,7 @@ namespace Windfall.Daemon;
 public partial class App
 {
     // Later than this it is not done by itself: what was wanted in the morning may be of no use in the night.
-    private static readonly TimeSpan TooLate = TimeSpan.FromHours(12), AsGoodAsNow = TimeSpan.FromMinutes(2), ForReading = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan TooLate = TimeSpan.FromHours(12), AsGoodAsNow = TimeSpan.FromMinutes(2), ForReading = TimeSpan.FromSeconds(30), ForSeeing = TimeSpan.FromSeconds(5);
     private const int Tries = 3;
 
     /// <summary>How a request ended.</summary>
@@ -39,7 +39,8 @@ public partial class App
     private readonly Dictionary<int, bool> _ringing = [];
     private readonly Dictionary<int, int> _begunBefore = [];
     private Task? _doing;
-    private long _cardWaitsSinceMs;
+    // Since when something that is to be read has been on the screen. 0 when nothing is.
+    private long _readSinceMs;
     private volatile string? _whyNot;
 
     // The reminders that are on the screen.
@@ -70,22 +71,22 @@ public partial class App
         var isHere = IsSomeoneHere;
         if (_onCard is { } card)
         {
-            // Somebody was there while it could be read. Otherwise it is shown once more when they come.
-            if (isHere && _capsule.Face == Face.Answer || !card.Any(a => _ringing.ContainsKey(a.Id)))
+            // Somebody was there for long enough to read it, or closed it. Otherwise it is shown once more when they come.
+            if (isHere && (_capsule.Face == Face.Rest || (_capsule.Face == Face.Answer && Environment.TickCount64 - _readSinceMs > ForSeeing.TotalMilliseconds)))
                 foreach (var seen in card) { _later.Done(seen, now); _ringing.Remove(seen.Id); }
             if (_capsule.Face != Face.Answer) _onCard = null;
         }
+        if (_capsule.Face is not (Face.Answer or Face.Guide)) _readSinceMs = 0;
+        else if (_readSinceMs == 0) _readSinceMs = Environment.TickCount64;
         if (IsInTheMiddle) return;
 
         var reminders = due.Where(a => _ringing.TryGetValue(a.Id, out var isShown) && (!isShown || (isHere && _onCard is null))).ToArray();
-        var isFree = _onCard is not null || _capsule.Face is not (Face.Answer or Face.Guide);
-        if (isFree) _cardWaitsSinceMs = 0;
-        else if (_cardWaitsSinceMs == 0) _cardWaitsSinceMs = Environment.TickCount64;
-        else isFree = Environment.TickCount64 - _cardWaitsSinceMs > ForReading.TotalMilliseconds;
-
-        if (reminders.Length > 0) { if (isFree) ShowReminders([.. due.Where(a => _ringing.ContainsKey(a.Id))], now); }
-        else if (_onCard is null && isFree && !_justArranged.IsEmpty) ShowArranged(null);
-        else if (_onCard is null && isFree && isHere && _held.TryDequeue(out var news)) Tell(news);
+        // Nothing comes over what somebody may be reading, except more reminders on the same card.
+        var isFree = _readSinceMs == 0 || Environment.TickCount64 - _readSinceMs > ForReading.TotalMilliseconds;
+        if (reminders.Length > 0) { if (isFree || _onCard is not null) ShowReminders([.. due.Where(a => _ringing.ContainsKey(a.Id))], now); }
+        else if (!isFree) return;
+        else if (!_justArranged.IsEmpty) ShowArranged(null);
+        else if (isHere && _held.TryDequeue(out var news)) Tell(news);
         else if (!_voice.IsSessionActive && _doing is null or { IsCompleted: true } && due.FirstOrDefault(a => a.IsWork) is { } work) BeginArranged(work, now);
     }
 
@@ -97,13 +98,13 @@ public partial class App
         if (isNew.Length > 0 && _tts.Enabled && !FullScreen.IsShown) _tts.SpeakAsync(string.Join(". ", isNew.Select(a => a.Text)));
         foreach (var what in isNew) LogLater("reminded", what, now - what.Next > AsGoodAsNow ? "late" : "");
         foreach (var what in all) _ringing[what.Id] = true;
-        string Line(Arranged a) => now - a.Next > AsGoodAsNow ? $"{(a.Next.Date == now.Date ? "" : $"{a.Next:d MMM} ")}{a.Next:HH:mm}: {a.Text}" : a.Text;
+        string Line(Arranged a) => now - a.Next > AsGoodAsNow ? $"{a.Was(now)}: {a.Text}" : a.Text;
         _capsule.Answer(all.Count == 1 ? "Reminder" : "Reminders", string.Join('\n', all.Select(Line)), TimeSpan.FromSeconds(60), ("In 10 minutes", () =>
         {
             foreach (var what in all) { _later.Done(what, DateTime.Now); _later.Again(what, DateTime.Now.AddMinutes(10)); }
             Say(Face.Done, "In 10 minutes");
         }));
-        _onCard = all;
+        (_onCard, _readSinceMs) = (all, Environment.TickCount64);
     }
 
     /// <summary>What was arranged, in Windfall's own words, with a way to take it back. A page that was read may have had a part in what the assistant did.</summary>
@@ -133,18 +134,19 @@ public partial class App
             _voice.KeepAwake();
         }
         _capsule.Answer(news.Title, news.Text, ForReading, news.Help);
+        (_onCard, _readSinceMs) = (null, Environment.TickCount64);
     }
 
     /// <summary>Does it as if it had been asked for just now. Nothing else is going on.</summary>
     private void BeginArranged(Arranged what, DateTime now)
     {
         (string, Action) doIt = ("Do it now", () => _later.Again(what, DateTime.Now));
-        var why = _safetyMode == SafetyMode.DryRun ? "Windfall is set to do nothing now" : now - what.Next > TooLate ? "it is too late for it" : null;
+        var why = _safetyMode == SafetyMode.DryRun ? "Windfall is set to do nothing now" : now - what.Next > TooLate ? "the time had passed" : null;
         if (why is not null)
         {
             _later.Done(what, now);
             LogLater("arranged_not_done", what, why);
-            _held.Enqueue(new News($"Not done, {why}", $"{what.Next:d MMM HH:mm}: {what.Text}", _safetyMode == SafetyMode.DryRun ? null : doIt));
+            _held.Enqueue(new News($"Not done, {why}", $"{what.Was(now)}: {what.Asked}", _safetyMode == SafetyMode.DryRun ? null : doIt));
             return;
         }
         _begunBefore.Remove(what.Id, out var times);
@@ -169,7 +171,7 @@ public partial class App
     private void Hold(Arranged what, string text, (string Label, Action Do)? help = null, bool isAnswer = true)
     {
         _visualState = RestingState;
-        _held.Enqueue(new News(PlainWords.Short(what.Said is { Count: > 0 } said ? said[^1] : what.Text, 90), text, help, isAnswer));
+        _held.Enqueue(new News(PlainWords.Short(what.Asked, 90), text, help, isAnswer));
         _ = Dispatcher.BeginInvoke(() => _capsule.Say(Face.Rest));
     }
 
