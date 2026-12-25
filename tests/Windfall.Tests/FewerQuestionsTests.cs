@@ -147,6 +147,7 @@ public sealed class FewerQuestionsTests
 
     private DateTimeOffset _now = new(2026, 12, 25, 3, 0, 0, TimeSpan.Zero);
     private long[] _open = [100];
+    private string? _written = "History. Clear browsing data.";
 
     private sealed record Press(ActionStep Step, UiElementNode? On, WindowInfo In, ActionContext Around)
     {
@@ -177,7 +178,7 @@ public sealed class FewerQuestionsTests
         given.Did(press.Step, yes);
     }
 
-    private GivenYes Given() => new(() => _now, () => _open);
+    private GivenYes Given() => new(() => _now, _ => new(_open.ToHashSet(), _written));
 
     [Fact]
     public void WhenTheProgramAsksAgain_TheUserIsNotAsked()
@@ -236,14 +237,24 @@ public sealed class FewerQuestionsTests
         given.Did(new ActionStep(ActionKind.FocusWindow, AppOrTitle: "Projects"), null);
         Assert.True(IsAsked(given, again));
 
-        // The question stood there all the time, however it was written.
-        Fresh(Button("Delete", "Holiday.jpg. Don’t you want to delete\n a picture? Press the button."));
-        Assert.True(IsAsked(given, Button("Delete", "Wedding.jpg. Don’t you want to delete\n a picture? Press the button.")));
+        // The question stood somewhere on the page all the time, however it was written.
+        var standing = Button("Delete", "Don’t you want to delete\n this_page? Press the button.");
+        Fresh();
+        Assert.False(IsAsked(given, standing));
+        _written = "Holiday.jpg. 2 MB. Something else. Don’t you want to  delete this_page? Press the button.";
+        Fresh();
+        Assert.True(IsAsked(given, standing));
         // It could not be read what stood there before.
-        Fresh(new Press(Click, It("Button", "Delete"), Window("msedge", "History - Microsoft Edge"), new ActionContext()));
+        _written = null;
+        Fresh();
         Assert.True(IsAsked(given, again));
+        _written = "";
+        // What is for good is only the same in a box of its own.
+        Fresh();
+        Assert.True(IsAsked(given, Button("Delete", "Permanently delete your pictures? This cannot be undone.")));
+        Assert.False(IsAsked(given, Button("Delete", "Permanently delete Holiday.jpg? This cannot be undone.", handle: 200)));
         Fresh(Key("Delete", program: "msedge", title: "History - Microsoft Edge"));
-        Assert.True(IsAsked(given, again));
+        Assert.False(IsAsked(given, again));
         // A new request, or a no.
         Fresh();
         given.Forget(false);

@@ -7,15 +7,18 @@ namespace Windfall.Native.Input;
 /// What the user has said yes to a moment ago, so that nobody has to say the same yes twice: when the program itself asks "Are you sure?" right after, when it is the same switch
 /// again, and for the rest of the same thing once the user has said that it goes for all. Only for taking something away. Money, commands and access are asked about every time.
 /// </summary>
-/// <param name="windows">The windows that are open, so that one that comes up after the yes can be told from one that was there.</param>
-public sealed class GivenYes(Func<DateTimeOffset>? clock = null, Func<IEnumerable<long>>? windows = null)
+/// <param name="look">What there is just before the press, so that a question that comes up after the yes can be told from one that was there.</param>
+public sealed class GivenYes(Func<DateTimeOffset>? clock = null, Func<long, GivenYes.Before>? look = null)
 {
+    /// <param name="Windows">The windows that are open.</param>
+    /// <param name="Words">All that is written in the one with the button. Null when it could not be read.</param>
+    public sealed record Before(IReadOnlySet<long> Windows, string? Words);
+
     /// <param name="What">The word on the button, or the key.</param>
     /// <param name="Label">All that stands on it.</param>
     /// <param name="Around">What stood around it. Null when that could not be read, or when it was a key.</param>
     /// <param name="IsForGood">Whether the user was told that it may not come back.</param>
-    /// <param name="Open">The windows that were open then.</param>
-    public sealed record Yes(bool ForWork, string Program, string Window, long Handle, string What, string Label, string? Around, bool IsKey, bool IsSwitch, bool IsForGood, bool ForAll, IReadOnlySet<long>? Open = null);
+    public sealed record Yes(bool ForWork, string Program, string Window, long Handle, string What, string Label, string? Around, bool IsKey, bool IsSwitch, bool IsForGood, bool ForAll, Before? Was = null);
 
     private static readonly TimeSpan Lately = TimeSpan.FromMinutes(10), AtMost = TimeSpan.FromMinutes(30), RightAfter = TimeSpan.FromSeconds(90);
 
@@ -38,8 +41,8 @@ public sealed class GivenYes(Func<DateTimeOffset>? clock = null, Func<IEnumerabl
             var i = _given.FindLastIndex(y => IsSame(y.Yes, now) && (y.Yes.ForAll || (y.Yes.IsSwitch && now.IsSwitch)));
             if (i < 0) return null;
             _given[i] = _given[i] with { At = at };
-            return now with { Open = Open() };
         }
+        return now with { Was = look?.Invoke(now.Handle) };
     }
 
     /// <summary>Whether the user has said yes to the same kind of thing in the same window before, so that "Yes to all" means something.</summary>
@@ -54,12 +57,10 @@ public sealed class GivenYes(Func<DateTimeOffset>? clock = null, Func<IEnumerabl
     public Yes? Said(ActionStep step, UiElementNode? element, WindowInfo? window, RiskDecision decision, ActionContext context, bool forWork, bool forAll)
     {
         if (Read(step, element, window, decision, context, forWork) is not { } now) return null;
-        now = now with { ForAll = forAll, Open = Open() };
+        now = now with { ForAll = forAll, Was = look?.Invoke(now.Handle) };
         lock (_lock) _given.Add((now, Now, Now));
         return now;
     }
-
-    private HashSet<long>? Open() => windows?.Invoke().ToHashSet();
 
     /// <summary>A step was done.</summary>
     /// <param name="yes">The yes it was done with, or null when it needed none.</param>
@@ -114,8 +115,9 @@ public sealed class GivenYes(Func<DateTimeOffset>? clock = null, Func<IEnumerabl
         // "OK", or the same word and nothing more, or the very same button.
         (RiskLexicon.IsPlainYes(now.Label) || now.Label == now.What && (last.IsKey || now.What == last.What) || now.Label == last.Label) &&
         now.Around is { } text && RiskLexicon.QuestionAboutLosing(text) is { } question &&
-        // In a window that has come up since, or in the same one, where it did not stand before.
-        (now.Handle == last.Handle ? last.Around is { } before && !before.Contains(question, StringComparison.OrdinalIgnoreCase) : last.Open is { } open && !open.Contains(now.Handle)) &&
+        // In a window that has come up since. Or in the same one, where it stood nowhere before: a page can have another "Delete", with a question of its own, further down.
+        last.Was is { } was && (now.Handle != last.Handle ? !was.Windows.Contains(now.Handle)
+            : was.Words is { } words && !RiskLexicon.Normalize(words).Contains(question, StringComparison.OrdinalIgnoreCase) && !RiskLexicon.SaysForGood(text)) &&
         // Into the Recycle Bin was what the user said yes to, and for good is something else.
         (last.IsForGood || !RiskLexicon.SaysForGood(text));
 }

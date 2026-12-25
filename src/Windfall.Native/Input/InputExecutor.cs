@@ -46,7 +46,7 @@ public sealed partial class InputExecutor
     /// <summary>Tells Windfall's own windows apart, so that no action can press the buttons on them.</summary>
     public Func<WindowInfo, bool>? IsOwnWindow { get; set; }
 
-    private readonly GivenYes _given = new(windows: () => WindowEnumerator.ListVisibleWindows(new WindfallConfig()).Select(w => w.Handle));
+    private readonly GivenYes _given = new(look: window => new(WindowEnumerator.ListVisibleWindows(new WindfallConfig()).Select(w => w.Handle).ToHashSet(), LiveElementReader.AllWordsIn(new nint(window))));
 
     /// <summary>The user has asked for something new, and what they said yes to before was for something else.</summary>
     public void NewRequest(bool forWork = false) => _given.Forget(forWork);

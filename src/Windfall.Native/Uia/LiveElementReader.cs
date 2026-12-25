@@ -337,6 +337,21 @@ public static class LiveElementReader
         return found;
     }, 1500, out inTime);
 
+    /// <summary>All that is written in the window, also further down. Null when it takes too long to say, or is more than anybody reads.</summary>
+    public static string? AllWordsIn(nint window) => Bounded(() =>
+    {
+        var names = new CacheRequest { AutomationElementMode = AutomationElementMode.None };
+        names.Add(AutomationElement.NameProperty);
+        using var _ = names.Activate();
+        var all = new System.Text.StringBuilder();
+        foreach (AutomationElement text in AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)))
+        {
+            all.Append(text.Cached.Name).Append(". ");
+            if (all.Length > 200_000) return null;
+        }
+        return all.ToString();
+    }, 1500, out var _);
+
     internal static double DialogWidthLimit(uint dpi) => WidestDialog * Math.Max(1.0, (dpi == 0 ? 96u : dpi) / 96.0);
 
     private const double WidestDialog = 760;
