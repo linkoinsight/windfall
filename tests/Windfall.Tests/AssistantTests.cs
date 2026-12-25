@@ -803,6 +803,23 @@ public sealed partial class AssistantTests : IDisposable
         Assert.Equal(["Their own", "Helium", "Big"], client.Models.Select(m => m.Name));
     }
 
+    // What their Claude Code is set to for their code comes along. A light one there is no answer to who should make a film.
+    [Theory]
+    [InlineData("sonnet", "default", "sonnet,default,opus")]
+    [InlineData("haiku", "opus", "sonnet,haiku,opus")]
+    [InlineData("sonnet", "sonnet", "sonnet,haiku")]
+    [InlineData("claude-fable-5-2", "claude-fable-5-2", "sonnet,default,claude-fable-5-2")]
+    public async Task BigThings_AreNotDoneByALightModel_OnlyBecauseTheirCodeIs(string own, string expected, string offered)
+    {
+        var options = Options();
+        options[0]!["currentValue"] = own;
+        options[0]!["options"] = new JsonArray([.. offered.Split(',').Select(o => (JsonNode)new JsonObject { ["value"] = o, ["name"] = o })]);
+        await using var client = Client((_, _, _) => Task.CompletedTask, options);
+        await client.AskAsync(Ask("press Save"));
+        await client.AskAsync(Ask("compare them", Thought.Thorough));
+        Assert.Equal(expected, _started[0].Sent("session/set_config_option").Where(p => $"{p["configId"]}" == "m").Select(p => $"{p["value"]}").LastOrDefault() ?? own);
+    }
+
     [Theory]
     [InlineData("auto", "default", "acceptEdits", "default", "auto", "bypassPermissions")]
     [InlineData("auto", "approve", "auto", "approve", "smart_approve", "chat")]

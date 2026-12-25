@@ -63,7 +63,7 @@ public partial class App
         RefreshTray();
     }
 
-    private const string OnlyLooks = "Windfall is set to do nothing now, so no work can be begun. The user can change that in its settings.";
+    private const string OnlyLooks = "Windfall is set to do nothing now, so no work can be begun. The user can change that in its settings. Tell them so, and what you can say about it in a few sentences.";
 
     private async Task<IpcResponse> HandJobAsync(IpcRequest req)
     {

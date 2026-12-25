@@ -65,6 +65,10 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     // Quick enough for "press Save", in the order they were measured on 19 December 2026, and Claude's on the 23rd. Other assistants choose for themselves.
     private static readonly string[] Quickest = ["gemini-helium", "gemini-4-hydrogen", "sonnet"];
 
+    // What somebody's Claude Code is set to is chosen for their code, and it comes along. Set to a light one, that one did Windfall's big jobs too. The first of these is what the maker recommends for the user's plan.
+    private static readonly string[] Recommended = ["default", "opus", "opus[1m]"];
+    private static bool IsLight(string? model) => model is not null && (model.StartsWith("sonnet", StringComparison.Ordinal) || model.StartsWith("haiku", StringComparison.Ordinal));
+
     // What the assistants call it when they ask before they change something: Antigravity, Claude, Gemini and Qwen; Goose; Codex.
     private static readonly string[] AsksFirst = ["default", "approve", "read-only"];
 
@@ -529,6 +533,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         var models = Values(Option("model")).Select(v => v.Id).ToArray();
         var model = _model is not null && models.Contains(_model) ? _model
             : thought == Thought.Quick ? Quickest.FirstOrDefault(models.Contains) ?? _ownModel
+            : IsLight(_ownModel) ? Recommended.FirstOrDefault(models.Contains) ?? _ownModel
             : _ownModel;
         await ChooseAsync(connection, "model", model, ct);
 

@@ -457,7 +457,7 @@ public sealed class McpStdioServer
             """{"type":"object","required":["key"],"properties":{"key":{"type":"string"}}}"""),
 
         Tool("desktop_job",
-            "Hand over work that takes its time, has to be made with care, or is to be kept or shown to somebody, such as a plan, a guide, a page, a presentation, a film, a report, a program or thorough research. It is done in the background by the strongest model, with a folder of its own, commands and the web, while you go on talking with the user. 'start' begins it and answers at once. 'tell' passes on what they say about it. 'status' tells how it goes. 'stop' ends it.",
+            "Hand over work that takes its time, has to be made with care, or is to be kept and used, or shown, such as a plan, a page, a presentation, a film, a report, a program or thorough research. It is done in the background by a stronger model, with a folder of its own, commands and the web, while you go on talking with the user. 'start' begins it and answers at once. 'tell' passes on what they say about it. 'status' tells how it goes. 'stop' ends it.",
             """{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["start","tell","status","stop"]},"title":{"type":"string","description":"For start: a few words, in the user's language. It is also the name of the folder."},"goal":{"type":"string","description":"For start: everything the user said about it, in their own words, nothing left out and nothing added."},"text":{"type":"string","description":"For tell: what the user says about it."}}}""")
     );
 
