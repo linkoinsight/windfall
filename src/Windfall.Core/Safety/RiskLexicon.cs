@@ -154,15 +154,15 @@ public static class RiskLexicon
 
     // What can be wiped by being formatted, as a part of a word too: "hårddisken", "Festplatte", "USB-minne".
     private static readonly Regex Disk = new(
-        @"dis[kcq]|dysk|drive|enhet|volym|volum|usb|partition|partiz|partic|minne|sd-|flash|laufwerk|datenträger|platte|speicher|lecteur|clé|unidad|unidade|unità|memori|schijf|station|levy|asema|jednotk|meghajtó|lemez|unitat|pogon|диск|накопител|флеш|флаш|устройств|пристр|носи|δίσκ|μονάδ|ketas|kettast|diska|atmiņ|\b[a-z]:",
+        @"dis[kcq]|dysk|drive|enhet|volym|volum|usb|partition|partiz|partic|minne|sd-|flash|laufwerk|datenträger|platte|speicher|lecteur|clé|unidad|unidade|unità|memori|schijf|station|levy|asema|jednotk|meghajtó|lemez|unitat|pogon|диск|накопител|флеш|флаш|устройств|пристр|носи|δίσκ|μονάδ|ketas|kettast|diska|atmiņ|card|karte|carte|kort|tarjeta|cartão|kart|pami|pamě|pamä|mémoire|memory|ssd|hdd|device|gerät|\b[a-z]:",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     /// <summary>
     /// Some buttons have a whole help text in their name: "Upload file. A caption file can say something about position and format as well". There a format is how something looks,
-    /// when it is not what the button begins with and nothing is said of a disk.
+    /// when it comes after the first sentence and nothing is said of a disk or a card.
     /// </summary>
     public static string WithoutLooksInHelp(string text) =>
-        IsLong(text) && Looks.Matches(text) is { Count: > 0 } found && found[0].Index > 0 && !Disk.IsMatch(text) ? WithoutLooks(text) : text;
+        IsLong(text) && text.IndexOf(". ", StringComparison.Ordinal) is >= 0 and var end && Looks.Match(text) is { Success: true } found && found.Index > end && !Disk.IsMatch(text) ? WithoutLooks(text) : text;
 
     private static readonly Regex Sending = Words("send", "skicka", "sende?", "senden", "lähetä", "envoyer", "enviar", "invia", "verzenden", "versturen", "verstuur", "wyślij");
 

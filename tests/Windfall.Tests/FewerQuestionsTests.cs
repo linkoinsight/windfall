@@ -36,7 +36,21 @@ public sealed class FewerQuestionsTests
     [InlineData("Button", "Fortsätt när du har läst allt det här och formatera hårddisken som du valde", true)]
     [InlineData("Button", "Format everything that is on it now and begin again from nothing", true)]
     [InlineData("Button", "Formatera", true)]
+    [InlineData("Button", "Press here to format the memory card in your camera", true)]
+    [InlineData("Button", "Die gesamte Karte in der Kamera jetzt formatieren", true)]
+    [InlineData("Button", "Oui, je veux formater la carte mémoire maintenant", true)]
+    [InlineData("Button", "Tak, formatuj teraz całą kartę pamięci w aparacie", true)]
+    [InlineData("Button", "Ja, formatera hela kortet och börja om från början", true)]
+    [InlineData("Button", "Go on. You have read all of this. Then format the whole memory card now", true)]
+    [InlineData("Button", "Ja, formatera alltihop nu och börja om från början igen", true)]
     public void AskedAboutForWhatItDoes_AndNotForAWordInItsNameOrHelp(string type, string name, bool isAsked) => Assert.Equal(isAsked, IsAsked("chrome", "Kanalinnehåll - YouTube Studio - Google Chrome", name, type: type));
+
+    [Fact]
+    public void ATabThatNobodyHasSeen_IsAskedAbout()
+    {
+        var said = new ActionStep(ActionKind.ClickXy, X: 300, Y: 200, TargetName: "Send", ControlType: "TabItem");
+        Assert.True(Judge(said, null, Window("chrome", "Mail - Google Chrome")).RequiresConfirmation);
+    }
 
     [Theory]
     [InlineData("soffice.bin", "Untitled 1 - LibreOffice Writer", "Format")]

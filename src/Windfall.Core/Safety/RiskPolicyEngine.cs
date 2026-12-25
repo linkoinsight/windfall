@@ -547,7 +547,7 @@ public sealed partial class RiskPolicyEngine
         // Anything else has to be clicked before it can be typed in, and a click is judged as one.
         if (step.Kind != ActionKind.KeyCombo && !(typing && (targetElement is null || IsTextField(targetElement))))
         {
-            var risk = ClassifyLabel(targetElement?.ControlType ?? step.ControlType ?? string.Empty, label, autoId, targetElement?.Capabilities ?? UiaCapabilities.None, context, targetWindow);
+            var risk = ClassifyLabel(targetElement?.ControlType ?? step.ControlType ?? string.Empty, label, autoId, targetElement?.Capabilities ?? UiaCapabilities.None, context, targetWindow, isFound: targetElement is not null);
             if (risk is not null)
                 return risk.Value;
             // What the picture shows at a place counts as well. "Drawing area" is no name for the button that is drawn there.
@@ -567,7 +567,7 @@ public sealed partial class RiskPolicyEngine
         return (RiskTier.Benign, "Standard UI interaction.");
     }
 
-    private static (RiskTier Tier, string Reason)? ClassifyLabel(string controlType, string label, string autoId, UiaCapabilities can, ActionContext context, WindowInfo? window)
+    private static (RiskTier Tier, string Reason)? ClassifyLabel(string controlType, string label, string autoId, UiaCapabilities can, ActionContext context, WindowInfo? window, bool isFound = true)
     {
         // "Run ▸" in a menu bar only opens its menu; the items in it are judged when one of them is chosen.
         if (controlType.Equals("MenuItem", StringComparison.OrdinalIgnoreCase) && can.HasFlag(UiaCapabilities.ExpandCollapse))
@@ -615,8 +615,9 @@ public sealed partial class RiskPolicyEngine
                 return (about.Tier, $"“{label}{AnswersAbout}{about.Word}”.");
         }
 
-        // A switch called "Send usage data" is put on or off, and can be put back. Nothing is sent by it. Nor by a tab that is called "Send to…": it shows what is under it.
-        if (found is { } sent && (isTab || can.HasFlag(UiaCapabilities.Toggle)) && RiskLexicon.IsSending(sent.Word))
+        // A switch called "Send usage data" is put on or off, and can be put back. Nothing is sent by it. Nor by a tab that is called "Send to…": it shows what is
+        // under it. That it is a tab must be seen, though, and not only said by the one that wants to press it.
+        if (found is { } sent && ((isTab && isFound) || can.HasFlag(UiaCapabilities.Toggle)) && RiskLexicon.IsSending(sent.Word))
             return null;
 
         if (found is not null || ElevatedControlRegex.IsMatch(combined))
