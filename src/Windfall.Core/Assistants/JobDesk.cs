@@ -125,6 +125,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         {
             AssistantClient? client;
             CancellationToken going;
+            bool isToEnd;
             lock (_gate)
             {
                 if (_disposed) return "Windfall is closing.";
@@ -138,17 +139,18 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
                     Go(_job with { State = JobState.Working, Ended = null, Answer = "", Said = [.. _job.Said ?? [], .. said] }, more);
                     return null;
                 }
-                if (_resting?.TrySetResult(AssistantPrompt.WorkMore(text, said)) == true)
+                var heard = _job with { Said = [.. _job.Said ?? [], .. said] };
+                if (_resting?.TrySetResult($"{AssistantPrompt.WorkRested(heard)}\n\n{AssistantPrompt.WorkMore(text, said)}") == true)
                 {
                     if (_told is { } told) _let.AddRange(told.Alike);
-                    Keep(_job with { Said = [.. _job.Said ?? [], .. said] });
+                    Keep(heard);
                     return null;
                 }
-                (client, going) = (_client, _going.Token);
+                (client, going, isToEnd) = (_client, _going.Token, _told is not null);
             }
             var can = client?.CanBeTold(going);
             if (can == false) return "It cannot be told anything while it works. Wait until it has finished, or stop it and begin again.";
-            if (can == true && await client!.TellAsync(AssistantPrompt.WorkMeanwhile(text, said), going))
+            if (can == true && await client!.TellAsync(AssistantPrompt.WorkMeanwhile(text, said, isToEnd), going))
             {
                 lock (_gate)
                 {
@@ -158,7 +160,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
                     {
                         if (_resting is null && _told is not { Rests: false }) Wind(on);
                         // It has just gone to rest, and what they said came before that or after it.
-                        _resting?.TrySetResult(AssistantPrompt.WorkMore(text, said));
+                        _resting?.TrySetResult($"{AssistantPrompt.WorkBeforeRest}\n\n{AssistantPrompt.WorkMore(text, said)}");
                         _hasMore = _told is { Rests: true };
                     }
                 }
@@ -282,7 +284,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
                 before = _told;
                 if (before?.Limit.IsSameAs(used) == true && Awake.Ms - before.At < 15 * 60_000) return;
                 var rests = IsSoonAnew(used);
-                (_told, _hasMore) = (told = new Told(used, [.. past.Where(l => IsSoonAnew(l) == rests)], Awake.Ms, rests), false);
+                (_told, _hasMore) = (told = new Told(used, [.. past.Where(l => IsSoonAnew(l) == rests)], Awake.Ms, rests), _hasMore && rests);
             }
             if (!await client.TellAsync(told.Rests ? AssistantPrompt.WorkRest(told.Limit) : AssistantPrompt.WorkSoonOver(Closing, told.Limit), going))
             {
@@ -318,7 +320,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             going.CancelAfter(Timeout.InfiniteTimeSpan);
             _soonOver.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             _resting = woken;
-            if (_hasMore) woken.SetResult("");
+            if (_hasMore) woken.SetResult(AssistantPrompt.WorkBeforeRest);
             Keep(job = _job! with { Latest = AssistantPrompt.Rests(until, isUsedUp) });
         }
         if (!woken.Task.IsCompleted && until > DateTimeOffset.Now) Remarked?.Invoke(job);
@@ -338,7 +340,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
                 if (_resting == woken) _resting = null;
                 if (_going == going && !_disposed)
                 {
-                    // One that has more to do first is told to rest again after a while.
+                    // One that has more to do first rests after that, until the same time. If it goes on all the same, it is told again after a while.
                     _told = _hasMore && _told is { } told ? told with { At = Awake.Ms } : null;
                     _hasMore = false;
                     Wind(going, woken.Task.IsCompleted ? null : left);
@@ -346,7 +348,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
                 }
             }
         }
-        return $"{AssistantPrompt.WorkRested(job)}\n\n{(woken.Task.IsCompleted ? await woken.Task : left <= Closing ? AssistantPrompt.WorkSoonOver(left) : "")}".TrimEnd();
+        return woken.Task.IsCompleted ? await woken.Task : left > Closing ? AssistantPrompt.WorkRested(job) : $"{AssistantPrompt.WorkRested(job)}\n\n{AssistantPrompt.WorkSoonOver(left)}";
     }
 
     private async Task WorkAsync(Job job, string request, CancellationTokenSource going)

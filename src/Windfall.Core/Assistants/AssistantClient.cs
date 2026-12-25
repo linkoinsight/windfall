@@ -88,7 +88,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private volatile string? _conversation;
     private int _asked;
     private volatile bool _startOver;
-    private volatile bool _seesPictures, _takesRules, _hearsMeanwhile, _hasSaidHello, _tellsPlan, _hasToldPlan;
+    private volatile bool _seesPictures, _takesRules, _hearsMeanwhile, _hasSaidHello, _tellsPlan;
+    private long _planAt = long.MinValue / 2;
     private volatile IReadOnlyList<PlanLimit> _plan = [];
     // Some are signed in by way of their settings, and then it has to come with those after all.
     private bool _withTheirSettings;
@@ -139,8 +140,11 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     public IReadOnlyList<PlanLimit> Plan => _plan;
 
     // "Default" says which one it is in its description.
-    private string ModelInUse => Option("model") is { } o && (o["options"] as JsonArray ?? []).SelectMany(v => v.At("options") as JsonArray ?? [v]).FirstOrDefault(v => v.At("value").Text() == o["currentValue"].Text()) is { } model
-        ? $"{model.At("name").Text()} {model.At("description").Text()}" : "";
+    private string ModelInUse => Option("model") is { } o && Offered(o).FirstOrDefault(v => v["value"].Text() == o["currentValue"].Text()) is { } model
+        ? $"{model["name"].Text()} {model["description"].Text()}" : "";
+
+    /// <summary>How old that may be when the user asks something. A job, or another computer, uses the same plan.</summary>
+    internal TimeSpan PlanHolds { get; init; } = TimeSpan.FromMinutes(1);
 
     /// <summary>Asks it how much of the user's plan is used. That uses nothing of it.</summary>
     public async Task<IReadOnlyList<PlanLimit>> PlanAsync(CancellationToken ct = default)
@@ -149,7 +153,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         if (!_tellsPlan || _connection is not { } connection || _conversation is null) return [];
         try { _plan = PlanLimit.Read(await connection.CallAsync("quota/status", [], ct).WaitAsync(TimeSpan.FromSeconds(15), ct), DateTimeOffset.Now, ModelInUse); }
         catch (Exception ex) when (ex is AcpException or IOException or TimeoutException) { /* What it told last still stands. */ }
-        _hasToldPlan = true;
+        // Also when it could not say, or every request would wait for it.
+        Volatile.Write(ref _planAt, Awake.Ms);
         return [.. _plan.Where(l => !l.IsPast(DateTimeOffset.Now))];
     }
 
@@ -222,14 +227,15 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         await SetThoughtAsync(connection, request.Thought, ct);
 
         var said = _asked == 0 && request.Earlier is { Length: > 0 } earlier ? $"{request.Text}\n\n{earlier}" : request.Text;
-        // The one that talks with the user is asked how much of their plan is used. One that has just been started has not told yet: that takes a moment and uses nothing.
+        // The one that talks with the user is asked how much of their plan is used. It is usually known already, from when they began to speak. Otherwise that takes a moment, and uses nothing.
         if (_role == AssistantRole.Talk && _tellsPlan)
         {
-            if (!_hasToldPlan)
+            if (Awake.Ms - Volatile.Read(ref _planAt) > PlanHolds.TotalMilliseconds)
             {
                 var plan = PlanAsync(ct);
                 Forgive(plan);
                 await Task.WhenAny(plan, Task.Delay(1000, ct));
+                ct.ThrowIfCancellationRequested();
             }
             if (PlanLimit.InWords(_plan, Name, DateTimeOffset.Now) is { } used) said += $"\n\n{used}";
         }
@@ -450,10 +456,11 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     // Assistants describe what can be chosen with the same few categories, whatever they call them.
     private JsonObject? Option(string category) => _options.OfType<JsonObject>().FirstOrDefault(o => o["category"].Text() == category && o["type"].Text() == "select");
 
+    private static IEnumerable<JsonObject> Offered(JsonObject? option) =>
+        (option?["options"] as JsonArray ?? []).OfType<JsonObject>().SelectMany(v => v["options"] is JsonArray group ? group.OfType<JsonObject>() : [v]);
+
     private static IEnumerable<(string Id, string Name)> Values(JsonObject? option) =>
-        (option?["options"] as JsonArray ?? []).OfType<JsonObject>()
-            .SelectMany(v => v["options"] is JsonArray group ? group.OfType<JsonObject>() : [v])
-            .Where(v => v["value"].Text() is not null)
+        Offered(option).Where(v => v["value"].Text() is not null)
             .Select(v => (v["value"].Text()!, v["name"].Text() ?? v["value"].Text()!));
 
     /// <summary>

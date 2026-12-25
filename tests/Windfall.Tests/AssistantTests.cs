@@ -70,7 +70,7 @@ public sealed partial class AssistantTests : IDisposable
                     "_session/steering" => new JsonObject { ["outcome"] = Told!(this, parameters) },
                     "session/new" => NeedsSignIn ? null : new JsonObject { ["sessionId"] = $"talk-{++_conversations}", ["configOptions"] = options?.DeepClone(), ["modes"] = Modes?.DeepClone() },
                     "session/set_mode" => new JsonObject(),
-                    "quota/status" => Plan?.Invoke(),
+                    "quota/status" when Plan is { } plan => await PlanComes.ContinueWith(_ => plan()),
                     "session/prompt" when UsedUp?.Invoke() is { } used => used,
                     "session/prompt" when IsSignedOut?.Invoke(Sent("session/new")[^1]) == true => null,
                     "session/prompt" => await prompt(this, parameters),
@@ -95,6 +95,7 @@ public sealed partial class AssistantTests : IDisposable
         public bool TakesRules { get; init; }
         /// <summary>What it says of the user's plan. Null for one that does not tell.</summary>
         public Func<JsonNode>? Plan { get; init; }
+        public Task PlanComes { get; init; } = Task.CompletedTask;
         /// <summary>Something when the plan gives nothing more.</summary>
         public Func<JsonNode?>? UsedUp { get; init; }
         /// <summary>What comes of it when it is told something while it works. Null for one that cannot be told.</summary>

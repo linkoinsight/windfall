@@ -12,6 +12,12 @@ public sealed partial class AssistantTests
 
     private static JsonObject Plan(params JsonObject[] limits) => new() { ["pools"] = new JsonArray(new JsonObject { ["poolId"] = "plan", ["state"] = "available", ["meters"] = new JsonArray([.. limits]) }) };
 
+    // What there is to choose from is told like this by the same bridge, some of it in a group of its own.
+    private const string Models = """
+        [{"id":"model","name":"Model","category":"model","type":"select","currentValue":"default","options":[{"value":"default","name":"Default (recommended)","description":"Opus 5.6"},
+          {"name":"Others","options":[{"value":"sonnet","name":"Sonnet","description":"Sonnet 5.6"},{"value":"haiku","name":"Haiku","description":"Haiku 5.5"}]}]}]
+        """;
+
     [Fact]
     public void WhatAnAssistantTellsOfThePlan_IsRead()
     {
@@ -114,7 +120,8 @@ public sealed partial class AssistantTests
         var finished = new TaskCompletionSource<Job>();
         await using var desk = Desk(async (a, c, p) =>
         {
-            if (TextOf(p).Contains("you rested")) { await Task.Delay(500); a.Says(c, "Shorter now."); return; }
+            if (TextOf(p).Contains("you rested")) { a.Says(c, "Ready."); return; }
+            if (TextOf(p).Contains(AssistantPrompt.WorkBeforeRest)) { await Task.Delay(500); a.Says(c, "Shorter now.\n\nRESTING"); return; }
             await Until(() => a.Sent("_session/steering").Length == 2);
             a.Says(c, "RESTING");
         }, finished.SetResult, told: (_, _) => "injected", plan: () => Plan(Limit("Hours", 91, DateTimeOffset.Now.AddHours(3))));
@@ -122,10 +129,16 @@ public sealed partial class AssistantTests
         await Until(() => _started.Count == 1 && _started[0].Sent("_session/steering").Length == 1);
         // They know nothing of the rest, and it is not three hours before anything comes of it.
         Assert.Null(await desk.TellAsync("Make it shorter", ["Make it shorter"]));
-        Assert.Equal("Shorter now.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(10))).Answer);
-        Assert.Contains("\"Make it shorter\"", TextOf(_started[0].Sent("session/prompt")[1]));
-        // Not at once again.
-        Assert.Equal(2, _started[0].Sent("_session/steering").Length);
+        Assert.Contains("still stands", _started[0].Sent("_session/steering")[1].ToJsonString());
+        await Until(() => _started[0].Sent("session/prompt").Length == 2);
+        // Only that, and not all of the work. Then it rests until the time it was told, without being told again.
+        await Until(() => desk.Latest!.Latest.StartsWith("Resting until"));
+        await Task.Delay(300);
+        Assert.StartsWith("Resting until", desk.Latest!.Latest);
+        Assert.Equal((2, 2), (_started[0].Sent("session/prompt").Length, _started[0].Sent("_session/steering").Length));
+        Assert.Null(await desk.TellAsync("Go on now", ["Go on now"]));
+        Assert.Equal("Ready.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(10))).Answer);
+        Assert.Contains("\"Make it shorter\"", TextOf(_started[0].Sent("session/prompt")[2]));
     }
 
     [Fact]
@@ -201,18 +214,20 @@ public sealed partial class AssistantTests
             if (TextOf(p).Contains("you rested")) { a.Tell(c, Over("film")); a.Says(c, "Ready.", "9"); return; }
             a.Tell(c, Begun("film", "bash make.sh"));
             a.Says(c, "WAITING", "1");
+            a.Tell(c, Begun("autonomous-turn-1", "Halfway", "turn"));
             _ = Task.Run(async () =>
             {
-                await Task.Delay(300);
-                a.Tell(c, Begun("autonomous-turn-1", "Halfway", "turn"));
+                await Until(() => a.Sent("_session/steering").Length == 1);
                 a.Says(c, "RESTING", "2");
                 a.Tell(c, Over("autonomous-turn-1"));
             });
             await Task.CompletedTask;
-        }, finished.SetResult, plan: () => DateTimeOffset.Now < anew ? Plan(Limit("Hours", 85, anew)) : Plan());
+        }, finished.SetResult, told: (_, _) => "injected", plan: () => DateTimeOffset.Now < anew ? Plan(Limit("Hours", 85, anew)) : Plan());
         desk.Begin("Film", "Make a film", []);
+        await Until(() => desk.Latest!.Latest.StartsWith("Resting until"));
         Assert.Equal("Ready.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(20))).Answer);
-        Assert.DoesNotContain(_started.Single().Sent("session/prompt"), p => TextOf(p).Contains("still running"));
+        Assert.True(DateTimeOffset.Now >= anew);
+        Assert.Equal(2, _started.Single().Sent("session/prompt").Length);
     }
 
     [Fact]
@@ -274,6 +289,56 @@ public sealed partial class AssistantTests
         Assert.Equal("", after.Latest!.Latest);
         await Until(() => after.Latest!.Latest.StartsWith("Resting until"));
         Assert.Equal(3, _started.Count);
+    }
+
+    [Fact]
+    public async Task WhatThePlanGivesOfTheModelInUse_IsLeftToo()
+    {
+        await using var desk = Desk(async (a, c, _) => { await Until(() => a.Sent("_session/steering").Length == 1); a.Says(c, "RESTING"); }, told: (_, _) => "injected", plan: () =>
+        {
+            var told = Plan(Limit("Week", 20, DateTimeOffset.Now.AddDays(3)));
+            foreach (var (model, used) in new[] { ("Sonnet weekly", 99), ("Opus weekly", 82) })
+                told["pools"]!.AsArray().Add(new JsonObject { ["label"] = model, ["state"] = "available", ["meters"] = new JsonArray(Limit("Weekly limit", used, DateTimeOffset.Now.AddHours(2))) });
+            return told;
+        });
+        desk.Begin("Film", "Make a film", []);
+        await Until(() => desk.Latest!.Latest.StartsWith("Resting until"));
+        var said = _started.Single().Sent("_session/steering").Single().ToJsonString();
+        Assert.Contains("Opus weekly 82 %", said);
+        Assert.DoesNotContain("Sonnet", said);
+    }
+
+    [Fact]
+    public async Task HowMuchIsUsed_IsAskedAnewWhenItIsOld_AndNothingWaitsLongForIt()
+    {
+        AssistantClient Talker(Task comes, TimeSpan holds, Func<double> used)
+        {
+            var actor = new Actor((a, p) => { a.Says(p["sessionId"]!.ToString(), "Yes."); return Task.FromResult<JsonNode?>(EndTurn.DeepClone()); }, JsonNode.Parse(Models)) { PlanComes = comes, Plan = () => Plan(Limit("Week", used(), DateTimeOffset.Now.AddDays(3))) };
+            _started.Add(actor);
+            return new AssistantClient(Someone, "Windfall.Mcp.exe", _folder, start: (_, _) => actor.Line) { PlanHolds = holds };
+        }
+        string[] Asked(int of) => [.. _started[of].Sent("session/prompt").Select(TextOf)];
+        var now = 30.0;
+        // A job has used of it since.
+        await using (var talker = Talker(Task.CompletedTask, TimeSpan.Zero, () => now))
+        {
+            await talker.AskAsync(new AssistantRequest("How much?", "Rules", Thought.Quick));
+            now = 75;
+            await Task.Delay(50);
+            await talker.AskAsync(new AssistantRequest("And now?", "Rules", Thought.Quick));
+            Assert.Contains("Week 30 %", Asked(0)[0]);
+            Assert.Contains("Week 75 %", Asked(0)[1]);
+        }
+        // One that never says keeps nobody waiting, and what is stopped meanwhile is never asked.
+        await using var silent = Talker(new TaskCompletionSource().Task, TimeSpan.FromMinutes(1), () => now);
+        using var stop = new CancellationTokenSource();
+        var first = silent.AskAsync(new AssistantRequest("Delete it", "Rules", Thought.Quick), stop.Token);
+        await Until(() => _started[1].Sent("quota/status").Length == 1);
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        Assert.Equal("Yes.", (await silent.AskAsync(new AssistantRequest("Hello", "Rules", Thought.Quick)).WaitAsync(TimeSpan.FromSeconds(5))).Text);
+        Assert.Contains("Hello", Assert.Single(Asked(1)));
+        Assert.DoesNotContain("Used of", Asked(1)[0]);
     }
 
     [Fact]
