@@ -53,7 +53,10 @@ public partial class App
         };
     }
 
-    private bool IsSomeoneHere => _voice.IsSessionActive || (_inputGuard.IsTouched && _inputGuard.Untouched < TimeSpan.FromMinutes(1));
+    /// <summary>True when somebody has used the computer or spoken to Windfall within the last minute, and has not locked it since.</summary>
+    private bool IsSomeoneHere => ((_voice.IsSessionActive && _voice.Unspoken < JustNow) || (_inputGuard.IsTouched && _inputGuard.Untouched < JustNow)) && !SecureScreen.IsShown;
+
+    private static readonly TimeSpan JustNow = TimeSpan.FromMinutes(1);
 
     /// <summary>One that was going on when Windfall was closed goes on by itself. After a day or more, the user may have forgotten it.</summary>
     private void GoOnWithJob()

@@ -394,6 +394,21 @@ public sealed class VoiceSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task ListeningOn_IsNotThatSomebodySpeaks()
+    {
+        if (_voice is null) return;
+        _voice.OnHeard("Hey Windfall, sum up these pages.", Moment);
+        Assert.True(_voice.IsSessionActive && _voice.Unspoken < TimeSpan.FromSeconds(5));
+        await Task.Delay(300);
+        // Windfall has answered, and listens for what they may say to that. Whether they are still there is another thing.
+        _voice.KeepAwake();
+        Assert.True(_voice.IsSessionActive && _voice.Unspoken >= TimeSpan.FromMilliseconds(250));
+        var before = _voice.Unspoken;
+        _voice.OnHearing("and send");
+        Assert.True(_voice.Unspoken < before);
+    }
+
+    [Fact]
     public async Task Asleep_NothingIsPassedOn_UntilThePhraseIsHeard()
     {
         if (_voice is null) return;

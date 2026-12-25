@@ -60,10 +60,14 @@ public sealed class VoiceSessionController : IDisposable
     private IWaveIn? _mic;
     private float[] _chunk = new float[512];
     private int _chunkFill;
-    private long _lastActivity = Environment.TickCount64;
+    private long _lastActivity = Environment.TickCount64, _spokenAt;
     private volatile bool _sessionActive, _starting, _wakeWordEnabled, _wokenNow, _disposed;
 
     public bool IsSessionActive => _sessionActive;
+
+    /// <summary>For how long nobody has said anything to Windfall, or asked it to listen. It listens on while it works, also when they have gone.</summary>
+    public TimeSpan Unspoken => TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref _spokenAt));
+
     public bool IsWakeWordEnabled => _wakeWordEnabled;
     /// <summary>The microphone is open. It is not while the voice is still being fetched, or could not be.</summary>
     public bool IsHearing => _mic is not null;
@@ -306,7 +310,7 @@ public sealed class VoiceSessionController : IDisposable
 
     private void Wake()
     {
-        Touch();
+        Spoken();
         // Told as it is now: the user may have ended it again in the same moment.
         var active = _sessionActive;
         if (active) _recognizer?.GetReady();
@@ -574,7 +578,7 @@ public sealed class VoiceSessionController : IDisposable
         if (_hearOnce is not null) return;
         if (_sessionActive)
         {
-            Touch();
+            Spoken();
             if (_wokenNow && _wakePhrase.TryStrip(text, out var rest)) text = rest;
             if (text.Length > 0) PartialTranscriptChanged?.Invoke(text);
             return;
@@ -594,7 +598,7 @@ public sealed class VoiceSessionController : IDisposable
     internal void OnHeard(string text, TimeSpan duration, DateTime begun)
     {
         Touch();
-        if (_hearOnce is { } once) { once.TrySetResult(text); return; }
+        if (_hearOnce is { } once) { Spoken(); once.TrySetResult(text); return; }
         var woken = _wokenNow;
         _wokenNow = false;
 
@@ -609,6 +613,7 @@ public sealed class VoiceSessionController : IDisposable
             _sessionActive = true;
             Wake();
         }
+        Spoken();
 
         var addressed = _wakePhrase.TryAddressed(text, out var said);
         if (!addressed) said = text;
@@ -682,6 +687,8 @@ public sealed class VoiceSessionController : IDisposable
     }
 
     private void Touch() => _lastActivity = Environment.TickCount64;
+
+    private void Spoken() => Volatile.Write(ref _spokenAt, _lastActivity = Environment.TickCount64);
 
     private void EndIfQuiet()
     {

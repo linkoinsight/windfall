@@ -46,6 +46,7 @@ public partial class App
 
     private volatile Card? _card;
     private Untold? _toldAloud;
+    private DateTime _toldAt;
     // What they have said to it while it does what was arranged.
     private volatile string? _askedMeanwhile;
     // Whether what is being done now has something left that takes a yes, with nobody there to give it.
@@ -64,7 +65,7 @@ public partial class App
         || _visualState is AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode;
 
     /// <summary>True when somebody is at the computer just now, and did not leave it a moment ago.</summary>
-    private bool IsSomeoneAtIt => _voice.IsSessionActive || (_inputGuard.IsTouched && _inputGuard.Untouched < ForSeeing);
+    private bool IsSomeoneAtIt => (_voice.IsSessionActive || (_inputGuard.IsTouched && _inputGuard.Untouched < ForSeeing)) && !SecureScreen.IsShown;
 
     private void SeeWhatIsDue()
     {
@@ -94,7 +95,8 @@ public partial class App
         if (reminders.Length > 0) { if (isFree || _card is { IsReminders: true }) ShowReminders([.. due.Where(a => _ringing.ContainsKey((a.Id, a.Next)))], now); }
         else if (!isFree) return;
         else if (IsSomeoneAtIt && !_justArranged.IsEmpty) ShowArranged(null);
-        else if (IsSomeoneAtIt && _card is null && _later.Untold is { Count: > 0 } untold) Tell(untold);
+        // Whoever waits for what they have just begun touches nothing, and gets to see it at once. If they had gone after all, it is shown once more when they come.
+        else if (_card is null && _later.Untold is { Count: > 0 } untold && (IsSomeoneAtIt || (untold[^1].At > _toldAt && IsSomeoneHere))) Tell(untold);
         else if (!_voice.IsSessionActive && _doing is null or { IsCompleted: true } && due.FirstOrDefault(a => a.IsWork) is { } work) BeginArranged(work, now);
     }
 
@@ -146,6 +148,7 @@ public partial class App
     {
         var all = untold[0].Rest is not null ? [untold[0]] : untold.TakeWhile(u => u.Rest is null).ToArray();
         (string, Action)? doIt = null;
+        _toldAt = DateTime.Now;
         (_seenFor, _card) = (0, new Card(false, () => { foreach (var told in all) _later.Told(told); }));
         if (all is [var one])
         {
