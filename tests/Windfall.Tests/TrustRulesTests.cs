@@ -197,7 +197,10 @@ public sealed class TrustRulesTests
     public void ALongTitle_IsNotTakenForAnAction_ButALongButtonIs()
     {
         Assert.True(Click("TabItem", "Extensions (Ctrl+Shift+X) - 1 requires restart").AllowedWithoutConfirm);
-        Assert.True(Click("TabItem", "Skicka och ta emot").RequiresConfirmation);
+        // Outlook's own tab: it shows more buttons and sends nothing. What begins with taking away or paying is asked about, a tab or not.
+        Assert.True(Click("TabItem", "Skicka och ta emot").AllowedWithoutConfirm);
+        Assert.True(Click("TabItem", "Radera kontot").RequiresConfirmation);
+        Assert.True(Click("TabItem", "Betala fakturan").RequiresConfirmation);
         Assert.True(Click("Button", "windfall (Git) - main, Checkout Branch/Tag...").AllowedWithoutConfirm);
         Assert.True(Click("Hyperlink", "Click here to delete your account").RequiresConfirmation);
         Assert.True(Click("Hyperlink", "How to delete a page for good - Help").AllowedWithoutConfirm);
