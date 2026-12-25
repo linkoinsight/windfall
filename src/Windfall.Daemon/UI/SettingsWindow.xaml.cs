@@ -354,7 +354,7 @@ public partial class SettingsWindow : Window
     /// <param name="models">Null while they are being fetched.</param>
     private void ShowModels(IReadOnlyList<AssistantModel>? models)
     {
-        ModelNote.Text = models is null ? "Looking up what there is to choose from…" : "Automatic uses a faster one for simple requests.";
+        ModelNote.Text = models is null ? "Looking up what there is to choose from…" : "Automatic chooses for you: a quick one for small things, a stronger one for big jobs.";
         models ??= [];
         var chosen = _host.Config.AssistantModel;
         var ready = _ready;
