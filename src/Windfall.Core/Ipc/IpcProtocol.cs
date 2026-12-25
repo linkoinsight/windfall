@@ -33,6 +33,7 @@ public static class IpcMethods
     public const string MemoryRemember = "memory_remember";
     public const string MemoryForget = "memory_forget";
     public const string Job = "job";
+    public const string Later = "later";
 }
 
 /// <param name="Role">What the assistant that asks is for, when Windfall started it itself.</param>

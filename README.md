@@ -43,6 +43,7 @@ Windfall starts with Windows and keeps itself up to date: a few times a day it l
 | Have it done again another day | *"save the routine as morning report"*, and from then on *"morning report"* |
 | Go on working meanwhile | *"find the cheapest train to Malmö on Friday, in the background"* |
 | Have something big made | *"make a presentation about the northern lights for my daughter's class"*, and then *"how is it going?"* |
+| Be reminded, or have it done at a time | *"remind me in twenty minutes to take the bread out"*, *"every weekday at eight, tell me the weather and what the news is"* |
 | Answer a question | *"yes"* or *"no"*, or click |
 | Stop what it is doing | *"stop"*, the Stop button, or just use your mouse or keyboard |
 | Stop everything at once | `Esc` twice. Nothing runs until you press *Resume* |
@@ -56,6 +57,8 @@ Drag the capsule to where you want it. It never takes the keyboard from you, and
 **Wake phrase:** any words in any of the languages work. One with an uncommon name in it is safest: a word you use every day, such as "computer", will sometimes wake it by itself.
 
 **Saved routines:** what Windfall has done for you once can be saved under a name and done again by saying it, without waiting for an assistant to think. Every press and every text goes to the same program and the same control as the first time, waits for them to appear, and asks before anything risky just as before. When something no longer looks as it did, your assistant takes over from there. What is saved is what was done on the screen, not commands an assistant has run by other means. The settings show your routines, and take them away again.
+
+**Reminders, and things done later:** a reminder is shown and said at its time, and once more when you come back if you were not there. What you want done at a time, once or again and again, is done then as if you had just asked for it, beside your screen when that is possible, and what is to be sent or paid is still asked about. Windfall has to be running. If the computer was off, you are reminded when it is on again, and work is done if it is less than twelve hours late. *Coming up* in the menu of the leaf by the clock shows all of it, and takes it away again.
 
 **In the background:** Windfall uses the Edge or Chrome you already have, but as a browser of its own that is not on your screen, so nothing moves there and your mouse and keyboard are yours. The capsule has a small live picture of the page. Click it to see more, and again to make it small. When Windfall asks something, it shows that part of the page with a ring around what it will press. It does not know the sites you are signed in to in your own browser. When one needs it, Windfall asks and opens the window for you to sign in, once; it never sees the password. The settings open that browser too, and sign you out of everything in it. A file it fetches for you ends up in your Downloads folder, and programs it leaves to you. It is for web pages: other programs are still used on your screen.
 
@@ -94,7 +97,7 @@ Antigravity and Claude Code have been tried with real requests. The others follo
 { "assistantCommand": "my-assistant --acp" }
 ```
 
-What goes to the assistant: what you said, the name of the window in front and its controls, the names of the other windows, the text you have selected, the text in the field you are writing in what you have asked Windfall to remember and the names of your saved routines, and the steps that are left when one of those gets stuck. When the question is about how something looks, or the window has few controls to read, a picture of it too. When it works in the background, the words of the pages it opens there, and a picture of one when the assistant asks for it. Passwords are left out, and so is everything in password managers, BankID, online banks and private browsing, the name of the window included.
+What goes to the assistant: what you said, the date and time, the name of the window in front and its controls, the names of the other windows, the text you have selected, the text in the field you are writing in what you have asked Windfall to remember and the names of your saved routines, and the steps that are left when one of those gets stuck. When the question is about how something looks, or the window has few controls to read, a picture of it too. When it works in the background, the words of the pages it opens there, and a picture of one when the assistant asks for it. Passwords are left out, and so is everything in password managers, BankID, online banks and private browsing, the name of the window included.
 
 ### Use Windfall from other apps
 

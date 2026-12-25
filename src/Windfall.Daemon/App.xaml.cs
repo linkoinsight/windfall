@@ -85,6 +85,7 @@ public partial class App : Application, ISettingsHost
     private Forms.ToolStripMenuItem _listenItem = null!;
     private Forms.ToolStripMenuItem _wakeItem = null!;
     private Forms.ToolStripMenuItem _jobItem = null!;
+    private Forms.ToolStripMenuItem _laterItem = null!;
 
     // Stopped by voice: the next thing asked for lifts it.
     private volatile bool _stoppedByVoice;
@@ -113,7 +114,8 @@ public partial class App : Application, ISettingsHost
     private volatile bool _saidNo;
 
     // What the assistant is working on just now. Each request has one of its own, so that one that ends late does not take away the next one's.
-    private sealed record Work(string Text);
+    /// <param name="Arranged">What the user said when it was asked for, when that was for a time that has come now.</param>
+    private sealed record Work(string Text, IReadOnlyList<string>? Arranged = null);
     private sealed record RoutineRescue(MacroDefinition Routine, string Name, int RecordedBeforeRescue);
     private Work? _work;
     private CancellationTokenSource? _routine;
@@ -208,6 +210,7 @@ public partial class App : Application, ISettingsHost
             Remarked = text => Remark(PlainWords.Reading(text), aloud: true)
         };
         SetUpJobs();
+        SetUpLater();
 
         _overlay = new OverlayWindow();
         _pointer = new PointerWindow();
@@ -985,10 +988,11 @@ public partial class App : Application, ISettingsHost
     private void RoutinesChanged() => Dispatcher.BeginInvoke(() => _routinesWindow?.Refresh());
 
     /// <param name="more">What the assistant has to know besides, such as how far a routine came.</param>
-    private async Task AskAssistantAsync(string said, WorldSnapshot world, string? more = null, RoutineRescue? rescue = null, TimeSpan initialReading = default)
+    /// <param name="arranged">What was asked for before, for now, and whether it was begun once already.</param>
+    private async Task<HowItEnded> AskAssistantAsync(string said, WorldSnapshot world, string? more = null, RoutineRescue? rescue = null, TimeSpan initialReading = default, (Arranged What, bool IsAgain)? arranged = null)
     {
         var clock = Stopwatch.StartNew();
-        var work = new Work(PlainWords.Short(said, 60));
+        var work = new Work(PlainWords.Short(said, 60), arranged?.What.Said);
         var thought = ThoughtSwitch.For(said, _config.DefaultBrainGear);
         using var timing = _timings.BeginTask("assistant", thoughtGear: thought.ToString(), hasAi: true, initialReading: initialReading);
 
@@ -1010,7 +1014,7 @@ public partial class App : Application, ISettingsHost
             var controls = world.ActiveUiTree is { } tree && (tree.Elements.Count > 0 || tree.RanOutOfTime) ? UiTreeFormatter.ToCompactText(tree) : null;
             var picture = world.ActiveWindow is { IsPrivacyExcluded: false } && (Questions.IsAboutLooks(said) || world.ActiveUiTree is not { Elements.Count: >= 6, RanOutOfTime: false }) ? Photograph() : null;
             var request = AssistantPrompt.Request(said, world, _memory.FormatCompactPromptHeader(), controls, picture is not null, [.. _macros.ListAll().Select(m => MacroStore.Phrases(m)[0])],
-                AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now));
+                AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now), arranged is { } then ? AssistantPrompt.Then(then.What, DateTime.Now, IsSomeoneHere, then.IsAgain) : null);
             return new AssistantRequest(request + (more is null ? "" : $"\n\n{more}"), AssistantPrompt.Rules, thought, picture, EarlierTalk());
         }
 
@@ -1025,34 +1029,50 @@ public partial class App : Application, ISettingsHost
             if (Connector.All.FirstOrDefault(c => AssistantCatalog.NameOf(c.Id) == name) is { } works) KeepSignIn(works.Id, true);
             Remember(said, reply.Text.Length > 0 ? reply.Text : _lastDone?.What ?? "");
             // Something else has been asked since, and that is what the screen is for now.
-            if (Interlocked.CompareExchange(ref _work, null, work) != work) return;
+            if (Interlocked.CompareExchange(ref _work, null, work) != work) return HowItEnded.Answered;
+            if (arranged is not null) await WhenTheyAreHereAsync();
             Show(name, said, reply, rescue);
+            return HowItEnded.Answered;
         }
         catch (OperationCanceledException)
         {
             timing.Complete("stopped", false);
             // Whoever stopped it, or asked for something else instead, is already on the screen.
             Log("assistant_stopped", true, "stopped");
-            if (Interlocked.CompareExchange(ref _work, null, work) != work || _inputGuard.IsEmergencyStopped || _inputGuard.IsHumanInterrupted) return;
+            var isTheirs = Interlocked.CompareExchange(ref _work, null, work) != work;
+            if (_inputGuard.IsEmergencyStopped || _inputGuard.IsHumanInterrupted) return HowItEnded.Stopped;
+            if (isTheirs) return HowItEnded.Replaced;
             _visualState = RestingState;
             Say(Face.Notice, "Stopped");
+            return HowItEnded.Stopped;
         }
         catch (AssistantProblem ex)
         {
             timing.Complete("failed", false);
             Log("assistant_failed", false, ex.Message);
             // Without an assistant the work was never begun.
-            if (Interlocked.CompareExchange(ref _work, null, work) is { } other && other != work) return;
+            if (Interlocked.CompareExchange(ref _work, null, work) is { } other && other != work) return HowItEnded.Replaced;
+            if (arranged is not null) await WhenTheyAreHereAsync();
             _visualState = RestingState;
             _voice.KeepAwake();
-            Say(Face.Trouble, ex.Message, ex switch
+            Say(Face.Trouble, arranged is null ? ex.Message : $"“{work.Text}” could not be done. {ex.Message}", ex switch
             {
                 { ChosenIsGone: true } => ("Open settings", OpenSettings),
                 { NothingInstalled: true } => Connecting,
                 { SignInTo: { SignIn: { } program } who } => ("Sign in", () => { if (Connector.All.FirstOrDefault(c => c.Id == who.Id) is { } known) SignIn(known); else Open(program, WindfallPaths.WorkDir); }),
                 _ => null
             });
+            return HowItEnded.Failed;
         }
+    }
+
+    /// <summary>What was done while nobody was there is told when somebody comes, and until then the leaf rests.</summary>
+    private async Task WhenTheyAreHereAsync()
+    {
+        if (IsSomeoneHere) return;
+        _visualState = RestingState;
+        _ = Dispatcher.BeginInvoke(() => _capsule.Say(Face.Rest));
+        await UntilAsync(() => IsSomeoneHere && !IsInTheMiddle);
     }
 
     /// <summary>What came of a request: a tick when something was done, and words when there is something to read.</summary>
@@ -1493,6 +1513,7 @@ public partial class App : Application, ISettingsHost
             _wakeItem,
             new Forms.ToolStripSeparator(),
             _jobItem = new Forms.ToolStripMenuItem("", null, (_, _) => OnJobItem()),
+            _laterItem = new Forms.ToolStripMenuItem(""),
             new Forms.ToolStripMenuItem("Start over with the assistant", null, (_, _) => { _assistant.StartOver(); lock (_talk) _talk.Clear(); Say(Face.Done, "The next thing you ask starts afresh"); }),
             new Forms.ToolStripMenuItem("Settings…", null, (_, _) => OpenSettings()),
             new Forms.ToolStripSeparator(),
@@ -1516,6 +1537,7 @@ public partial class App : Application, ISettingsHost
         var job = _jobs.Latest is { } last && (_jobs.IsWorking || DateTimeOffset.Now - last.Ended < TimeSpan.FromHours(24)) ? last : null;
         _jobItem.Visible = job is not null;
         _jobItem.Text = job is null ? "" : $"{(_jobs.IsWorking ? "Stop" : "Open")} “{job.Title}”";
+        ShowComingUp();
         var state = _jobs.IsWorking ? $"Working on “{job!.Title}”" : _voice.IsSessionActive ? "Listening" : wakes ? $"Say “{_config.WakePhrase}”" : "Microphone off";
         // Windows allows 127 characters here.
         _trayIcon.Text = PlainWords.Short($"Windfall. {state}", 120);
@@ -1806,6 +1828,9 @@ public partial class App : Application, ISettingsHost
                 case IpcMethods.Job:
                     return await HandJobAsync(req);
 
+                case IpcMethods.Later:
+                    return Arrange(req);
+
                 default:
                     return new IpcResponse(req.Id, false, null, $"Unknown method '{req.Method}'.");
             }
@@ -1903,6 +1928,7 @@ public partial class App : Application, ISettingsHost
     {
         SystemEvents.UserPreferenceChanged -= OnLooksChanged;
         _updates?.Dispose();
+        _clock?.Dispose();
         _assistant?.Dispose();
         _jobs?.Dispose();
         _pipeServer?.Dispose();

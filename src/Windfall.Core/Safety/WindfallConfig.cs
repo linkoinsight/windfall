@@ -147,6 +147,7 @@ public static class WindfallPaths
     public static string ToolsDir => Path.Combine(DataDir, "tools");
     public static string MemoryPath => Path.Combine(DataDir, "memory.json");
     public static string JobPath => Path.Combine(DataDir, "job.json");
+    public static string LaterPath => Path.Combine(DataDir, "later.json");
 
     /// <summary>Where work in the background puts what it makes. Not among the documents: many keep those in step with the cloud, and there can be thousands of small files.</summary>
     public static string JobsDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Windfall");

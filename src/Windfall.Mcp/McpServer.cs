@@ -198,6 +198,7 @@ public sealed class McpStdioServer
             "desktop_memory_remember" => await ForwardTextAsync(IpcMethods.MemoryRemember, args, ct),
             "desktop_memory_forget" => await ForwardTextAsync(IpcMethods.MemoryForget, args, ct),
             "desktop_job" => await ForwardTextAsync(IpcMethods.Job, args, ct),
+            "desktop_later" => await ForwardTextAsync(IpcMethods.Later, args, ct),
             _ => ToolError($"Unknown Windfall tool '{toolName}'.")
         };
     }
@@ -458,7 +459,11 @@ public sealed class McpStdioServer
 
         Tool("desktop_job",
             "Hand over work that takes its time, has to be made with care, or is to be kept and used, or shown, such as a plan, a page, a presentation, a film, a report, a program or thorough research. It is done in the background by a stronger model, with a folder of its own, commands and the web, while you go on talking with the user. 'start' begins it and answers at once. 'tell' passes on what they say about it. 'status' tells how it goes. 'stop' ends it.",
-            """{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["start","tell","status","stop"]},"title":{"type":"string","description":"For start: a few words, in the user's language. It is also the name of the folder."},"goal":{"type":"string","description":"For start: everything the user said about it, in their own words, nothing left out and nothing added."},"text":{"type":"string","description":"For tell: what the user says about it."}}}""")
+            """{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["start","tell","status","stop"]},"title":{"type":"string","description":"For start: a few words, in the user's language. It is also the name of the folder."},"goal":{"type":"string","description":"For start: everything the user said about it, in their own words, nothing left out and nothing added."},"text":{"type":"string","description":"For tell: what the user says about it."}}}"""),
+
+        Tool("desktop_later",
+            "Reminders, timers, and what the user wants done at a time to come or again and again. 'set' arranges it, 'list' tells what is arranged, 'remove' takes one away.",
+            """{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["set","list","remove"]},"kind":{"type":"string","enum":["remind","do"],"description":"For set: remind tells them something, do has you do something then."},"text":{"type":"string","description":"For remind: what they are to hear, in their language. For do: what you are to do then, with all you need to know to do it."},"at":{"type":"string","description":"The first time on their clock, such as 2026-12-26T08:00, or how long from now, such as +10 minutes."},"every":{"type":"string","description":"Left out for once. Otherwise hour, day, weekday, week, month, year or a number of them, such as 20 minutes."},"id":{"type":"integer","description":"For remove."}}}""")
     );
 
     private static JsonObject Tool(string name, string description, string inputSchemaJson) => new()
