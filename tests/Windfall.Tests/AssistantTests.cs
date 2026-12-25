@@ -732,6 +732,11 @@ public sealed partial class AssistantTests : IDisposable
         Assert.Equal(("two", "Windfall.Mcp.dll"), (File.ReadAllText(Path.Combine(copy, "Windfall.Mcp.exe")), File.ReadAllText(Path.Combine(copy, "Windfall.Mcp.dll"))));
         Assert.Equal(["current", "tools"], Directory.GetDirectories(_folder).Select(Path.GetFileName).Order());
 
+        // Windfall can have been moved, and be no newer for that.
+        File.WriteAllText(Path.Combine(copy, ToolsProgram.WhereWindfallIs), "somewhere else");
+        ToolsProgram.CopyTo(copy, file);
+        Assert.Equal(Path.Combine(own, "Windfall.exe"), File.ReadAllText(Path.Combine(copy, ToolsProgram.WhereWindfallIs)));
+
         // One that cannot be read changes nothing.
         File.WriteAllText(Path.Combine(own, "Windfall.Mcp.deps.json"), "{");
         Comes("three", day.AddDays(2));

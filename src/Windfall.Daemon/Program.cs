@@ -44,7 +44,9 @@ internal static class Program
     }
 
     /// <summary>The other apps that can use Windfall.</summary>
-    public static AppLinks Apps => new(IsInstalled && File.Exists(ToolsCopy) ? ToolsCopy : Tools, Path.Combine(AppContext.BaseDirectory, "plugin"), Path.Combine(WindfallPaths.DataDir, "before"));
+    public static AppLinks Apps => AppsWith(IsInstalled && File.Exists(ToolsCopy) ? ToolsCopy : Tools);
+
+    private static AppLinks AppsWith(string tools) => new(tools, Path.Combine(AppContext.BaseDirectory, "plugin"), Path.Combine(WindfallPaths.DataDir, "before"));
 
     private static string Tools => AssistantDesk.ToolsFile(AppContext.BaseDirectory);
 
@@ -75,7 +77,7 @@ internal static class Program
         StartWithWindows.Set(false, "");
         // The installer waits for half a minute and no longer. Programs that are started for this are not left behind.
         using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        Task.Run(() => Apps.LeaveAsync(patience.Token)).Wait(TimeSpan.FromSeconds(20));
+        Task.Run(async () => { foreach (var tools in new[] { ToolsCopy, Tools }) await AppsWith(tools).LeaveAsync(patience.Token); }).Wait(TimeSpan.FromSeconds(20));
         foreach (var program in ToolsProgram.Copies(WindfallPaths.ToolsDir))
             try { program.Kill(); }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { /* It has ended by itself. */ }

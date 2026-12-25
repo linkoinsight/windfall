@@ -457,7 +457,7 @@ public partial class App : Application, ISettingsHost
 
     // A microphone that has been switched off stays off.
     private bool TakeOver(params string[] arguments) =>
-        _updates?.TakeOver([.. arguments, Program.InsteadOf + WindfallPaths.Version, .. _config.EnableWakeWord && _switchedOff ? [Program.MicrophoneOff] : Array.Empty<string>()]) == true;
+        _updates?.TakeOver([.. arguments, Program.InsteadOf + WindfallPaths.Version, .. _config.EnableWakeWord && _switchedOff && !_voiceWaits ? [Program.MicrophoneOff] : Array.Empty<string>()]) == true;
 
     /// <summary>Whether nothing of the user's would be lost or forgotten if Windfall were started again.</summary>
     private bool IsDoingNothing => _capsule.Face == Face.Rest && _visualState == AgentVisualState.Idle && !_voice.IsSessionActive && !_assistant.IsBusy && !_jobs.IsWorking && Volatile.Read(ref _untold) == 0 && _connecting is null

@@ -47,16 +47,17 @@ public static class ToolsProgram
         lock (OneAtATime)
             try
             {
+                string next = folder + ".new", before = folder + ".old", from = Path.GetDirectoryName(file)!, windfall = Path.Combine(from, "Windfall.exe"), where = Path.Combine(folder, WhereWindfallIs);
                 var copy = new FileInfo(Path.Combine(folder, Path.GetFileName(file)));
-                if (!File.Exists(file) || (copy.Exists && copy.LastWriteTimeUtc == File.GetLastWriteTimeUtc(file)) || Copies(folder).Count > 0) return;
-                string next = folder + ".new", before = folder + ".old", from = Path.GetDirectoryName(file)!;
+                if (!File.Exists(file) || (copy.Exists && copy.LastWriteTimeUtc == File.GetLastWriteTimeUtc(file) && File.Exists(where) && File.ReadAllText(where) == windfall) || Copies(folder).Count > 0) return;
                 foreach (var left in new[] { next, before }) if (Directory.Exists(left)) Directory.Delete(left, recursive: true);
                 Directory.CreateDirectory(next);
                 foreach (var name in FilesOf(file)) if (Path.Combine(from, name) is var part && File.Exists(part)) File.Copy(part, Path.Combine(next, name));
-                File.WriteAllText(Path.Combine(next, WhereWindfallIs), Path.Combine(from, "Windfall.exe"));
+                File.WriteAllText(Path.Combine(next, WhereWindfallIs), windfall);
                 // All of it or nothing: an app can start it at any moment.
                 if (Directory.Exists(folder)) Directory.Move(folder, before);
-                Directory.Move(next, folder);
+                try { Directory.Move(next, folder); }
+                catch when (Directory.Exists(before)) { Directory.Move(before, folder); throw; }
                 if (Directory.Exists(before)) Directory.Delete(before, recursive: true);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { /* The one there is still works, and it is tried again the next time. */ }
