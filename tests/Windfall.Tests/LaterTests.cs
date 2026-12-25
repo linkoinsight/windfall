@@ -48,6 +48,8 @@ public sealed class LaterTests : IDisposable
     [InlineData("tomorrow", null, "2026-12-25 22:40")]
     [InlineData("+10 minutes", "now and then", "every is left out")]
     [InlineData("+10 minutes", "0 days", "every is left out")]
+    [InlineData("+90000 months", null, "2026-12-25 22:40")]
+    [InlineData("+90000 days", null, "ten years")]
     public void WhatCannotBeArranged_IsToldWithWhatIsWrong(string at, string? every, string why)
     {
         var (made, problem) = Store().Set(false, "Tea", at, every, Said, Now);
@@ -106,6 +108,19 @@ public sealed class LaterTests : IDisposable
         later.PutBack(one);
         later.PutBack(one);
         Assert.Single(Store().All);
+    }
+
+    [Fact]
+    public void OnceMore_IsItsOwnThing_WithTheSameWords_AndNoNumberIsUsedTwice()
+    {
+        var later = Store();
+        var daily = later.Set(true, "Look at the weather", "2026-12-26T07:00", "day", Said, Now).Made!;
+        var again = later.Again(daily, Now.AddMinutes(10));
+        Assert.Equal((null, "Look at the weather", Said[0], Now), (again.Every, again.Text, again.Said[0], again.AskedFor));
+        Assert.Equal(again.Id, Assert.Single(later.Due(Now.AddMinutes(10))).Id);
+        later.Remove(again.Id);
+        Assert.NotEqual(again.Id, later.Set(false, "Tea", "+10 minutes", null, Said, Now).Made!.Id);
+        Assert.Equal(daily, later.All.Single(a => a.Id == daily.Id));
     }
 
     [Fact]

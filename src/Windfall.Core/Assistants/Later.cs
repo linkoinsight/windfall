@@ -36,6 +36,7 @@ public sealed partial class LaterStore(string path)
 
     private readonly Lock _gate = new();
     private List<Arranged>? _all;
+    private int _last;
 
     /// <summary>All of it, what comes first first.</summary>
     public IReadOnlyList<Arranged> All { get { lock (_gate) return [.. Known().OrderBy(a => a.Next)]; } }
@@ -51,10 +52,11 @@ public sealed partial class LaterStore(string path)
         if (ReadEvery(every) is not { } again) return (null, "every is left out for once, or is hour, day, weekday, week, month, year or a number of them, such as \"20 minutes\".");
         if (isWork && again.Unit == "minute" && again.Count < BetweenWork.TotalMinutes) return (null, "Work can be done every 30 minutes at the most, or it uses up their plan.");
         DateTime first;
-        if (at is not null && FromNow().Match(at) is { Success: true } m && int.TryParse(m.Groups[1].Value, out var count) && count <= 100_000) first = Step(now, count, m.Groups[2].Value.ToLowerInvariant());
+        if (at is not null && FromNow().Match(at) is { Success: true } m && int.TryParse(m.Groups[1].Value, out var count) && count <= (m.Groups[2].Value.StartsWith("month", StringComparison.OrdinalIgnoreCase) ? 120 : 100_000)) first = Step(now, count, m.Groups[2].Value.ToLowerInvariant());
         else if (DateTime.TryParse(at, CultureInfo.InvariantCulture, DateTimeStyles.None, out var written)) first = written;
         else return (null, $"at is a date and a time on their clock, such as 2026-12-26T08:00, or how long from now, such as +10 minutes. It is {now:yyyy-MM-dd HH:mm} now.");
         first = DateTime.SpecifyKind(first, DateTimeKind.Unspecified);
+        if (first > now.AddYears(10)) return (null, "That is more than ten years from now.");
         var how = again.Unit.Length == 0 ? null : again.Count == 1 ? again.Unit : $"{again.Count} {again.Unit}s";
         if (how is null && first < now.AddMinutes(-1)) return (null, $"That time has passed. It is {now:dddd yyyy-MM-dd HH:mm} now.");
         var next = how is not null && (first < now || !Fits(first, again.Unit)) ? After(first, how, now) : first;
@@ -64,7 +66,7 @@ public sealed partial class LaterStore(string path)
             // Said once and arranged twice, when the answer to the first did not come.
             if (Known().Find(a => a.IsWork == isWork && a.Text == text.Trim() && a.Next == next && a.Every == how) is { } same) return (same, null);
             if (Known().Count >= Most) return (null, $"There are {Most} already. Ask them which can go.");
-            var made = new Arranged(Known().Count == 0 ? 1 : Known().Max(a => a.Id) + 1, isWork, text.Trim(), first, next, how, [.. said], now);
+            var made = new Arranged(NewId(), isWork, text.Trim(), first, next, how, [.. said], now);
             Known().Add(made);
             return Save() ? (made, null) : (made, "It could not be written down, so it is forgotten when Windfall is closed. Tell them so.");
         }
@@ -78,6 +80,18 @@ public sealed partial class LaterStore(string path)
             Known().Remove(gone);
             Save();
             return gone;
+        }
+    }
+
+    /// <summary>The same once more, at another time.</summary>
+    public Arranged Again(Arranged what, DateTime at)
+    {
+        lock (_gate)
+        {
+            var again = what with { Id = NewId(), First = at, Next = at, Every = null };
+            Known().Add(again);
+            Save();
+            return again;
         }
     }
 
@@ -156,6 +170,9 @@ public sealed partial class LaterStore(string path)
 
     [GeneratedRegex(@"^\s*(?:\+|in\s)\s*(\d{1,6})\s*(second|minute|hour|day|week|month)s?\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex FromNow();
+
+    // Called with the gate held. A number is never used twice, or what was removed could be taken for what came after it.
+    private int NewId() => _last = Math.Max(_last, Known().Select(a => a.Id).DefaultIfEmpty().Max()) + 1;
 
     // Called with the gate held.
     private List<Arranged> Known()

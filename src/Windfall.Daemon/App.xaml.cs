@@ -114,8 +114,8 @@ public partial class App : Application, ISettingsHost
     private volatile bool _saidNo;
 
     // What the assistant is working on just now. Each request has one of its own, so that one that ends late does not take away the next one's.
-    /// <param name="Arranged">What the user said when it was asked for, when that was for a time that has come now.</param>
-    private sealed record Work(string Text, IReadOnlyList<string>? Arranged = null);
+    /// <param name="Arranged">What it is, when it was asked for before, for now.</param>
+    private sealed record Work(string Text, Arranged? Arranged = null);
     private sealed record RoutineRescue(MacroDefinition Routine, string Name, int RecordedBeforeRescue);
     private Work? _work;
     private CancellationTokenSource? _routine;
@@ -497,7 +497,7 @@ public partial class App : Application, ISettingsHost
         _updates?.TakeOver([.. arguments, Program.InsteadOf + WindfallPaths.Version, .. _config.EnableWakeWord && _switchedOff && !_voiceWaits ? [Program.MicrophoneOff] : Array.Empty<string>()]) == true;
 
     /// <summary>Whether nothing of the user's would be lost or forgotten if Windfall were started again.</summary>
-    private bool IsDoingNothing => _capsule.Face == Face.Rest && _visualState == AgentVisualState.Idle && !_voice.IsSessionActive && !_assistant.IsBusy && !_jobs.IsWorking && Volatile.Read(ref _untold) == 0 && _connecting is null
+    private bool IsDoingNothing => _capsule.Face == Face.Rest && _visualState == AgentVisualState.Idle && !_voice.IsSessionActive && !_assistant.IsBusy && !_jobs.IsWorking && Volatile.Read(ref _untold) == 0 && _held.IsEmpty && _doing is null or { IsCompleted: true } && _connecting is null
         && !_inputGuard.IsEmergencyStopped && !_beside.IsShown && new Window?[] { _settings, _activity, _appsWindow, _routinesWindow }.All(w => w is null);
 
     /// <summary>Whether nobody has touched the computer for a while, and neither the user nor another app has used Windfall.</summary>
@@ -992,7 +992,7 @@ public partial class App : Application, ISettingsHost
     private async Task<HowItEnded> AskAssistantAsync(string said, WorldSnapshot world, string? more = null, RoutineRescue? rescue = null, TimeSpan initialReading = default, (Arranged What, bool IsAgain)? arranged = null)
     {
         var clock = Stopwatch.StartNew();
-        var work = new Work(PlainWords.Short(said, 60), arranged?.What.Said);
+        var work = new Work(PlainWords.Short(said, 60), arranged?.What);
         var thought = ThoughtSwitch.For(said, _config.DefaultBrainGear);
         using var timing = _timings.BeginTask("assistant", thoughtGear: thought.ToString(), hasAi: true, initialReading: initialReading);
 
@@ -1030,8 +1030,8 @@ public partial class App : Application, ISettingsHost
             Remember(said, reply.Text.Length > 0 ? reply.Text : _lastDone?.What ?? "");
             // Something else has been asked since, and that is what the screen is for now.
             if (Interlocked.CompareExchange(ref _work, null, work) != work) return HowItEnded.Answered;
-            if (arranged is not null) await WhenTheyAreHereAsync();
-            Show(name, said, reply, rescue);
+            if (arranged is { } done) Hold(done.What, reply.Text.Length > 0 ? PlainWords.Reading(reply.Text) : _lastDone?.What ?? "It is done.");
+            else Show(name, said, reply, rescue);
             return HowItEnded.Answered;
         }
         catch (OperationCanceledException)
@@ -1052,10 +1052,15 @@ public partial class App : Application, ISettingsHost
             Log("assistant_failed", false, ex.Message);
             // Without an assistant the work was never begun.
             if (Interlocked.CompareExchange(ref _work, null, work) is { } other && other != work) return HowItEnded.Replaced;
-            if (arranged is not null) await WhenTheyAreHereAsync();
             _visualState = RestingState;
+            if (arranged is not null)
+            {
+                _whyNot = ex.Message;
+                _ = Dispatcher.BeginInvoke(() => _capsule.Say(Face.Rest));
+                return HowItEnded.Failed;
+            }
             _voice.KeepAwake();
-            Say(Face.Trouble, arranged is null ? ex.Message : $"“{work.Text}” could not be done. {ex.Message}", ex switch
+            Say(Face.Trouble, ex.Message, ex switch
             {
                 { ChosenIsGone: true } => ("Open settings", OpenSettings),
                 { NothingInstalled: true } => Connecting,
@@ -1064,15 +1069,6 @@ public partial class App : Application, ISettingsHost
             });
             return HowItEnded.Failed;
         }
-    }
-
-    /// <summary>What was done while nobody was there is told when somebody comes, and until then the leaf rests.</summary>
-    private async Task WhenTheyAreHereAsync()
-    {
-        if (IsSomeoneHere) return;
-        _visualState = RestingState;
-        _ = Dispatcher.BeginInvoke(() => _capsule.Say(Face.Rest));
-        await UntilAsync(() => IsSomeoneHere && !IsInTheMiddle);
     }
 
     /// <summary>What came of a request: a tick when something was done, and words when there is something to read.</summary>
@@ -1085,8 +1081,9 @@ public partial class App : Application, ISettingsHost
         _voice.KeepAwake();
         var text = PlainWords.Reading(reply.Text);
         if (_tts.Enabled && text.Length > 0 && !reply.ShowedAnswer) _tts.SpeakAsync(text);
-        // The guide and the card are on the screen already.
-        if (guiding || reply.ShowedAnswer) return;
+        // The guide is on the screen already, and what was arranged is told when it has gone.
+        if (guiding) return;
+        if (ShowArranged(text) || reply.ShowedAnswer) return;
 
         var last = _lastDone;
         if (rescue is not null && !_saidNo && !_hasAsked && last is { Well: true } &&
@@ -1143,6 +1140,8 @@ public partial class App : Application, ISettingsHost
         if (!step.IsDoubted && (step.Kind is "read" or "search" || (_safetyMode == SafetyMode.FullLive && step.Kind == "fetch"))) return Log(true, "only looks something up");
 
         var question = PlainWords.Ask(name, step, _spokenLanguage);
+        // What was arranged for a time when nobody is there waits for them, or everything it has to ask would be a no.
+        while (!forJob && Volatile.Read(ref _work)?.Arranged is not null && !IsSomeoneHere) await Task.Delay(500, ct);
         var yes = forJob ? await AskForJobAsync(question, ct) : await AskAloneAsync(question, AgentVisualState.Thinking, ct);
         return Log(yes, yes ? "the user said yes" : "no yes");
     }
@@ -1928,7 +1927,7 @@ public partial class App : Application, ISettingsHost
     {
         SystemEvents.UserPreferenceChanged -= OnLooksChanged;
         _updates?.Dispose();
-        _clock?.Dispose();
+        _clock?.Stop();
         _assistant?.Dispose();
         _jobs?.Dispose();
         _pipeServer?.Dispose();

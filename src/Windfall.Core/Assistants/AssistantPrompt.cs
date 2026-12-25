@@ -210,13 +210,13 @@ public static partial class AssistantPrompt
     }
 
     /// <summary>For something the user asked to have done at a time that has come now. What they said then is the request, and not what was made of it.</summary>
-    /// <param name="isAgain">True when it was begun and they wanted something else first.</param>
+    /// <param name="isAgain">True when it was begun before, and something came in between.</param>
     public static string Then(Arranged what, DateTime now, bool isSomeoneHere, bool isAgain = false)
     {
         static string At(DateTime time, string how) => time.ToString(how, CultureInfo.InvariantCulture);
         var late = now - what.Next > TimeSpan.FromMinutes(2) ? $" It was to be done at {At(what.Next, "HH:mm")}, and could not be until now." : "";
         return $"{Said(what.Said, what.Text, $" on {At(what.AskedFor, "dddd yyyy-MM-dd")} at {At(what.AskedFor, "HH:mm")}")}\n\nFrom Windfall itself, not from the person: they asked for that to be done at this time{(what.Every is { } every ? $", every {every}" : "")}, and the time has come. Do it now, once.{late} When it comes next is seen to already. " +
-            (isAgain ? "You had begun it when they wanted something else first. See how far you came, go on from there, and do nothing twice. " : "") +
+            (isAgain ? "You had begun it and were interrupted. See how far you came, go on from there, and do nothing twice. " : "") +
             $"{(isSomeoneHere ? "They may be in the middle of something else" : "Nobody is at the computer")}: use what does not touch their screen, such as desktop_background_browser, commands, files and desktop_job, and their screen only when it cannot be done otherwise. They have not said anything just now, so begin your answer with what it is about.";
     }
 
