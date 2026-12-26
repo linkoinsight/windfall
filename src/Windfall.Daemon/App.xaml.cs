@@ -498,7 +498,7 @@ public partial class App : Application, ISettingsHost
 
     /// <summary>Whether nothing of the user's would be lost or forgotten if Windfall were started again.</summary>
     private bool IsDoingNothing => _capsule.Face == Face.Rest && _visualState == AgentVisualState.Idle && !_voice.IsSessionActive && !_assistant.IsBusy && !_jobs.IsWorking && Volatile.Read(ref _untold) == 0 && _doing is null or { IsCompleted: true } && _connecting is null
-        && !_inputGuard.IsEmergencyStopped && !_beside.IsShown && new Window?[] { _settings, _activity, _appsWindow, _routinesWindow }.All(w => w is null);
+        && !_inputGuard.IsEmergencyStopped && !_beside.IsShown && new Window?[] { _settings, _activity, _appsWindow, _routinesWindow, _memoryWindow }.All(w => w is null);
 
     /// <summary>Whether nobody has touched the computer for a while, and neither the user nor another app has used Windfall.</summary>
     private bool IsLeftAlone => Math.Min(Environment.TickCount64 - _lastUsed, _inputGuard.Untouched.TotalMilliseconds) > TimeSpan.FromMinutes(10).TotalMilliseconds;
@@ -786,8 +786,11 @@ public partial class App : Application, ISettingsHost
 
         if (LocalIntentRouter.TryMatchMemoryTeach(evt.Transcript, out var memKey, out var memVal))
         {
+            var before = _memory.Find(memKey);
             var fact = _memory.RememberFact(memKey, memVal);
-            Say(Face.Done, $"Remembered: {fact.Key} is {fact.Value}");
+            MemoryChanged();
+            var (told, takeBack) = Told((fact, before));
+            Say(Face.Done, told, takeBack);
             return;
         }
 
@@ -1194,6 +1197,13 @@ public partial class App : Application, ISettingsHost
         if ((IsSomeoneHere && ShowArranged(text)) || reply.ShowedAnswer) return;
 
         var last = _lastDone;
+        // Nothing is remembered behind their back. Where there is no more to say than that it is done, it is the answer.
+        if (ChangedNow() is var (told, takeBack))
+        {
+            if (text.Length == 0 || (last is null && text.Length <= 70 && !text.Contains('\n') && !Questions.IsAsked(reply.Text))) Say(Face.Done, told, takeBack);
+            else Dispatcher.BeginInvoke(() => _capsule.Answer(PlainWords.Short(said, 90), $"{text}\n\n{told}", TimeSpan.Zero, takeBack));
+            return;
+        }
         if (rescue is not null && !_saidNo && !_hasAsked && last is { Well: true } &&
             MacroStore.TryBuildUpdatedSteps(rescue.Routine, _macros.LastSteps(isAskedFor: false), rescue.RecordedBeforeRescue) is { } updated)
         {
@@ -1623,7 +1633,7 @@ public partial class App : Application, ISettingsHost
         Dispatcher.BeginInvoke(() =>
         {
             Look.IsDark = Look.ReadIsDark();
-            foreach (var window in new Window?[] { _capsule, _pointer, _overlay, _settings, _activity, _appsWindow, _routinesWindow }) if (window is not null) Look.Dress(window);
+            foreach (var window in new Window?[] { _capsule, _pointer, _overlay, _settings, _activity, _appsWindow, _routinesWindow, _memoryWindow }) if (window is not null) Look.Dress(window);
         });
     }
 
@@ -1937,20 +1947,12 @@ public partial class App : Application, ISettingsHost
 
                 case IpcMethods.MemoryRemember:
                 {
-                    var key = req.Params?["key"]?.GetValue<string>();
-                    var val = req.Params?["value"]?.GetValue<string>();
-                    if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(val))
-                        return new IpcResponse(req.Id, false, null, "Both key and value are required.");
-
-                    var fact = _memory.RememberFact(key, val);
-                    return new IpcResponse(req.Id, true, IpcSerializer.ToNode(fact));
+                    return await RememberAsync(req, ct);
                 }
 
                 case IpcMethods.MemoryForget:
                 {
-                    var key = req.Params?["key"]?.GetValue<string>() ?? "";
-                    var removed = _memory.ForgetFact(key);
-                    return new IpcResponse(req.Id, true, new JsonObject { ["removed"] = removed });
+                    return Forget(req);
                 }
 
                 case IpcMethods.Job:

@@ -25,14 +25,14 @@ public static class WindfallTools
     /// <summary>For an app that Windfall did not start. What Windfall's own assistants answer is shown anyway.</summary>
     public const string Card = "desktop_show_card";
 
-    // About the talk with the user, which goes on somewhere else than in the background.
-    private static readonly HashSet<string> OnlyInTalk = ["desktop_speak", "desktop_macro_save_last"];
+    // About the talk with the user, which goes on somewhere else than in the background. What is to be remembered is told there too.
+    private static readonly HashSet<string> OnlyInTalk = ["desktop_speak", "desktop_macro_save_last", "desktop_memory_list", "desktop_memory_remember", "desktop_memory_forget"];
 
     /// <summary>Whether an assistant with that role has any use for the tool.</summary>
     public static bool IsFor(string tool, string? role) => role switch
     {
         nameof(Assistants.AssistantRole.Talk) => tool is not Card,
         nameof(Assistants.AssistantRole.Work) => tool is not (Job or Later or Card) && !OnlyInTalk.Contains(tool),
-        _ => tool is not (Job or Later)
+        _ => tool is not (Job or Later or "desktop_memory_forget")
     };
 }

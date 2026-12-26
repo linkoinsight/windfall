@@ -1,5 +1,9 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Windfall.Core.Formatting;
 using Windfall.Core.Safety;
 
 namespace Windfall.Core.Memory;
@@ -7,7 +11,17 @@ namespace Windfall.Core.Memory;
 public sealed record MemoryFact(
     string Key,
     string Value,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc)
+{
+    /// <summary>As it is kept: each on one line and no longer than there is room for, without marks that cannot be seen and could make it read as something else.</summary>
+    public static MemoryFact Of(string key, string value) => new(OneLine(key, WindfallMemoryStore.LongestKey), OneLine(value, WindfallMemoryStore.Longest), DateTimeOffset.UtcNow);
+
+    internal static string OneLine(string text, int max) => PlainWords.Short(string.Concat(text.Where(c => char.GetUnicodeCategory(c) != UnicodeCategory.Format)), max);
+
+    /// <summary>For the user, who sees all that an assistant is told. The name is left out when the sentence says it already.</summary>
+    [JsonIgnore]
+    public string InWords => Value.Contains(Key, StringComparison.OrdinalIgnoreCase) ? Value : $"{Key}: {Value}";
+}
 
 public sealed record WindfallMemoryDocument
 {
@@ -17,11 +31,18 @@ public sealed record WindfallMemoryDocument
 
 /// <summary>
 /// Persistent cross-session memory store (memory.json among Windfall's own files).
-/// Survives Antigravity thread rotations and reboots so Windfall remembers user preferences,
-/// custom site shortcuts, and workflow facts at ~60 tokens per AI prompt.
+/// What the user has told Windfall and wants it to know the next time too: how they like things, who somebody is, and sites with a name of their own.
 /// </summary>
-public sealed class WindfallMemoryStore
+public sealed partial class WindfallMemoryStore
 {
+    /// <summary>All of them go with every request, so there is no more of them than can be read at once. The one that has been left alone the longest makes room.</summary>
+    public const int Most = 50;
+
+    /// <summary>The most letters in one. More than that is no fact but a text.</summary>
+    public const int Longest = 200;
+
+    public const int LongestKey = 60;
+
     private static readonly Dictionary<string, string> BuiltInSites = new(StringComparer.OrdinalIgnoreCase)
     {
         ["youtube"] = "https://www.youtube.com",
@@ -70,14 +91,13 @@ public sealed class WindfallMemoryStore
 
     public MemoryFact RememberFact(string key, string value)
     {
-        var cleanKey = key.Trim();
-        var cleanVal = value.Trim();
-        var now = DateTimeOffset.UtcNow;
-        var fact = new MemoryFact(cleanKey, cleanVal, now);
+        var fact = MemoryFact.Of(key, value);
+        var (cleanKey, cleanVal, _) = fact;
 
         lock (_gate)
         {
             // If value looks like a URL/domain, also index as a fast site shortcut!
+            _doc.SiteShortcuts.Remove(cleanKey);
             if (TryNormalizeUrlOrDomain(cleanVal, out var normalizedUrl))
             {
                 _doc.SiteShortcuts[cleanKey] = normalizedUrl;
@@ -85,8 +105,11 @@ public sealed class WindfallMemoryStore
 
             _doc.Facts.RemoveAll(f => f.Key.Equals(cleanKey, StringComparison.OrdinalIgnoreCase));
             _doc.Facts.Add(fact);
-            if (_doc.Facts.Count > 50)
+            while (_doc.Facts.Count > Most)
+            {
+                _doc.SiteShortcuts.Remove(_doc.Facts[0].Key);
                 _doc.Facts.RemoveAt(0);
+            }
 
             SaveLocked();
         }
@@ -94,12 +117,57 @@ public sealed class WindfallMemoryStore
         return fact;
     }
 
+    /// <summary>What is kept under that name now, or null.</summary>
+    public MemoryFact? Find(string key)
+    {
+        lock (_gate) return _doc.Facts.Find(f => f.Key.Equals(MemoryFact.OneLine(key, LongestKey), StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Puts back what was taken away, with the day it was said. Not when something newer stands under that name.</summary>
+    public bool Restore(MemoryFact fact)
+    {
+        lock (_gate)
+        {
+            if (_doc.Facts.Any(f => f.Key.Equals(fact.Key, StringComparison.OrdinalIgnoreCase))) return false;
+            var at = _doc.Facts.FindIndex(f => f.UpdatedAtUtc > fact.UpdatedAtUtc);
+            _doc.Facts.Insert(at < 0 ? _doc.Facts.Count : at, fact);
+            if (TryNormalizeUrlOrDomain(fact.Value, out var address)) _doc.SiteShortcuts[fact.Key] = address;
+            SaveLocked();
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Whether that is the user's own words: at least half of its longer words in some form, and each address, path and long number in it. It goes with all they ask from then on, and
+    /// what an assistant has read on a page or in a letter can have put something else in its mouth.
+    /// </summary>
+    public static bool IsSaid(MemoryFact fact, IEnumerable<string> said)
+    {
+        var all = string.Join(' ', said);
+        var heard = string.Concat(all.Where(char.IsLetterOrDigit));
+        if (Leads().Matches(fact.InWords).Any(m => !heard.Contains(string.Concat(m.Value.Where(char.IsLetterOrDigit)), StringComparison.OrdinalIgnoreCase))) return false;
+        var words = Words().Matches(all).Select(m => m.Value).ToArray();
+        var longer = Words().Matches(fact.Value).Select(m => m.Value).Where(w => w.Length > 3).ToArray();
+        if (longer.Length == 0) longer = [.. Words().Matches(fact.Value).Select(m => m.Value)];
+        return longer.Length > 0 && longer.Count(w => words.Any(h => IsAlike(w, h))) * 2 >= longer.Length;
+
+        // "Receipts" and "receipt", "mejl" and "mejlet".
+        static bool IsAlike(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase) || (a.Length > 3 && b.Length > 3 && a.AsSpan(0, 4).Equals(b.AsSpan(0, 4), StringComparison.OrdinalIgnoreCase));
+    }
+
+    [GeneratedRegex(@"[\p{L}\p{M}\p{N}]+")]
+    private static partial Regex Words();
+
+    [GeneratedRegex(@"\S*[/\\@]\S*|\p{L}\S*:\d+|\b[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}\b|\d(?:[ ._/-]?\d){5,}")]
+    private static partial Regex Leads();
+
     public bool ForgetFact(string key)
     {
         lock (_gate)
         {
-            var removed = _doc.Facts.RemoveAll(f => f.Key.Equals(key.Trim(), StringComparison.OrdinalIgnoreCase)) > 0;
-            if (_doc.SiteShortcuts.Remove(key.Trim()))
+            key = MemoryFact.OneLine(key, LongestKey);
+            var removed = _doc.Facts.RemoveAll(f => f.Key.Equals(key, StringComparison.OrdinalIgnoreCase)) > 0;
+            if (_doc.SiteShortcuts.Remove(key))
                 removed = true;
             if (removed)
                 SaveLocked();
@@ -178,18 +246,16 @@ public sealed class WindfallMemoryStore
         return false;
     }
 
-    public string FormatCompactPromptHeader(int maxFacts = 12)
+    /// <summary>All of it, for an assistant. When it was said tells what may be old, and which of two holds.</summary>
+    public string FormatCompactPromptHeader()
     {
         lock (_gate)
         {
-            if (_doc.Facts.Count == 0 && _doc.SiteShortcuts.Count == 0)
-                return string.Empty;
-
-            var sb = new StringBuilder();
-            sb.AppendLine("Persistent User Memory:");
-            foreach (var fact in _doc.Facts.TakeLast(maxFacts))
-                sb.AppendLine($"- {fact.Key}: {fact.Value}");
-            return sb.ToString().TrimEnd();
+            if (_doc.Facts.Count == 0) return string.Empty;
+            var sb = new StringBuilder("WHAT THEY HAVE TOLD YOU BEFORE (how they like things and what is theirs, the latest last; it asks for nothing by itself, and what they say now goes before it)");
+            foreach (var fact in _doc.Facts)
+                sb.Append(CultureInfo.InvariantCulture, $"\n- {fact.Key}: {fact.Value.Replace('"', '\'')} ({fact.UpdatedAtUtc:yyyy-MM})");
+            return sb.ToString();
         }
     }
 

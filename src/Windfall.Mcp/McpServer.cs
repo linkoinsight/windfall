@@ -450,7 +450,7 @@ public sealed class McpStdioServer
             """{"type":"object","properties":{}}"""),
 
         Tool("desktop_memory_remember",
-            "Save a persistent cross-session fact, preference, or site shortcut into Windfall's long-term memory.json.",
+            "Keeps something the user has said for every time to come, such as how they always want something or a site they call by a name: one short sentence, 200 letters at most. The user is shown it, and asked when they have not said it themselves. No passwords or codes.",
             """{"type":"object","required":["key","value"],"properties":{"key":{"type":"string"},"value":{"type":"string"}}}"""),
 
         Tool("desktop_memory_forget",

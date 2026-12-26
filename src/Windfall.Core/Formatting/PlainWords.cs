@@ -86,6 +86,13 @@ public static partial class PlainWords
         return new Question(QuestionWords.Format(pack.Ask.UseScreen, Short(title, 60)), pack.Why["useScreen"], pack.Yes.Let, IsSerious: false, Cancel: pack.Cancel, CancelIn: pack.CancelIn);
     }
 
+    /// <summary>Asks whether something is to be remembered from now on, shown as it will be told each time.</summary>
+    public static Question AskRemember(string fact, string? language = null)
+    {
+        var pack = QuestionWords.For(language);
+        return new Question(pack.Ask.Remember, pack.Why["remember"], pack.Yes.Ok, IsSerious: false, Code: fact, Cancel: pack.Cancel, CancelIn: pack.CancelIn);
+    }
+
     /// <summary>Asks to open Windfall's own browser so the user can sign in to a site once.</summary>
     public static Question AskSignIn(string host, string? language = null)
     {

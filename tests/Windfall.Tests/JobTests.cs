@@ -14,13 +14,13 @@ public sealed partial class AssistantTests
 
     private JobDesk Desk(Func<Actor, string, JsonObject, Task> play, Action<Job>? ended = null, Func<Actor, JsonObject, string>? told = null, bool takesRules = true, JsonNode? modes = null,
         Func<string, OutsideStep, CancellationToken, Task<bool>>? mayDo = null, TimeSpan? pause = null, TimeSpan? longest = null, Assistant? who = null, List<string>? heard = null,
-        Func<JsonNode>? plan = null, Func<JsonNode?>? usedUp = null, string models = Models) =>
+        Func<JsonNode>? plan = null, Func<JsonNode?>? usedUp = null, string models = Models, Func<string>? known = null) =>
         new("Windfall.Mcp.exe", Path.Combine(_folder, "jobs"), Path.Combine(_folder, "data", "job.json"), () => new AssistantChoice(null, null, null), _ => who ?? Worker, (_, _) =>
         {
             var actor = new Actor(async (a, p) => { await play(a, p["sessionId"]!.ToString(), p); return EndTurn.DeepClone(); }, plan is null ? null : JsonNode.Parse(models)) { Told = told, TakesRules = takesRules, Modes = modes, Plan = plan, UsedUp = usedUp };
             _started.Add(actor);
             return actor.Line;
-        }, pause ?? TimeSpan.FromMilliseconds(1), longest, TimeSpan.FromMilliseconds(100)) { Ended = ended, MayDo = mayDo, MayJudge = () => true, Remarked = job => heard?.Add(job.Latest) };
+        }, pause ?? TimeSpan.FromMilliseconds(1), longest, TimeSpan.FromMilliseconds(100)) { Ended = ended, MayDo = mayDo, MayJudge = () => true, Known = known, Remarked = job => heard?.Add(job.Latest) };
 
     [Fact]
     public async Task AJob_IsDoneInAFolderOfItsOwn_AndToldWhenItIsFinished()
@@ -51,6 +51,21 @@ public sealed partial class AssistantTests
         // The next one of the same name does not get mixed up with it.
         Assert.Null(desk.Begin("A film: about us?", "And another one", []));
         Assert.EndsWith("A film about us 2", desk.Latest!.Folder);
+    }
+
+    [Fact]
+    public async Task HowTheUserLikesThings_IsKnownInAJobToo_AsItIsThen()
+    {
+        var (ended, known) = (0, "- tone: short");
+        await using var desk = Desk((a, c, _) => { a.Says(c, "Ready."); return Task.CompletedTask; }, _ => ended++, known: () => known);
+        desk.Begin("Letter", "Write a letter", ["write a letter"]);
+        await Until(() => ended == 1);
+        known = "";
+        await desk.TellAsync("Make it longer", ["longer"]);
+        await Until(() => ended == 2);
+        var told = _started[0].Sent("session/prompt").Select(TextOf).ToArray();
+        Assert.EndsWith("- tone: short", told[0]);
+        Assert.DoesNotContain("tone", told[1]);
     }
 
     [Fact]

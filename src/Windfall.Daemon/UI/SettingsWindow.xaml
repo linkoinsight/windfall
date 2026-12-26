@@ -179,6 +179,14 @@
                         </StackPanel>
                     </DockPanel>
                     <Rectangle Style="{StaticResource Between}"/>
+                    <DockPanel Style="{StaticResource Row}">
+                        <Button Style="{StaticResource Side}" Content="Show" AutomationProperties.Name="Show what Windfall remembers" Click="OnMemory"/>
+                        <StackPanel Style="{StaticResource Text}">
+                            <TextBlock Text="What Windfall remembers"/>
+                            <TextBlock Style="{StaticResource Why}" Text="What you have told it about how you like things."/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Rectangle Style="{StaticResource Between}"/>
                     <StackPanel x:Name="BrowserRow">
                         <DockPanel Style="{StaticResource Row}">
                             <Button x:Name="Browser" Style="{StaticResource Side}" Content="Open" AutomationProperties.Name="Open the background browser" Click="OnBrowser"/>

@@ -48,6 +48,7 @@ public partial class App
         {
             MayDo = (name, step, ct) => MayDoAsync(name, step, ct, forJob: true),
             MayJudge = () => _safetyMode != SafetyMode.DryRun,
+            Known = () => _memory.FormatCompactPromptHeader(),
             Remarked = RemarkOnJob,
             Ended = job => _ = TellEndAsync(job)
         };

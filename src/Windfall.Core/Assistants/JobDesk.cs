@@ -74,6 +74,9 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
 
     public Func<bool>? MayJudge { get; init; }
 
+    /// <summary>What the user has told Windfall before, about how they like things. Asked for anew each time, and empty when there is nothing.</summary>
+    public Func<string>? Known { get; init; }
+
     /// <summary>It has said how it goes.</summary>
     public Action<Job>? Remarked { get; init; }
 
@@ -363,7 +366,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             try
             {
                 var client = Client(job, going);
-                var reply = await client.AskAsync(new AssistantRequest(request, AssistantPrompt.WorkRules, Thought.Thorough), going.Token);
+                var reply = await client.AskAsync(new AssistantRequest(Known?.Invoke() is { Length: > 0 } known ? $"{request}\n\n{known}" : request, AssistantPrompt.WorkRules, Thought.Thorough), going.Token);
                 var told = ToldLast;
                 if (reply.Rests && rests++ < MostRests && told is not { Rests: false })
                 {

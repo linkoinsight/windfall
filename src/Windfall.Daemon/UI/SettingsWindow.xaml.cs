@@ -66,6 +66,8 @@ public interface ISettingsHost
 
     void ShowRoutines();
 
+    void ShowMemory();
+
     /// <summary>Whether there is a browser that Windfall can use in the background.</summary>
     bool CanWorkBeside { get; }
 
@@ -440,6 +442,8 @@ public partial class SettingsWindow : Window
     private void OnProblem(object sender, RoutedEventArgs e) => _host.ReportProblem();
 
     private void OnRoutines(object sender, RoutedEventArgs e) => _host.ShowRoutines();
+
+    private void OnMemory(object sender, RoutedEventArgs e) => _host.ShowMemory();
 
     private void OnApps(object sender, RoutedEventArgs e) => _host.ShowApps();
 
