@@ -103,6 +103,8 @@ public partial class OverlayWindow : Window
     private void Begin()
     {
         (_step, _now, _isHidden, _shownAt) = (new GuidedStep(), _seen.ElementAtOrDefault(_current), false, Environment.TickCount64);
+        // What stood in a field is known before they write there.
+        if (_now is not null) _step.Look(_now, _shownAt, hasActed: false);
         Draw();
         Tell();
     }

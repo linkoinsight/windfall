@@ -88,8 +88,8 @@ public partial class App
         }
         finally
         {
-            Volatile.Write(ref _isTyping, 0);
             MoveAgain();
+            Volatile.Write(ref _isTyping, 0);
         }
     }
 
@@ -102,8 +102,15 @@ public partial class App
         if (Volatile.Read(ref _still) is not null || await _executor.HoldStillAsync() is not { } still) return;
         // Somebody else got there first, or they have gone again meanwhile.
         if (Interlocked.CompareExchange(ref _still, still, null) is not null) still.Dispose();
-        else if (!_isWriting) MoveAgain();
+        else if (!_isWriting && Interlocked.CompareExchange(ref _still, null, still) == still) still.Dispose();
     }
+
+    /// <summary>Nothing is held still while a question is on the screen, and it is only just being taken away.</summary>
+    private void HoldStillAgain() => _ = Task.Run(async () =>
+    {
+        await Task.Delay(100);
+        if (Volatile.Read(ref _isTyping) == 1) await HoldStillAsync();
+    });
 
     private void MoveAgain()
     {

@@ -304,10 +304,12 @@ public partial class App : Application, ISettingsHost
         _inputGuard.SingleEscapePressed += () =>
         {
             // In the line they write in, it takes away that line and nothing else.
-            if (_typing?.IsInFront == true) return;
+            if (_typing?.HasEscape == true) return;
             Dispatcher.BeginInvoke(() =>
             {
                 if (_dictation.IsActive) StopDictation("Stopped dictating");
+                // An answer to a question they had about a step leaves the step where it is.
+                if (_capsule.Face == Face.Answer && _overlay.IsGuiding) { _capsule.Dismiss(); _overlay.TellAgain(); return; }
                 _capsule.Deny();
                 _capsule.Dismiss();
                 EndLesson();
@@ -434,7 +436,7 @@ public partial class App : Application, ISettingsHost
         _capsule.Dismissed += closed => { if (closed == Face.Answer) _overlay.TellAgain(); else _overlay.Clear(); };
         _capsule.PageFolded += folded => Change(c => c with { FoldBackgroundPage = folded }, nameof(WindfallConfig.FoldBackgroundPage));
         _capsule.Moved += at => Change(c => c with { CapsuleAt = [Math.Round(at.X, 4), Math.Round(at.Y, 4)] }, nameof(WindfallConfig.CapsuleAt));
-        (_overlay.Read, _overlay.UsedAt) = (ReadGuided, () => _inputGuard.UsedAtMs);
+        (_overlay.Read, _overlay.UsedAt) = (ReadGuided, () => Math.Max(_inputGuard.UsedAtMs, Volatile.Read(ref _dictatedMs)));
         _overlay.StepChanged += TellStep;
         _overlay.Ended += GuideEnded;
 
@@ -602,8 +604,6 @@ public partial class App : Application, ISettingsHost
     private const int HeldAfterMs = 300;
     private volatile bool _isTalkUndecided;
     private readonly SemaphoreSlim _talkTurn = new(1, 1);
-    private Task _opening = Task.CompletedTask;
-    private volatile bool _wasSwitchedOff;
 
     /// <summary>Pressed, the talk keys start and end listening. Pressed twice, there is a line to write in. Held, what is said until they are let go is written where the cursor is.</summary>
     /// <param name="letGo">False when Escape was pressed before that.</param>
@@ -615,17 +615,8 @@ public partial class App : Application, ISettingsHost
             // A third press is not the second one of another pair.
             Interlocked.Exchange(ref _pressedMs, 0);
             await TypeAsync();
-            // The first of the two presses has turned the microphone on. Whoever had turned it off types because of that.
-            if (_wasSwitchedOff)
-            {
-                await _opening.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-                _switchedOff = true;
-                await _voice.SetWakeWordEnabledAsync(false);
-                _ = Dispatcher.BeginInvoke(RefreshTray);
-            }
             return;
         }
-        _wasSwitchedOff = _switchedOff;
         // Counted from the press, also when the words before it are still being found.
         var decided = Task.WhenAny(letGo, Task.Delay(HeldAfterMs));
         await _talkTurn.WaitAsync();
@@ -637,15 +628,17 @@ public partial class App : Application, ISettingsHost
                 Say(Face.Notice, "That was a little too soon. Say it again");
                 return;
             }
-            // Pressed twice while the words before were being found: they are typing already.
-            if (Volatile.Read(ref _isTyping) == 1) return;
+            // Whoever has switched the microphone off and presses twice wants to type, and it is not to open for that.
+            if (_switchedOff && await decided == letGo) await Task.Delay((int)Math.Clamp(now + TwiceWithinMs - Environment.TickCount64, 0, TwiceWithinMs));
+            // The second press has come, now or while the words before were being found.
+            if (Volatile.Read(ref _isTyping) == 1 || Interlocked.Read(ref _pressedMs) == 0) return;
             var wasListening = _voice.IsSessionActive;
             // Windfall would not hear anybody while it speaks itself.
             _tts.Stop();
             _voice.ForgetSound();
             // The microphone opens at once, so that the first word is not lost to finding out which of the two it is.
             _isTalkUndecided = true;
-            var opening = _opening = wasListening ? Task.CompletedTask : ToggleListeningAsync();
+            var opening = wasListening ? Task.CompletedTask : ToggleListeningAsync();
             var isPress = await decided == letGo;
             // A headset can take a moment to wake up.
             while (!isPress && !_voice.IsSessionActive && !opening.IsCompleted && !letGo.IsCompleted) await Task.Delay(20);
@@ -696,11 +689,14 @@ public partial class App : Application, ISettingsHost
     }
 
     private Task _writing = Task.CompletedTask;
+    // What they have Windfall write for them is their doing too.
+    private long _dictatedMs;
 
     private async Task WriteAfterAsync(Task before, DictationTarget? field, string spoken, Stopwatch clock, long heardAfter, bool wasListening)
     {
         await before.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         var written = field is null ? null : await _executor.WriteAsync(() => field.TextFor(spoken, CaptureDictationTarget()), field.WindowHandle, _config);
+        Volatile.Write(ref _dictatedMs, Environment.TickCount64);
         // The text itself is never in the log.
         _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "voice_dictation", _safetyMode.ToString(), "", "", "Dictate", written?.Executed == true,
             $"{clock.ElapsedMilliseconds}ms after the keys were let go, heard after {heardAfter}ms: {written?.Status ?? "no field"}"));
@@ -985,6 +981,7 @@ public partial class App : Application, ISettingsHost
         var result = await _executor.ExecuteBatchAsync(
             new ActionBatchRequest([new ActionStep(ActionKind.TypeText, Text: step.Text)], IntentSummary: "Dictate"),
             _safetyMode, _config);
+        Volatile.Write(ref _dictatedMs, Environment.TickCount64);
         // Never write the dictated text itself to the audit log.
         _audit.Log(new AuditEntry(
             DateTimeOffset.UtcNow, "voice_dictation", _safetyMode.ToString(), "", "",
@@ -1375,7 +1372,7 @@ public partial class App : Application, ISettingsHost
             var since = Environment.TickCount64;
             var isYes = await answer.Task;
             // They had begun to write, and pressed the button after all. What goes on now needs the window they were in. After a no they can go on writing.
-            if (isYes && Volatile.Read(ref _isTyping) == 1) await GiveBackAsync();
+            if (Volatile.Read(ref _isTyping) == 1) { if (isYes) await GiveBackAsync(); else HoldStillAgain(); }
             // They had gone just before it was asked, and it went out by itself. A no that is said comes sooner.
             return isYes || (!forJob && IsArrangedAndAlone && Environment.TickCount64 - since > 50_000 && LeaveIt());
         }
@@ -1822,7 +1819,10 @@ public partial class App : Application, ISettingsHost
                     if (!forJob)
                     {
                         _hasGuided = false;
+                        // To scroll to the next step is a part of showing it.
+                        var lesson = _lesson;
                         if (_overlay.IsGuiding) await Dispatcher.InvokeAsync(() => _overlay.Clear()).Task;
+                        _lesson = lesson;
                     }
 
                     var cfg = ConfigLoader.LoadEffective(breq.WorkspacePath);

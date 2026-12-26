@@ -34,7 +34,7 @@ public static class DictatedText
         ["pl"] = new("yyy eee hm", "i że ja my", "i że", "skreśl to")
     };
 
-    private static readonly ConcurrentDictionary<string, (Regex Filler, Regex Twice, Regex? TakeBack)> Made = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<(string Language, string Sounds), (Regex Filler, Regex Twice, Regex? TakeBack)> Made = new();
 
     /// <param name="language">The one it was said in, as a two-letter code.</param>
     /// <param name="theirs">Those they have in Windows.</param>
@@ -43,17 +43,20 @@ public static class DictatedText
     {
         var text = spoken?.Trim() ?? "";
         if (text.Length == 0) return text;
-        var tidy = Tidied(text, language);
-        // English is also what it is taken for when nobody can tell, and "um" and "er" are words elsewhere: "Um acht", "Er hat Zeit", "Det er bra".
-        // For somebody who has such a language it has to look like English by itself.
-        if (language != "en" || tidy.Length == 0 || tidy == text || theirs.All(l => l == "en") || SpokenLanguage.Detect(tidy, "de") == "en") return tidy;
-        return Tidied(text, $"{(theirs.Any(l => l is "de" or "pt") ? "" : "um ")}{(theirs.Any(l => l is "de" or "nl" or "sv" or "no" or "da") ? "" : "er ")}uh");
+        var sounds = All.GetValueOrDefault(language)?.Fillers ?? "";
+        var tidy = Tidied(text, language, sounds);
+        // English is also what it is taken for when nobody can tell. Whoever has one of those languages as well has to have said something that is English and nothing else.
+        if (language != "en" || WordsElsewhere.All(w => !w.In.Split(' ').Intersect(theirs).Any())) return tidy;
+        if (tidy.Length > 0 && theirs.All(l => SpokenLanguage.Detect(tidy, l) == "en")) return tidy;
+        return Tidied(text, language, string.Join(' ', sounds.Split(' ').Where(s => !WordsElsewhere.Any(w => w.Sound == s && w.In.Split(' ').Intersect(theirs).Any()))));
     }
 
-    /// <param name="language">One that has habits here, or the sounds to leave out when it is not known which it is.</param>
-    private static string Tidied(string text, string language)
+    // "Um acht", "Er hat Zeit", "Det er bra", "Er is koffie", "Jag ser er".
+    private static readonly (string Sound, string In)[] WordsElsewhere = [("um", "de pt"), ("er", "de nl sv no da")];
+
+    private static string Tidied(string text, string language, string sounds)
     {
-        var (filler, twice, takeBack) = Made.GetOrAdd(language, Make);
+        var (filler, twice, takeBack) = Made.GetOrAdd((language, sounds), Make);
         var tidy = text;
         if (takeBack is not null)
             // One at a time, the first one first: what is taken back can itself have come instead of something.
@@ -85,10 +88,10 @@ public static class DictatedText
         return end.LastIndexOfAny(['.', '!', '?', '…']) is >= 0 and var last ? end[..(last + 1)] : "";
     }
 
-    private static (Regex Filler, Regex Twice, Regex? TakeBack) Make(string language)
+    private static (Regex Filler, Regex Twice, Regex? TakeBack) Make((string Language, string Sounds) of)
     {
-        var habits = All.GetValueOrDefault(language);
-        var fillers = string.Join('|', $"{Everywhere} {(habits is null && language.Length > 2 ? language : habits?.Fillers)}".Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Regex.Escape));
+        var habits = All.GetValueOrDefault(of.Language);
+        var fillers = string.Join('|', $"{Everywhere} {of.Sounds}".Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Regex.Escape));
         static string Any(string? words) => string.Join('|', (words ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => Regex.Escape(w).Replace("'", "['’]")));
         const RegexOptions how = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
         return (

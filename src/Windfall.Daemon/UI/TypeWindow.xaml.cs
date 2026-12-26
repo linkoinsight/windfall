@@ -29,6 +29,7 @@ public partial class TypeWindow : Window
     private double _taken;
     private bool _isPutAway = true;
     private nint _own;
+    private long _goneMs = -1000;
 
     public TypeWindow()
     {
@@ -68,7 +69,10 @@ public partial class TypeWindow : Window
     public bool IsFullLive { set => Mark.IsFullLive = value; }
 
     /// <summary>What is pressed now goes into it.</summary>
-    public bool IsInFront => !_isPutAway && _own != nint.Zero && NativeMethods.GetForegroundWindow() == _own;
+    private bool IsInFront => !_isPutAway && _own != nint.Zero && NativeMethods.GetForegroundWindow() == _own;
+
+    /// <summary>Whether an Escape just now is meant for it. It may have gone by it already.</summary>
+    public bool HasEscape => IsInFront || Environment.TickCount64 - Volatile.Read(ref _goneMs) < 200;
 
     /// <summary>The window they came from, which is the one they write about.</summary>
     public nint Over { get; private set; }
@@ -116,6 +120,7 @@ public partial class TypeWindow : Window
     /// <summary>Hides it. What has been written and not sent is still there the next time.</summary>
     public void PutAway()
     {
+        if (IsInFront) Volatile.Write(ref _goneMs, Environment.TickCount64);
         _isPutAway = true;
         _elsewhere.Stop();
         Hide();

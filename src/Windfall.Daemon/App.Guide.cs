@@ -33,6 +33,8 @@ public partial class App
     {
         if (!isOurs) guide = guide with { MoreToCome = false };
         var before = isOurs ? _lesson : null;
+        // What they ask about in the middle of it is shown, and then it goes on where it was.
+        if (before is not null && !_isNextStep) guide = guide with { MoreToCome = true };
         // Asked about the step they are at, it shows that one again, or another one instead.
         var isInstead = before is not null && (_hasGuided || !_isNextStep);
         var soFar = before is null ? 0 : before.Steps - (isInstead ? 1 : 0);
@@ -57,6 +59,8 @@ public partial class App
                 var (from, to) = (picture.OnScreen(place.X, place.Y), picture.OnScreen(place.Right, place.Bottom));
                 place = new ScreenRect(from.X, from.Y, to.X - from.X, to.Y - from.Y);
             }
+            // Something beside the window in front, such as the taskbar, is in nobody's window.
+            if (step.ElementId is null && !WindowEnumerator.GetAccurateWindowBounds(new nint(window)).Contains(place.CenterX, place.CenterY)) window = 0;
             if (place.IsEmpty) return No("Each annotation needs the number of a control in elementId, or bounds with a width and a height.");
             steps.Add(step with { Bounds = place, InPicture = false, Window = window == 0 ? null : window, StepNumber = before is not null || guide.MoreToCome ? soFar + steps.Count + 1 : step.StepNumber });
             seen.Add(control);
