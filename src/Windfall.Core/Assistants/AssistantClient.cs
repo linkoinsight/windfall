@@ -487,7 +487,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         // Told this way, the rules take the place of its own for writing code, and stay when a long conversation is made shorter. For work that takes its time its own are good, and Windfall's are added.
         if (_takesRules) wanted["systemPrompt"] = _role == AssistantRole.Work
             ? new JsonObject { ["mode"] = "append", ["content"] = new JsonArray(Text(AssistantPrompt.WorkRules)) }
-            : new JsonObject { ["mode"] = "override", ["content"] = new JsonArray(Text(AssistantPrompt.Rules + (_hearsMeanwhile ? AssistantPrompt.WhileAtWork : ""))) };
+            : new JsonObject { ["mode"] = "override", ["content"] = new JsonArray(Text(AssistantPrompt.Rules + (_assistant.HasServices && !_withTheirSettings ? AssistantPrompt.WithServices : "") + (_hearsMeanwhile ? AssistantPrompt.WhileAtWork : ""))) };
         if ((_role == AssistantRole.Work ? _assistant.AfreshForWork : _assistant.Afresh) is { } afresh && !_withTheirSettings) wanted["_meta"] = JsonNode.Parse(afresh);
         var opened = await connection.CallAsync("session/new", wanted, ct).WaitAsync(TimeSpan.FromSeconds(45), ct);
         var conversation = opened.At("sessionId").Text() ?? throw new IOException("It did not open a conversation.");
@@ -644,8 +644,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         if (!allowed && MayDo is { } ask)
         {
             turn.IsAsking = true;
+            var what = step.Outside();
             // That a connected service is asked about is Windfall's own doing and no doubt of its judge's.
-            try { allowed = await ask(step.Outside() with { IsDoubted = _isJudged && step.Service is null }, turn.Stopped); }
+            try { allowed = await ask(step.Service is null ? what with { IsDoubted = _isJudged } : what, turn.Stopped); }
             catch (OperationCanceledException) { return Outcome(null); }
             finally { turn.IsAsking = false; }
         }
@@ -836,8 +837,11 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         [GeneratedRegex(@"^(?:mcp_+)?windfall[-_./:]+(?<tool>desktop_[a-z_]+)$")]
         private static partial Regex Prefixed();
 
-        /// <summary>What is done in a service the user has connected in Claude, such as "Google Calendar: list events", and whether that only reads. Null for everything else.</summary>
-        public (string What, bool OnlyReads)? Service
+        /// <summary>
+        /// What is done in a service the user has connected in Claude, such as "Google Calendar: list events", what kind of thing that is, and whether a spoken yes is too little for it,
+        /// as it is for what costs money and for what is not understood. Null for everything else.
+        /// </summary>
+        public (string What, string Kind, bool IsSerious)? Service
         {
             get
             {
@@ -845,7 +849,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 var (service, tool) = (match.Groups["service"].Value.Replace('_', ' '), string.Join(' ', Words().Matches(match.Groups["tool"].Value).Select(w => w.Value.ToLowerInvariant())));
                 // Some say the name of the service once more: "slack_read_channel".
                 var does = tool.StartsWith($"{service} ", StringComparison.OrdinalIgnoreCase) ? tool[(service.Length + 1)..] : tool;
-                return ($"{service}: {does}", Reads().IsMatch(does) && !Changes().IsMatch(does));
+                return Reads().IsMatch(does) && !Changes().IsMatch(does) ? ($"{service}: {does}", "search", false)
+                    : Deletes().IsMatch(does) ? ($"{service}: {does}", "delete", false)
+                    : ($"{service}: {does}", "other", !Everyday().IsMatch(does) || Costs().IsMatch(does));
             }
         }
 
@@ -857,10 +863,19 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         private static partial Regex Words();
 
         // What it says about itself is not told here, only what it is called. One that is not understood is asked about.
-        [GeneratedRegex("^(?:get|list|search|read|find|fetch|query|count|view|show|describe|lookup|suggest|download)\\b| search$")]
+        [GeneratedRegex("^(?:get|list|search|read|find|fetch|count|view|show|describe|lookup)\\b| search$")]
         private static partial Regex Reads();
 
-        [GeneratedRegex(@"\b(?:and|or|create|make|add|insert|update|edit|change|set|save|write|send|reply|respond|forward|post|publish|share|invite|delete|remove|trash|clear|move|archive|mark|apply|run|execute|start|stop)\b")]
+        [GeneratedRegex(@"\b(?:delet|remov|trash|eras|purg|empty|clear)\w*")]
+        private static partial Regex Deletes();
+
+        [GeneratedRegex(@"^(?:send|reply|respond|forward|create|make|draft|add|insert|update|edit|write|save|copy|move|rename|label|mark|archive|post|comment|react|suggest|download|schedule|untrash|unmark|unlabel)\b")]
+        private static partial Regex Everyday();
+
+        [GeneratedRegex(@"\b(?:pay|paid|purchas|buy|order|charg|refund|invoic|transfer|subscri|checkout|price|coupon|payout)\w*")]
+        private static partial Regex Costs();
+
+        [GeneratedRegex(@"\b(?:and|or|then|create|make|add|insert|update|edit|change|set|save|write|send|reply|respond|forward|post|publish|invite|delete|remove|trash|clear|move|archive|mark|apply|run|execute|trigger|start|stop|cancel|upload|export|copy|assign|pay|charge|refund)\b|\bshar(?:e|ing)")]
         private static partial Regex Changes();
 
         public Step With(JsonObject call) => this with
@@ -879,8 +894,10 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         public OutsideStep Outside()
         {
             if (Service is { } service)
-                // A line of its own for each thing, as in a letter. What goes on over several lines is set in, or a text could look like the one it is sent to.
-                return new OutsideStep(service.OnlyReads ? "search" : "other", string.Join('\n', [service.What, .. (Input ?? []).Select(p => $"{p.Key}: {Plain(p.Value).Replace("\n", "\n    ")}")])) { Name = service.What };
+                // A line of its own for each thing, as in a letter, with what is short first, or a long text would have who gets it out of sight. What goes on over several lines
+                // is set in, so that it cannot look like one of them.
+                return new OutsideStep(service.Kind, string.Join('\n', [service.What, .. (Input ?? []).Select(p => $"{p.Key}: {Plain(p.Value).Replace("\n", "\n    ")}").OrderBy(line => line.Length)]), service.IsSerious)
+                    { Name = service.What };
             string? Given(params string[] names) => names.Select(n => Input?[n]?.ToString()).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
             var what = Kind switch
             {

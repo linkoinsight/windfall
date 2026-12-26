@@ -90,7 +90,7 @@ Antigravity and Claude Code have been tried with real requests. The others follo
 
 **Talk while it works.** Ask *"how is it going?"* or say *"make it four instead"*, and Claude Code answers or changes what it does without beginning again. The other assistants cannot be told anything in the middle of their work yet, and take what you say as something new to do instead.
 
-**Your mail and calendar, without opening them.** What you have connected in Claude, such as Gmail and Google Calendar, Windfall can use too, with Claude Code: *"when is my next meeting?"*, *"what did Anna write about Friday?"*. It reads by itself, and shows you what it is about to send or change before it does. Nothing to set up. If you do not want it, put `"disableClaudeAiConnectors": true` in Claude Code's own settings.
+**Your mail and calendar, without opening them.** What you have connected in Claude, such as Gmail and Google Calendar, Windfall can use too, with Claude Code: *"when is my next meeting?"*, *"what did Anna write about Friday?"*. It reads by itself, and shows you what it is about to send or change before it does. Nothing to set up, and what you disconnect in Claude is gone here too. Big jobs in the background do without it.
 
 **Claude Code comes as it is,** without the hooks, plugins and notes you have set up for writing code: they would take seconds of every answer. Your sign-in is the same.
 

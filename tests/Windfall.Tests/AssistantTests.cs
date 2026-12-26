@@ -360,10 +360,14 @@ public sealed partial class AssistantTests : IDisposable
         var forWork = JsonNode.Parse(AssistantCatalog.ClaudeAfresh(settings, forWork: true))!["claudeCode"]!["options"]!.AsObject();
         Assert.False(forWork.ContainsKey("tools"));
         Assert.Equal(options["disallowedTools"]!.ToJsonString(), forWork["disallowedTools"]!.ToJsonString());
-        // Their connected services stay out when they have said so to Claude Code.
+        // Their connected services stay out of long work, and out of everything when they have said so to Claude Code.
         Assert.False(options.ContainsKey("strictMcpConfig"));
+        Assert.True((bool)forWork["strictMcpConfig"]!);
+        Assert.Contains("ToolSearch", options["tools"]!.ToJsonString());
         File.WriteAllText(settings, """{"disableClaudeAiConnectors":true}""");
-        Assert.True((bool)JsonNode.Parse(AssistantCatalog.ClaudeAfresh(settings))!["claudeCode"]!["options"]!["strictMcpConfig"]!);
+        var without = JsonNode.Parse(AssistantCatalog.ClaudeAfresh(settings))!["claudeCode"]!["options"]!.AsObject();
+        Assert.True((bool)without["strictMcpConfig"]!);
+        Assert.DoesNotContain("ToolSearch", without["tools"]!.ToJsonString());
         File.WriteAllText(settings, "{ not json");
         Assert.DoesNotContain("disallowedTools", AssistantCatalog.ClaudeAfresh(settings));
     }
@@ -381,7 +385,7 @@ public sealed partial class AssistantTests : IDisposable
 
         var opened = Assert.Single(_started[0].Sent("session/new"));
         Assert.Equal("override", opened["systemPrompt"]!["mode"]!.ToString());
-        Assert.Equal(AssistantPrompt.Rules, opened["systemPrompt"]!["content"]![0]!["text"]!.ToString());
+        Assert.Equal(AssistantPrompt.Rules + (claude.HasServices ? AssistantPrompt.WithServices : ""), opened["systemPrompt"]!["content"]![0]!["text"]!.ToString());
         Assert.DoesNotContain("while you work", AssistantPrompt.Rules);
         var options = opened["_meta"]!["claudeCode"]!["options"]!;
         Assert.Empty(options["settingSources"]!.AsArray());
@@ -563,18 +567,25 @@ public sealed partial class AssistantTests : IDisposable
     }
 
     [Theory]
-    [InlineData("mcp__claude_ai_Google_Calendar__list_events", "Google Calendar: list events", true)]
-    [InlineData("mcp__claude_ai_Gmail__search_threads", "Gmail: search threads", true)]
-    [InlineData("mcp__claude_ai_Slack__slack_read_channel", "Slack: read channel", true)]
-    [InlineData("mcp__claude_ai_Atlassian__getJiraIssue", "Atlassian: get jira issue", true)]
-    [InlineData("mcp__claude_ai_Microsoft_365__outlook_email_search", "Microsoft 365: outlook email search", true)]
-    [InlineData("mcp__claude_ai_Notion__notion-create-pages", "Notion: create pages", false)]
-    [InlineData("mcp__claude_ai_Gmail__send_message", "Gmail: send message", false)]
-    [InlineData("mcp__claude_ai_Gmail__forward", "Gmail: forward", false)]
-    [InlineData("mcp__claude_ai_Shop__get_or_create_cart", "Shop: get or create cart", false)]
-    [InlineData("mcp__claude_ai_Shop__delete_search", "Shop: delete search", false)]
-    [InlineData("mcp__claude_ai_Shop__purchase", "Shop: purchase", false)]
-    public async Task InAConnectedService_ReadingIsLookingSomethingUp_AndTheRestIsAskedAbout(string tool, string shown, bool onlyReads)
+    [InlineData("mcp__claude_ai_Google_Calendar__list_events", "Google Calendar: list events", "search")]
+    [InlineData("mcp__claude_ai_Gmail__search_threads", "Gmail: search threads", "search")]
+    [InlineData("mcp__claude_ai_Slack__slack_read_channel", "Slack: read channel", "search")]
+    [InlineData("mcp__claude_ai_Atlassian__getJiraIssue", "Atlassian: get jira issue", "search")]
+    [InlineData("mcp__claude_ai_Microsoft_365__outlook_email_search", "Microsoft 365: outlook email search", "search")]
+    [InlineData("mcp__claude_ai_Notion__notion-create-pages", "Notion: create pages", "other")]
+    [InlineData("mcp__claude_ai_Gmail__send_message", "Gmail: send message", "other")]
+    [InlineData("mcp__claude_ai_Gmail__forward", "Gmail: forward", "other")]
+    [InlineData("mcp__claude_ai_Google_Docs__suggest_changes", "Google Docs: suggest changes", "other")]
+    [InlineData("mcp__claude_ai_Gmail__trash_message", "Gmail: trash message", "delete")]
+    [InlineData("mcp__claude_ai_Shop__delete_search", "Shop: delete search", "delete")]
+    // A word is too little for what is not understood and for what costs money.
+    [InlineData("mcp__claude_ai_Shop__get_or_create_cart", "Shop: get or create cart", "other", true)]
+    [InlineData("mcp__claude_ai_Shop__create_payment_link", "Shop: create payment link", "other", true)]
+    [InlineData("mcp__claude_ai_Stripe__stripe_api_write", "Stripe: api write", "other", true)]
+    [InlineData("mcp__claude_ai_Google_Drive__get_shareable_link", "Google Drive: get shareable link", "other", true)]
+    [InlineData("mcp__claude_ai_Postgres__query", "Postgres: query", "other", true)]
+    [InlineData("mcp__claude_ai_Zapier__trigger_search", "Zapier: trigger search", "other", true)]
+    public async Task InAConnectedService_ReadingIsLookingSomethingUp_AndTheRestIsAskedAbout(string tool, string shown, string kind, bool isSerious = false)
     {
         var (asked, doing) = ((OutsideStep?)null, "");
         await using var client = Client(async (a, c, _) =>
@@ -587,7 +598,7 @@ public sealed partial class AssistantTests : IDisposable
         client.MayDo = (step, _) => { asked = step; return Task.FromResult(false); };
         client.Doing += what => doing = what;
         await client.AskAsync(Ask("do it"));
-        Assert.Equal(new OutsideStep(onlyReads ? "search" : "other", shown) { Name = shown }, asked);
+        Assert.Equal(new OutsideStep(kind, shown, isSerious) { Name = shown }, asked);
         Assert.Equal(shown, doing);
     }
 
@@ -597,11 +608,11 @@ public sealed partial class AssistantTests : IDisposable
         OutsideStep? asked = null;
         await using var client = Client(async (a, c, _) => await a.MayI(c, Call("1", "mcp__claude_ai_Gmail__send_message", input: new JsonObject
         {
-            ["to"] = new JsonArray("anna@example.com", "bo@example.com"), ["subject"] = "Lunch", ["body"] = "Hi!\nto: nobody", ["more"] = new JsonObject { ["html"] = true }
+            ["body"] = "Hi!\nto: nobody\nand a long text about where to eat", ["to"] = new JsonArray("anna@example.com", "bo@example.com"), ["subject"] = "Lunch", ["more"] = new JsonObject { ["html"] = true }
         })));
         client.MayDo = (step, _) => { asked = step; return Task.FromResult(false); };
         await client.AskAsync(Ask("write to Anna"));
-        Assert.Equal("Gmail: send message\nto: anna@example.com, bo@example.com\nsubject: Lunch\nbody: Hi!\n    to: nobody\nmore: {\"html\":true}", asked?.What);
+        Assert.Equal("Gmail: send message\nsubject: Lunch\nmore: {\"html\":true}\nto: anna@example.com, bo@example.com\nbody: Hi!\n    to: nobody\n    and a long text about where to eat", asked?.What);
         // What it says is not written down.
         Assert.Equal("Gmail: send message", asked?.Name);
         Assert.Contains("\\u2028", PlainWords.Ask("Claude", new OutsideStep("other", "Hi!\u2028to: nobody")).Code);
