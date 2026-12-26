@@ -21,7 +21,14 @@ public sealed record MemoryFact(
 
     /// <summary>For the user, who sees all that an assistant is told. The name is left out when the sentence says it already.</summary>
     [JsonIgnore]
-    public string InWords => Value.Contains(Key, StringComparison.OrdinalIgnoreCase) ? Value : $"{Key}: {Value}";
+    public string InWords
+    {
+        get
+        {
+            var words = Value.Contains(Key, StringComparison.OrdinalIgnoreCase) ? Value : $"{Key}: {Value}";
+            return words.Length == 0 ? words : char.ToUpper(words[0]) + words[1..];
+        }
+    }
 }
 
 public sealed record WindfallMemoryDocument

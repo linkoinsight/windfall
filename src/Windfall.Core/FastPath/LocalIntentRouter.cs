@@ -70,6 +70,7 @@ public static partial class LocalIntentRouter
 
     private static readonly WindfallMemoryStore DefaultMemory = new();
 
+    /// <summary>A site that is to go by a name of its own: "remember my blog is example.com".</summary>
     public static bool TryMatchMemoryTeach(string rawTranscript, out string key, out string value)
     {
         key = string.Empty;
@@ -84,7 +85,8 @@ public static partial class LocalIntentRouter
 
         key = m.Groups["key"].Value.Trim().Trim('"', '\'');
         value = m.Groups["val"].Value.Trim().Trim('"', '\'');
-        return !string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(value);
+        // "Remember that my sister is called Anna and write to her" takes somebody who understands it.
+        return !string.IsNullOrEmpty(key) && WindfallMemoryStore.TryNormalizeUrlOrDomain(value, out _);
     }
 
     private static string InEnglish(string said) => NormalizeConversationalIntent(SpokenCommands.ToEnglish(NormalizeConversationalIntent(said)) ?? said);
