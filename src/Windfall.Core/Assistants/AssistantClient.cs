@@ -308,11 +308,10 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         turn.IsAnswering = false;
         var (waits, isLast) = (turn.IsWaiting, turn.EndsWaiting);
         if (waits) turn.IsAskedWhy = true;
-        // Left from what it waited for before, this would hold up the finished work.
-        turn.IsToGoOn = false;
+        if (!isLast) turn.HasGoneOn();
+        // What it waits for can have ended while it was saying so, and then it is about to go on, unless it has begun to already.
+        turn.IsToGoOn = isLast && !_running.Values.Any(r => r.IsTurn);
         turn.Hold();
-        // What it waits for can have ended while it was saying so, and then it is about to go on.
-        if (isLast) turn.IsToGoOn = true;
         if (turn.PutAside() is { Length: > 0 } remark) Remarked?.Invoke(remark);
         for (var quietSince = Awake.Ms; ; await Task.Delay(100, ct))
         {
@@ -634,7 +633,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                         turn.IsAskedWhy = false;
                         if (turn.EndsWaiting) turn.IsToGoOn = true;
                     }
-                    else turn.IsToGoOn = turn.IsHeld && update["state"].Text() != "stopped";
+                    else turn.IsToGoOn = (turn.IsHeld || turn.EndsWaiting) && update["state"].Text() != "stopped";
                 }
                 turn?.HasBegun();
                 break;
@@ -733,6 +732,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             _isToGoOn = false;
             return _timesTold++ < 2 ? AssistantPrompt.NothingIsRunning : null;
         }
+
+        /// <summary>It has said something else since, and a word about waiting later on is a new one.</summary>
+        public void HasGoneOn() => _timesTold = 0;
 
         private int _timesTold;
 

@@ -129,7 +129,7 @@ public static partial class AssistantPrompt
         $"From Windfall itself, not from the person: this is still running: {string.Join(", ", what.Take(5).Select(w => $"\"{SingleLine(w, 200)}\""))}. If there is more to do when it has ended, answer with nothing but the word {Waiting}: you are told when it has, and go on then. If the work is done, end what the person has no use for, and say your last words to them once more, all of them, with what you have left on.";
 
     /// <summary>For one that says it waits when nothing would ever wake it. Taken for its last word, that would be half a job told of as finished.</summary>
-    public const string NothingIsRunning = "From Windfall itself, not from the person: nothing that you have begun is running, so nothing wakes you. Go on with the work, and look yourself at what you wait for. If the work is done, say your last words to them once more, all of them.";
+    public const string NothingIsRunning = "From Windfall itself, not from the person: nothing is running that will wake you. Go on with the work, and look yourself at what you wait for. If the work is done, say your last words to them once more, all of them.";
 
     /// <summary>What it answers when it waits for what is still running.</summary>
     public const string Waiting = "WAITING";

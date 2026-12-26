@@ -231,7 +231,7 @@ public sealed partial class AssistantTests
         {
             if (_started[0].Sent("session/prompt").Length == 1) { a.Says(c, "The film is ready.", "1"); a.Tell(c, Begun("film", "bash make.sh")); return Task.CompletedTask; }
             // Its last word was that it waits, and nothing was running that would have woken it.
-            if (TextOf(p).Contains("nothing that you have begun is running")) { a.Says(c, "The film is in the folder.", "4"); return Task.CompletedTask; }
+            if (TextOf(p).Contains("nothing is running that will wake you")) { a.Says(c, "The film is in the folder.", "4"); return Task.CompletedTask; }
             a.Says(c, "It is nearly there.\n\nWAITING", "2");
             _ = Task.Run(async () =>
             {
@@ -263,7 +263,7 @@ public sealed partial class AssistantTests
         var finished = new TaskCompletionSource<Job>();
         await using var desk = Desk((a, c, p) =>
         {
-            a.Says(c, TextOf(p).Contains("nothing that you have begun is running") ? "The film is ready." : "WAITING", TextOf(p).Length.ToString());
+            a.Says(c, TextOf(p).Contains("nothing is running that will wake you") ? "The film is ready." : "WAITING", TextOf(p).Length.ToString());
             return Task.CompletedTask;
         }, finished.SetResult);
         desk.Begin("Film", "Make a film", []);
