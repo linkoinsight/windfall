@@ -201,7 +201,7 @@ internal static partial class FieldsWithoutText
         var takes = $"takes a date as 1998-04-23 and a time as 14:30. Its parts: {string.Join(", ", parts.Select(p => $"{p.Name} ({p.Least} to {p.Most})"))}.";
         if (keys is not null) return new Parted([.. parts.Zip(keys, (p, k) => k is null ? null : NewPart(p.Handle, k)).OfType<Part>()], IsAll: !keys.Contains(null), takes);
         // Of two days or months in the same field, only the one that was meant.
-        return isPart && NewPart(field, text) is { Number: { } n } one && n >= limits[from].Least && n <= limits[from].Most ? new Parted([one], IsAll: true, takes) : new Parted([], IsAll: false, takes);
+        return isPart && NewPart(field, text) is { Number: { } n } one && n >= limits[from].Least && n <= limits[from].Most && (IsHalf(limits[from]) || one.Keys is not ("a" or "p")) ? new Parted([one], IsAll: true, takes) : new Parted([], IsAll: false, takes);
 
         static Part NewPart(AutomationElement part, string keys) =>
             int.TryParse(keys, CultureInfo.InvariantCulture, out var number) ? new(part, keys, number)
@@ -215,6 +215,8 @@ internal static partial class FieldsWithoutText
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Spinner), new PropertyCondition(AutomationElement.IsRangeValuePatternAvailableProperty, true)));
         return [.. found.Cast<AutomationElement>().Select(p => (Part: p, Range: ((RangeValuePattern)p.GetCurrentPattern(RangeValuePattern.Pattern)).Current)).Select(p => new Place(p.Part, p.Part.Current.Name ?? "", (int)p.Range.Minimum, (int)p.Range.Maximum))];
     }
+
+    private static bool IsHalf((int Least, int Most) part) => part is { Least: >= 1, Most: <= 2 };
 
     /// <summary>A date or a time as it is written to a computer.</summary>
     [GeneratedRegex(@"^(?:(?<y>\d{4})-(?:W(?<w>\d{1,2})|(?<m>\d{1,2})(?:-(?<d>\d{1,2}))?))?(?:(?:^|[T ,]+)(?<h>\d{1,2})[:.](?<min>\d{2})(?:[:.](?<s>\d{2})(?:\.0+)?)?\s*(?<half>[ap]\.?m\.?)?)?$", RegexOptions.IgnoreCase)]
@@ -269,9 +271,8 @@ internal static partial class FieldsWithoutText
             if (hour > 23 || (isHalf && hour is 0 or > 12)) return null;
             if (isHalf) hour = hour % 12 + (said.Groups["half"].Value[0] is 'p' or 'P' ? 12 : 0);
             var rest = Enumerable.Range(ofDate, parts.Count - ofDate).ToList();
-            // Before or after noon stands last, or first in East Asia. An hour or a second can be limited to the same numbers: then the minutes come after it, or are only one.
-            bool IsHalf(int at) => parts[at] is { Least: >= 1, Most: <= 2 };
-            var halfAt = rest.Count < 3 ? -1 : IsHalf(rest[^1]) && parts[rest[^2]].Least < parts[rest[^2]].Most ? rest[^1] : IsHalf(rest[0]) && parts[rest[1]].Most <= 12 ? rest[0] : -1;
+            // Before or after noon stands last, or first in East Asia. An hour or a second can be limited to the same numbers: then all minutes come after it, or the one before it is the only one.
+            var halfAt = rest.Count < 3 ? -1 : IsHalf(parts[rest[^1]]) && parts[rest[^2]].Least < parts[rest[^2]].Most ? rest[^1] : parts[rest[0]] is { Least: 1, Most: 2 } && parts[rest[1]].Most <= 12 ? rest[0] : -1;
             if (halfAt >= 0)
             {
                 if (!Fits(halfAt, hour < 12 ? 1 : 2)) return null;
@@ -291,7 +292,7 @@ internal static partial class FieldsWithoutText
     internal static string?[]? InARow(string text, IReadOnlyList<(int Least, int Most)> parts)
     {
         var widths = parts.Select(p => p.Most >= 1000 ? 4 : 2).ToArray();
-        if (!text.All(char.IsAsciiDigit) || parts.Any(p => p is { Least: >= 1, Most: <= 2 }) || widths.Sum() != text.Length) return null;
+        if (!text.All(char.IsAsciiDigit) || parts.Any(IsHalf) || widths.Sum() != text.Length) return null;
         var (keys, start) = (new string?[parts.Count], 0);
         for (var i = 0; i < parts.Count; start += widths[i++])
         {
