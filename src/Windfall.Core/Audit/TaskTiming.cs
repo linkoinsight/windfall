@@ -141,6 +141,9 @@ public sealed class TaskTimingTracker : IDisposable
     private Session? _implicitMcp;
     private bool _disposed;
 
+    /// <summary>What was written down about earlier requests is taken away.</summary>
+    public void Forget() => _logger.Forget();
+
     public TaskTimingTracker(
         TaskTimingLogger logger,
         Func<long>? getTicks = null,

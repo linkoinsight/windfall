@@ -5,11 +5,11 @@
   <Identity Name="@NAME@" Publisher="@PUBLISHER@" Version="@VERSION@.0" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>Windfall</DisplayName>
-    <PublisherDisplayName>Linko Insight</PublisherDisplayName>
+    <PublisherDisplayName>@PUBLISHER_NAME@</PublisherDisplayName>
     <Logo>Store\StoreLogo.png</Logo>
   </Properties>
   <Dependencies>
-    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26300.0" />
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
   <Resources>
     <Resource Language="en-us" />

@@ -59,6 +59,9 @@ public interface ISettingsHost
 
     void ShowActivity();
 
+    /// <summary>Opens the place where faults and bad answers are told to those who make Windfall.</summary>
+    void ReportProblem();
+
     void ShowApps();
 
     void ShowRoutines();
@@ -433,6 +436,8 @@ public partial class SettingsWindow : Window
     }
 
     private void OnActivity(object sender, RoutedEventArgs e) => _host.ShowActivity();
+
+    private void OnProblem(object sender, RoutedEventArgs e) => _host.ReportProblem();
 
     private void OnRoutines(object sender, RoutedEventArgs e) => _host.ShowRoutines();
 

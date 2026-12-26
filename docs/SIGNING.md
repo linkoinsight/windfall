@@ -21,11 +21,15 @@ Signing only `Windfall-Setup.exe` **after** `vpk pack` finishes has two serious 
 Microsoft signs what is in the Store, so there is no certificate to get and nothing for SmartScreen to warn about. The Store also keeps Windfall up to date. The installer on GitHub goes on beside it.
 
 1. Register at [storedeveloper.microsoft.com](https://storedeveloper.microsoft.com). It is free, and asks one time for an identity card and a picture of the face.
-2. Reserve the name *Windfall* in Partner Center. Under **Product identity** it tells `Package/Identity/Name` and `Package/Identity/Publisher`: put them in the repository variables `STORE_NAME` and `STORE_PUBLISHER`.
-3. Every run of `release.yml` makes `Windfall.msix` (the artifact *Windfall-Store*). Send that one in.
-4. What the form asks for, by [the Store's rules](https://learn.microsoft.com/windows/apps/publish/store-policies): the description begins with what Windfall needs, an assistant such as Claude Code or Codex with a subscription (10.2.4), and says that it uses generative AI (11.16); the address of [PRIVACY.md](../PRIVACY.md); and why it has `runFullTrust`: it clicks and types in other programs when the user asks for it.
+2. Reserve the name *Windfall* in Partner Center. Under **Product identity** it tells three things that have to stand in the package in the very same way: put `Package/Identity/Name`, `Package/Identity/Publisher` and `Package/Properties/PublisherDisplayName` in the repository variables `STORE_NAME`, `STORE_PUBLISHER` and `STORE_PUBLISHER_NAME`. From then on every version gets a `Windfall.msix` (the artifact *Windfall-Store* of `release.yml`). Send that one in.
+3. What the form asks for, by [the Store's rules](https://learn.microsoft.com/windows/apps/publish/store-policies):
+   - the description begins with what Windfall needs, an assistant such as Claude Code or Codex with a subscription (10.2.4), and says that it uses generative AI (11.16)
+   - under *Properties*, that it has live generative AI. How a bad answer is told: **Report a problem** in the settings (11.16)
+   - the address of [PRIVACY.md](../PRIVACY.md)
+   - why it has `runFullTrust`: it clicks and types in other programs when the user asks for it
+   - in the notes to those who test it: that *Connect* fetches the assistant from its maker with winget, and the small program that speaks with it from npm, with Node from nodejs.org, and that both only happen when the user has chosen an assistant (10.2.2, 10.2.3); and how to try Windfall without one, such as *"open Notepad"*
 
-`store/AppxManifest.xml` says how the package is run and `scripts/pack-store.ps1` makes it. Two things are not as with the installer: everything Windfall keeps is in the folder of the package and goes with it, and other apps that were allowed to use Windfall keep a line about it in their settings, since a package is not told when it is removed.
+`store/AppxManifest.xml` says how the package is run and `scripts/pack-store.ps1` makes it. Before it is sent in the first time, the Windows App Certification Kit is run on it. Two things are not as with the installer: Windfall's own folder goes with the package, and other apps that were allowed to use Windfall still have it in their settings, since a package is not told when it is removed.
 
 ---
 

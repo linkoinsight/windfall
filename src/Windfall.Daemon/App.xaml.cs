@@ -1311,9 +1311,9 @@ public partial class App : Application, ISettingsHost
 
     private bool IsArrangedAndAlone => Volatile.Read(ref _work)?.Arranged is not null && !IsSomeoneHere;
 
-    /// <summary>Whether the user, or whoever looks after the computer, has switched the microphone off for all programs.</summary>
+    /// <summary>Whether the user, or whoever looks after the computer, has switched the microphone off for all programs, or for Windfall when it comes from the Store and has a switch of its own.</summary>
     private static bool MicrophoneIsOff => new[] { @"HKEY_CURRENT_USER\", @"HKEY_LOCAL_MACHINE\" }
-        .SelectMany(root => new[] { "", @"\NonPackaged" }.Select(part => $@"{root}Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone{part}"))
+        .SelectMany(root => new[] { "", @"\" + (StoreApp.Family ?? "NonPackaged") }.Select(part => $@"{root}Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone{part}"))
         .Any(key => Registry.GetValue(key, "Value", null) is "Deny");
 
     private void SyncModeLook() => Dispatcher.BeginInvoke(() => _capsule.IsFullLive = _safetyMode == SafetyMode.FullLive);
@@ -1408,16 +1408,23 @@ public partial class App : Application, ISettingsHost
         get => StartWithWindows.IsOn;
         set
         {
-            try { StartWithWindows.Set(value, Environment.ProcessPath!); }
+            try
+            {
+                if (StartWithWindows.Set(value, Environment.ProcessPath!)) return;
+                Open("ms-settings:startupapps");
+                Say(Face.Notice, "Switch Windfall on here. It was switched off in Windows' settings, so only you can.");
+            }
             catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { Say(Face.Trouble, "Windows did not allow that to be changed."); }
         }
     }
+
+    void ISettingsHost.ReportProblem() => Open("https://github.com/linkoinsight/windfall/issues/new");
 
     void ISettingsHost.ShowActivity()
     {
         if (_activity is null)
         {
-            _activity = new ActivityWindow(Windfall.Core.Audit.Activity.From(_audit.ReadLines()), _audit.Forget);
+            _activity = new ActivityWindow(Windfall.Core.Audit.Activity.From(_audit.ReadLines()), () => { _audit.Forget(); _timings.Forget(); });
             _activity.Closed += (_, _) => _activity = null;
             _activity.Show();
         }

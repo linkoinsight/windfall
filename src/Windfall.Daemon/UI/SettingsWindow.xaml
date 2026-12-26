@@ -161,14 +161,16 @@
                         </StackPanel>
                     </DockPanel>
                     <Rectangle Style="{StaticResource Between}"/>
-                    <DockPanel x:Name="UpdatesRow" Style="{StaticResource Row}">
-                        <CheckBox x:Name="Updates" Style="{StaticResource OnOff}" AutomationProperties.Name="Keep Windfall up to date" Click="OnUpdates"/>
-                        <StackPanel Style="{StaticResource Text}">
-                            <TextBlock Text="Keep Windfall up to date"/>
-                            <TextBlock Style="{StaticResource Why}" Text="Looks for a new version a few times a day, and installs it while you are away."/>
-                        </StackPanel>
-                    </DockPanel>
-                    <Rectangle Style="{StaticResource Between}"/>
+                    <StackPanel x:Name="UpdatesRow">
+                        <DockPanel Style="{StaticResource Row}">
+                            <CheckBox x:Name="Updates" Style="{StaticResource OnOff}" AutomationProperties.Name="Keep Windfall up to date" Click="OnUpdates"/>
+                            <StackPanel Style="{StaticResource Text}">
+                                <TextBlock Text="Keep Windfall up to date"/>
+                                <TextBlock Style="{StaticResource Why}" Text="Looks for a new version a few times a day, and installs it while you are away."/>
+                            </StackPanel>
+                        </DockPanel>
+                        <Rectangle Style="{StaticResource Between}"/>
+                    </StackPanel>
                     <DockPanel Style="{StaticResource Row}">
                         <Button Style="{StaticResource Side}" Content="Show" AutomationProperties.Name="Show saved routines" Click="OnRoutines"/>
                         <StackPanel Style="{StaticResource Text}">
@@ -209,7 +211,7 @@
         </Border>
 
         <DockPanel Margin="4,6,4,0">
-            <TextBlock Style="{StaticResource Why}" Margin="0" DockPanel.Dock="Right"><Hyperlink Foreground="{DynamicResource Leaf}" TextDecorations="{x:Null}" Click="OnActivity">Recent activity ›</Hyperlink></TextBlock>
+            <TextBlock Style="{StaticResource Why}" Margin="0" DockPanel.Dock="Right"><Hyperlink Foreground="{DynamicResource Leaf}" TextDecorations="{x:Null}" Click="OnActivity">Recent activity ›</Hyperlink><Run Text="     "/><Hyperlink Foreground="{DynamicResource Leaf}" TextDecorations="{x:Null}" Click="OnProblem">Report a problem ›</Hyperlink></TextBlock>
             <TextBlock x:Name="Version" Style="{StaticResource Why}" Margin="0"/>
         </DockPanel>
     </StackPanel>

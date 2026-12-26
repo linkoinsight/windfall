@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.Win32;
 using Windfall.Core.Safety;
 
@@ -21,18 +20,15 @@ internal static class StartWithWindows
         }
     }
 
-    public static void Set(bool on, string program)
+    /// <returns>False when it can only be done in Windows' own settings, since that is where the user switched it off.</returns>
+    public static bool Set(bool on, string program)
     {
-        if (StoreApp.Family is not null)
-        {
-            // What was switched off in Windows' settings is only switched on there.
-            if (StoreStartup.Set(on) is StoreStartup.State.OffByUser && on) Process.Start(new ProcessStartInfo("ms-settings:startupapps") { UseShellExecute = true })?.Dispose();
-            return;
-        }
+        if (StoreApp.Family is not null) return StoreStartup.Set(on) is not StoreStartup.State.OffByUser || !on;
         using var run = Registry.CurrentUser.CreateSubKey(Run);
         if (on) run.SetValue(Name, $"\"{program}\" {Program.Quietly}");
         else run.DeleteValue(Name, throwOnMissingValue: false);
         using var approved = Registry.CurrentUser.OpenSubKey(Approved, writable: true);
         approved?.DeleteValue(Name, throwOnMissingValue: false);
+        return true;
     }
 }

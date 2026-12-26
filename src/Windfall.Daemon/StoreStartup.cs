@@ -24,7 +24,8 @@ internal static class StoreStartup
     private static State? Ask(Func<ITask, State> what)
     {
         try { return Task.Run(() => what(Get())).GetAwaiter().GetResult(); }
-        catch (Exception ex) when (ex is COMException or InvalidCastException or TimeoutException) { return null; }
+        // What Windows answers with becomes one of a dozen kinds of exceptions on the way here, and none of them is worth more than a switch that does not move.
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
     }
 
     private static ITask Get()
@@ -51,8 +52,10 @@ internal static class StoreStartup
     {
         const int started = 0, completed = 1;
         var info = (IAsyncInfo)asked;
-        if (!SpinWait.SpinUntil(() => info.Status() != started, TimeSpan.FromSeconds(5))) throw new TimeoutException();
-        if (info.Status() != completed) Marshal.ThrowExceptionForHR(info.ErrorCode());
+        // It takes a few thousandths of a second, and somebody is looking at the window.
+        for (var since = Environment.TickCount64; info.Status() == started; Thread.Sleep(5))
+            if (Environment.TickCount64 - since > 2000) throw new TimeoutException();
+        if (info.Status() != completed) throw new COMException("It was not done.", info.ErrorCode());
     }
 
     [DllImport("combase.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
