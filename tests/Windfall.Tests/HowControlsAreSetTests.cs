@@ -381,6 +381,7 @@ public sealed class HowControlsAreSetTests
     {
         using var old = new OldTree("Rad", ("msctls_trackbar32", 0x50000000));
         // On newer Windows those can not tell what lies at a place, and once that has been asked the library's are back.
+        StandIns.UseWindowsOwn();
         if (!StandIns.AreWindowsOwn) return;
         var told = new UiTreeInspector(new ElementRegistry()).InspectWindow(old.Handle, new WindfallConfig()).Elements;
         Assert.Contains(told, e => e.ControlType == "Slider");

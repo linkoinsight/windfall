@@ -18,10 +18,13 @@ internal static class StandIns
         try { _ = AutomationElement.RootElement; } catch { /* The next one who asks gets the answer. */ }
         try { UiaRegisterProviderCallback(0); } catch { AreWindowsOwn = false; /* Then the ones of the library stand in: slower, but they tell the same. */ }
         // Which of them it is to be is settled before anything is read: they give some controls other identities. A program that does not answer holds nobody up.
-        var front = NativeMethods.GetForegroundWindow();
-        if (AreWindowsOwn && front != nint.Zero && !NativeMethods.IsHungAppWindow(front) && NativeMethods.GetWindowRect(front, out var at))
-            Task.Run(() => { try { _ = Ask((at.Left + at.Right) / 2, (at.Top + at.Bottom) / 2); } catch { /* It is seen the next time something is asked for by its place. */ } }).Wait(600);
+        if (AreWindowsOwn && new[] { NativeMethods.GetForegroundWindow(), NativeMethods.FindWindowEx(nint.Zero, nint.Zero, "Shell_TrayWnd", null) }.Select(MiddleOf).FirstOrDefault(at => at is not null) is var (x, y))
+            Task.Run(() => { try { _ = Ask(x, y); } catch { /* It is seen the next time something is asked for by its place. */ } }).Wait(600);
         return true;
+
+        static (int X, int Y)? MiddleOf(nint window) =>
+            window != nint.Zero && !NativeMethods.IsIconic(window) && !NativeMethods.IsHungAppWindow(window) && NativeMethods.GetWindowRect(window, out var at) &&
+            ((at.Left + at.Right) / 2, (at.Top + at.Bottom) / 2) is var (x, y) && HasWindowAt(x, y) ? (x, y) : null;
     });
 
     /// <summary>
@@ -44,23 +47,24 @@ internal static class StandIns
     {
         var place = new System.Windows.Point(x, y);
         var told = AutomationElement.FromPoint(place);
-        if (!IsTheDesktop(told) || !HasWindow()) return told;
+        if (!IsTheDesktop(told) || !HasWindowAt(x, y)) return told;
         lock (Choosing)
         {
             told = AutomationElement.FromPoint(place);
-            if (!AreWindowsOwn || !IsTheDesktop(told) || !HasWindow() || Librarys() is not { } callback) return told;
+            if (!AreWindowsOwn || !IsTheDesktop(told) || !HasWindowAt(x, y) || _triesLeft == 0 || Librarys() is not { } callback) return told;
             UiaRegisterProviderCallback(callback);
             AreWindowsOwn = false;
             told = AutomationElement.FromPoint(place);
             if (!IsTheDesktop(told)) return told;
-            // Then that was not why.
+            // Then that was not why. Others read windows meanwhile, so it is not tried for ever.
+            _triesLeft--;
             UiaRegisterProviderCallback(0);
             AreWindowsOwn = true;
             return told;
         }
-
-        bool HasWindow() => NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = x, Y = y }) is not 0 and var window && window != NativeMethods.GetDesktopWindow();
     }
+
+    private static bool HasWindowAt(int x, int y) => NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = x, Y = y }) is not 0 and var window && window != NativeMethods.GetDesktopWindow();
 
     internal static bool IsTheDesktop([NotNullWhen(true)] AutomationElement? told) => told is not null && told.Current.NativeWindowHandle is not 0 and var window && window == NativeMethods.GetDesktopWindow().ToInt64();
 
@@ -68,6 +72,7 @@ internal static class StandIns
     internal static bool AreWindowsOwn { get; private set; } = true;
 
     private static readonly Lock Choosing = new();
+    private static int _triesLeft = 3;
 
     /// <summary>What the library put in place as it started. It holds on to it for as long as the program runs.</summary>
     private static nint? Librarys()

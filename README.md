@@ -18,6 +18,9 @@
 - **It can work beside you.** Say *"in the background"*, and Windfall goes to the web pages in a browser of its own while you go on with what you are doing.
 - **Out of the way.** One small capsule at the top of the screen while something is going on, and nothing at all when nothing is.
 
+[![A rider with a beret on a bridge over the Seine at sunset](https://linkoinsight.github.io/paris-at-sunset/share.jpg)](https://linkoinsight.github.io/paris-at-sunset/)
+*"Build me a game where I can ride a bike through Paris at sunset." [Ride it in your browser](https://linkoinsight.github.io/paris-at-sunset/), on a phone or a computer. It started from that sentence, and Windfall made it by itself, in the background: [how it was made](https://github.com/linkoinsight/paris-at-sunset#how-it-was-made).*
+
 Windows 11, open source, MIT. Not made, endorsed or sponsored by OpenAI, Anthropic, Google, GitHub or any other company named here.
 
 ## Install
