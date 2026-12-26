@@ -17,6 +17,7 @@
 - **Everyday things need no AI at all.** Opening programs, closing tabs, scrolling, volume, copying and undoing are done on the computer itself, in all the languages.
 - **Easy on your plan.** Listening and everyday things use nothing of it, small tasks little, and a big job leaves the last fifth to you.
 - **Your mouse stays yours.** Windfall presses buttons through Windows itself and shows where with a pointer of its own. Touch the mouse or the keyboard and it stops.
+- **You say it once.** *"Always write dates like 3 September in my spreadsheets."* Windfall shows what it keeps, and does it like that from then on.
 - **It takes on big jobs.** *"Make a presentation about our company"*, or a film, a report or a little program: with Claude Code it is done in the background, from research to finished file, while you go on with your day.
 - **It can work beside you.** Say *"in the background"*, and Windfall goes to the web pages in a browser of its own while you go on with what you are doing.
 - **Out of the way.** One small capsule at the top of the screen while something is going on, and nothing at all when nothing is.
@@ -51,6 +52,7 @@ Windfall starts with Windows and keeps itself up to date: a few times a day it l
 | Go on working meanwhile | *"find the cheapest train to Malmö on Friday, in the background"* |
 | Have something big made | *"make a presentation about the northern lights for my daughter's class"*, and then *"how is it going?"* |
 | Be reminded, or have it done at a time | *"remind me in twenty minutes to take the bread out"*, *"every weekday at eight, tell me the weather and what the news is"* |
+| Have it remember how you like things | *"I always mean Celsius"*, *"my sister is called Anna"*, *"always write dates like 3 September in my spreadsheets"*, and *"show me what you remember"* |
 | Answer a question | *"yes"* or *"no"*, or click |
 | Stop what it is doing | *"stop"*, the Stop button, or just use your mouse or keyboard |
 | Stop everything at once | `Esc` twice. Nothing runs until you press *Resume* |
@@ -66,6 +68,8 @@ Drag the capsule to where you want it. It never takes the keyboard from you, and
 **Saved routines:** what Windfall has done for you once can be saved under a name and done again by saying it, without waiting for an assistant to think. Every press and every text goes to the same program and the same control as the first time, waits for them to appear, and asks before anything risky just as before. When something no longer looks as it did, your assistant takes over from there. What is saved is what was done on the screen, not commands an assistant has run by other means. The settings show your routines, and take them away again.
 
 **Reminders, and things done later:** a reminder is shown at its time with a sound, and once more when you come back if you were not there. What you want done at a time, once or again and again, is done then as if you had just asked for it, beside your screen when that is possible, and what is to be sent or paid is still asked about. If nobody is there to say yes, Windfall does the rest, tells you what is left, and has a button for finishing it when you are back. Each time something is arranged you see what and when, with *Undo*. Windfall has to be running. If the computer was off, you are reminded when it is on again, and work is done if it is less than twelve hours late. *Coming up* in the menu of the leaf by the clock shows what is arranged, and a click on one takes it away.
+
+**What it remembers:** tell Windfall once how you want something, or put it right when it did it another way, and it does it like that from then on, in big jobs too. Each time, it shows what it keeps, with an *Undo*. It keeps only what you have said yourself, never what stands in a mail, on a page or in a document, and leaves passwords and codes alone. When it has to put it in words of its own, it asks you first. Say *"show me what you remember"* to see the list and take things away. The list is on your computer, and goes to your assistant along with what you ask.
 
 **In the background:** Windfall uses the Edge or Chrome you already have, but as a browser of its own that is not on your screen, so nothing moves there and your mouse and keyboard are yours. The capsule has a small live picture of the page. Click it to see more, and again to make it small. When Windfall asks something, it shows that part of the page with a ring around what it will press. It does not know the sites you are signed in to in your own browser. When one needs it, Windfall asks and opens the window for you to sign in, once; it never sees the password. The settings open that browser too, and sign you out of everything in it. A file it fetches for you ends up in your Downloads folder, and programs it leaves to you. It is for web pages: other programs are still used on your screen.
 
