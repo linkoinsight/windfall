@@ -61,7 +61,7 @@ In GitHub **Settings -> Secrets and variables -> Actions**:
 
 ## Option 2: Azure Artifact Signing (Velopack's native Windows option)
 
-[Velopack's Code Signing guide](https://docs.velopack.io/packaging/signing#signing-via-azure-artifact-signing) recommends **Azure Artifact Signing** (formerly Azure Trusted Signing, ~USD 10/month) because it provides instant SmartScreen reputation and native `vpk pack --azureTrustedSignFile` integration. (With Velopack `1.2.161`, `--azureTrustedSignFile` runs on Windows via `signtool.exe` and the Artifact Signing dlib; Velopack `1.3+` signs directly without `signtool.exe`.)
+[Velopack's Code Signing guide](https://docs.velopack.io/packaging/signing#signing-via-azure-artifact-signing) recommends **Azure Artifact Signing** (formerly Azure Trusted Signing, ~USD 10/month) because of its native `vpk pack --azureTrustedSignFile` integration. It is for organizations in the USA, Canada, the EU and the UK, and for individuals in the USA and Canada only. It does not make the SmartScreen warning go away at once: since 2024 no certificate does, and reputation comes with the downloads ([Microsoft, Code signing options](https://learn.microsoft.com/windows/apps/package-and-deploy/code-signing-options)). Only an app from the Microsoft Store shows no warning from the first day. (With Velopack `1.2.161`, `--azureTrustedSignFile` runs on Windows via `signtool.exe` and the Artifact Signing dlib; Velopack `1.3+` signs directly without `signtool.exe`.)
 
 `vpk` authenticates via `DefaultAzureCredential` using environment variables. In GitHub **Settings -> Secrets and variables -> Actions**:
 

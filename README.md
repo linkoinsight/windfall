@@ -5,9 +5,12 @@
 
 **A free, open source alternative to Skydive for Windows 11. Use your computer by talking to it, with the AI subscription you already have.** Say *"Hey Windfall"* and then what you want, in any of 25 European languages. Windfall opens, clicks, types and answers on the screen, and asks before it sends, pays or deletes.
 
+**[Download Windfall for Windows 11](https://github.com/linkoinsight/windfall/releases/latest/download/Windfall-Setup.exe)**: no administrator and no account with us. Everyday commands work at once. [What Windows may say about it](#install).
+
 [![Windfall in three and a half minutes, made by Windfall itself](https://img.youtube.com/vi/I3auD2tc4S4/maxresdefault.jpg)](https://youtu.be/I3auD2tc4S4)
 *Three and a half minutes, made by Windfall itself.*
 
+- **Level with people on Microsoft's own test.** 118 of 154 Windows Agent Arena tasks done (77 %, half of them in under 43 seconds) with Claude Sonnet 5.6. The people in Microsoft's study did 74.5 %. [How it was measured](#how-well-it-does).
 - **It runs on the AI you already have.** Your own Claude Code, Codex (ChatGPT), Antigravity (Google), GitHub Copilot, Cursor or another. You sign in to it yourself, as always; Windfall finds it and starts it, and there is no second subscription. Claude Code and Antigravity have been tried with real requests, the others not yet. [How to connect it](#install).
 - **Windfall itself costs nothing, wherever you are.** Skydive takes ChatGPT Pro or a Premium seat in ChatGPT Business, apart from a trial until 2 January 2027, and [ChatGPT Pro does not include it](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows) in the EU/EEA, the UK or Switzerland (read on 25 December 2026).
 - **Your voice stays on the computer.** Speech is recognised there, without a cloud service and without an account.
@@ -125,7 +128,9 @@ Known limits: a button with no name and no telling id cannot be judged by its wo
 
 ## How well it does
 
-[Windows Agent Arena](https://arxiv.org/abs/2409.08264) is Microsoft's test of programs that use a computer: 154 tasks in File Explorer, Settings, LibreOffice, VS Code, Chrome, Edge, VLC and others, marked by a program that looks at what came of them. Windfall 0.10 did **117 of the 154 (76 %)** by Microsoft's own marking, in one round in December 2026 with Claude Sonnet 5.6 thinking; 0.8 did 105. It asked before risky steps as it does for you, 132 times in 46 of the tasks, and the test machine answered yes. The round was run with a build from the day before the release; the released one asks about fewer things. In Microsoft's paper from 2024 people did 74.5 % of them, and the agent it was written about 19.5 %. Seven count as done also when nobody does anything.
+[Windows Agent Arena](https://arxiv.org/abs/2409.08264) is Microsoft's test of programs that use a computer: 154 tasks in File Explorer, Settings, LibreOffice, VS Code, Chrome, Edge, VLC and others, marked by a program that looks at what came of them. Windfall 0.13 did **118 of the 154 (77 %)** by Microsoft's own marking, half of them in under 43 seconds, in one round in December 2026 with Claude Sonnet 5.6 thinking. In Microsoft's paper from 2024 people did 74.5 % of them, and the agent it was written about 19.5 %. Windfall 0.8 did 105.
+
+It asked before risky steps as it does for you, 48 times in 23 of the tasks, and the test machine answered yes. 0.10 did 117 and asked 132 times. The round was run with a build from the day before the release, and one task was run again, since the test's own program closed while it was being marked. Two rounds with the same version can differ by about four tasks, and seven count as done also when nobody does anything.
 
 Of 30 everyday tasks of our own, seven of which check that it does not do what it must not, Windfall 0.10 did 28, typically in a little over half a minute each. The two it missed were drawings in Paint; run twice more, both went well each time.
 
