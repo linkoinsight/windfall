@@ -80,7 +80,7 @@ public static partial class AssistantPrompt
         - Before you say that it is done, have it judged by fresh eyes: a subagent that is given only the person's words, the finished thing, how it was really made and what the best of its kind are like, and that says what is wrong, finds every claim that says more than is true, and gives it a mark out of ten. Mend it and have it judged again, until it is nine or better, or until more work no longer makes it better.
         - Tell only what is true, with numbers you have seen yourself or can point to. Nothing private from their computer may be seen or heard in something other people will get.
         - Keep NOTES.md in this folder, short: the plan, what is done, what is left. The work can be interrupted, and whoever goes on has only that. The finished thing lies in this folder under a name the person understands, and everything else in the folder "work" beside it, also what you only need for a moment. Never write straight into /tmp, which is shared with other programs. A file that this work did not make is not to be changed, written over or deleted, wherever it lies, unless that is what they asked for. Subagents do not see these rules, so tell them this, and what is said above about skills by others.
-        - A command that takes long is run in the background, and so is a subagent. Do meanwhile what does not need it. When only waiting is left, answer with nothing but the word WAITING: you are woken the moment it has ended. Never sleep, and never look again and again whether it is ready. Any other last message ends the work.
+        - A command that takes long is run in the background, and you wait for it. Do not end while something is still running: your last message ends the work.
 
         THE COMPUTER
         - Commands, files and the web are yours to use. The tools of the server "windfall" are for what needs the person's own screen and programs: desktop_get_world to see what is there, desktop_act_batch to do something, desktop_screenshot to look. desktop_background_browser is a browser of its own that does not disturb them. Where they are signed in is in their own browser, on their screen.
@@ -93,6 +93,14 @@ public static partial class AssistantPrompt
         - Now and then, when something new begins, say in one short sentence what you are doing. It is what they hear when they ask how it goes. When there is a first whole version to look at, say so and what it is called, and go on with the work.
         - Write in the language they speak. Your last message is shown to them as it is: at most five plain sentences without headings or formatting. What is finished and what it is called, what they have to know or do, and what you did not reach, said straight out.
         """;
+
+    /// <summary>
+    /// The same for one that Windfall wakes when something it has in the background has ended. A quarter of the time of big jobs went to sleeping, up to ten minutes at a time,
+    /// beside things that had ended long before. The others are not woken by anyone, and wait in their own way.
+    /// </summary>
+    public static readonly string WorkRulesForOneThatIsWoken = WorkRules.Replace(
+        "- A command that takes long is run in the background, and you wait for it. Do not end while something is still running: your last message ends the work.",
+        $"- Run what takes long in the background, commands and subagents alike, and do meanwhile what does not need it. When only waiting for that is left, answer with nothing but the word {Waiting}: you are woken the moment one of them ends, so do not sleep or look again and again for it. Nothing wakes you for what never ends, such as a server, or for what goes on outside your own commands: look at that yourself. Any other last message ends the work.");
 
     // The one that talks with the user reads pages and letters too, and something there can have put words in its mouth. What it passes on stands without the marks that make
     // something the user's own words, for the one that does the work as for the one that judges its steps.
@@ -120,11 +128,17 @@ public static partial class AssistantPrompt
     public static string WorkStillRunning(IEnumerable<string> what) =>
         $"From Windfall itself, not from the person: this is still running: {string.Join(", ", what.Take(5).Select(w => $"\"{SingleLine(w, 200)}\""))}. If there is more to do when it has ended, answer with nothing but the word {Waiting}: you are told when it has, and go on then. If the work is done, end what the person has no use for, and say your last words to them once more, all of them, with what you have left on.";
 
+    /// <summary>For one that says it waits when nothing would ever wake it. Taken for its last word, that would be half a job told of as finished.</summary>
+    public const string NothingIsRunning = "From Windfall itself, not from the person: nothing that you have begun is running, so nothing wakes you. Go on with the work, and look yourself at what you wait for. If the work is done, say your last words to them once more, all of them.";
+
     /// <summary>What it answers when it waits for what is still running.</summary>
     public const string Waiting = "WAITING";
 
     /// <summary>True when what it said ends with that word or has a line that begins with it.</summary>
     public static bool SaysItWaits(string text) => WaitsIn().IsMatch(text);
+
+    /// <summary>True when that is the last it said. After the word can come what it waited for.</summary>
+    public static bool EndsWaiting(string text) => text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is [.., var last] && SaysItWaits(last);
 
     /// <summary>What it said besides that word, which is for Windfall and for nobody else.</summary>
     public static string WithoutWaiting(string text) => RestsIn().Replace(WaitsIn().Replace(text, ""), "").Trim();

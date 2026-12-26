@@ -106,7 +106,7 @@ public sealed class V071ImprovementsTests
     public void WhatAssistantsAreTold_HoldsNoRecipesForSingleTasks()
     {
         // 0.7.1 told them about the length of the Run box and how to count in a text, after two tasks of a test had gone wrong. What goes wrong is to be told by the outcome when it happens.
-        var told = AssistantPrompt.Rules + AssistantPrompt.InDocuments + AssistantPrompt.WithServices + McpStdioServer.Instructions + McpStdioServer.BuildToolSchemas().ToJsonString();
+        var told = AssistantPrompt.Rules + AssistantPrompt.InDocuments + AssistantPrompt.WithServices + AssistantPrompt.WorkRulesForOneThatIsWoken + AssistantPrompt.NothingIsRunning + McpStdioServer.Instructions + McpStdioServer.BuildToolSchemas().ToJsonString();
         foreach (var recipe in new[] { "259", "eyeball", "Run box", "PowerShell" }) Assert.DoesNotContain(recipe, told, StringComparison.OrdinalIgnoreCase);
     }
 

@@ -301,12 +301,18 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private async Task<string?> WhatIsLeftAsync(AcpConnection connection, Turn turn, CancellationToken ct)
     {
         // One that rests is not held up by a command it has left running.
-        if (_role != AssistantRole.Work || turn.Rests || !turn.HasBegunSomething && _running.IsEmpty) return null;
+        if (_role != AssistantRole.Work || turn.Rests) return null;
+        if (!turn.HasBegunSomething && _running.IsEmpty) return turn.EndsWaiting ? turn.TellNothingRuns() : null;
         // Asked about it, it has said its last words once more: the work is done, and what is still on is left on.
         if (turn.IsAnswering && !turn.IsWaiting && !_running.Values.Any(r => r.IsTurn)) return null;
         turn.IsAnswering = false;
-        if (turn.IsWaiting) turn.IsAskedWhy = true;
+        var (waits, isLast) = (turn.IsWaiting, turn.EndsWaiting);
+        if (waits) turn.IsAskedWhy = true;
+        // Left from what it waited for before, this would hold up the finished work.
+        turn.IsToGoOn = false;
         turn.Hold();
+        // What it waits for can have ended while it was saying so, and then it is about to go on.
+        if (isLast) turn.IsToGoOn = true;
         if (turn.PutAside() is { Length: > 0 } remark) Remarked?.Invoke(remark);
         for (var quietSince = Awake.Ms; ; await Task.Delay(100, ct))
         {
@@ -319,11 +325,11 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             if (_running.IsEmpty)
             {
                 // It takes a moment to notice that something has ended, and longer on a computer that has just put a film together.
-                if (Awake.Ms - quietSince < (turn.IsToGoOn ? 15_000 : 3_000)) continue;
+                if (Awake.Ms - quietSince < (turn.IsToGoOn && !turn.HasFallen ? 15_000 : 3_000)) continue;
                 var hasFallen = turn.HasFallen;
                 turn.HasFallen = false;
                 // Asked in the usual way it says what went wrong, such as a plan that is used up.
-                return turn.LetGo() ?? (hasFallen ? AssistantPrompt.WorkFell : null);
+                return turn.LetGo() ?? (hasFallen ? AssistantPrompt.WorkFell : turn.IsToGoOn && turn.HasSaidNothingSince ? turn.TellNothingRuns() : null);
             }
             quietSince = Awake.Ms;
             // Only it knows whether it waits for that or has left it behind, such as a server it tried a page with.
@@ -394,6 +400,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         catch (IOException) { /* It has closed, which is a way of stopping too. */ }
     }
 
+    /// <summary>True for the one that goes on by itself when something it has in the background has ended.</summary>
+    private bool IsWoken => _role == AssistantRole.Work && _assistant.Id == "claude";
+
     /// <summary>Starts the program and shakes hands with it. Goes on also when the one who asked for it has been stopped, for the next one needs it too.</summary>
     private async Task StartProgramAsync()
     {
@@ -416,7 +425,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         connection.Open();
         var can = new JsonObject { ["fs"] = new JsonObject { ["readTextFile"] = false, ["writeTextFile"] = false }, ["terminal"] = false };
         // Its bridge tells of commands in the background only to those that say they know of them. The words are those of the ones who made that up.
-        if (_role == AssistantRole.Work && _assistant.Id == "claude")
+        if (IsWoken)
             can["_meta"] = new JsonObject { ["jetbrains"] = new JsonObject { ["air"] = new JsonObject { ["version"] = 1, ["capabilities"] = new JsonArray("asyncTasks") } } };
         var who = new JsonObject
         {
@@ -489,7 +498,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         };
         // Told this way, the rules take the place of its own for writing code, and stay when a long conversation is made shorter. For work that takes its time its own are good, and Windfall's are added.
         if (_takesRules) wanted["systemPrompt"] = _role == AssistantRole.Work
-            ? new JsonObject { ["mode"] = "append", ["content"] = new JsonArray(Text(AssistantPrompt.WorkRules)) }
+            ? new JsonObject { ["mode"] = "append", ["content"] = new JsonArray(Text(IsWoken ? AssistantPrompt.WorkRulesForOneThatIsWoken : AssistantPrompt.WorkRules)) }
             : new JsonObject { ["mode"] = "override", ["content"] = new JsonArray(Text(AssistantPrompt.Rules + (_assistant.Judges is not null && !_withTheirSettings ? AssistantPrompt.InDocuments : "") + (_assistant.HasServices && !_withTheirSettings ? AssistantPrompt.WithServices : "") + (_hearsMeanwhile ? AssistantPrompt.WhileAtWork : ""))) };
         if ((_role == AssistantRole.Work ? _assistant.AfreshForWork : _assistant.Afresh) is { } afresh && !_withTheirSettings) wanted["_meta"] = JsonNode.Parse(afresh);
         var opened = await connection.CallAsync("session/new", wanted, ct).WaitAsync(TimeSpan.FromSeconds(45), ct);
@@ -620,7 +629,11 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 {
                     if (was.IsTurn) turn.HasFallen = update["state"].Text() == "failed";
                     // What is left after a turn of its own is asked about anew: the film is done, and the server it was shown with is not needed any more.
-                    if (was.IsTurn) turn.IsAskedWhy = false;
+                    if (was.IsTurn)
+                    {
+                        turn.IsAskedWhy = false;
+                        if (turn.EndsWaiting) turn.IsToGoOn = true;
+                    }
                     else turn.IsToGoOn = turn.IsHeld && update["state"].Text() != "stopped";
                 }
                 turn?.HasBegun();
@@ -707,6 +720,21 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
         /// <summary>True when it said that it waits. That is no news for the user, and not its last word.</summary>
         public bool IsWaiting { get { lock (_gate) return AssistantPrompt.SaysItWaits(_last.ToString()); } }
+
+        /// <summary>True when that is the last it said.</summary>
+        public bool EndsWaiting { get { lock (_gate) return AssistantPrompt.EndsWaiting(_last.ToString()); } }
+
+        /// <summary>True when it has said no more than that it waits since it was last listened to.</summary>
+        public bool HasSaidNothingSince { get { lock (_gate) return Said(_last).Length == 0 || AssistantPrompt.EndsWaiting(_last.ToString()); } }
+
+        /// <summary>One that says so again and again is let be: nothing more will come of it.</summary>
+        public string? TellNothingRuns()
+        {
+            _isToGoOn = false;
+            return _timesTold++ < 2 ? AssistantPrompt.NothingIsRunning : null;
+        }
+
+        private int _timesTold;
 
         /// <summary>True when it said that it rests.</summary>
         public bool Rests { get { lock (_gate) return isWork && AssistantPrompt.SaysItRests(_last.ToString()); } }
