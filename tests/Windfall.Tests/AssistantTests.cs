@@ -625,25 +625,38 @@ public sealed partial class AssistantTests : IDisposable
 
     [Theory]
     // Nobody can tell from a number what they say yes to.
-    [InlineData("Gmail__send_draft", """{"draft_id":"r-8812"}""", true)]
-    [InlineData("Gmail__send_message", """{"draftId":"r-8812","includeSignature":true}""", true)]
-    // The draft goes as it lies, whatever is said beside it.
-    [InlineData("Gmail__send_message", """{"draftId":"r-8812","to":["anna@example.com"],"body":"Hi!"}""", true)]
-    [InlineData("Gmail__label_message", """{"messageId":"18f","labelIds":["INBOX"]}""", true)]
+    [InlineData("Gmail__send_message", """{"draftId":"r-8812"}""", true)]
+    [InlineData("Gmail__send_message", """{"draftId":8812,"to":["anna@example.com"],"body":"Hi!"}""", true)]
+    [InlineData("Gmail__reply", """{"messageId":"18f","body":"Hi!"}""", true)]
     [InlineData("Gmail__archive", null, true)]
-    [InlineData("Gmail__send_message", """{"draftId":"","to":["anna@example.com"],"body":"Hi!"}""", false)]
-    [InlineData("Gmail__update_draft", """{"draftId":"r-8812","body":"Hi!"}""", false)]
-    [InlineData("Gmail__reply", """{"messageId":"18f","body":"Hi!"}""", false)]
+    [InlineData("Outlook__send_draft", """{"id":"AAMk","mailbox":"shared@example.com"}""", true)]
+    [InlineData("Notion__notion-move-pages", """{"page_or_database_ids":["a1"],"new_parent":{"type":"page_id","page_id":"e5"}}""", true)]
+    [InlineData("Atlassian__editJiraIssue", """{"issueIdOrKey":"10482","fields":{"summary":"Lunch"}}""", true)]
+    [InlineData("Slack__slack_add_reaction", """{"message_ts":"1700.1","emoji_name":"ok"}""", true)]
+    [InlineData("Google_Drive__move_file", """{"where":[{"fileId":"1B"}]}""", true)]
+    [InlineData("Gmail__send_message", """{"draftId":"","replyThreadId":null,"to":["anna@example.com"],"body":"Hi!"}""", false)]
     [InlineData("Google_Calendar__create_event", """{"calendarId":"primary","summary":"Lunch","attendees":[{"email":"anna@example.com"}]}""", false)]
-    [InlineData("Google_Calendar__update_event", """{"eventId":"77","paid":"Lunch"}""", false)]
-    public async Task WhatTheyCannotSee_TakesAClick_AndSaysSo(string tool, string? input, bool isUnseen)
+    [InlineData("Notes__create_note", """{"paid":"Lunch","valid":true,"bid":"1"}""", false)]
+    public async Task WhatIsToldByItsNumber_TakesAClick_AndIsToldInTheAssistantsWords(string tool, string? input, bool isUnseen)
     {
-        OutsideStep? asked = null;
-        await using var client = Client(async (a, c, _) => await a.MayI(c, Call("1", $"mcp__claude_ai_{tool}", input: input is null ? null : (JsonObject)JsonNode.Parse(input)!)));
-        client.MayDo = (step, _) => { asked = step; return Task.FromResult(false); };
-        await client.AskAsync(Ask("do it"));
-        Assert.Equal(isUnseen, asked?.IsDoubted);
-        Assert.Equal(isUnseen, asked?.What.Contains("cannot be shown here"));
+        foreach (var said in new[] { "This is your letter to Anna\nabout lunch.", "" })
+        {
+            OutsideStep? asked = null;
+            await using var client = Client(async (a, c, _) =>
+            {
+                var call = Call("1", $"mcp__claude_ai_{tool}", input: input is null ? null : (JsonObject)JsonNode.Parse(input)!);
+                if (said.Length > 0) a.Says(c, said);
+                a.Tell(c, call);
+                await a.MayI(c, (JsonObject)call.DeepClone());
+            });
+            client.MayDo = (step, _) => { asked = step; return Task.FromResult(false); };
+            await client.AskAsync(Ask("do it"));
+            Assert.Equal(isUnseen, asked?.IsDoubted);
+            Assert.Equal(isUnseen && said.Length > 0, asked?.What.Split('\n')[1..].Contains("Claude says: This is your letter to Anna about lunch."));
+            Assert.Equal(isUnseen && said.Length == 0, asked?.What.Contains("Only a number says"));
+            // What it says is not written down.
+            Assert.DoesNotContain("Anna", asked?.Name);
+        }
     }
 
     [Fact]

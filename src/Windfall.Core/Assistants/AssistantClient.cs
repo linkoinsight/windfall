@@ -5,6 +5,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Windfall.Core.Formatting;
 using Windfall.Core.Ipc;
 
 namespace Windfall.Core.Assistants;
@@ -644,7 +645,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         if (!allowed && MayDo is { } ask)
         {
             turn.IsAsking = true;
-            var what = step.Outside();
+            var what = step.Outside(turn.SaidLast);
             // That a connected service is asked about is Windfall's own doing and no doubt of its judge's.
             try { allowed = await ask(step.Service is null ? what with { IsDoubted = _isJudged } : what, turn.Stopped); }
             catch (OperationCanceledException) { return Outcome(null); }
@@ -671,7 +672,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         private long _heardAt = Awake.Ms;
         private int _asking;
         private string? _message, _told;
-        private string _before = "";
+        private string _before = "", _remark = "";
         private bool _isHeld, _hasBegun;
 
         public CancellationToken Stopped { get; } = stopped;
@@ -789,11 +790,15 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 if (!isNew) return null;
                 // "I'll open it now" was said before the work and is not the answer.
                 var remark = Said(_last);
+                if (remark.Length > 0) _remark = remark;
                 _last.Clear();
                 // Its own housekeeping is nothing to show.
                 return (remark, step.Service is { } service ? service.What : step.IsWindfalls || step.Title.Length == 0 || step.Kind is "other" or "think" ? null : step.Title);
             }
         }
+
+        /// <summary>What it said before what it does now.</summary>
+        public string SaidLast { get { lock (_gate) return Said(_last) is { Length: > 0 } last ? last : _remark; } }
 
         public Step Find(JsonObject call) { lock (_gate) return Keep(call); }
 
@@ -849,31 +854,24 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 var (service, tool) = (match.Groups["service"].Value.Replace('_', ' '), string.Join(' ', Words().Matches(match.Groups["tool"].Value).Select(w => w.Value.ToLowerInvariant())));
                 // Some say the name of the service once more: "slack_read_channel".
                 var does = tool.StartsWith($"{service} ", StringComparison.OrdinalIgnoreCase) ? tool[(service.Length + 1)..] : tool;
-                return Deletes().IsMatch(does) ? ($"{service}: {does}", "delete", false, IsUnseen(does))
+                var isUnseen = Input is null || Points(Input);
+                return Deletes().IsMatch(does) ? ($"{service}: {does}", "delete", false, isUnseen)
                     : Reads().IsMatch(does) && !Changes().IsMatch(does) ? ($"{service}: {does}", "search", false, false)
-                    : ($"{service}: {does}", "other", !Everyday().IsMatch(does) || Weighs().IsMatch(does) || IsUnseen(does), IsUnseen(does));
+                    : ($"{service}: {does}", "other", !Everyday().IsMatch(does) || Weighs().IsMatch(does) || isUnseen, isUnseen);
             }
         }
 
-        // It only points to something by its number, so nobody can tell from the question what will happen. A draft goes as it lies, whatever is said beside its number.
-        private bool IsUnseen(string does) => !(Input ?? []).Any(p => !Number().IsMatch(p.Key) && HasWords(p.Value)) ||
-            (does.StartsWith("send", StringComparison.Ordinal) && Input!.Any(p => DraftNumber().IsMatch(p.Key) && HasWords(p.Value)));
-
-        private static bool HasWords(JsonNode? value) => value switch
+        // A letter, an event or a draft that is told by its number is not to be seen in the question.
+        private static bool Points(JsonNode? node) => node switch
         {
-            JsonArray list => list.Any(HasWords),
-            JsonObject parts => parts.Any(p => !Number().IsMatch(p.Key) && HasWords(p.Value)),
-            _ => value.Text() is { } text && text.Any(char.IsLetterOrDigit)
+            JsonObject parts => parts.Any(p => Number().IsMatch(p.Key) ? Plain(p.Value) is not ("" or "primary") : Points(p.Value)),
+            JsonArray list => list.Any(Points),
+            _ => false
         };
 
-        private const string NotShown = "(What it is about cannot be shown here.)";
-
-        // draftId, message_ids, id
-        [GeneratedRegex("(?:^[Ii][Dd]|[_-][Ii][Dd]|[a-z0-9]I[Dd])s?$")]
+        // id, draftId, message_ids, issueIdOrKey, and thread_ts, which is how Slack counts. "primary" is one's own calendar.
+        [GeneratedRegex("(?:^(?:uu|gu)?id|[_-][Ii][Dd]|[a-zA-Z0-9]I[Dd])(?:[sS]|OrKey)?$|_ts$")]
         private static partial Regex Number();
-
-        [GeneratedRegex("^draft.*id$", RegexOptions.IgnoreCase)]
-        private static partial Regex DraftNumber();
 
         // mcp__claude_ai_Google_Calendar__list_events. The name is Claude Code's own.
         [GeneratedRegex("^mcp__claude_ai_(?<service>.+?)__(?<tool>.+)$")]
@@ -912,12 +910,13 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         private static string Or(JsonNode? now, string before) => now.Text() is { Length: > 0 } text ? text : before;
 
         /// <summary>What the user is asked about. Everything that decides what happens has to be in it: a title can say something else.</summary>
-        public OutsideStep Outside()
+        /// <param name="remark">What the assistant said last. It is shown, as its words, where there is nothing else that tells what a step is about.</param>
+        public OutsideStep Outside(string remark = "")
         {
             if (Service is { } service)
                 // A line of its own for each thing, as in a letter, with a text of several lines last, or it would have who gets it out of sight. It is set in, so that it
                 // cannot look like one of them.
-                return new OutsideStep(service.Kind, string.Join('\n', [service.What, .. service.IsUnseen ? new[] { NotShown } : [], .. (Input ?? []).Select(p => $"{p.Key}: {Plain(p.Value).Replace("\n", "\n    ")}").OrderBy(line => line.Contains('\n')).ThenBy(line => line.Length)]), service.IsSerious)
+                return new OutsideStep(service.Kind, string.Join('\n', [service.What, .. service.IsUnseen ? new[] { remark.Length > 0 ? $"Claude says: {PlainWords.Short(remark, 300)}" : "Only a number says what this is about" } : [], .. (Input ?? []).Select(p => $"{p.Key}: {Plain(p.Value).Replace("\n", "\n    ")}").OrderBy(line => line.Contains('\n')).ThenBy(line => line.Length)]), service.IsSerious)
                     { Name = service.What };
             string? Given(params string[] names) => names.Select(n => Input?[n]?.ToString()).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
             var what = Kind switch
