@@ -25,6 +25,7 @@ public partial class App
         var fact = MemoryFact.Of(key, value);
         if (fact.Key.Length == 0 || fact.Value.Length == 0) return No("Both key and value are required.");
         if (MayNotChangeMemory(req) is { } why) return No(why);
+        if (fact.HoldsSecret) return No("Windfall keeps no passwords, codes or card numbers. Tell them so, and that a password manager is the place for them.");
 
         var talks = req.Role == nameof(AssistantRole.Talk);
         var isSaid = talks && WindfallMemoryStore.IsSaid(fact, SaidNow());

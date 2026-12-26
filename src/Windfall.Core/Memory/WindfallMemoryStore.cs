@@ -19,6 +19,14 @@ public sealed record MemoryFact(
     internal static string OneLine(string text, int max) =>
         PlainWords.Short(string.Concat(text.Where(c => char.IsWhiteSpace(c) || char.GetUnicodeCategory(c) is not (UnicodeCategory.Format or UnicodeCategory.Control))).Replace('"', '”'), max);
 
+    /// <summary>A word for a password, a code or a bank card stands in it, as in "always pin new apps" too.</summary>
+    [JsonIgnore]
+    public bool SpeaksOfSecret => new[] { Key, Value }.Any(t => SecretFields.IsSecretLabel(t, null) || SecretFields.IsCardLabel(t, null));
+
+    /// <summary>The code itself seems to stand there as well. That is never kept, whoever says it: it would go with every request.</summary>
+    [JsonIgnore]
+    public bool HoldsSecret => SpeaksOfSecret && Value.Any(char.IsDigit);
+
     /// <summary>For the user, who sees all that an assistant is told. The name is left out when the sentence says it already.</summary>
     [JsonIgnore]
     public string InWords
@@ -151,16 +159,16 @@ public sealed partial class WindfallMemoryStore
     }
 
     /// <summary>
-    /// Whether that is the user's own words, one after the other as they said them, under a name that is one word or said too. It goes with all they ask from then on, and what an assistant
+    /// Whether that is the user's own words, one after the other as they said them, under a name that is said too, or is one word before a whole sentence. It goes with all they ask from then on, and what an assistant
     /// has read on a page or in a letter can have put something else in its mouth.
     /// </summary>
     public static bool IsSaid(MemoryFact fact, IEnumerable<string> said)
     {
         var heard = said.Select(Bare).ToArray();
         var name = Bare(fact.Key).Trim();
-        return IsHeard(fact.Value) && ((name.Length <= 20 && !name.Contains(' ')) || IsHeard(name));
+        return !fact.SpeaksOfSecret && IsHeard(fact.Value) && ((name.Length <= 20 && !name.Contains(' ') && Words().Count(fact.Value) > 2) || IsHeard(name));
 
-        bool IsHeard(string words) => Bare(words) is { Length: > 2 } bare && heard.Any(h => h.Contains(bare, StringComparison.OrdinalIgnoreCase));
+        bool IsHeard(string words) => Bare(words) is { Length: > 3 } bare && heard.Any(h => h.Contains(bare, StringComparison.OrdinalIgnoreCase));
         // Whole words, whatever stands between them.
         static string Bare(string text) => $" {string.Join(' ', Words().Matches(text).Select(m => m.Value))} ";
     }
