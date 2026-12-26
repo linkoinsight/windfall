@@ -589,6 +589,12 @@ public partial class App : Application, ISettingsHost
         await _talkTurn.WaitAsync();
         try
         {
+            if (letGo.IsCompleted && await decided != letGo)
+            {
+                // Said and over before the words before it had been found. Nobody heard it.
+                Say(Face.Notice, "That was a little too soon. Say it again");
+                return;
+            }
             var wasListening = _voice.IsSessionActive;
             // Windfall would not hear anybody while it speaks itself.
             _tts.Stop();
@@ -601,11 +607,12 @@ public partial class App : Application, ISettingsHost
             while (!isPress && !_voice.IsSessionActive && !opening.IsCompleted && !letGo.IsCompleted) await Task.Delay(20);
             _isTalkUndecided = false;
             if (!isPress && _voice.IsSessionActive) await WriteWhatIsSaidAsync(letGo, wasListening);
-            else if (isPress && !await letGo)
+            else if (!isPress || !await letGo)
             {
+                // Escape, or let go before the voice was ready. The microphone is not to open for it later.
                 if (!wasListening) _voice.StopSession();
             }
-            else if (isPress && wasListening) await ToggleListeningAsync();
+            else if (wasListening) await ToggleListeningAsync();
             else if (_voice.IsSessionActive) _assistant.GetReady();
         }
         finally

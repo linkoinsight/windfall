@@ -210,11 +210,13 @@ public sealed class SpeechListener : IDisposable
     {
         lock (_gate)
         {
-            if (_disposed || _held is not null) return;
+            if (_disposed) return;
             Forget();
-            _finished.Clear();
+            Volatile.Write(ref _forgotten, _utterance);
         }
     }
+
+    private long _forgotten = -1;
 
     private void Forget()
     {
@@ -244,7 +246,7 @@ public sealed class SpeechListener : IDisposable
 
     private void Handle(Piece piece)
     {
-        if (piece.Samples.Length == 0) return;
+        if (piece.Samples.Length == 0 || IsForgotten(piece)) return;
         var what = piece.Held is null && (OnlyWakePhrase || HearsWakePhrase) ? HeardFor.WakePhrase : piece.Final || piece.IsAtPause ? HeardFor.Use : HeardFor.Show;
         // What was recognised at the pause is the whole sentence if nothing has been said since.
         var text = piece.Final && _known.Utterance == piece.Utterance && _known.Until >= piece.SpokenUntil + 1024 && _known.What == what
@@ -254,7 +256,7 @@ public sealed class SpeechListener : IDisposable
         if (what == HeardFor.WakePhrase && !HearsWakePhrase && piece.Final && Wakes?.Invoke(text) == true) text = _recognizer.Recognize(piece.Samples, HeardFor.Use);
         _known = (piece.Utterance, piece.Samples.Length, text, what);
         if (!piece.Final && OnlyWakePhrase && text.Length > 0 && MayWake?.Invoke(text) == false) lock (_gate) _settled = piece.Utterance;
-        if (_disposed || text.Length == 0) return;
+        if (_disposed || text.Length == 0 || IsForgotten(piece)) return;
 
         if (piece.Held is { } held)
         {
@@ -265,6 +267,8 @@ public sealed class SpeechListener : IDisposable
         if (piece.Final) Heard?.Invoke(text, TimeSpan.FromSeconds((double)piece.Samples.Length / Rate), piece.Begun);
         else Hearing?.Invoke(text);
     }
+
+    private bool IsForgotten(Piece piece) => piece.Held is null && piece.Utterance <= Volatile.Read(ref _forgotten);
 
     public void Dispose()
     {
