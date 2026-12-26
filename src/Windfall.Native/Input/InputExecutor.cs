@@ -992,17 +992,22 @@ public sealed partial class InputExecutor
     private static bool IsWhatWasAskedAbout(ActionStep step, Target now, Target before)
     {
         // It did not say what lies there when the user was asked, so the question gave the name it has in the picture. Now it says that it is called just that.
-        var hasOnlyNowSaid = before.Element is null && now.Element is { } told && step.TargetName is { Length: > 0 } called && LocalIntentRouter.NamesAgree(called, told);
+        var hasOnlyNowSaid = before.Element is null && now.Element is { } told && IsCalledJust(step.TargetName, told.Name);
         return now.Window?.Handle == before.Window?.Handle && SameTitle(now.Window?.Title, before.Window?.Title) &&
             (hasOnlyNowSaid || (now.Element?.Name == before.Element?.Name && now.Element?.ControlType == before.Element?.ControlType)) &&
             now.Context.Focused?.Name == before.Context.Focused?.Name && now.Context.Focused?.ControlType == before.Context.Focused?.ControlType &&
             now.Context.AlsoThere?.Node.Name == before.Context.AlsoThere?.Node.Name && now.Context.AlsoThere?.Node.ControlType == before.Context.AlsoThere?.Node.ControlType &&
             SameTitle(now.Context.AlsoThere?.NearbyText, before.Context.AlsoThere?.NearbyText) &&
             now.Context.DropTarget?.Name == before.Context.DropTarget?.Name &&
-            ((hasOnlyNowSaid && before.Context.NearbyUnknown) || SameTitle(now.Context.NearbyText, before.Context.NearbyText)) &&
+            SameTitle(now.Context.NearbyText, before.Context.NearbyText) &&
             now.Context.SelectedCount == before.Context.SelectedCount &&
             (before.Context.SelectedNames ?? []).SequenceEqual(now.Context.SelectedNames ?? [], StringComparer.Ordinal);
     }
+
+    /// <summary>A yes to "Delete" is no yes to "Delete all", and none to a button that does not say what it is.</summary>
+    internal static bool IsCalledJust(string? asked, string? told) => Bare(asked) is { Length: > 0 } name && name.Equals(Bare(told), StringComparison.OrdinalIgnoreCase);
+
+    private static string Bare(string? name) => (name ?? string.Empty).Replace("&", string.Empty).Trim().TrimEnd('.', '\u2026').TrimEnd();
 
     /// <summary>
     /// The same page or document, whatever has been added to its title since: a count of new messages, how far something has come, a clock, a
@@ -1381,7 +1386,7 @@ public sealed partial class InputExecutor
     private async Task<(string? Appeared, ScreenshotResult? Screenshot)> LookWhereItStoppedAsync(ThenLookMode asked, long fallbackWindowHandle, BeforeUi? before, WindfallConfig config, CancellationToken ct)
     {
         // Whoever asked for a picture of how it went needs it most when it went wrong. Without one, the next round is spent on asking for it.
-        if (asked == ThenLookMode.Screenshot)
+        if (asked == ThenLookMode.Screenshot && !CheckInterrupted())
         {
             // What stopped it, such as a message, can still be on its way to the screen.
             await ScreenWait.UntilSettledAsync(SettleMs, hasChanged: true, CheckInterrupted, ct);
@@ -1865,8 +1870,8 @@ public sealed partial class InputExecutor
                 if (target.Window is not null && root != nint.Zero && root.ToInt64() != target.Window.Handle)
                     return new ActionStepOutcome(index, step.Kind, false, false, false, "covered", $"Nothing clicked: another window came in front of '{target.Window.Title}'.", rect);
 
-                var pressed = targetEl is { Bounds.IsEmpty: false } ? targetEl : new UiElementNode(0, "Unknown", "", null, null, rect, true, false, false, false, 0, null);
-                var watch = ClickWatch.Start(pressed, target.Window, null, right: step.Kind == ActionKind.RightClickXy);
+                var pressed = targetEl is { Bounds.IsEmpty: false } ? targetEl : new UiElementNode(0, ClickWatch.NotKnown, "", null, null, rect, true, false, false, false, 0, null);
+                var watch = ClickWatch.Start(pressed, target.Window, null, right: step.Kind == ActionKind.RightClickXy, at: (cx, cy));
                 if (!MoveMouseAbsolute(cx, cy)) return InputBlocked(index, step.Kind);
                 if (step.Kind == ActionKind.HoverXy)
                     return new ActionStepOutcome(index, step.Kind, true, false, false, "ok", null, rect);

@@ -17,6 +17,12 @@ internal sealed class ClickWatch
 
     private static readonly HashSet<string> LightsUp = new(StringComparer.OrdinalIgnoreCase) { "Button", "SplitButton", "MenuItem", "Hyperlink", "TabItem", "CheckBox", "RadioButton" };
 
+    /// <summary>What one can write in, or what may hide such a place without telling.</summary>
+    private static readonly HashSet<string> TakesText = new(StringComparer.OrdinalIgnoreCase) { "Edit", "Document", "ComboBox", "Spinner", "Text", "Group", "Custom", "Pane", "Window", NotKnown };
+
+    /// <summary>For a place where the program does not say what lies there.</summary>
+    public const string NotKnown = "Unknown";
+
     private readonly UiElementNode _pressed;
     private readonly AutomationElement? _handle;
     private readonly WindowInfo? _window;
@@ -24,10 +30,13 @@ internal sealed class ClickWatch
     private readonly string _title;
     private readonly ScreenFrame? _frame;
     private readonly ScreenRect[] _ignore;
+    private readonly (int X, int Y) _at;
+    private readonly ScreenRect? _writtenIn;
     private bool _isRight;
 
-    private ClickWatch(UiElementNode pressed, WindowInfo? window, AutomationElement? handle)
+    private ClickWatch(UiElementNode pressed, WindowInfo? window, AutomationElement? handle, (int X, int Y) at)
     {
+        _at = at;
         _pressed = pressed;
         _handle = handle;
         _window = window;
@@ -41,7 +50,10 @@ internal sealed class ClickWatch
             : null;
 
         // Pressing a button takes the highlight away from the control that had it, and that is not a result either.
-        _ignore = [Around(pressed.Bounds), .. LiveElementReader.Focused(250) is { } focused ? Highlight(focused.Node) : []];
+        var focused = LiveElementReader.Focused(250)?.Node;
+        _ignore = [Around(pressed.Bounds), .. focused is null ? [] : Highlight(focused)];
+        // The cursor that stands in another field blinks on, whatever is pressed.
+        if (focused is { ControlType: "Edit" or "Document" or "ComboBox" or "Spinner", Bounds: { IsEmpty: false } field } && !field.Contains(at.X, at.Y)) _writtenIn = Around(field);
 
         // Where a video or an animation is already playing, a difference afterwards proves nothing.
         if (frame is null) return;
@@ -50,7 +62,9 @@ internal sealed class ClickWatch
     }
 
     /// <param name="right">A right click is there to open a menu, not to put the cursor in a field.</param>
-    public static ClickWatch Start(UiElementNode pressed, WindowInfo? window, AutomationElement? handle, bool right = false) => new(pressed, window, handle) { _isRight = right };
+    /// <param name="at">Where the click goes, when that is not the middle of the control.</param>
+    public static ClickWatch Start(UiElementNode pressed, WindowInfo? window, AutomationElement? handle, bool right = false, (int X, int Y)? at = null) =>
+        new(pressed, window, handle, at ?? (pressed.Bounds.CenterX, pressed.Bounds.CenterY)) { _isRight = right };
 
     /// <summary>All that was seen of the click is the thin line that shows where one writes.</summary>
     public bool PutCursor { get; private set; }
@@ -76,7 +90,8 @@ internal sealed class ClickWatch
             if (CameForwardItself()) frame = null;
             if (frame is not null && now is not null && now.DiffersFrom(frame, _ignore)) return true;
             // Many programs do not tell where the cursor is. In a text it is all that a click shows, and what is typed next is meant for that place.
-            if (!_isRight && frame is not null && now is not null && now.ShowsCursorAt(frame, _pressed.Bounds.CenterX, _pressed.Bounds.CenterY)) return PutCursor = true;
+            if (!_isRight && frame is not null && now is not null && TakesText.Contains(_pressed.ControlType) &&
+                now.ShowsCursorAt(frame, _at.X, _at.Y, _pressed.ControlType == NotKnown ? null : Around(_pressed.Bounds), _writtenIn)) return PutCursor = true;
             if (sw.ElapsedMilliseconds >= WaitMs) return frame is null ? null : false;
             await Task.Delay(30, ct);
         }

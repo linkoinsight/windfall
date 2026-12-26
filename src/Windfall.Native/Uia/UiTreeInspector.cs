@@ -225,8 +225,8 @@ public sealed class UiTreeInspector
         var keys = new Dictionary<int, string>(elements.Count);
         foreach (var (id, control) in live ?? new Dictionary<int, AutomationElement>())
             if (reading.Keys.TryGetValue(control, out var key)) keys[id] = key;
-        // One that ran out of time before it came to that says nothing about it.
-        var looked = reading.LooksFurther && (reading.OutOfSight.Count > 0 || !reading.RanOut) ? reading.OutOfSight : null;
+        // One that ran out of time before it came to that, or saw no more than an open menu, says nothing about it.
+        var looked = reading.LooksFurther && !reading.IsMenuOpen && (reading.OutOfSight.Count > 0 || !reading.RanOut) ? reading.OutOfSight : null;
         lock (_keeping)
         {
             // One that nobody waited for can have been finished before a later one began, and still come here after it.

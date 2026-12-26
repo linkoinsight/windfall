@@ -329,7 +329,9 @@ public sealed record ScreenFrame(ScreenRect Bounds, int[] Pixels)
     /// Whether a thin upright line has come, or gone, in the line of text at a place, and nothing else has changed there. It can stand far from the place: a click
     /// beside a line puts the cursor at its end.
     /// </summary>
-    public bool ShowsCursorAt(ScreenFrame other, int x, int y)
+    /// <param name="within">Where it can stand, when that is known.</param>
+    /// <param name="except">Where the one that was there before blinks on.</param>
+    public bool ShowsCursorAt(ScreenFrame other, int x, int y, ScreenRect? within = null, ScreenRect? except = null)
     {
         const int near = 30, thin = 6, atLeast = 9;
         if (other.Bounds != Bounds || !Bounds.Contains(x, y)) return false;
@@ -341,6 +343,7 @@ public sealed record ScreenFrame(ScreenRect Bounds, int[] Pixels)
             {
                 if (((Pixels[at] ^ other.Pixels[at]) & 0xFFFFFF) == 0) continue;
                 var column = at - (row * Bounds.Width);
+                if (within?.Contains(Bounds.X + column, Bounds.Y + row) == false || except?.Contains(Bounds.X + column, Bounds.Y + row) == true) continue;
                 var i = lines.FindIndex(l => column >= l.Left - 1 && column <= l.Right + 1);
                 if (i < 0) lines.Add((column, column, row, row, 1));
                 else lines[i] = (Math.Min(lines[i].Left, column), Math.Max(lines[i].Right, column), lines[i].First, row, lines[i].Count + 1);
@@ -349,7 +352,8 @@ public sealed record ScreenFrame(ScreenRect Bounds, int[] Pixels)
             }
         }
         var here = y - Bounds.Y;
-        return lines.Exists(l => l.Last - l.First + 1 >= atLeast && l.Count >= l.Last - l.First + 1 && l.First <= here + 4 && l.Last >= here - 4);
+        // What goes on above and below is the edge of something, or a scroll bar.
+        return lines.TrueForAll(l => l.First > top || l.Last < bottom) && lines.Exists(l => l.Last - l.First + 1 >= atLeast && l.Count >= l.Last - l.First + 1 && l.First <= here + 4 && l.Last >= here - 4);
     }
 
     /// <summary>

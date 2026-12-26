@@ -725,6 +725,37 @@ public sealed class TrustRulesTests
     }
 
     [Fact]
+    public void ACursorThatWasThereBefore_OrTheEdgeOfSomething_IsNotTakenForOneThatWasPutThere()
+    {
+        var area = new ScreenRect(1000, 500, 200, 100);
+        var nothing = new ScreenFrame(area, new int[200 * 100]);
+        ScreenFrame Line(int at, int from, int to)
+        {
+            var pixels = new int[200 * 100];
+            for (var y = from; y < to; y++) pixels[(y * 200) + at] = pixels[(y * 200) + at + 1] = 0xFFFFFF;
+            return new ScreenFrame(area, pixels);
+        }
+
+        var cursor = Line(150, 44, 58);
+        Assert.True(cursor.ShowsCursorAt(nothing, 1060, 551));
+        // It blinks in the field beside, where somebody wrote before.
+        Assert.False(cursor.ShowsCursorAt(nothing, 1060, 551, except: new ScreenRect(1120, 530, 70, 40)));
+        Assert.False(cursor.ShowsCursorAt(nothing, 1060, 551, within: new ScreenRect(1010, 530, 90, 40)));
+        Assert.True(cursor.ShowsCursorAt(nothing, 1060, 551, within: new ScreenRect(1010, 530, 180, 40)));
+        Assert.False(Line(196, 0, 100).ShowsCursorAt(nothing, 1060, 551));
+    }
+
+    [Theory]
+    [InlineData("Skicka", "Skicka", true)]
+    [InlineData("skicka ", "&Skicka...", true)]
+    [InlineData("Skicka", "Skicka till alla", false)]
+    [InlineData("Pay $10", "Pay $9999", false)]
+    [InlineData("Delete", "", false)]
+    [InlineData("", "", false)]
+    [InlineData(null, "Delete", false)]
+    public void AYes_CountsOnlyForJustWhatWasAskedAbout(string? asked, string? told, bool isTheSame) => Assert.Equal(isTheSame, InputExecutor.IsCalledJust(asked, told));
+
+    [Fact]
     public void ABlinkingTextCursor_IsNotAChange_ButNewTextIs()
     {
         var area = new ScreenRect(0, 0, 200, 100);
