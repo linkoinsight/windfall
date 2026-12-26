@@ -46,14 +46,17 @@ internal static class Program
     /// <summary>The other apps that can use Windfall.</summary>
     public static AppLinks Apps => AppsWith(IsInstalled && File.Exists(ToolsCopy) ? ToolsCopy : Tools);
 
-    private static AppLinks AppsWith(string tools) => new(tools, Path.Combine(AppContext.BaseDirectory, "plugin"), Path.Combine(WindfallPaths.DataDir, "before"));
+    private static AppLinks AppsWith(string tools) => new(tools, Path.Combine(AppContext.BaseDirectory, "plugin"), SettingsBefore);
+
+    /// <summary>The settings of other apps as they were before Windfall was added to them, which can hold keys.</summary>
+    private static string SettingsBefore => Path.Combine(WindfallPaths.DataDir, "before");
 
     private static string Tools => AssistantDesk.ToolsFile(AppContext.BaseDirectory);
 
     private static string ToolsCopy => Path.Combine(WindfallPaths.ToolsDir, Path.GetFileName(Tools));
 
     // One that was built and not installed is not replaced either, and leaves the copy of the installed one alone.
-    private static bool IsInstalled => File.Exists(Path.Combine(AppContext.BaseDirectory, "..", "Update.exe"));
+    private static bool IsInstalled => StoreApp.Family is not null || File.Exists(Path.Combine(AppContext.BaseDirectory, "..", "Update.exe"));
 
     /// <summary>What other apps are given is there after this.</summary>
     /// <returns>Whether it is the one that came with this Windfall.</returns>
@@ -96,12 +99,14 @@ internal static class Program
         foreach (var program in ToolsProgram.Copies(WindfallPaths.ToolsDir))
             try { program.Kill(); }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { /* It has ended by itself. */ }
-        foreach (var folder in ToolsFolders.Concat([WindfallPaths.ModelsDir, WindfallPaths.WorkDir, WindfallPaths.BrowserDir, WindfallPaths.AdaptersDir, WindfallPaths.NodeDir]))
+        // What is private goes first, should the time run out.
+        foreach (var file in new[] { WindfallPaths.AuditLogPath, WindfallPaths.TaskTimingsPath })
+            try { File.Delete(file); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Something holds on to it. */ }
+        foreach (var folder in ToolsFolders.Prepend(SettingsBefore).Concat([WindfallPaths.ModelsDir, WindfallPaths.WorkDir, WindfallPaths.BrowserDir, WindfallPaths.AdaptersDir, WindfallPaths.NodeDir]))
             // The browser in the background ends with Windfall, but takes a moment to let go of its files.
             for (var i = 0; i < 20 && Directory.Exists(folder); i++)
                 try { Directory.Delete(folder, recursive: true); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(150); }
-        try { File.Delete(WindfallPaths.AuditLogPath); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Something holds on to it. */ }
     }
 }

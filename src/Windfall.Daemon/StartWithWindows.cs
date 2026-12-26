@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using Windfall.Core.Safety;
 
 namespace Windfall.Daemon;
 
@@ -11,6 +12,7 @@ internal static class StartWithWindows
     {
         get
         {
+            if (StoreApp.Family is not null) return StoreStartup.Now is StoreStartup.State.On or StoreStartup.State.OnByRule;
             using var run = Registry.CurrentUser.OpenSubKey(Run);
             using var approved = Registry.CurrentUser.OpenSubKey(Approved);
             // An odd first number is one that has been switched off in Windows' own settings.
@@ -18,12 +20,15 @@ internal static class StartWithWindows
         }
     }
 
-    public static void Set(bool on, string program)
+    /// <returns>False when it can only be done in Windows' own settings, since that is where the user switched it off.</returns>
+    public static bool Set(bool on, string program)
     {
+        if (StoreApp.Family is not null) return StoreStartup.Set(on) is not StoreStartup.State.OffByUser || !on;
         using var run = Registry.CurrentUser.CreateSubKey(Run);
         if (on) run.SetValue(Name, $"\"{program}\" {Program.Quietly}");
         else run.DeleteValue(Name, throwOnMissingValue: false);
         using var approved = Registry.CurrentUser.OpenSubKey(Approved, writable: true);
         approved?.DeleteValue(Name, throwOnMissingValue: false);
+        return true;
     }
 }
