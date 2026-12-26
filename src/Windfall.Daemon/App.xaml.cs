@@ -1874,12 +1874,14 @@ public partial class App : Application, ISettingsHost
                 case IpcMethods.SessionControl when req.Role == nameof(AssistantRole.Work):
                     return new IpcResponse(req.Id, false, null, "Only the assistant that talks with the user can do that.");
 
-                case IpcMethods.SessionControl when (req.Params?["action"]?.ToString() is WindfallTools.OpenSettings):
+                case IpcMethods.SessionControl when (req.Params?["action"]?.ToString() is WindfallTools.OpenSettings or WindfallTools.ShowMemory):
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        OpenSettings();
+                        var isMemory = req.Params["action"]!.ToString() == WindfallTools.ShowMemory;
+                        if (isMemory) ((ISettingsHost)this).ShowMemory();
+                        else OpenSettings();
                         // Nobody clicked on Windfall just now, and then Windows only lets the button on the taskbar blink.
-                        WindowEnumerator.FocusWindow(new WindowInteropHelper(_settings!).Handle);
+                        WindowEnumerator.FocusWindow(new WindowInteropHelper(isMemory ? _memoryWindow! : _settings!).Handle);
                     });
                     return new IpcResponse(req.Id, true, new JsonObject { ["opened"] = true });
 

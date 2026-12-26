@@ -22,8 +22,8 @@ public static class WindfallTools
     /// <summary>Whether that is about being seen in recordings, and then whether Windfall is to be.</summary>
     public static bool? Recording(string? action) => action switch { "show_in_recordings" => true, "hide_in_recordings" => false, _ => null };
 
-    /// <summary>What an assistant asks for when the user wants to see Windfall's settings: it cannot press Windfall's own buttons.</summary>
-    public const string OpenSettings = "open_settings";
+    /// <summary>What an assistant asks for when the user wants to see Windfall's settings, or what it remembers: it cannot press Windfall's own buttons.</summary>
+    public const string OpenSettings = "open_settings", ShowMemory = "show_memory";
 
     /// <summary>For an app that Windfall did not start. What Windfall's own assistants answer is shown anyway.</summary>
     public const string Card = "desktop_show_card";
