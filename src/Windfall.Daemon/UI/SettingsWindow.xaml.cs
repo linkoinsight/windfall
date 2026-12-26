@@ -132,7 +132,7 @@ public partial class SettingsWindow : Window
         Starts.IsChecked = host.StartsWithWindows;
         BrowserRow.Visibility = host.CanWorkBeside ? Visibility.Visible : Visibility.Collapsed;
         ShowSignIns();
-        Version.Text = $"Windfall {WindfallPaths.Version}. Your voice stays on this computer.";
+        Version.Text = $"Windfall {WindfallPaths.Version}. Your voice stays on this PC.";
         TellVersion();
         host.LookForNewVersion();
         _ready = true;

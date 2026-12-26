@@ -22,7 +22,6 @@ public partial class ActivityWindow : Window
     private void Show(IReadOnlyList<Activity> activities)
     {
         Lines.Children.Clear();
-        Forget.IsEnabled = activities.Count > 0;
         if (activities.Count == 0)
         {
             Lines.Children.Add(Words("Nothing yet.", "Soft", new Thickness(2, 6, 0, 0)));

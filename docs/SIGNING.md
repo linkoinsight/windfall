@@ -27,7 +27,7 @@ Microsoft signs what is in the Store, so there is no certificate to get and noth
    - under *Properties*, that it has live generative AI. How a bad answer is told: **Report a problem** in the settings (11.16)
    - the address of [PRIVACY.md](../PRIVACY.md)
    - why it has `runFullTrust`: it clicks and types in other programs when the user asks for it
-   - in the notes to those who test it: that *Connect* fetches the assistant from its maker with winget, and the small program that speaks with it from npm, with Node from nodejs.org, and that both only happen when the user has chosen an assistant (10.2.2, 10.2.3); and how to try Windfall without one, such as *"open Notepad"*
+   - in the notes to those who test it: that *Connect* fetches an assistant from its maker with winget, only when the user presses it; and that when there is an assistant on the computer, the small program that speaks with it is fetched from npm, and Node from nodejs.org if it is not there (10.2.2, 10.2.3); and how to try Windfall without one, such as *"open Notepad"*
 
 `store/AppxManifest.xml` says how the package is run and `scripts/pack-store.ps1` makes it. Before it is sent in the first time, the Windows App Certification Kit is run on it. Two things are not as with the installer: Windfall's own folder goes with the package, and other apps that were allowed to use Windfall still have it in their settings, since a package is not told when it is removed.
 

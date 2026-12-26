@@ -8,14 +8,14 @@ Windfall has no server and no account, and it sends nothing to the people who ma
 
 **Mail and calendar** are only used if you have connected them in Claude yourself. Windfall asks Claude for them. If you have asked to be told about them at a certain time and are not there, the answer waits on your computer until you have seen it.
 
-**What is kept on your computer**, in a folder of Windfall's own: your settings, what you have asked it to remember, your reminders and routines, a list of what it did and how long that took, the sign-ins in its own browser, and the files for speech. If you let another app use Windfall, there is also a copy of that app's settings from before. You can read and clear the list under **Recent activity** in the settings. What a big job makes, such as a film or a report, is put in the folder *Windfall* among your own files.
+**What is kept on your computer**, in a folder of Windfall's own: your settings, what you have asked it to remember, your reminders and routines, a list of what it did and how long that took, what the latest big job was about and what came of it, the sign-ins in its own browser, and the files for speech. If you let another app use Windfall, there is also a copy of that app's settings from before. **Recent activity** in the settings shows what it did, and *Clear* there takes the list away, also the times. What a big job makes, such as a film or a report, is put in the folder *Windfall* among your own files.
 
 **What it downloads:** new versions and files for speech, from GitHub and Hugging Face; the small program that connects it to your assistant, from npm and nodejs.org; and an assistant from its maker, if you choose *Connect* and do not have it. They see what any website sees when something is downloaded, such as your internet address.
 
 **When you remove Windfall:**
 
 - What a big job has made stays. It is yours. So does an assistant that was installed for you.
-- Installed from GitHub: the list, the browser's sign-ins, the files for speech and the copies of other apps' settings go. Your settings, reminders, routines and what it remembers stay in `%LOCALAPPDATA%\Windfall` in case you come back, and you can delete that folder.
+- Installed from GitHub: the list, the browser's sign-ins, the files for speech and the copies of other apps' settings go. Your settings, reminders, routines, what it remembers and what the latest big job was about stay in `%LOCALAPPDATA%\Windfall` in case you come back, and you can delete that folder.
 - Installed from the Microsoft Store: all of Windfall's own folder goes. Windows does not tell Windfall that it is being removed, so if you have let another app use it, switch that off first.
 
 Questions, or something it should not have said or done: [github.com/linkoinsight/windfall/issues](https://github.com/linkoinsight/windfall/issues), which is also under **Report a problem** in the settings. The program is open source, so all of this can be checked.

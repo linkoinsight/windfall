@@ -1418,7 +1418,7 @@ public partial class App : Application, ISettingsHost
         }
     }
 
-    void ISettingsHost.ReportProblem() => Open("https://github.com/linkoinsight/windfall/issues/new");
+    void ISettingsHost.ReportProblem() => Open("https://github.com/linkoinsight/windfall/issues/new?body=" + Uri.EscapeDataString($"\n\n(Windfall {WindfallPaths.Version}{(StoreApp.Family is null ? "" : " from the Store")})"));
 
     void ISettingsHost.ShowActivity()
     {
