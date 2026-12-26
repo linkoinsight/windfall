@@ -22,9 +22,10 @@ public sealed class StoreAppTests
         while (!File.Exists(Path.Combine(folder, "Windfall.sln"))) folder = Path.GetDirectoryName(folder)!;
         var all = XDocument.Load(Path.Combine(folder, "store", "AppxManifest.xml")).Descendants().ToArray();
         Assert.Equal(Path.GetFileName(StoreApp.Itself), all.Single(e => e.Name.LocalName == "ExecutionAlias").Attribute("Alias")?.Value);
-        // StartWithWindows looks for it by this name.
+        // StoreStartup asks for it by this name.
         Assert.Equal("Windfall", all.Single(e => e.Name.LocalName == "StartupTask").Attribute("TaskId")?.Value);
+        var maker = File.ReadAllText(Path.Combine(folder, "scripts", "pack-store.ps1"));
         foreach (var picture in all.Attributes().Select(a => a.Value).Concat(all.Where(e => e.Name.LocalName == "Logo").Select(e => e.Value)).Where(v => v.EndsWith(".png")))
-            Assert.True(File.Exists(Path.Combine(folder, picture)), picture);
+            Assert.Contains($"\"{Path.GetFileNameWithoutExtension(picture)}\"", maker);
     }
 }
