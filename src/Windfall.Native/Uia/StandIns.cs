@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Automation;
@@ -16,7 +16,11 @@ internal static class StandIns
     {
         // The library puts its own in place once, when it starts, so it has to have started. It has done so even when it has no answer to give yet.
         try { _ = AutomationElement.RootElement; } catch { /* The next one who asks gets the answer. */ }
-        try { UiaRegisterProviderCallback(0); } catch { /* Then the ones of the library stand in: slower, but they tell the same. */ }
+        try { UiaRegisterProviderCallback(0); } catch { AreWindowsOwn = false; /* Then the ones of the library stand in: slower, but they tell the same. */ }
+        // Which of them it is to be is settled before anything is read: they give some controls other identities. A program that does not answer holds nobody up.
+        var front = NativeMethods.GetForegroundWindow();
+        if (AreWindowsOwn && front != nint.Zero && !NativeMethods.IsHungAppWindow(front) && NativeMethods.GetWindowRect(front, out var at))
+            Task.Run(() => { try { _ = Ask((at.Left + at.Right) / 2, (at.Top + at.Bottom) / 2); } catch { /* It is seen the next time something is asked for by its place. */ } }).Wait(600);
         return true;
     });
 
@@ -27,59 +31,55 @@ internal static class StandIns
     internal static void UseWindowsOwn() => _ = Done.Value;
 
     /// <summary>
-    /// What lies at a place on the screen. With its own stand-ins back, newer Windows (seen in 10.0.26300) answers that question with the desktop, whatever lies there. A
-    /// program that tells about its controls itself is then asked while the ones of the library are in place, for just that question. What Windows stands in for, such as
-    /// older programs and the row with the title, is looked up in its window instead: the library's have other identities for the same controls.
+    /// What lies at a place on the screen. With its own stand-ins back, newer Windows (seen in 10.0.26300) answers that question with the desktop, whatever lies there, and
+    /// nobody knows what a click would press. Where that is seen the ones of the library are put in place again, for good: slower for older programs, but they tell it right.
     /// </summary>
     internal static AutomationElement? At(int x, int y)
     {
         UseWindowsOwn();
-        var place = new System.Windows.Point(x, y);
-        var window = NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = x, Y = y });
-        lock (Asking)
-        {
-            var told = AutomationElement.FromPoint(place);
-            if (window == nint.Zero || (told is not null && !IsDesktop(told))) return told;
-            if (Library.Value is var library && library != nint.Zero && UiaHasServerSideProvider(window))
-            {
-                UiaRegisterProviderCallback(library);
-                try { told = AutomationElement.FromPoint(place); }
-                finally { UiaRegisterProviderCallback(0); }
-                if (told is not null && !IsDesktop(told) && !IsStoodInFor(told)) return told;
-            }
-        }
-        return Islands.Read(window) is { } root ? Islands.Innermost(root, x, y, Stopwatch.StartNew()) ?? root : null;
+        return Ask(x, y);
     }
 
-    internal static bool IsDesktop(AutomationElement told) => told.Current.NativeWindowHandle is not 0 and var window && window == NativeMethods.GetDesktopWindow().ToInt64();
-
-    /// <summary>
-    /// Told by one of the library's stand-ins: a part of the frame of a window, or of an old menu or tree. Their identity is a kind and a window, where Windows' own has 42 first.
-    /// </summary>
-    private static bool IsStoodInFor(AutomationElement told) => told.GetRuntimeId() switch
+    private static AutomationElement? Ask(int x, int y)
     {
-        [42, _, 3, ..] => true,
-        [not 42, var window, ..] => NativeMethods.IsWindow(new nint(window)),
-        _ => false
-    };
+        var place = new System.Windows.Point(x, y);
+        var told = AutomationElement.FromPoint(place);
+        if (!IsTheDesktop(told) || !HasWindow()) return told;
+        lock (Choosing)
+        {
+            told = AutomationElement.FromPoint(place);
+            if (!AreWindowsOwn || !IsTheDesktop(told) || !HasWindow() || Librarys() is not { } callback) return told;
+            UiaRegisterProviderCallback(callback);
+            AreWindowsOwn = false;
+            told = AutomationElement.FromPoint(place);
+            if (!IsTheDesktop(told)) return told;
+            // Then that was not why.
+            UiaRegisterProviderCallback(0);
+            AreWindowsOwn = true;
+            return told;
+        }
 
-    private static readonly Lock Asking = new();
+        bool HasWindow() => NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = x, Y = y }) is not 0 and var window && window != NativeMethods.GetDesktopWindow();
+    }
 
-    // What the library put in place as it started. Without it the window is looked through instead.
-    private static readonly Lazy<nint> Library = new(() =>
+    internal static bool IsTheDesktop([NotNullWhen(true)] AutomationElement? told) => told is not null && told.Current.NativeWindowHandle is not 0 and var window && window == NativeMethods.GetDesktopWindow().ToInt64();
+
+    /// <summary>False when the library's are in place, because Windows' own can not tell what lies at a place.</summary>
+    internal static bool AreWindowsOwn { get; private set; } = true;
+
+    private static readonly Lock Choosing = new();
+
+    /// <summary>What the library put in place as it started. It holds on to it for as long as the program runs.</summary>
+    private static nint? Librarys()
     {
         try
         {
             var held = typeof(AutomationElement).Assembly.GetType("MS.Internal.Automation.UiaCoreApi")?.GetField("_gchandle", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null);
-            return held is GCHandle { IsAllocated: true, Target: Delegate callback } ? Marshal.GetFunctionPointerForDelegate(callback) : nint.Zero;
+            return held is GCHandle { IsAllocated: true, Target: Delegate callback } ? Marshal.GetFunctionPointerForDelegate(callback) : null;
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or TypeInitializationException) { return nint.Zero; }
-    });
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or TypeInitializationException) { return null; }
+    }
 
     [DllImport("UIAutomationCore.dll")]
     private static extern void UiaRegisterProviderCallback(nint callback);
-
-    [DllImport("UIAutomationCore.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool UiaHasServerSideProvider(nint window);
 }

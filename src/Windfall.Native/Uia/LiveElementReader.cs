@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows.Automation;
 using Windfall.Core.Models;
 using Windfall.Native.Win32;
@@ -72,12 +73,15 @@ public static class LiveElementReader
     private static LiveElement? FromPoint(nint top, int x, int y) => Bounded(() =>
     {
         var el = StandIns.At(x, y);
-        if (el is not null && StandIns.IsDesktop(el)) el = null;
+        // Where the library's are not to be had, the window that lies there is looked through.
+        if (StandIns.IsTheDesktop(el)) el = null;
         // Parts of Windows itself do not always answer. Then there is only a frame without a name, or the answer is about the window behind. What would be pressed is still
         // what lies in front.
         if (el is not null && top != nint.Zero && IsBehind(TopWindowOf(el), top, KindAround(el))) el = null;
         if (top != nint.Zero && (el is null || el.Current.ControlType == ControlType.Pane || el.Current.ControlType == ControlType.Window)) el = Islands.At(top, x, y, askWindow: el is null) ?? el;
         if (el is null) return null;
+        // The library's stand-in for the frame of a window tells of the row with the title, and not which of the buttons in it.
+        if (el.Current.ControlType == ControlType.TitleBar) el = Islands.Innermost(el, x, y, Stopwatch.StartNew()) ?? el;
 
         var innermost = ReadNode(el);
         var current = el;
@@ -390,9 +394,7 @@ public static class LiveElementReader
         if (FromPoint(x, y) is not { } hit || !Pressable.Contains(hit.Node.ControlType)) return null;
         // Without an identity on both sides there is nothing to compare.
         if (RuntimeKey(wanted) is null || RuntimeKey(hit.Handle) is null) return null;
-        if (IsSameOrInside(hit.Handle, wanted) || IsSameOrInside(wanted, hit.Handle)) return null;
-        // One that is called the same and fills the very same place is the same control, told by somebody else.
-        return Bounded(() => ReadNode(wanted)) is { Bounds.IsEmpty: false } asked && asked.Bounds == hit.Node.Bounds && asked.Name == hit.Node.Name && asked.ControlType == hit.Node.ControlType ? null : hit;
+        return IsSameOrInside(hit.Handle, wanted) || IsSameOrInside(wanted, hit.Handle) ? null : hit;
     }
 
     /// <summary>
@@ -401,7 +403,8 @@ public static class LiveElementReader
     /// </summary>
     public static string? SeenInsteadOf(AutomationElement wanted, int x, int y) => Bounded(() =>
     {
-        if (FromPoint(x, y) is not { } hit || RuntimeKey(wanted) is not { } own) return null;
+        // Of another window that lies over it nothing is told here: it can be one that is kept private.
+        if (FromPoint(x, y) is not { } hit || RuntimeKey(wanted) is not { } own || hit.TopWindow == nint.Zero || hit.TopWindow != TopWindowOf(wanted) || TopWindowOf(hit.Handle) != hit.TopWindow) return null;
         var around = new HashSet<string>(StringComparer.Ordinal) { own };
         AutomationElement? current = wanted;
         for (var i = 0; i < 60 && (current = TreeWalker.RawViewWalker.GetParent(current)) is not null; i++)
