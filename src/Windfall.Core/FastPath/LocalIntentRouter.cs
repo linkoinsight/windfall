@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Windfall.Core.Languages;
 using Windfall.Core.Memory;
 using Windfall.Core.Models;
+using Windfall.Core.Safety;
 
 namespace Windfall.Core.FastPath;
 
@@ -86,7 +87,7 @@ public static partial class LocalIntentRouter
         key = m.Groups["key"].Value.Trim().Trim('"', '\'');
         value = m.Groups["val"].Value.Trim().Trim('"', '\'');
         // "Remember that my sister is called Anna and write to her" takes somebody who understands it.
-        return !string.IsNullOrEmpty(key) && WindfallMemoryStore.TryNormalizeUrlOrDomain(value, out _);
+        return !string.IsNullOrEmpty(key) && !SecretFields.IsSecretLabel(key, null) && WindfallMemoryStore.TryNormalizeUrlOrDomain(value, out _);
     }
 
     private static string InEnglish(string said) => NormalizeConversationalIntent(SpokenCommands.ToEnglish(NormalizeConversationalIntent(said)) ?? said);

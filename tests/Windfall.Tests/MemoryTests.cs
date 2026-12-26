@@ -106,6 +106,9 @@ public sealed class MemoryTests : IDisposable
     [InlineData("Remember that my sister is called Anna", false)]
     [InlineData("Remember that the meeting is at three and write to Anna about it", false)]
     [InlineData("Remember my password is hunter2", false)]
+    [InlineData("Remember my password is abc.def", false)]
+    [InlineData("Remember my email is anna@example.com", false)]
+    [InlineData("Remember my budget is 12.50", false)]
     public void OnlyANameForASite_IsKeptWithoutAnAssistant(string said, bool isKept) => Assert.Equal(isKept, LocalIntentRouter.TryMatchMemoryTeach(said, out _, out _));
 
     [Theory]

@@ -430,7 +430,7 @@ public sealed class McpStdioServer
             """{"type":"object","required":["text"],"properties":{"text":{"type":"string"},"userRequestedAloud":{"type":"boolean","default":false}}}"""),
 
         Tool("desktop_session_control",
-            "Control Windfall's listening and voice-typing mode when the user expresses that intent in any language or phrasing. Use stop_listening/sleep when the user wraps up or says goodbye; use start_dictation when the user asks to transcribe or type whatever they say next (focus a text field first if needed); use stop_dictation to exit dictation mode. Windfall itself, its leaf and its pointer, is left out of screenshots and recordings: show_in_recordings lets it be seen in them, for filming it at work, until hide_in_recordings. open_settings opens Windfall's own settings, and show_memory the list of what the user has told it, where they can take things away.",
+            "Control Windfall's listening and voice-typing mode when the user expresses that intent in any language or phrasing. Use stop_listening/sleep when the user wraps up or says goodbye; use start_dictation when the user asks to transcribe or type whatever they say next (focus a text field first if needed); use stop_dictation to exit dictation mode. Windfall itself, its leaf and its pointer, is left out of screenshots and recordings: show_in_recordings lets it be seen in them, for filming it at work, until hide_in_recordings. open_settings and show_memory are for Windfall's own assistant: its settings, and the list of what the user has told it.",
             """{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["stop_listening","start_dictation","stop_dictation","sleep","show_in_recordings","hide_in_recordings","open_settings","show_memory"]},"initialText":{"type":"string","description":"Optional first sentence to type right away when starting dictation."}}}"""),
 
         Tool("desktop_macro_list",
@@ -450,7 +450,7 @@ public sealed class McpStdioServer
             """{"type":"object","properties":{}}"""),
 
         Tool("desktop_memory_remember",
-            "Keeps something the user has said for every time to come, such as how they always want something or a site they call by a name: value is one short sentence, 200 letters at most, and key the one word in it that says what it is about. The user is asked about it first, or shown it when it is word for word what they have just said to Windfall. No passwords or codes.",
+            "Keeps something the user has said for every time to come, such as how they always want something or a site they call by a name: value is one short sentence, 200 letters at most, and key one word of theirs for what it is about. The user is asked about it first, or shown it when it is word for word what they have just said to Windfall. No passwords or codes.",
             """{"type":"object","required":["key","value"],"properties":{"key":{"type":"string"},"value":{"type":"string"}}}"""),
 
         Tool("desktop_memory_forget",

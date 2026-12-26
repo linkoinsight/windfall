@@ -165,6 +165,9 @@ public sealed partial class WindfallMemoryStore
         static string Bare(string text) => $" {string.Join(' ', Words().Matches(text).Select(m => m.Value))} ";
     }
 
+    [GeneratedRegex(@"^(?:localhost(?=:)|\p{L}[\p{L}\p{N}_-]*(?=:\d{1,5}/)|(?:[\p{L}\p{M}\p{N}_-]+\.)+(?:[\p{L}\p{M}]{2,}|xn--[a-z0-9-]+)|\d{1,3}(?:\.\d{1,3}){3})(?::\d{1,5})?(?:[/?#]|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex Site();
+
     [GeneratedRegex(@"[\p{L}\p{M}\p{N}]+")]
     private static partial Regex Words();
 
@@ -238,9 +241,8 @@ public sealed partial class WindfallMemoryStore
         // after the colon, as in "server:8080/start", is the door of a computer.
         if (System.Text.RegularExpressions.Regex.IsMatch(s, @"^[A-Za-z][A-Za-z0-9+\-]*:(?!\d{1,5}([/?#]|$))")) return false;
 
-        // Match domain.tld (e.g. example.com, youtube.com, localhost:3000)
-        if ((s.Contains('.') && s.Length >= 4 && !s.StartsWith('.') && !s.EndsWith('.')) ||
-            s.StartsWith("localhost:", StringComparison.OrdinalIgnoreCase))
+        // example.com, 192.168.1.1 or localhost:3000, but not 12.50, and not anna@example.com, which is a person.
+        if (Site().IsMatch(s))
         {
             var scheme = s.StartsWith("localhost:", StringComparison.OrdinalIgnoreCase) ? "http://" : "https://";
             if (Uri.TryCreate(scheme + s, UriKind.Absolute, out _))
