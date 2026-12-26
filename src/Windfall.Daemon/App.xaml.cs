@@ -1873,6 +1873,10 @@ public partial class App : Application, ISettingsHost
                 case IpcMethods.SessionControl when req.Role == nameof(AssistantRole.Work):
                     return new IpcResponse(req.Id, false, null, "Only the assistant that talks with the user can do that.");
 
+                case IpcMethods.SessionControl when (req.Params?["action"]?.ToString() is WindfallTools.OpenSettings):
+                    await Dispatcher.InvokeAsync(OpenSettings);
+                    return new IpcResponse(req.Id, true, new JsonObject { ["opened"] = true });
+
                 case IpcMethods.SessionControl:
                     return await RunSessionControlAsync(
                         req.Id,

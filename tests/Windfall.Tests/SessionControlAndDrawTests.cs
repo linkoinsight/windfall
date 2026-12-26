@@ -41,6 +41,7 @@ public sealed class SessionControlAndDrawTests
         Assert.Contains("start_dictation", actions);
         Assert.Contains("stop_dictation", actions);
         Assert.Contains("sleep", actions);
+        Assert.Contains(WindfallTools.OpenSettings, actions);
 
         var batchSchema = tools.Single(t => t!["name"]!.GetValue<string>() == "desktop_act_batch")!["inputSchema"]!;
         var stepProps = batchSchema["properties"]!["steps"]!["items"]!["properties"]!;
@@ -56,6 +57,7 @@ public sealed class SessionControlAndDrawTests
         Assert.Contains("desktop_session_control", AssistantPrompt.Rules);
         Assert.Contains("stop_listening", AssistantPrompt.Rules);
         Assert.Contains("start_dictation", AssistantPrompt.Rules);
+        Assert.Contains(WindfallTools.OpenSettings, AssistantPrompt.Rules);
         Assert.Contains("Drag|DrawPath", AssistantPrompt.Rules);
         Assert.Contains("\"points\"", AssistantPrompt.Rules);
     }

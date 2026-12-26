@@ -96,7 +96,7 @@ public partial class App
         var (kept, gone) = (changed.Where(c => c.Now is not null).Select(c => c.Now!), changed.Where(c => c.Now is null).Select(c => c.Before!));
         static string Line(string what, IEnumerable<MemoryFact> facts) => $"{what} {string.Join("; ", facts.Select(f => f.InWords.TrimEnd('.')))}";
         // The first full stop parts what stands large from the rest.
-        var text = !kept.Any() ? Line("Forgotten.", gone) : Line("I’ll remember this.", kept) + (gone.Any() ? "\n" + Line("Forgotten:", gone) : "");
+        var text = !kept.Any() ? Line("Forgotten.", gone) : Line("Remembered.", kept) + (gone.Any() ? "\n" + Line("Forgotten:", gone) : "");
         return (text, ("Undo", () =>
         {
             foreach (var (now, before) in changed)
