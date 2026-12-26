@@ -30,7 +30,11 @@ public sealed record AssistantReply(string Text, bool Acted, bool ShowedAnswer, 
 /// <summary>Something the assistant wants to do by other means than Windfall's own tools.</summary>
 /// <param name="What">The command, file or address, in full.</param>
 /// <param name="IsDoubted">A judge of the assistant's own has looked at it and would not let it through.</param>
-public sealed record OutsideStep(string Kind, string What, bool IsDoubted = false);
+public sealed record OutsideStep(string Kind, string What, bool IsDoubted = false)
+{
+    /// <summary>What it is without what is in it, for what is written down: a letter is nobody's but the user's. Null when all of it may be.</summary>
+    public string? Name { get; init; }
+}
 
 public sealed record AssistantModel(string Id, string Name);
 
@@ -483,7 +487,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         // Told this way, the rules take the place of its own for writing code, and stay when a long conversation is made shorter. For work that takes its time its own are good, and Windfall's are added.
         if (_takesRules) wanted["systemPrompt"] = _role == AssistantRole.Work
             ? new JsonObject { ["mode"] = "append", ["content"] = new JsonArray(Text(AssistantPrompt.WorkRules)) }
-            : new JsonObject { ["mode"] = "override", ["content"] = new JsonArray(Text(AssistantPrompt.Rules + (_hearsMeanwhile ? AssistantPrompt.WhileAtWork : ""))) };
+            : new JsonObject { ["mode"] = "override", ["content"] = new JsonArray(Text(AssistantPrompt.Rules + (_assistant.HasServices && !_withTheirSettings ? AssistantPrompt.WithServices : "") + (_hearsMeanwhile ? AssistantPrompt.WhileAtWork : ""))) };
         if ((_role == AssistantRole.Work ? _assistant.AfreshForWork : _assistant.Afresh) is { } afresh && !_withTheirSettings) wanted["_meta"] = JsonNode.Parse(afresh);
         var opened = await connection.CallAsync("session/new", wanted, ct).WaitAsync(TimeSpan.FromSeconds(45), ct);
         var conversation = opened.At("sessionId").Text() ?? throw new IOException("It did not open a conversation.");
@@ -640,7 +644,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         if (!allowed && MayDo is { } ask)
         {
             turn.IsAsking = true;
-            try { allowed = await ask(step.Outside() with { IsDoubted = _isJudged }, turn.Stopped); }
+            var what = step.Outside();
+            // That a connected service is asked about is Windfall's own doing and no doubt of its judge's.
+            try { allowed = await ask(step.Service is null ? what with { IsDoubted = _isJudged } : what, turn.Stopped); }
             catch (OperationCanceledException) { return Outcome(null); }
             finally { turn.IsAsking = false; }
         }
@@ -785,7 +791,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 var remark = Said(_last);
                 _last.Clear();
                 // Its own housekeeping is nothing to show.
-                return (remark, step.IsWindfalls || step.Title.Length == 0 || step.Kind is "other" or "think" ? null : step.Title);
+                return (remark, step.Service is { } service ? service.What : step.IsWindfalls || step.Title.Length == 0 || step.Kind is "other" or "think" ? null : step.Title);
             }
         }
 
@@ -831,6 +837,48 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         [GeneratedRegex(@"^(?:mcp_+)?windfall[-_./:]+(?<tool>desktop_[a-z_]+)$")]
         private static partial Regex Prefixed();
 
+        /// <summary>
+        /// What is done in a service the user has connected in Claude, such as "Google Calendar: list events", what kind of thing that is, and whether a spoken yes is too little for it,
+        /// as it is for what costs money and for what is not understood. Null for everything else.
+        /// </summary>
+        public (string What, string Kind, bool IsSerious)? Service
+        {
+            get
+            {
+                if (Connected().Match(Name) is not { Success: true } match) return null;
+                var (service, tool) = (match.Groups["service"].Value.Replace('_', ' '), string.Join(' ', Words().Matches(match.Groups["tool"].Value).Select(w => w.Value.ToLowerInvariant())));
+                // Some say the name of the service once more: "slack_read_channel".
+                var does = tool.StartsWith($"{service} ", StringComparison.OrdinalIgnoreCase) ? tool[(service.Length + 1)..] : tool;
+                return Deletes().IsMatch(does) ? ($"{service}: {does}", "delete", false)
+                    : Reads().IsMatch(does) && !Changes().IsMatch(does) ? ($"{service}: {does}", "search", false)
+                    : ($"{service}: {does}", "other", !Everyday().IsMatch(does) || Weighs().IsMatch(does));
+            }
+        }
+
+        // mcp__claude_ai_Google_Calendar__list_events. The name is Claude Code's own.
+        [GeneratedRegex("^mcp__claude_ai_(?<service>.+?)__(?<tool>.+)$")]
+        private static partial Regex Connected();
+
+        [GeneratedRegex(@"\p{Lu}?[\p{Ll}\p{N}]+|\p{Lu}+(?!\p{Ll})")]
+        private static partial Regex Words();
+
+        // What it says about itself is not told here, only what it is called. One that is not understood is asked about.
+        [GeneratedRegex("^(?:get|list|search|read|find|fetch|count|view|show|describe|lookup)\\b| search$")]
+        private static partial Regex Reads();
+
+        [GeneratedRegex(@"\b(?:delet|remov|trash|eras|purg|empty|clear)\w*")]
+        private static partial Regex Deletes();
+
+        [GeneratedRegex(@"^(?:send|reply|respond|forward|create|make|draft|add|insert|update|edit|write|save|copy|move|rename|label|mark|archive|post|comment|react|suggest|download|schedule|untrash|unmark|unlabel)\b")]
+        private static partial Regex Everyday();
+
+        // It costs money, lets somebody in, or can be anything at all.
+        [GeneratedRegex(@"\b(?:pay|paid|purchas|buy|order|charg|refund|invoic|transfer|subscri|checkout|price|coupon|money|fund|bill|permission|access|collaborat|member|key|token|secret|password|webhook|shar(?!epoint)|invit|api|request)\w*")]
+        private static partial Regex Weighs();
+
+        [GeneratedRegex(@"\b(?:and|or|then|create|make|add|insert|update|edit|change|set|save|write|send|reply|respond|forward|post|publish|invite|delete|remove|trash|clear|move|archive|mark|apply|run|execute|trigger|start|stop|cancel|upload|import|export|copy|replace|reset|grant|revoke|assign|pay|charge|refund)\b|\bshar(?:e|ing)")]
+        private static partial Regex Changes();
+
         public Step With(JsonObject call) => this with
         {
             Name = Or(call["_meta"].At("claudeCode").At("toolName"), Or(call["name"], Name)),
@@ -846,6 +894,11 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         /// <summary>What the user is asked about. Everything that decides what happens has to be in it: a title can say something else.</summary>
         public OutsideStep Outside()
         {
+            if (Service is { } service)
+                // A line of its own for each thing, as in a letter, with a text of several lines last, or it would have who gets it out of sight. It is set in, so that it
+                // cannot look like one of them.
+                return new OutsideStep(service.Kind, string.Join('\n', [service.What, .. (Input ?? []).Select(p => $"{p.Key}: {Plain(p.Value).Replace("\n", "\n    ")}").OrderBy(line => line.Contains('\n')).ThenBy(line => line.Length)]), service.IsSerious)
+                    { Name = service.What };
             string? Given(params string[] names) => names.Select(n => Input?[n]?.ToString()).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
             var what = Kind switch
             {
@@ -861,6 +914,14 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             var isAll = Input is null || (what is not null && !Input.Any(p => p.Key.ToLowerInvariant() is "args" or "arguments" or "argv" or "script" or "code" or "env" or "input" or "stdin" or "method" or "headers" or "body" or "data"));
             return new OutsideStep(Kind, isAll ? said : $"{said}\n{Input!.ToJsonString(AsItIs)}".Trim());
         }
+
+        private static string Plain(JsonNode? value) => value switch
+        {
+            null => "",
+            JsonValue => value.ToString(),
+            JsonArray list when list.All(v => v is JsonValue) => string.Join(", ", list.Select(v => v!.ToString())),
+            _ => value.ToJsonString(AsItIs)
+        };
     }
 
     /// <param name="which">Only this one, when another can have taken its place meanwhile.</param>
