@@ -66,6 +66,19 @@ public partial class TypeWindow : Window
     /// <summary>The window they came from, which is the one they write about.</summary>
     public nint Over { get; private set; }
 
+    /// <summary>Shows it once where nobody sees it. The first time takes half a second, and the others next to nothing.</summary>
+    public void GetReady()
+    {
+        (ShowActivated, Opacity) = (false, 0);
+        (WindowStartupLocation, Left, Top) = (WindowStartupLocation.Manual, -20000, -20000);
+        Show();
+        Dispatcher.BeginInvoke(() =>
+        {
+            Opacity = 1;
+            if (_isPutAway) Hide();
+        }, DispatcherPriority.ContextIdle);
+    }
+
     /// <param name="spot">Where the capsule is, as a share of the screen.</param>
     /// <param name="taken">How much of that place the capsule itself takes up just now.</param>
     /// <param name="why">Why it is here, when nobody has asked for it in so many words.</param>
@@ -83,8 +96,10 @@ public partial class TypeWindow : Window
 
     public void TakeKeyboard()
     {
+        // Windows does not let just any program come in front, and tells the window that it is active all the same.
+        var own = new WindowInteropHelper(this).Handle;
+        for (var i = 0; i < 3 && NativeMethods.GetForegroundWindow() != own; i++) WindowEnumerator.FocusWindow(own);
         Activate();
-        if (!IsActive) WindowEnumerator.FocusWindow(new WindowInteropHelper(this).Handle);
         Words.Focus();
         Keyboard.Focus(Words);
     }

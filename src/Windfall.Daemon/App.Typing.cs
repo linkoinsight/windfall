@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Windows.Threading;
+using Windfall.Core.Audit;
 using Windfall.Core.Models;
 using Windfall.Daemon.UI;
 using Windfall.Native.Win32;
@@ -26,41 +28,50 @@ public partial class App
     /// <param name="why">Why it comes up, when it is not what they asked for.</param>
     private async Task TypeAsync(string? why = null)
     {
+        var clock = Stopwatch.StartNew();
+        if (Interlocked.Exchange(ref _isTyping, 1) == 1)
+        {
+            await Dispatcher.InvokeAsync(() => _typing?.TakeKeyboard(), DispatcherPriority.Send);
+            return;
+        }
+        // Before anything else: what they type until it has the keyboard ends up in the window they are in.
+        var still = HoldStillAsync();
+        if (await Task.WhenAny(still, Task.Delay(400)) != still) Say(Face.Working, "One moment, then you can type");
+        await still;
+        await Dispatcher.InvokeAsync(() =>
+        {
+            GetTypingReady();
+            _typing!.IsFullLive = _safetyMode == SafetyMode.FullLive;
+            _typing.Open(_capsule.Spot, _capsule.Taken, why);
+        }, DispatcherPriority.Send);
+        _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "typing_opened", _safetyMode.ToString(), "", "", why ?? "", true, $"{clock.ElapsedMilliseconds}ms"));
+
         if (_inputGuard.IsEmergencyStopped) Resume();
         _tts.Stop();
         // What is said in the room is not for Windfall while somebody types. A question it asked before that can be answered in writing all the same.
         var (asked, open) = (_hasAsked, _isOpen);
         _voice.StopSession();
         (_hasAsked, _isOpen) = (asked, open);
-        if (Interlocked.Exchange(ref _isTyping, 1) == 1)
-        {
-            await Dispatcher.InvokeAsync(() => _typing?.TakeKeyboard());
-            return;
-        }
         _assistant.GetReady();
-        var still = HoldStillAsync();
-        if (await Task.WhenAny(still, Task.Delay(400)) != still) Say(Face.Working, "One moment, then you can type");
-        await still;
-        await Dispatcher.InvokeAsync(() =>
-        {
-            if (_typing is null)
-            {
-                _typing = new TypeWindow();
-                _typing.Sent += words => _ = Task.Run(() => SentAsync(words));
-                _typing.LeftEmpty += () => _ = Task.Run(GiveBackAsync);
-                _typing.WentElsewhere += MoveAgain;
-                _typing.Came += () => _ = Task.Run(HoldStillAsync);
-            }
-            _typing.IsFullLive = _safetyMode == SafetyMode.FullLive;
-            _typing.Open(_capsule.Spot, _capsule.Taken, why);
-        });
+    }
+
+    /// <summary>Making a window takes longer than showing one, and somebody who has pressed the keys is typing already.</summary>
+    private void GetTypingReady()
+    {
+        if (_typing is not null) return;
+        _typing = new TypeWindow();
+        _typing.Sent += words => _ = Task.Run(() => SentAsync(words));
+        _typing.LeftEmpty += () => _ = Task.Run(GiveBackAsync);
+        _typing.WentElsewhere += MoveAgain;
+        _typing.Came += () => _ = Task.Run(HoldStillAsync);
+        _typing.GetReady();
     }
 
     private async Task SentAsync(string words)
     {
         _lastUsed = Environment.TickCount64;
         await GiveBackAsync();
-        _ = Dispatcher.BeginInvoke(() => _capsule.Say(Face.Hearing, words, TimeSpan.FromSeconds(3)));
+        _ = Dispatcher.BeginInvoke(() => _capsule.Say(Face.Hearing, words, TimeSpan.FromSeconds(8)));
         _voice.Write(words);
     }
 

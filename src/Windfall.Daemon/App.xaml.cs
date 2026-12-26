@@ -245,6 +245,7 @@ public partial class App : Application, ISettingsHost
         else if (_config.EnableWakeWord) _ = Task.Run(() => _voice.SetWakeWordEnabledAsync(true));
         else if (!_config.Introduced) Introduce();
         _capsule.Say(Face.Rest);
+        Dispatcher.BeginInvoke(GetTypingReady, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         GoOnWithJob();
         _updates = new Updates(() => _config.KeepUpToDate);
         _updates.Waits += () => Dispatcher.BeginInvoke(OnUpdateWaits);

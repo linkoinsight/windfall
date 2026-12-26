@@ -181,3 +181,27 @@ public sealed class HeldStillTests
         finally { File.Delete(audit); }
     }
 }
+
+public sealed partial class CapsuleOnRealWindowTests
+{
+    [Fact]
+    public Task TheLine_HasTheKeyboard_AndGivesItUp() => OnScreen(async _ =>
+    {
+        var window = new TypeWindow();
+        window.GetReady();
+        Assert.True(await Until(() => !window.IsVisible));
+        var own = new WindowInteropHelper(window).Handle;
+        for (var round = 0; round < 3; round++)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            window.Open(null, 0);
+            Console.WriteLine($"opened after {clock.ElapsedMilliseconds} ms, active {window.IsActive}, front {Windfall.Native.Win32.NativeMethods.GetForegroundWindow() == own}, focused {Line(window).IsKeyboardFocused}");
+            Assert.True(await Until(() => Windfall.Native.Win32.NativeMethods.GetForegroundWindow() == own, 2000));
+            await Task.Delay(300);
+            Assert.True(Windfall.Native.Win32.NativeMethods.GetForegroundWindow() == own);
+            Assert.True(Line(window).IsKeyboardFocused);
+            window.PutAway();
+            Assert.True(await Until(() => Windfall.Native.Win32.NativeMethods.GetForegroundWindow() != own, 2000));
+        }
+    });
+}
