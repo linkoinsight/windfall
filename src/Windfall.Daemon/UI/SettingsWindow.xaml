@@ -77,7 +77,7 @@
                     </DockPanel>
                     <StackPanel Style="{StaticResource Text}">
                         <TextBlock Text="Shortcut"/>
-                        <TextBlock x:Name="KeysNote" Style="{StaticResource Why}" Text="Starts and ends listening."/>
+                        <TextBlock x:Name="KeysNote" Style="{StaticResource Why}" Text="Press to start and end listening. Hold to write what you say where the cursor is."/>
                     </StackPanel>
                 </DockPanel>
                 <Rectangle Style="{StaticResource Between}"/>

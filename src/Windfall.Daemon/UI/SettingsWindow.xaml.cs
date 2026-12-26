@@ -95,6 +95,7 @@ public partial class SettingsWindow : Window
     private int _fetch;
     private CancellationTokenSource? _hearing;
     private bool _choosingKeys, _typed;
+    private string? _keysNote;
 
     public SettingsWindow(ISettingsHost host)
     {
@@ -268,6 +269,7 @@ public partial class SettingsWindow : Window
         _choosingKeys = true;
         _host.ShortcutPaused = true;
         Keys.Content = "Cancel";
+        _keysNote ??= KeysNote.Text;
         KeysNote.Text = "Press the keys you want.";
         Caps.Children.Clear();
         Keys.Focus();
@@ -303,7 +305,7 @@ public partial class SettingsWindow : Window
         _choosingKeys = false;
         _host.ShortcutPaused = false;
         Keys.Content = "Change";
-        KeysNote.Text = "Starts and ends listening.";
+        KeysNote.Text = _keysNote;
         ShowKeys();
     }
 

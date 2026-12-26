@@ -42,6 +42,7 @@ Windfall starts with Windows and keeps itself up to date: a few times a day it l
 | :--- | :--- |
 | Start | *"Hey Windfall"*, or `Ctrl+Space` |
 | Say it all at once | *"Hey Windfall, open Spotify"* |
+| Write with your voice | Hold `Ctrl+Space`, speak, and let go: what you said is written where the cursor is. It works offline, and without any AI plan |
 | End | *"that's all"*, *"tack, det var allt"*, *"das war alles"*, *"c'est tout"* …, `Ctrl+Space` again, or say nothing for 30 seconds |
 | Have it done again another day | *"save the routine as morning report"*, and from then on *"morning report"* |
 | Go on working meanwhile | *"find the cheapest train to Malmö on Friday, in the background"* |
@@ -90,6 +91,8 @@ Antigravity and Claude Code have been tried with real requests. The others follo
 
 **Talk while it works.** Ask *"how is it going?"* or say *"make it four instead"*, and Claude Code answers or changes what it does without beginning again. The other assistants cannot be told anything in the middle of their work yet, and take what you say as something new to do instead.
 
+**Your mail and calendar, without opening them.** What you have connected in Claude, such as Gmail and Google Calendar, Windfall can use too, with Claude Code: *"when is my next meeting?"*, *"what did Anna write about Friday?"*. It reads by itself, and shows you what it is about to send or change before it does. Nothing to set up, and what you disconnect in Claude is gone here too. Big jobs in the background do without it.
+
 **Claude Code comes as it is,** without the hooks, plugins and notes you have set up for writing code: they would take seconds of every answer. Your sign-in is the same.
 
 **A model on your own computer:** install Goose or OpenCode and choose a local model there.
@@ -100,7 +103,7 @@ Antigravity and Claude Code have been tried with real requests. The others follo
 { "assistantCommand": "my-assistant --acp" }
 ```
 
-What goes to the assistant: what you said, the date and time, the name of the window in front and its controls, the names of the other windows, the text you have selected, the text in the field you are writing in, where your own folders are, what you have asked Windfall to remember, what the two of you said earlier the same day, how a big job is going, what you have arranged for later when its time comes, the names of your saved routines, and the steps that are left when one of those gets stuck. When the question is about how something looks, or the window has few controls to read, a picture of it too. When it works in the background, the words of the pages it opens there, and a picture of one when the assistant asks for it. Passwords are left out, and so is everything in password managers, BankID, online banks and private browsing, the name of the window included.
+What goes to the assistant: what you said, the date and time, the name of the window in front and its controls, the names of the other windows, the text you have selected, the text in the field you are writing in, where your own folders are, what you have asked Windfall to remember, what the two of you said earlier the same day, how a big job is going, what you have arranged for later when its time comes, the names of your saved routines, and the steps that are left when one of those gets stuck. When the question is about how something looks, or the window has few controls to read, a picture of it too. When it works in the background, the words of the pages it opens there, and a picture of one when the assistant asks for it. What it finds in your mail, or in something else you have connected in Claude, when it looks there. Passwords are left out, and so is everything in password managers, BankID, online banks and private browsing, the name of the window included.
 
 ### Use Windfall from other apps
 

@@ -14,10 +14,24 @@ public sealed class SpeechListener : IDisposable
     private const int PauseChunks = 3;             // about 100 ms of quiet
     private const int ShortestSpeech = Rate * 22 / 100;
 
+    // What is said while the talk keys are held is recognised in one go, since a sentence that is cut at a pause gets a full stop there. After this long the next pause is taken,
+    // and after that long it is cut wherever it is: the time and the memory it takes grow with it.
+    private const int HeldUntilPause = Rate * 25, HeldAtMost = Rate * 50;
+    private const int HeldPauseChunks = 8;
+
     // While asleep only the beginning of what is said is looked at, for the wake phrase. A conversation in the room costs next to nothing.
     private static readonly int[] WakeLooks = [Rate * 12 / 10, Rate * 17 / 10, Rate * 23 / 10];
 
-    private sealed record Piece(long Utterance, float[] Samples, bool Final, int SpokenUntil, DateTime Begun, bool IsAtPause = false);
+    private sealed record Piece(long Utterance, float[] Samples, bool Final, int SpokenUntil, DateTime Begun, bool IsAtPause = false, Held? Held = null, bool IsLast = false);
+
+    /// <summary>What has been said while the talk keys are held. The pieces are added by the worker only.</summary>
+    private sealed class Held
+    {
+        private readonly TaskCompletionSource<string> _all = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public List<string> Pieces { get; } = [];
+        public Task<string> All => _all.Task;
+        public void End() => _all.TrySetResult(string.Join(' ', Pieces));
+    }
 
     private readonly ISpeechRecognizer _recognizer;
     private readonly VoiceActivityDetector _vad;
@@ -29,6 +43,7 @@ public sealed class SpeechListener : IDisposable
     private readonly Thread _worker;
 
     private Piece? _live;
+    private Held? _held;
     private long _utterance, _settled;
     private bool _speaking, _pauseSeen, _wake;
     private int _askedAt, _spokenUntil, _quiet, _looks;
@@ -58,6 +73,21 @@ public sealed class SpeechListener : IDisposable
 
     /// <summary>True while asleep: only the first moments of what is said are recognised.</summary>
     public bool OnlyWakePhrase { get => _onlyWakePhrase; set => _onlyWakePhrase = value; }
+
+    /// <summary>From now on, and until <see cref="LetGoAsync"/>, all that is said is one text for somebody to write down. No pause ends it, and <see cref="Heard"/> tells nothing of it.</summary>
+    public void Hold() { lock (_gate) _held ??= new Held(); }
+
+    /// <returns>All that was said since <see cref="Hold"/>, or nothing.</returns>
+    public Task<string> LetGoAsync()
+    {
+        lock (_gate)
+        {
+            if (_disposed || _held is not { } held) return Task.FromResult(string.Empty);
+            Finish(isLast: true);
+            _held = null;
+            return held.All;
+        }
+    }
 
     public SpeechListener(ISpeechRecognizer recognizer)
     {
@@ -114,19 +144,20 @@ public sealed class SpeechListener : IDisposable
             }
 
             _speech.AddRange(chunk);
-            Follow(chunk);
+            Follow(chunk, speaking);
 
-            if (speaking) Ask();
+            if (_held is null ? speaking : _speech.Count < HeldUntilPause || (_quiet < HeldPauseChunks && _speech.Count < HeldAtMost)) Ask();
             else Finish();
         }
     }
 
-    private void Follow(float[] chunk)
+    private void Follow(float[] chunk, bool isSpeech)
     {
         var sum = 0f;
         foreach (var s in chunk) sum += s * s;
         var loudness = MathF.Sqrt(sum / chunk.Length);
-        _loudest = Math.Max(_loudest * 0.998f, loudness);
+        // Whoever holds the keys goes on for long, and what was loud at first, such as a cough or a chair, must not hide what is said softly after it.
+        _loudest = Math.Max(_loudest * (_held is not null && isSpeech ? 0.98f : 0.998f), loudness);
         if (loudness > _loudest * 0.14f)
         {
             _spokenUntil = _speech.Count;
@@ -141,6 +172,8 @@ public sealed class SpeechListener : IDisposable
 
     private void Ask()
     {
+        // Whoever holds the keys can think for as long as they like. There is nothing new to recognise meanwhile.
+        if (_held is not null && _quiet > PauseChunks) return;
         var paused = _quiet == PauseChunks && !_pauseSeen;
         if (_wake && OnlyWakePhrase)
         {
@@ -154,22 +187,36 @@ public sealed class SpeechListener : IDisposable
 
         _pauseSeen |= paused;
         _askedAt = _speech.Count;
-        _live = new Piece(_utterance, [.. _speech], false, _spokenUntil, _begun, paused);
+        _live = new Piece(_utterance, [.. _speech], false, _spokenUntil, _begun, paused, _held);
         _work.Set();
     }
 
-    private void Finish()
+    private void Finish(bool isLast = false)
     {
-        _speaking = false;
         // Somebody talking to somebody else, past the point where the wake phrase would have been.
-        var ignored = _wake && OnlyWakePhrase && _speech.Count > WakeLooks[^1] + Rate / 2;
-        if (!ignored && _spokenUntil > ShortestSpeech)
+        var ignored = _held is null && _wake && OnlyWakePhrase && _speech.Count > WakeLooks[^1] + Rate / 2;
+        var isSaid = _speaking && !ignored && _spokenUntil > ShortestSpeech;
+        if (isSaid || isLast)
         {
-            _finished.Enqueue(new Piece(_utterance, [.. _speech], true, _spokenUntil, _begun));
+            _finished.Enqueue(new Piece(_utterance, isSaid ? [.. _speech] : [], true, _spokenUntil, _begun, Held: _held, IsLast: isLast));
             _work.Set();
         }
+        _speaking = false;
         _speech.Clear();
     }
+
+    /// <summary>Nothing comes of what has been heard until now, also when it has not been recognised yet.</summary>
+    public void ForgetAll()
+    {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            Forget();
+            Volatile.Write(ref _forgotten, _utterance);
+        }
+    }
+
+    private long _forgotten = -1;
 
     private void Forget()
     {
@@ -193,12 +240,14 @@ public sealed class SpeechListener : IDisposable
 
             try { Handle(piece); }
             catch (Exception ex) when (!_disposed) { System.Diagnostics.Trace.TraceError($"Speech: {ex}"); }
+            finally { if (piece.IsLast) piece.Held?.End(); }
         }
     }
 
     private void Handle(Piece piece)
     {
-        var what = OnlyWakePhrase || HearsWakePhrase ? HeardFor.WakePhrase : piece.Final || piece.IsAtPause ? HeardFor.Use : HeardFor.Show;
+        if (piece.Samples.Length == 0 || IsForgotten(piece)) return;
+        var what = piece.Held is null && (OnlyWakePhrase || HearsWakePhrase) ? HeardFor.WakePhrase : piece.Final || piece.IsAtPause ? HeardFor.Use : HeardFor.Show;
         // What was recognised at the pause is the whole sentence if nothing has been said since.
         var text = piece.Final && _known.Utterance == piece.Utterance && _known.Until >= piece.SpokenUntil + 1024 && _known.What == what
             ? _known.Text
@@ -207,11 +256,19 @@ public sealed class SpeechListener : IDisposable
         if (what == HeardFor.WakePhrase && !HearsWakePhrase && piece.Final && Wakes?.Invoke(text) == true) text = _recognizer.Recognize(piece.Samples, HeardFor.Use);
         _known = (piece.Utterance, piece.Samples.Length, text, what);
         if (!piece.Final && OnlyWakePhrase && text.Length > 0 && MayWake?.Invoke(text) == false) lock (_gate) _settled = piece.Utterance;
-        if (_disposed || text.Length == 0) return;
+        if (_disposed || text.Length == 0 || IsForgotten(piece)) return;
 
+        if (piece.Held is { } held)
+        {
+            if (piece.Final) held.Pieces.Add(text);
+            else Hearing?.Invoke(string.Join(' ', [.. held.Pieces, text]));
+            return;
+        }
         if (piece.Final) Heard?.Invoke(text, TimeSpan.FromSeconds((double)piece.Samples.Length / Rate), piece.Begun);
         else Hearing?.Invoke(text);
     }
+
+    private bool IsForgotten(Piece piece) => piece.Held is null && piece.Utterance <= Volatile.Read(ref _forgotten);
 
     public void Dispose()
     {
@@ -222,6 +279,8 @@ public sealed class SpeechListener : IDisposable
         }
         _work.Set();
         if (Thread.CurrentThread != _worker) _worker.Join(TimeSpan.FromSeconds(3));
+        // Somebody may be waiting for the end of what they said.
+        lock (_gate) while (_finished.TryDequeue(out var left)) if (left.IsLast) left.Held?.End();
         _vad.Dispose();
         _work.Dispose();
     }

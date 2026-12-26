@@ -346,7 +346,7 @@ public partial class App : Application, ISettingsHost
             Say(Face.Paused, "Stopped because you took over");
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "human_interrupt", _safetyMode.ToString(), "", "", reason, true));
         };
-        _inputGuard.VoiceHotkeyTriggered += () => _ = Task.Run(ToggleListeningAsync);
+        _inputGuard.TalkPressed += letGo => _ = Task.Run(() => TalkAsync(letGo));
 
         _voice.PartialTranscriptChanged += words => Say(Face.Hearing, words);
         _voice.LevelChanged += level => Dispatcher.BeginInvoke(() => _capsule.Hear(level), System.Windows.Threading.DispatcherPriority.Background);
@@ -379,7 +379,7 @@ public partial class App : Application, ISettingsHost
             _lastUsed = Environment.TickCount64;
             if (!active) _dictation.Stop();
             // It takes a moment to start, and that moment is while the user is still talking.
-            if (active) _assistant.GetReady();
+            if (active && !_isTalkUndecided) _assistant.GetReady();
             // What was asked in the conversation before this one is not what the next "no" is about.
             _hasAsked = _isOpen = false;
             if (active && _visualState == AgentVisualState.Idle) _visualState = AgentVisualState.Listening;
@@ -568,11 +568,108 @@ public partial class App : Application, ISettingsHost
 
     private void Introduce()
     {
-        var how = _config.EnableWakeWord ? $"Say “{_config.WakePhrase}”, or press {TalkKeysText}" : $"Press {TalkKeysText} and say what you want done";
+        var how = $"{(_config.EnableWakeWord ? $"Say “{_config.WakePhrase}”, or press {TalkKeysText}" : $"Press {TalkKeysText} and say what you want done")}. Hold the keys to write with your voice";
         // Nobody should have to ask for something first to learn that it takes one.
         var lacksOne = AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is null;
         Dispatcher.BeginInvoke(() => _capsule.Say(Face.Notice, lacksOne ? $"{how}. For more than everyday things, connect the AI you already have." : how, TimeSpan.FromSeconds(lacksOne ? 25 : 12), help: lacksOne ? Connecting : null));
         Change(c => c with { Introduced = true }, nameof(WindfallConfig.Introduced));
+    }
+
+    // Longer than a press, and shorter than anybody waits before they speak.
+    private const int HeldAfterMs = 300;
+    private volatile bool _isTalkUndecided;
+    private readonly SemaphoreSlim _talkTurn = new(1, 1);
+
+    /// <summary>Pressed, the talk keys start and end listening. Held, what is said until they are let go is written where the cursor is.</summary>
+    /// <param name="letGo">False when Escape was pressed before that.</param>
+    private async Task TalkAsync(Task<bool> letGo)
+    {
+        // Counted from the press, also when the words before it are still being found.
+        var decided = Task.WhenAny(letGo, Task.Delay(HeldAfterMs));
+        await _talkTurn.WaitAsync();
+        try
+        {
+            if (letGo.IsCompleted && await decided != letGo)
+            {
+                // Said and over before the words before it had been found. Nobody heard it.
+                Say(Face.Notice, "That was a little too soon. Say it again");
+                return;
+            }
+            var wasListening = _voice.IsSessionActive;
+            // Windfall would not hear anybody while it speaks itself.
+            _tts.Stop();
+            _voice.ForgetSound();
+            // The microphone opens at once, so that the first word is not lost to finding out which of the two it is.
+            _isTalkUndecided = true;
+            var opening = wasListening ? Task.CompletedTask : ToggleListeningAsync();
+            var isPress = await decided == letGo;
+            // A headset can take a moment to wake up.
+            while (!isPress && !_voice.IsSessionActive && !opening.IsCompleted && !letGo.IsCompleted) await Task.Delay(20);
+            _isTalkUndecided = false;
+            if (!isPress && _voice.IsSessionActive) await WriteWhatIsSaidAsync(letGo, wasListening);
+            else if (!isPress || !await letGo)
+            {
+                // Escape, or let go before the voice was ready. The microphone is not to open for it later.
+                if (!wasListening) _voice.StopSession();
+            }
+            else if (wasListening) await ToggleListeningAsync();
+            else if (_voice.IsSessionActive) _assistant.GetReady();
+        }
+        finally
+        {
+            _isTalkUndecided = false;
+            _talkTurn.Release();
+        }
+    }
+
+    private async Task WriteWhatIsSaidAsync(Task<bool> letGo, bool wasListening)
+    {
+        if (_inputGuard.IsEmergencyStopped) Resume();
+        Say(Face.Listening, "Let go to write it, Esc to drop it");
+        var held = Stopwatch.StartNew();
+        var hearing = _voice.HearUntilAsync(letGo, thenStop: !wasListening);
+        var field = CaptureDictationTarget();
+        var isMeant = await letGo;
+        var isShort = held.ElapsedMilliseconds < 700;
+        var clock = Stopwatch.StartNew();
+        if (isMeant && !isShort) Say(Face.Working, "Writing");
+        var spoken = await hearing;
+        var heardAfter = clock.ElapsedMilliseconds;
+        if (!isMeant || _inputGuard.IsEmergencyStopped)
+        {
+            if (!isMeant) Say(Face.Notice, "Nothing was written");
+            return;
+        }
+        if (string.IsNullOrEmpty(spoken))
+        {
+            // A finger that was slow to come up. They meant to start or end listening.
+            if (isShort && spoken is not null) await ToggleListeningAsync();
+            else Say(Face.Notice, spoken is null ? "Windfall cannot hear you yet. Try again in a moment" : "I did not hear anything");
+            return;
+        }
+        // Whoever says one thing after another presses again before the first has been written. The next is heard meanwhile, and written after it.
+        _writing = WriteAfterAsync(_writing, field, spoken, clock, heardAfter, wasListening);
+    }
+
+    private Task _writing = Task.CompletedTask;
+
+    private async Task WriteAfterAsync(Task before, DictationTarget? field, string spoken, Stopwatch clock, long heardAfter, bool wasListening)
+    {
+        await before.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        var written = field is null ? null : await _executor.WriteAsync(() => field.TextFor(spoken, CaptureDictationTarget()), field.WindowHandle, _config);
+        // The text itself is never in the log.
+        _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "voice_dictation", _safetyMode.ToString(), "", "", "Dictate", written?.Executed == true,
+            $"{clock.ElapsedMilliseconds}ms after the keys were let go, heard after {heardAfter}ms: {written?.Status ?? "no field"}"));
+        if (written?.Executed == true)
+        {
+            if (_inputGuard.IsTalkHeld) return;
+            if (Volatile.Read(ref _work) is { } work) Say(Face.Working, work.Text);
+            else Say(wasListening ? Face.Listening : Face.Rest);
+        }
+        // What was meant for a password is not shown.
+        else if (field is null or { IsPassword: true }) Say(Face.Notice, "Windfall does not write here");
+        // Nobody should have to say it again: it can be copied from there.
+        else Answer(field.TakesText ? written?.Status is "wrong_field" or "wrong_window" ? "The cursor is somewhere else now" : "It could not be written here" : "There is no text field here", spoken);
     }
 
     private async Task ToggleListeningAsync()
@@ -1136,7 +1233,7 @@ public partial class App : Application, ISettingsHost
     {
         bool Log(bool yes, string how)
         {
-            _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, yes ? "assistant_step_allowed" : "assistant_step_denied", _safetyMode.ToString(), "", name, $"{step.Kind}: {step.What}", yes, how));
+            _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, yes ? "assistant_step_allowed" : "assistant_step_denied", _safetyMode.ToString(), "", name, $"{step.Kind}: {step.Name ?? step.What}", yes, how));
             return yes;
         }
 

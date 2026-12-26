@@ -127,6 +127,36 @@ public sealed partial class InputExecutor
         }
     }
 
+    /// <summary>
+    /// Writes what the user has just said, where their cursor is. It is their own text for their own field: nobody is asked, it is not remembered for a routine or in what has been
+    /// done, and a hand on the mouse meanwhile is no wish to stop. Passwords and windows that are not to be touched are left alone as always.
+    /// </summary>
+    /// <param name="textNow">What to write, asked for when nothing is in the way any more, or null when the cursor is not where it was.</param>
+    /// <param name="window">The one it was said for. Something else may have come in front since.</param>
+    public async Task<ActionStepOutcome> WriteAsync(Func<string?> textNow, long window, WindfallConfig config, CancellationToken ct = default)
+    {
+        var step = new ActionStep(ActionKind.TypeText);
+        if (!await _turn.WaitAsync(_awaitingApproval ? 500 : BusyWaitMs, ct)) return Refusal(0, step, "busy", "Nothing typed: something else is being done.");
+        try
+        {
+            _guard.GoOn();
+            // A key that is held is pressed again by Windows, whatever Windfall lets go of, and a letter with Ctrl is a command.
+            for (var since = Environment.TickCount64; GlobalInputGuard.IsModifierDown; await Task.Delay(15, ct))
+                // They are saying the next thing already.
+                if (_guard.IsTalkHeld) since = Environment.TickCount64;
+                else if (Environment.TickCount64 - since > 5000) return Refusal(0, step, "keys_held", "Nothing typed: Ctrl, Shift, Alt or the Windows key is held down.");
+            if (textNow() is not { } text) return Refusal(0, step, "wrong_field", "Nothing typed: the cursor is somewhere else now.");
+            step = step with { Text = text };
+            var target = ResolveTarget(step, config);
+            if (target.Refusal is { } refusal) return Refusal(0, step, target.Status, refusal);
+            if (target.Window?.Handle != window) return Refusal(0, step, "wrong_window", "Nothing typed: another window has come in front.");
+            var judged = _riskEngine.Evaluate(step, target.Element, target.Window, SafetyMode.TieredLive, config, target.Context);
+            return judged.HardBlocked ? Refusal(0, step, "hard_blocked", judged.Reason) : await TypeTextAsync(0, step, target, config, ct);
+        }
+        catch (Exception ex) when (ex is ElementNotAvailableException or COMException or TimeoutException) { return Refusal(0, step, "window_gone", "The window went away."); }
+        finally { _turn.Release(); }
+    }
+
     /// <summary>Whether what is being done now, or asked about on the way, is for the work in the background.</summary>
     public bool IsActingForWork { get => _isActingForWork; private set => _isActingForWork = value; }
 

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Generates the three Microsoft winget-pkgs manifest files (schema 1.9.0) for a Windfall release.
+Generates the three Microsoft winget-pkgs manifest files (schema 1.28.0) for a Windfall release.
 .DESCRIPTION
 Reads the version from Directory.Build.props unless -Version is given, hashes out\Windfall-Setup.exe unless -Sha256 is given,
 and writes the manifests to <Out>\manifests\l\LinkoInsight\Windfall\<version>\ ready for validation with `winget validate`
@@ -53,44 +53,51 @@ $installerUrl = "https://github.com/linkoinsight/windfall/releases/download/v$Ve
 $releaseNotesUrl = "https://github.com/linkoinsight/windfall/releases/tag/v$Version"
 
 $versionYaml = @"
-# yaml-language-server: `$schema=https://aka.ms/winget-manifest.version.1.9.0.schema.json
+# yaml-language-server: `$schema=https://aka.ms/winget-manifest.version.1.28.0.schema.json
 PackageIdentifier: $packageId
 PackageVersion: $Version
 DefaultLocale: en-US
 ManifestType: version
-ManifestVersion: 1.9.0
+ManifestVersion: 1.28.0
 "@
 
 $installerYaml = @"
-# yaml-language-server: `$schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+# yaml-language-server: `$schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
 PackageIdentifier: $packageId
 PackageVersion: $Version
 Platform:
 - Windows.Desktop
-MinimumOSVersion: 10.0.19041.0
+MinimumOSVersion: 10.0.22000.0
 InstallerType: exe
 Scope: user
 InstallModes:
 - interactive
 - silent
+- silentWithProgress
 InstallerSwitches:
   Silent: --silent
   SilentWithProgress: --silent
+  InstallLocation: --installto "<INSTALLPATH>"
+  Log: --log "<LOGPATH>"
 UpgradeBehavior: install
+ProductCode: Windfall.Desktop
+InstallationMetadata:
+  DefaultInstallLocation: '%LocalAppData%\Windfall.Desktop'
 AppsAndFeaturesEntries:
 - DisplayName: Windfall
   Publisher: Windfall
+  ProductCode: Windfall.Desktop
 ReleaseDate: $ReleaseDate
 Installers:
 - Architecture: x64
   InstallerUrl: $installerUrl
   InstallerSha256: $Sha256
 ManifestType: installer
-ManifestVersion: 1.9.0
+ManifestVersion: 1.28.0
 "@
 
 $localeYaml = @"
-# yaml-language-server: `$schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+# yaml-language-server: `$schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 PackageIdentifier: $packageId
 PackageVersion: $Version
 PackageLocale: en-US
@@ -102,11 +109,12 @@ PackageUrl: https://github.com/linkoinsight/windfall
 License: MIT
 LicenseUrl: https://github.com/linkoinsight/windfall/blob/main/LICENSE
 Copyright: Copyright (c) 2026 Windfall Contributors
-ShortDescription: Use your Windows computer by talking to it, with offline speech recognition and your own AI assistant.
-Description: |-
-  Windfall lets you control Windows by voice in 25 European languages using offline speech recognition,
-  fast local commands, background web browsing, and your own AI assistant via ACP or MCP.
-  Password fields and private windows are protected, and risky actions always ask before running.
+ShortDescription: An assistant for Windows 11 that does what you ask on your PC, and runs on the AI you already have.
+Description: >-
+  Say or type what you want, and Windfall opens, clicks, types and builds on your PC. Speech is recognized
+  on the computer itself, in 25 European languages. It works through the AI you already have: Claude Code,
+  Codex, Antigravity, GitHub Copilot, Cursor or another, signed in by you. Everyday commands work without one.
+  Password fields and private windows are left alone, and it asks before it sends, pays or deletes something.
 Moniker: windfall
 Tags:
 - voice
@@ -118,7 +126,7 @@ Tags:
 - acp
 ReleaseNotesUrl: $releaseNotesUrl
 ManifestType: defaultLocale
-ManifestVersion: 1.9.0
+ManifestVersion: 1.28.0
 "@
 
 # winget-pkgs expects UTF-8 without BOM and LF line endings.

@@ -44,6 +44,9 @@ public sealed class VoiceSessionController : IDisposable
     private int _changes;
     private bool _hasTidied;
 
+    // The last word is still on its way through the microphone when the keys come up, and many let go a little early.
+    private const int LastWordMs = 250;
+
     // 32 ms per 512-sample chunk at 16 kHz -> 937 chunks ≈ 30 s (~1.9 MB cap) while the model reloads in the background.
     private const int MaxBufferedChunks = 937;
     private List<float[]>? _pendingAudio;
@@ -62,6 +65,8 @@ public sealed class VoiceSessionController : IDisposable
     private int _chunkFill;
     private long _lastActivity = Environment.TickCount64, _spokenAt;
     private volatile bool _sessionActive, _starting, _wakeWordEnabled, _wokenNow, _disposed;
+    // The talk keys are held; and they have come up, so that nothing more is part of what was said.
+    private volatile bool _isHeld, _isHeldOver;
 
     public bool IsSessionActive => _sessionActive;
 
@@ -308,6 +313,49 @@ public sealed class VoiceSessionController : IDisposable
         if (awake) Wake();
     }
 
+    /// <summary>What was said before the talk keys were pressed was for somebody else.</summary>
+    public void ForgetSound()
+    {
+        lock (_audioGate) _listener?.ForgetAll();
+    }
+
+    /// <summary>What is said from now until <paramref name="letGo"/>, as one text and without acting on any of it. The session has to have been started.</summary>
+    /// <param name="letGo">False when nothing is to come of it after all.</param>
+    /// <param name="thenStop">Whether the session is over with that.</param>
+    /// <returns>Null when the voice could not be made ready, or nothing is to come of it.</returns>
+    public async Task<string?> HearUntilAsync(Task<bool> letGo, bool thenStop)
+    {
+        lock (_audioGate)
+        {
+            _isHeld = true;
+            _listener?.Hold();
+        }
+        try
+        {
+            var isMeant = await letGo;
+            if (isMeant) await Task.Delay(LastWordMs);
+            lock (_audioGate) _isHeldOver = true;
+            if (!isMeant)
+            {
+                lock (_audioGate)
+                {
+                    _isHeld = false;
+                    _pendingAudio?.Clear();
+                }
+                _ = _listener?.LetGoAsync();
+                return null;
+            }
+            // The session goes on until the words are found, for the model can go with it. Nothing that is heard meanwhile is listened to.
+            return await ReadyAsync(quietly: true) && _listener is { } listener ? await listener.LetGoAsync() : null;
+        }
+        finally
+        {
+            if (thenStop) StopSession();
+            lock (_audioGate) _isHeld = _isHeldOver = false;
+            Spoken();
+        }
+    }
+
     private void Wake()
     {
         Spoken();
@@ -439,6 +487,7 @@ public sealed class VoiceSessionController : IDisposable
                 {
                     _recognizer = recognizer;
                     _listener = listener;
+                    if (_isHeld) listener.Hold();
                     if (_pendingAudio is { Count: > 0 } buffered)
                     {
                         foreach (var chunk in buffered)
@@ -559,6 +608,7 @@ public sealed class VoiceSessionController : IDisposable
 
             lock (_audioGate)
             {
+                if (_isHeldOver) continue;
                 if (_listener is { } listener)
                 {
                     listener.Add(piece, _tts.Enabled && _tts.IsSpeaking);
@@ -703,7 +753,7 @@ public sealed class VoiceSessionController : IDisposable
             }
             return;
         }
-        if (EndAfterSilence <= TimeSpan.Zero) return;
+        if (EndAfterSilence <= TimeSpan.Zero || _isHeld) return;
         // Something that never answers, or a user pausing between dictated sentences, must not drop the microphone immediately or keep it open for ever.
         if (_listener?.IsSpeaking == true || ((IsBusy?.Invoke() == true || IsDictating?.Invoke() == true) && quietFor < TimeSpan.FromMinutes(3))) return;
         if (quietFor > EndAfterSilence) StopSession();

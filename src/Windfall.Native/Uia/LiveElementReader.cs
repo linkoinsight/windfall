@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Windows.Automation;
+using System.Windows.Automation.Text;
 using Windfall.Core.Models;
+using Windfall.Core.Safety;
 using Windfall.Native.Win32;
 
 namespace Windfall.Native.Uia;
@@ -24,6 +26,24 @@ public static class LiveElementReader
         var el = AutomationElement.FocusedElement;
         return el is null ? null : new LiveElement(ReadNode(el), el, TopWindowOf(el));
     }, timeoutMs);
+
+    // Letters are commands here, or go nowhere: in a mail program they file away the mail that is chosen.
+    private static readonly HashSet<string> NotForText = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Button", "SplitButton", "CheckBox", "RadioButton", "Hyperlink", "Menu", "MenuBar", "MenuItem", "List", "ListItem", "Tree", "TreeItem", "Tab", "TabItem", "Image", "ToolBar", "ScrollBar", "Slider", "ProgressBar", "TitleBar"
+    };
+
+    /// <summary>False where a text is surely out of place. Many programs draw their fields themselves and call them something of their own, so those are given the benefit of the doubt.</summary>
+    public static bool MayTakeText(UiElementNode node) => !NotForText.Contains(node.ControlType) && !RiskPolicyEngine.IsWebPage(node);
+
+    /// <summary>The character right before the cursor, or before what is marked. Null when there is none, or the program does not say.</summary>
+    public static char? BeforeCursor(AutomationElement field) => Bounded(() =>
+    {
+        if (!field.TryGetCurrentPattern(TextPattern.Pattern, out var pattern) || ((TextPattern)pattern).GetSelection() is not [var marked, ..]) return null;
+        var before = marked.Clone();
+        before.MoveEndpointByRange(TextPatternRangeEndpoint.End, marked, TextPatternRangeEndpoint.Start);
+        return before.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, -1) == 0 ? null : before.GetText(1);
+    }, 250) is [var last, ..] ? last : null;
 
     private sealed record SelectionRead(IReadOnlyList<string> Names, int TotalCount);
 
