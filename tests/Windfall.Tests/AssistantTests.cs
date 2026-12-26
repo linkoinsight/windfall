@@ -418,6 +418,21 @@ public sealed partial class AssistantTests : IDisposable
     }
 
     [Fact]
+    public async Task OnlyOneThatJudgesByItself_IsToldToUseCommandsInADocument()
+    {
+        // The person would be shown the commands otherwise, one by one.
+        var who = Worker with { Afresh = """{"claudeCode":{}}""" };
+        await using var client = Client((a, c, _) => { a.Says(c, "Yes."); return Task.CompletedTask; }, who: who, isSignedOut: opened => opened["_meta"] is not null, takesRules: true);
+        await client.AskAsync(Ask("question 1"));
+        await using var other = Client((a, c, _) => { a.Says(c, "Yes."); return Task.CompletedTask; }, who: Someone, takesRules: true);
+        await other.AskAsync(Ask("question 1"));
+        Assert.Equal([true, false], _started[0].Sent("session/new").Select(IsTold));
+        Assert.Equal([false], _started[1].Sent("session/new").Select(IsTold));
+
+        static bool IsTold(JsonNode opened) => opened["systemPrompt"]!["content"]![0]!["text"]!.ToString().Contains(AssistantPrompt.InDocuments);
+    }
+
+    [Fact]
     public async Task OneThatNobodyIsSignedInTo_SaysSo_AndIsTriedAfreshTheNextTime()
     {
         var signedOut = true;

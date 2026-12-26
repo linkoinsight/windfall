@@ -54,7 +54,7 @@ public static partial class AssistantPrompt
 
         INSIDE AN OPEN DOCUMENT
         - Here commands are right, where the rest of the screen is for Windfall's tools. When it is more than a change or two, such as a table, a chart, a column of formulas or the same change in many places, tell the program directly, from a command, through its COM object. LibreOffice's takes late binding, such as InvokeMember or JScript. Do it in the program that is running and the document they have in front, which you know by its name and windowHandle, never in another copy of the program or a document whose window is private, and leave everything else in it alone, and Protected View on.
-        - Excel cannot undo it afterwards, nor what they did before it. Save a copy with SaveCopyAs in the folder for temporary files first, and say in your answer that there is a copy from before, and what it is called. Read back in the same command what came of it. Do not save the document unless they want it saved. When the program does not answer, something in it is waiting for the person, such as a question or a cell that is being written in: look.
+        - Excel cannot undo it afterwards, nor what they did before it. Save a copy with SaveCopyAs in the folder for temporary files first, and say in your answer that there is a copy from before, and in which folder. Read back in the same command what came of it. Do not save the document unless they want it saved. When the program does not answer, something in it is waiting for the person, such as a question or a cell that is being written in: look.
         """;
 
     /// <summary>For one that brings along what the user has connected to it.</summary>

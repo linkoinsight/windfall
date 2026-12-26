@@ -487,7 +487,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         // Told this way, the rules take the place of its own for writing code, and stay when a long conversation is made shorter. For work that takes its time its own are good, and Windfall's are added.
         if (_takesRules) wanted["systemPrompt"] = _role == AssistantRole.Work
             ? new JsonObject { ["mode"] = "append", ["content"] = new JsonArray(Text(AssistantPrompt.WorkRules)) }
-            : new JsonObject { ["mode"] = "override", ["content"] = new JsonArray(Text(AssistantPrompt.Rules + AssistantPrompt.InDocuments + (_assistant.HasServices && !_withTheirSettings ? AssistantPrompt.WithServices : "") + (_hearsMeanwhile ? AssistantPrompt.WhileAtWork : ""))) };
+            : new JsonObject { ["mode"] = "override", ["content"] = new JsonArray(Text(AssistantPrompt.Rules + (_assistant.Judges is not null && !_withTheirSettings ? AssistantPrompt.InDocuments : "") + (_assistant.HasServices && !_withTheirSettings ? AssistantPrompt.WithServices : "") + (_hearsMeanwhile ? AssistantPrompt.WhileAtWork : ""))) };
         if ((_role == AssistantRole.Work ? _assistant.AfreshForWork : _assistant.Afresh) is { } afresh && !_withTheirSettings) wanted["_meta"] = JsonNode.Parse(afresh);
         var opened = await connection.CallAsync("session/new", wanted, ct).WaitAsync(TimeSpan.FromSeconds(45), ct);
         var conversation = opened.At("sessionId").Text() ?? throw new IOException("It did not open a conversation.");
