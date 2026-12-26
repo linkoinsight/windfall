@@ -65,8 +65,8 @@ public sealed class VoiceSessionController : IDisposable
     private int _chunkFill;
     private long _lastActivity = Environment.TickCount64, _spokenAt;
     private volatile bool _sessionActive, _starting, _wakeWordEnabled, _wokenNow, _disposed;
-    // The talk keys are held; they have come up again; and nothing more is part of what was said.
-    private volatile bool _isHeld, _hasLetGo, _isHeldOver;
+    // The talk keys are held; and they have come up, so that nothing more is part of what was said.
+    private volatile bool _isHeld, _isHeldOver;
 
     public bool IsSessionActive => _sessionActive;
 
@@ -313,15 +313,12 @@ public sealed class VoiceSessionController : IDisposable
         if (awake) Wake();
     }
 
-    /// <summary>The keys have come up, and the last of what was said is being taken care of. Another session would be mixed up with it.</summary>
-    public bool IsLettingGo => _hasLetGo;
-
     /// <summary>What is said from now until <paramref name="letGo"/>, as one text and without acting on any of it. The session has to have been started.</summary>
+    /// <param name="letGo">False when nothing is to come of it after all.</param>
     /// <param name="thenStop">Whether the session is over with that.</param>
-    /// <returns>Null when the voice could not be made ready.</returns>
-    public async Task<string?> HearUntilAsync(Task letGo, bool thenStop)
+    /// <returns>Null when the voice could not be made ready, or nothing is to come of it.</returns>
+    public async Task<string?> HearUntilAsync(Task<bool> letGo, bool thenStop)
     {
-        Task<string>? all = null;
         lock (_audioGate)
         {
             _isHeld = true;
@@ -329,20 +326,28 @@ public sealed class VoiceSessionController : IDisposable
         }
         try
         {
-            await letGo;
-            _hasLetGo = true;
-            await Task.Delay(LastWordMs);
+            var isMeant = await letGo;
+            if (isMeant) await Task.Delay(LastWordMs);
             lock (_audioGate) _isHeldOver = true;
-            if (await ReadyAsync(quietly: true) && _listener is { } listener) all = listener.LetGoAsync();
+            if (!isMeant)
+            {
+                lock (_audioGate)
+                {
+                    _isHeld = false;
+                    _pendingAudio?.Clear();
+                }
+                _ = _listener?.LetGoAsync();
+                return null;
+            }
+            // The session goes on until the words are found, for the model can go with it. Nothing that is heard meanwhile is listened to.
+            return await ReadyAsync(quietly: true) && _listener is { } listener ? await listener.LetGoAsync() : null;
         }
         finally
         {
-            // The microphone does not stay open while the words are found.
             if (thenStop) StopSession();
-            lock (_audioGate) _isHeld = _isHeldOver = _hasLetGo = false;
+            lock (_audioGate) _isHeld = _isHeldOver = false;
             Spoken();
         }
-        return all is null ? null : await all;
     }
 
     private void Wake()
@@ -597,13 +602,14 @@ public sealed class VoiceSessionController : IDisposable
 
             lock (_audioGate)
             {
+                if (_isHeldOver) continue;
                 if (_listener is { } listener)
                 {
                     listener.Add(piece, _tts.Enabled && _tts.IsSpeaking);
                 }
                 else if (_pendingAudio is { } buffered && !(_tts.Enabled && _tts.IsSpeaking))
                 {
-                    if (buffered.Count < MaxBufferedChunks && !_isHeldOver)
+                    if (buffered.Count < MaxBufferedChunks)
                         buffered.Add(piece);
                 }
             }

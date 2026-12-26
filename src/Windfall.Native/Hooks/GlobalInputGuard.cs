@@ -27,7 +27,7 @@ public sealed class GlobalInputGuard : IDisposable
     private volatile bool _talkHeld;
     private long _talkSeenMs;
     private volatile Shortcut? _talk = Shortcut.Default;
-    private TaskCompletionSource? _letGo;
+    private TaskCompletionSource<bool>? _letGo;
     private volatile bool _isAgentActing;
     private volatile bool _emergencyStopLatched;
     private volatile bool _humanInterrupted;
@@ -49,8 +49,8 @@ public sealed class GlobalInputGuard : IDisposable
     /// <summary>The user took over. Told with why, and whether it was the work in the background that they took over from.</summary>
     public event Action<string, bool>? HumanInterruptTriggered;
     public event Action? SingleEscapePressed;
-    /// <summary>The talk keys have been pressed. What comes with it is over when they are let go.</summary>
-    public event Action<Task>? TalkPressed;
+    /// <summary>The talk keys have been pressed. What comes with it is over when they are let go, and false when Escape was pressed before that.</summary>
+    public event Action<Task<bool>>? TalkPressed;
     public event Action<int, int>? PhysicalLeftClickObserved;
 
     /// <summary>
@@ -234,7 +234,7 @@ public sealed class GlobalInputGuard : IDisposable
             {
                 if (info.vkCode == Talk?.Key) _talkHeld = false;
                 // One of them is enough: nobody lifts two fingers in the same moment.
-                if (!isInjected && (info.vkCode == Talk?.Key || IsModifierOnly(info.vkCode))) LetGoOfTalk();
+                if (!isInjected && Talk?.Has(info.vkCode) == true) LetGoOfTalk();
             }
 
             if (!isInjected && (msg == NativeMethods.WM_KEYDOWN || msg == NativeMethods.WM_SYSKEYDOWN))
@@ -246,6 +246,12 @@ public sealed class GlobalInputGuard : IDisposable
                 // 1. One Escape closes an answer or says no to a question; two stop everything.
                 if (info.vkCode == NativeMethods.VK_ESCAPE)
                 {
+                    // With Ctrl still down it would open the Start menu.
+                    if (LetGoOfTalk(isMeant: false))
+                    {
+                        _lastEscTickMs = now;
+                        return new nint(1);
+                    }
                     ThreadPool.QueueUserWorkItem(_ => SingleEscapePressed?.Invoke());
                     if (now - _lastEscTickMs <= _doubleEscWindowMs)
                     {
@@ -260,8 +266,8 @@ public sealed class GlobalInputGuard : IDisposable
                 else
                 {
                     // 2. The talk shortcut. The program in front never sees it.
-                    // Windows repeats a held key at least once a second. After a longer silence it was let go where Windfall could not see it.
-                    var repeated = _talkHeld && info.vkCode == Talk?.Key && now - _talkSeenMs < 1500;
+                    // Windows repeats a held key at least once a second. After a longer silence it was let go where Windfall could not see it, unless somebody has slowed that down.
+                    var repeated = _talkHeld && info.vkCode == Talk?.Key && (now - _talkSeenMs < UnseenMs || Volatile.Read(ref _letGo) is not null);
                     if (repeated || Talk?.IsPressed(info.vkCode, IsKeyDown) == true)
                     {
                         _talkSeenMs = now;
@@ -269,9 +275,15 @@ public sealed class GlobalInputGuard : IDisposable
                         {
                             _talkHeld = true;
                             LetGoOfTalk();
-                            var letGo = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                            var letGo = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                             Volatile.Write(ref _letGo, letGo);
-                            ThreadPool.QueueUserWorkItem(_ => TalkPressed?.Invoke(letGo.Task));
+                            var its = Talk!;
+                            ThreadPool.QueueUserWorkItem(_ =>
+                            {
+                                if (its.Alt || its.Win) PressNothing();
+                                TalkPressed?.Invoke(letGo.Task);
+                            });
+                            _ = WatchAsync(letGo, its);
                         }
                         // Also when Ctrl came up first: the rest of Space is no space in what they are writing.
                         return new nint(1);
@@ -352,7 +364,28 @@ public sealed class GlobalInputGuard : IDisposable
         ThreadPool.QueueUserWorkItem(_ => HumanInterruptTriggered?.Invoke(why, forWork));
     }
 
-    private void LetGoOfTalk() => Interlocked.Exchange(ref _letGo, null)?.TrySetResult();
+    private const int UnseenMs = 1500;
+
+    private bool LetGoOfTalk(bool isMeant = true) => Interlocked.Exchange(ref _letGo, null)?.TrySetResult(isMeant) == true;
+
+    /// <summary>A question from Windows, or a window that runs as administrator, takes the keyboard with it, and the keys come up unseen. The microphone would stay open.</summary>
+    private async Task WatchAsync(TaskCompletionSource<bool> letGo, Shortcut talk)
+    {
+        while (await Task.WhenAny(letGo.Task, Task.Delay(200)) != letGo.Task)
+            if (!(talk.IsHeldDown(IsKeyDown) ?? Environment.TickCount64 - _talkSeenMs < UnseenMs) && letGo.TrySetResult(true))
+                Interlocked.CompareExchange(ref _letGo, null, letGo);
+    }
+
+    // Alt that comes up alone goes to the menu of the window in front, and the Windows key opens Start. This key is nobody's, and then they have not been alone.
+    private static void PressNothing()
+    {
+        const ushort nobodys = 0xE8;
+        var inputs = new[] { 0u, NativeMethods.KEYEVENTF_KEYUP }.Select(flags => new NativeMethods.INPUT
+        {
+            Type = NativeMethods.INPUT_KEYBOARD, U = new NativeMethods.InputUnion { ki = new NativeMethods.KEYBDINPUT { wVk = nobodys, dwFlags = flags } }
+        }).ToArray();
+        NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeMethods.INPUT>());
+    }
 
     /// <summary>The user took over earlier, and wants something again.</summary>
     public void GoOn() => _humanInterrupted = false;

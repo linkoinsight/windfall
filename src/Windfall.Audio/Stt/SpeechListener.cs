@@ -144,19 +144,20 @@ public sealed class SpeechListener : IDisposable
             }
 
             _speech.AddRange(chunk);
-            Follow(chunk);
+            Follow(chunk, speaking);
 
             if (_held is null ? speaking : _speech.Count < HeldUntilPause || (_quiet < HeldPauseChunks && _speech.Count < HeldAtMost)) Ask();
             else Finish();
         }
     }
 
-    private void Follow(float[] chunk)
+    private void Follow(float[] chunk, bool isSpeech)
     {
         var sum = 0f;
         foreach (var s in chunk) sum += s * s;
         var loudness = MathF.Sqrt(sum / chunk.Length);
-        _loudest = Math.Max(_loudest * 0.998f, loudness);
+        // Whoever holds the keys goes on for long, and what was loud at first, such as a cough or a chair, must not hide what is said softly after it.
+        _loudest = Math.Max(_loudest * (_held is not null && isSpeech ? 0.98f : 0.998f), loudness);
         if (loudness > _loudest * 0.14f)
         {
             _spokenUntil = _speech.Count;

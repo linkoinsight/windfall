@@ -34,6 +34,20 @@ public sealed partial record Shortcut(bool Ctrl, bool Alt, bool Shift, bool Win,
         key == Key && isDown(NativeMethods.VK_CONTROL) == Ctrl && isDown(NativeMethods.VK_MENU) == Alt && isDown(NativeMethods.VK_SHIFT) == Shift &&
         (isDown(NativeMethods.VK_LWIN) || isDown(NativeMethods.VK_RWIN)) == Win;
 
+    /// <summary>Whether the keys that go with it are down, for one that has such keys. The key itself is kept from everybody, Windows included, so nobody else knows about that one.</summary>
+    public bool? IsHeldDown(Func<ushort, bool> isDown) => !(Ctrl || Alt || Shift || Win) ? null :
+        (!Ctrl || isDown(NativeMethods.VK_CONTROL)) && (!Alt || isDown(NativeMethods.VK_MENU)) && (!Shift || isDown(NativeMethods.VK_SHIFT)) && (!Win || isDown(NativeMethods.VK_LWIN) || isDown(NativeMethods.VK_RWIN));
+
+    /// <summary>Whether this key is one of them.</summary>
+    public bool Has(uint key) => key == Key || key switch
+    {
+        NativeMethods.VK_CONTROL or NativeMethods.VK_LCONTROL or NativeMethods.VK_RCONTROL => Ctrl,
+        NativeMethods.VK_MENU or NativeMethods.VK_LMENU or NativeMethods.VK_RMENU => Alt,
+        NativeMethods.VK_SHIFT or NativeMethods.VK_LSHIFT or NativeMethods.VK_RSHIFT => Shift,
+        NativeMethods.VK_LWIN or NativeMethods.VK_RWIN => Win,
+        _ => false
+    };
+
     /// <summary>True when another program has told Windows that the combination is its own.</summary>
     public bool IsTaken()
     {

@@ -7,6 +7,7 @@ using Windfall.Audio.Tts;
 using Windfall.Core.FastPath;
 using Windfall.Core.Languages;
 using Windfall.Core.Models;
+using Windfall.Native.Hooks;
 using Windfall.Native.Uia;
 using Xunit;
 
@@ -48,11 +49,11 @@ public sealed class HoldToWriteTests : IDisposable
         public void Quiet(double seconds) => Push(new short[(int)(seconds * 16000)]);
 
         /// <summary>Somebody says something. The detector of speech knows a voice from a tone, so it has to be a real one.</summary>
-        public void Speech(double seconds)
+        public void Speech(double seconds, double loudness = 1)
         {
             var voice = Voice.Value;
             var said = new short[(int)(seconds * 16000)];
-            for (var i = 0; i < said.Length; i++) said[i] = voice[_at++ % voice.Length];
+            for (var i = 0; i < said.Length; i++) said[i] = (short)(voice[_at++ % voice.Length] * loudness);
             Push(said);
         }
 
@@ -97,12 +98,12 @@ public sealed class HoldToWriteTests : IDisposable
         var (voice, mic, asked) = Listening(Task.FromResult<ISpeechRecognizer>(new Measuring(tenths => $"{tenths}")));
         using var _ = voice;
         await voice.StartSessionAsync();
-        var letGo = new TaskCompletionSource();
+        var letGo = new TaskCompletionSource<bool>();
         var hearing = voice.HearUntilAsync(letGo.Task, thenStop: true);
         mic().Speech(1.5);
         mic().Quiet(2);
         mic().Speech(1.5);
-        letGo.SetResult();
+        letGo.SetResult(true);
 
         // Both of them and the pause between, in one go. Cut at the pause there would be two, with a full stop between them.
         Assert.InRange(int.Parse((await hearing.WaitAsync(Patience))!), 45, 56);
@@ -119,11 +120,11 @@ public sealed class HoldToWriteTests : IDisposable
         var stops = 0;
         voice.LocalStopWordTriggered += _ => stops++;
         await voice.StartSessionAsync();
-        var letGo = new TaskCompletionSource();
+        var letGo = new TaskCompletionSource<bool>();
         var hearing = voice.HearUntilAsync(letGo.Task, thenStop: false);
         mic().Speech(1);
         mic().Quiet(1);
-        letGo.SetResult();
+        letGo.SetResult(true);
 
         Assert.Equal("Stop.", await hearing.WaitAsync(Patience));
         Assert.Equal((0, 0), (stops, asked.Count));
@@ -143,18 +144,17 @@ public sealed class HoldToWriteTests : IDisposable
         using var owned = voice;
         var starting = voice.StartSessionAsync();
         Assert.True(SpinWait.SpinUntil(() => voice.IsSessionActive, Patience));
-        var letGo = new TaskCompletionSource();
+        var letGo = new TaskCompletionSource<bool>();
         var hearing = voice.HearUntilAsync(letGo.Task, thenStop: true);
         mic().Speech(1.5);
-        letGo.SetResult();
-        Assert.True(SpinWait.SpinUntil(() => voice.IsLettingGo, Patience));
-        await Task.Delay(500);
+        letGo.SetResult(true);
+        await Task.Delay(700);
         mic().Speech(4);
         loaded.SetResult(new Measuring(tenths => $"{tenths}"));
 
         Assert.InRange(int.Parse((await hearing.WaitAsync(Patience))!), 10, 20);
         await starting.WaitAsync(Patience);
-        Assert.False(voice.IsSessionActive || voice.IsLettingGo);
+        Assert.False(voice.IsSessionActive);
     }
 
     [Fact]
@@ -164,10 +164,10 @@ public sealed class HoldToWriteTests : IDisposable
         var (voice, mic, _) = Listening(Task.FromResult<ISpeechRecognizer>(new Measuring(_ => "Thank you.")));
         using var owned = voice;
         await voice.StartSessionAsync();
-        var letGo = new TaskCompletionSource();
+        var letGo = new TaskCompletionSource<bool>();
         var hearing = voice.HearUntilAsync(letGo.Task, thenStop: true);
         mic().Quiet(3);
-        letGo.SetResult();
+        letGo.SetResult(true);
         var clock = Stopwatch.StartNew();
         Assert.Equal("", await hearing.WaitAsync(Patience));
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5));
@@ -180,8 +180,81 @@ public sealed class HoldToWriteTests : IDisposable
         var (voice, _, _) = Listening(Task.FromException<ISpeechRecognizer>(new InvalidOperationException("broken")));
         using var owned = voice;
         await voice.StartSessionAsync();
-        Assert.Null(await voice.HearUntilAsync(Task.CompletedTask, thenStop: true).WaitAsync(Patience));
-        Assert.False(voice.IsLettingGo);
+        Assert.Null(await voice.HearUntilAsync(Task.FromResult(true), thenStop: true).WaitAsync(Patience));
+        Assert.False(voice.IsSessionActive);
+    }
+
+    [Fact]
+    public async Task WhatIsDropped_ComesToNothing_AndWhatIsSaidMeanwhileIsNoCommand()
+    {
+        if (_tts is null) return;
+        var (voice, mic, asked) = Listening(Task.FromResult<ISpeechRecognizer>(new Measuring(tenths => $"{tenths}")));
+        using var owned = voice;
+        await voice.StartSessionAsync();
+        var letGo = new TaskCompletionSource<bool>();
+        var hearing = voice.HearUntilAsync(letGo.Task, thenStop: false);
+        mic().Speech(1.5);
+        letGo.SetResult(false);
+        Assert.Null(await hearing.WaitAsync(Patience));
+
+        // The conversation goes on with what is said from here, and nothing from before is in it.
+        Assert.True(voice.IsSessionActive);
+        mic().Speech(1);
+        mic().Quiet(1);
+        Assert.True(SpinWait.SpinUntil(() => { lock (asked) return asked.Count == 1; }, Patience));
+        Assert.InRange(int.Parse(asked[0]), 8, 22);
+    }
+
+    [Fact]
+    public async Task WhatIsSaidWhileTheWordsAreFound_IsNotListenedTo()
+    {
+        if (_tts is null) return;
+        using var finds = new ManualResetEventSlim();
+        var (voice, mic, asked) = Listening(Task.FromResult<ISpeechRecognizer>(new Measuring(tenths => { finds.Wait(Patience); return $"{tenths}"; })));
+        using var owned = voice;
+        await voice.StartSessionAsync();
+        var letGo = new TaskCompletionSource<bool>();
+        var hearing = voice.HearUntilAsync(letGo.Task, thenStop: false);
+        mic().Speech(1.5);
+        letGo.SetResult(true);
+        await Task.Delay(700);
+        mic().Speech(1);
+        mic().Quiet(1);
+        finds.Set();
+        Assert.InRange(int.Parse((await hearing.WaitAsync(Patience))!), 10, 20);
+        await Task.Delay(300);
+        Assert.Empty(asked);
+    }
+
+    [Fact]
+    public async Task WordsSaidSoftly_AfterSomethingLoud_AreNotLost()
+    {
+        if (_tts is null) return;
+        var (voice, mic, _) = Listening(Task.FromResult<ISpeechRecognizer>(new Measuring(tenths => $"{tenths}")));
+        using var owned = voice;
+        await voice.StartSessionAsync();
+        var letGo = new TaskCompletionSource<bool>();
+        var hearing = voice.HearUntilAsync(letGo.Task, thenStop: true);
+        mic().Speech(1.5);
+        mic().Quiet(1);
+        // Long enough for what was heard until the pause to have been recognised.
+        await Task.Delay(300);
+        mic().Speech(1.5, 0.1);
+        letGo.SetResult(true);
+        Assert.InRange(int.Parse((await hearing.WaitAsync(Patience))!), 35, 45);
+    }
+
+    [Fact]
+    public void TheKeysThatGoWithIt_AreTheOnlyOnesThatCount()
+    {
+        var talk = Shortcut.Parse("Ctrl+Shift+Space")!;
+        Assert.True(talk.Has(talk.Key) && talk.Has(0xA2) && talk.Has(0xA1));
+        Assert.False(talk.Has(0xA4) || talk.Has(0x5B) || talk.Has('A'));
+        Assert.True(talk.IsHeldDown(k => k is 0x11 or 0x10));
+        Assert.False(talk.IsHeldDown(k => k is 0x11));
+        // Nothing tells about an F-key alone but Windows repeating it.
+        Assert.Null(Shortcut.Parse("F9")!.IsHeldDown(_ => false));
+        Assert.False(Shortcut.Parse("F9")!.Has(0x11));
     }
 
     private static readonly DictationTarget Letter = new(100, "42.1", "Edit", "body", "Letter");
