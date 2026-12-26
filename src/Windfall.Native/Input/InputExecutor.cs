@@ -142,7 +142,9 @@ public sealed partial class InputExecutor
             _guard.GoOn();
             // A key that is held is pressed again by Windows, whatever Windfall lets go of, and a letter with Ctrl is a command.
             for (var since = Environment.TickCount64; GlobalInputGuard.IsModifierDown; await Task.Delay(15, ct))
-                if (Environment.TickCount64 - since > 5000) return Refusal(0, step, "keys_held", "Nothing typed: Ctrl, Shift, Alt or the Windows key is held down.");
+                // They are saying the next thing already.
+                if (_guard.IsTalkHeld) since = Environment.TickCount64;
+                else if (Environment.TickCount64 - since > 5000) return Refusal(0, step, "keys_held", "Nothing typed: Ctrl, Shift, Alt or the Windows key is held down.");
             if (textNow() is not { } text) return Refusal(0, step, "wrong_field", "Nothing typed: the cursor is somewhere else now.");
             step = step with { Text = text };
             var target = ResolveTarget(step, config);

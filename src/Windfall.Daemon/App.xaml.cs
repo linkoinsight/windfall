@@ -584,21 +584,27 @@ public partial class App : Application, ISettingsHost
     /// <param name="letGo">False when Escape was pressed before that.</param>
     private async Task TalkAsync(Task<bool> letGo)
     {
-        // Whoever says one thing after another presses again before the first has been written.
+        // Counted from the press, also when the words before it are still being found.
+        var decided = Task.WhenAny(letGo, Task.Delay(HeldAfterMs));
         await _talkTurn.WaitAsync();
         try
         {
             var wasListening = _voice.IsSessionActive;
             // Windfall would not hear anybody while it speaks itself.
             _tts.Stop();
+            _voice.ForgetSound();
             // The microphone opens at once, so that the first word is not lost to finding out which of the two it is.
             _isTalkUndecided = true;
             var opening = wasListening ? Task.CompletedTask : ToggleListeningAsync();
-            var isPress = await Task.WhenAny(letGo, Task.Delay(HeldAfterMs)) == letGo;
+            var isPress = await decided == letGo;
             // A headset can take a moment to wake up.
             while (!isPress && !_voice.IsSessionActive && !opening.IsCompleted && !letGo.IsCompleted) await Task.Delay(20);
             _isTalkUndecided = false;
             if (!isPress && _voice.IsSessionActive) await WriteWhatIsSaidAsync(letGo, wasListening);
+            else if (isPress && !await letGo)
+            {
+                if (!wasListening) _voice.StopSession();
+            }
             else if (isPress && wasListening) await ToggleListeningAsync();
             else if (_voice.IsSessionActive) _assistant.GetReady();
         }
@@ -619,7 +625,7 @@ public partial class App : Application, ISettingsHost
         var isMeant = await letGo;
         var isShort = held.ElapsedMilliseconds < 700;
         var clock = Stopwatch.StartNew();
-        if (isMeant) Say(Face.Working, "Writing");
+        if (isMeant && !isShort) Say(Face.Working, "Writing");
         var spoken = await hearing;
         var heardAfter = clock.ElapsedMilliseconds;
         if (!isMeant || _inputGuard.IsEmergencyStopped)
@@ -634,12 +640,22 @@ public partial class App : Application, ISettingsHost
             else Say(Face.Notice, spoken is null ? "Windfall cannot hear you yet. Try again in a moment" : "I did not hear anything");
             return;
         }
+        // Whoever says one thing after another presses again before the first has been written. The next is heard meanwhile, and written after it.
+        _writing = WriteAfterAsync(_writing, field, spoken, clock, heardAfter, wasListening);
+    }
+
+    private Task _writing = Task.CompletedTask;
+
+    private async Task WriteAfterAsync(Task before, DictationTarget? field, string spoken, Stopwatch clock, long heardAfter, bool wasListening)
+    {
+        await before.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         var written = field is null ? null : await _executor.WriteAsync(() => field.TextFor(spoken, CaptureDictationTarget()), field.WindowHandle, _config);
         // The text itself is never in the log.
         _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "voice_dictation", _safetyMode.ToString(), "", "", "Dictate", written?.Executed == true,
             $"{clock.ElapsedMilliseconds}ms after the keys were let go, heard after {heardAfter}ms: {written?.Status ?? "no field"}"));
         if (written?.Executed == true)
         {
+            if (_inputGuard.IsTalkHeld) return;
             if (Volatile.Read(ref _work) is { } work) Say(Face.Working, work.Text);
             else Say(wasListening ? Face.Listening : Face.Rest);
         }

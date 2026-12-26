@@ -227,6 +227,25 @@ public sealed class HoldToWriteTests : IDisposable
     }
 
     [Fact]
+    public async Task WhatWasSaidBeforeTheKeysWerePressed_IsNeitherWrittenNorDone()
+    {
+        if (_tts is null) return;
+        var (voice, mic, asked) = Listening(Task.FromResult<ISpeechRecognizer>(new Measuring(tenths => $"{tenths}")));
+        using var owned = voice;
+        await voice.StartSessionAsync();
+        mic().Speech(3);
+        voice.ForgetSound();
+        var letGo = new TaskCompletionSource<bool>();
+        var hearing = voice.HearUntilAsync(letGo.Task, thenStop: false);
+        mic().Quiet(0.5);
+        mic().Speech(1);
+        letGo.SetResult(true);
+        Assert.InRange(int.Parse((await hearing.WaitAsync(Patience))!), 5, 18);
+        await Task.Delay(300);
+        Assert.Empty(asked);
+    }
+
+    [Fact]
     public async Task WordsSaidSoftly_AfterSomethingLoud_AreNotLost()
     {
         if (_tts is null) return;

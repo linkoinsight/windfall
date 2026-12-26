@@ -205,6 +205,17 @@ public sealed class SpeechListener : IDisposable
         _speech.Clear();
     }
 
+    /// <summary>Nothing comes of what has been heard until now, also when it has not been recognised yet.</summary>
+    public void ForgetAll()
+    {
+        lock (_gate)
+        {
+            if (_disposed || _held is not null) return;
+            Forget();
+            _finished.Clear();
+        }
+    }
+
     private void Forget()
     {
         _speaking = false;

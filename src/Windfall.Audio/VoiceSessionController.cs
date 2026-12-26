@@ -313,6 +313,12 @@ public sealed class VoiceSessionController : IDisposable
         if (awake) Wake();
     }
 
+    /// <summary>What was said before the talk keys were pressed was for somebody else.</summary>
+    public void ForgetSound()
+    {
+        lock (_audioGate) _listener?.ForgetAll();
+    }
+
     /// <summary>What is said from now until <paramref name="letGo"/>, as one text and without acting on any of it. The session has to have been started.</summary>
     /// <param name="letGo">False when nothing is to come of it after all.</param>
     /// <param name="thenStop">Whether the session is over with that.</param>

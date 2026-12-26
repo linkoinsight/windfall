@@ -78,6 +78,8 @@ public sealed class GlobalInputGuard : IDisposable
     public bool IsEmergencyStopped => _emergencyStopLatched;
     public bool IsHumanInterrupted => _humanInterrupted;
     public bool IsAgentActing => _isAgentActing;
+    /// <summary>The talk keys are down.</summary>
+    public bool IsTalkHeld => Volatile.Read(ref _letGo) is not null;
 
     /// <summary>How long nobody has touched the mouse or the keyboard. What Windfall does itself does not count.</summary>
     public TimeSpan Untouched => TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref _touchedMs));
@@ -228,13 +230,14 @@ public sealed class GlobalInputGuard : IDisposable
             var msg = (int)wParam;
             var info = Marshal.PtrToStructure<NativeMethods.KBDLLHOOKSTRUCT>(lParam);
             var isInjected = (info.flags & NativeMethods.LLKHF_INJECTED) != 0;
+            var talk = Talk;
 
             // Holding the keys down repeats them; only the first press counts.
             if (msg is NativeMethods.WM_KEYUP or NativeMethods.WM_SYSKEYUP)
             {
-                if (info.vkCode == Talk?.Key) _talkHeld = false;
+                if (info.vkCode == talk?.Key) _talkHeld = false;
                 // One of them is enough: nobody lifts two fingers in the same moment.
-                if (!isInjected && Talk?.Has(info.vkCode) == true) LetGoOfTalk();
+                if (!isInjected && talk?.Has(info.vkCode) == true) LetGoOfTalk();
             }
 
             if (!isInjected && (msg == NativeMethods.WM_KEYDOWN || msg == NativeMethods.WM_SYSKEYDOWN))
@@ -266,9 +269,9 @@ public sealed class GlobalInputGuard : IDisposable
                 else
                 {
                     // 2. The talk shortcut. The program in front never sees it.
-                    // Windows repeats a held key at least once a second. After a longer silence it was let go where Windfall could not see it, unless somebody has slowed that down.
-                    var repeated = _talkHeld && info.vkCode == Talk?.Key && (now - _talkSeenMs < UnseenMs || Volatile.Read(ref _letGo) is not null);
-                    if (repeated || Talk?.IsPressed(info.vkCode, IsKeyDown) == true)
+                    // Windows repeats a held key at least every two seconds, however slow it has been made. After a longer silence it was let go where Windfall could not see it.
+                    var repeated = _talkHeld && info.vkCode == talk?.Key && (now - _talkSeenMs < UnseenMs || Volatile.Read(ref _letGo) is not null);
+                    if (repeated || talk?.IsPressed(info.vkCode, IsKeyDown) == true)
                     {
                         _talkSeenMs = now;
                         if (!repeated)
@@ -277,7 +280,7 @@ public sealed class GlobalInputGuard : IDisposable
                             LetGoOfTalk();
                             var letGo = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                             Volatile.Write(ref _letGo, letGo);
-                            var its = Talk!;
+                            var its = talk!;
                             ThreadPool.QueueUserWorkItem(_ =>
                             {
                                 if (its.Alt || its.Win) PressNothing();
@@ -364,7 +367,7 @@ public sealed class GlobalInputGuard : IDisposable
         ThreadPool.QueueUserWorkItem(_ => HumanInterruptTriggered?.Invoke(why, forWork));
     }
 
-    private const int UnseenMs = 1500;
+    private const int UnseenMs = 2500;
 
     private bool LetGoOfTalk(bool isMeant = true) => Interlocked.Exchange(ref _letGo, null)?.TrySetResult(isMeant) == true;
 
