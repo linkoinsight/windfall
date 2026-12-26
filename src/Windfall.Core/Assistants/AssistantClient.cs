@@ -790,11 +790,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 var isNew = !_steps.ContainsKey(update["toolCallId"].Text() ?? string.Empty);
                 var step = Keep(update);
                 if (!isNew) return null;
-                // "I'll open it now" was said before the work and is not the answer.
-                var remark = Said(_last);
-                _last.Clear();
                 // Its own housekeeping is nothing to show.
-                return (remark, step.Service is { } service ? service.What : step.IsWindfalls || step.Title.Length == 0 || step.Kind is "other" or "think" ? null : step.Title);
+                return (step.Remark, step.Service is { } service ? service.What : step.IsWindfalls || step.Title.Length == 0 || step.Kind is "other" or "think" ? null : step.Title);
             }
         }
 
@@ -806,7 +803,14 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             // Without a number of its own nothing said before can be about this one.
             if (call["toolCallId"].Text() is not { Length: > 0 } id) return Begun().With(call);
             return _steps[id] = (_steps.GetValueOrDefault(id) ?? Begun()).With(call);
-            Step Begun() => new(isCodex) { Remark = Said(_last) };
+
+            // "I'll open it now" was said before the work and is not the answer.
+            Step Begun()
+            {
+                var step = new Step(isCodex) { Remark = Said(_last) };
+                _last.Clear();
+                return step;
+            }
         }
 
         public AssistantReply Reply()
@@ -872,7 +876,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         };
 
         // id, draftId, message_ids, task_gid, issueIdOrKey, issue_number, and thread_ts, which is how Slack counts. "primary" is one's own calendar.
-        [GeneratedRegex("(?i:(?:^|[_-])(?:(?:uu|gu|g|u)?ids?|ts|numbers?)$)|[a-zA-Z0-9](?:I[Dd]|[GU]uid|Gid|Number)(?:[sS]|OrKey)?$")]
+        [GeneratedRegex("(?i:(?:^|[_-])(?:(?:uu|gu|g|u)?ids?|ts|numbers?)$)|[a-zA-Z0-9](?:I[Dd]|[GU][Uu]?[Ii][Dd]|Ts|Number)(?:[sS]|OrKey)?$")]
         private static partial Regex Number();
 
         // mcp__claude_ai_Google_Calendar__list_events. The name is Claude Code's own.

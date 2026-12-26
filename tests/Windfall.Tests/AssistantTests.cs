@@ -634,6 +634,8 @@ public sealed partial class AssistantTests : IDisposable
     [InlineData("Atlassian__editJiraIssue", """{"issueIdOrKey":"10482","fields":{"summary":"Lunch"}}""", true)]
     [InlineData("Slack__slack_add_reaction", """{"message_ts":"1700.1","emoji_name":"ok"}""", true)]
     [InlineData("Asana__update_tasks", """{"tasks":[{"task_gid":"120","name":"Lunch"}]}""", true)]
+    [InlineData("Calendar__update_event", """{"eventUid":"120","name":"Lunch"}""", true)]
+    [InlineData("Chat__reply", """{"threadTs":"120","text":"Lunch"}""", true)]
     [InlineData("GitHub__add_issue_comment", """{"owner":"org","repo":"app","issue_number":42,"body":"Yes"}""", true)]
     [InlineData("Google_Drive__move_file", """{"where":[{"fileId":"1B"}]}""", true)]
     [InlineData("Gmail__send_message", """{"draftId":"","replyThreadId":null,"to":["anna@example.com"],"body":"Hi!"}""", false)]
