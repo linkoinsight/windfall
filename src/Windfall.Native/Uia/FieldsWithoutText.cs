@@ -27,7 +27,7 @@ internal static partial class FieldsWithoutText
     /// <summary>Takes one of the choices in a drop-down list, and reads back what the field says then.</summary>
     /// <param name="mayTake">False for a choice that has to be asked about. Then the list is left open.</param>
     /// <returns>Whether the field says so now, null when nothing was chosen, and what to say about it. Nothing at all when the program does not tell what is in the list, and it may be one to write in.</returns>
-    public static (bool? Stands, string Say)? Choose(AutomationElement field, string wanted, nint window, Func<UiElementNode, AutomationElement?, bool> mayTake, Func<bool> isStopped)
+    public static (bool? Stands, string Say)? Choose(AutomationElement field, string wanted, nint window, Func<UiElementNode, bool> mayTake, Func<bool> isStopped)
     {
         var before = Says(field);
         if (LocalIntentRouter.IsCalled(before, wanted)) return (true, $"already says '{before}'.");
@@ -52,7 +52,7 @@ internal static partial class FieldsWithoutText
                 Close();
             }
             if (which < 0) return (null, NotAmong(names, wanted));
-            if (!mayTake(new UiElementNode(0, "ListItem", names[which], null, null, default, true, true, false, false, 0, null), null)) { ElementRegistry.Carefully("ExpandCollapsePattern", list.Expand, () => null); return (null, HasToBeAsked(names[which])); }
+            if (!mayTake(new UiElementNode(0, "ListItem", names[which], null, null, default, true, true, false, false, 0, null))) { ElementRegistry.Carefully("ExpandCollapsePattern", list.Expand, () => null); return (null, HasToBeAsked(names[which])); }
             if (isStopped()) return (null, "was not set: stopped.");
             OldControls.TakeChoice(old, which);
             ElementRegistry.WaitFor(() => IsSaid(names[which]), 500);
@@ -63,6 +63,7 @@ internal static partial class FieldsWithoutText
         if (wasOpen && ItemsIn(field).Count == 0) { Close(); wasOpen = false; }
         var page = wasOpen || window == nint.Zero ? null : AutomationElement.FromHandle(window);
         var others = page is null ? [] : ItemsIn(page).Select(i => i.Key).ToHashSet();
+        if (isStopped()) return (null, "was not set: stopped.");
         if (!wasOpen && ElementRegistry.Carefully("ExpandCollapsePattern", list.Expand, () => null) is { Outcome: InvokeOutcome.Refused } refused) return (null, $"could not be opened. {refused.Detail}");
 
         IReadOnlyList<Item> choices = [];
@@ -71,7 +72,7 @@ internal static partial class FieldsWithoutText
         for (var until = Environment.TickCount64 + 1500; ; Thread.Sleep(40))
         {
             choices = ItemsIn(field);
-            if (choices.Count == 0 && page is not null) choices = [.. ItemsIn(page).Where(i => i.Key.Length == 0 || !others.Contains(i.Key))];
+            if (choices.Count == 0 && page is not null) choices = [.. ItemsIn(page).Where(i => !others.Contains(i.Key))];
             choice = Meant([.. choices.Select(i => i.Name)], wanted) is >= 0 and var which ? choices[which] : null;
             if (choices.Count != count) (count, since) = (choices.Count, Environment.TickCount64);
             // A page can fetch them first, and say so in a line of its own.
@@ -92,7 +93,7 @@ internal static partial class FieldsWithoutText
         }
         var node = LiveElementReader.ReadNode(choice.Handle);
         if (!node.IsEnabled) { if (!wasOpen) Close(); return (null, $"has '{choice.Name}', but it cannot be chosen now."); }
-        if (!mayTake(node, choice.Handle)) return (null, HasToBeAsked(choice.Name));
+        if (!mayTake(node)) return (null, HasToBeAsked(choice.Name));
         if (isStopped()) return (null, "was not set: stopped.");
 
         var taken = ElementRegistry.Carefully("SelectionItemPattern", ((SelectionItemPattern)choice.Handle.GetCurrentPattern(SelectionItemPattern.Pattern)).Select, () => ElementRegistry.WaitFor(() => IsSaid(choice.Name), 500));
@@ -188,18 +189,19 @@ internal static partial class FieldsWithoutText
         // From one of its parts, the whole field is some steps further out, and says a value of its own.
         for (var i = 0; isPart && (parts.Count < 2 || !whole.TryGetCurrentPattern(ValuePattern.Pattern, out _)); i++)
         {
-            if (i == 4 || TreeWalker.RawViewWalker.GetParent(whole) is not { } around || around.Current.ControlType == ControlType.Document) { parts = []; break; }
+            if (i == 4 || TreeWalker.RawViewWalker.GetParent(whole) is not { } around || around.Current.ControlType == ControlType.Document) { return null; }
             (whole, parts) = (around, PartsIn(around));
         }
 
+        if (parts.Count < 2) return null;
         var from = isPart ? Math.Max(0, parts.ToList().FindIndex(p => p.Handle == field)) : 0;
         var limits = parts.Select(p => (p.Least, p.Most)).ToArray();
         // Digits with nothing between them go on from the part the cursor is in.
-        var keys = parts.Count < 2 ? null : Shared(text, limits) ?? (InARow(text, limits[from..]) is { } row ? [.. Enumerable.Repeat<string?>(null, from), .. row] : null);
+        var keys = Shared(text, limits) ?? (InARow(text, limits[from..]) is { } row ? [.. Enumerable.Repeat<string?>(null, from), .. row] : null);
         var takes = $"takes a date as 1998-04-23 and a time as 14:30. Its parts: {string.Join(", ", parts.Select(p => $"{p.Name} ({p.Least} to {p.Most})"))}.";
         if (keys is not null) return new Parted([.. parts.Zip(keys, (p, k) => k is null ? null : NewPart(p.Handle, k)).OfType<Part>()], IsAll: !keys.Contains(null), takes);
         // Of two days or months in the same field, only the one that was meant.
-        return isPart && !text.Any(c => c is '-' or ':' or '/') ? new Parted([NewPart(field, text)], IsAll: true, takes) : parts.Count < 2 ? null : new Parted([], IsAll: false, takes);
+        return isPart && NewPart(field, text) is { Number: { } n } one && n >= limits[from].Least && n <= limits[from].Most ? new Parted([one], IsAll: true, takes) : new Parted([], IsAll: false, takes);
 
         static Part NewPart(AutomationElement part, string keys) =>
             int.TryParse(keys, CultureInfo.InvariantCulture, out var number) ? new(part, keys, number)
@@ -247,11 +249,11 @@ internal static partial class FieldsWithoutText
             if (ofDate == 2)
             {
                 // A month or a week.
-                if (day is not null || (week is null && parts[1 - yearAt].Most > 12) || !Put(1 - yearAt, week ?? month)) return null;
+                if (day is not null || (week is not null) != (parts[1 - yearAt].Most > 12) || week > ISOWeek.GetWeeksInYear(Math.Max(1, year)) || !Put(1 - yearAt, week ?? month)) return null;
             }
             else
             {
-                if (day is null || yearAt == 1) return null;
+                if (day is null || yearAt == 1 || year < 1 || month is not (>= 1 and <= 12) || day > DateTime.DaysInMonth(year, month.Value)) return null;
                 bool Goes(int m, int d) => parts[m].Most <= 12 && Fits(m, month) && Fits(d, day);
                 var monthFirst = yearAt == 0 ? Goes(1, 2) : Goes(0, 1);
                 var dayFirst = yearAt != 0 && Goes(1, 0);
@@ -267,8 +269,9 @@ internal static partial class FieldsWithoutText
             if (hour > 23 || (isHalf && hour is 0 or > 12)) return null;
             if (isHalf) hour = hour % 12 + (said.Groups["half"].Value[0] is 'p' or 'P' ? 12 : 0);
             var rest = Enumerable.Range(ofDate, parts.Count - ofDate).ToList();
-            // Before or after noon stands last, or first in East Asia.
-            var halfAt = rest.Count < 3 ? -1 : new[] { rest[^1], rest[0] }.FirstOrDefault(i => parts[i] is { Least: >= 1, Most: <= 2 }, -1);
+            // Before or after noon stands last, or first in East Asia. An hour or a second can be limited to the same numbers: then the minutes come after it, or are only one.
+            bool IsHalf(int at) => parts[at] is { Least: >= 1, Most: <= 2 };
+            var halfAt = rest.Count < 3 ? -1 : IsHalf(rest[^1]) && parts[rest[^2]].Least < parts[rest[^2]].Most ? rest[^1] : IsHalf(rest[0]) && parts[rest[1]].Most <= 12 ? rest[0] : -1;
             if (halfAt >= 0)
             {
                 if (!Fits(halfAt, hour < 12 ? 1 : 2)) return null;

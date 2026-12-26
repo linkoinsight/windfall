@@ -2384,7 +2384,7 @@ public sealed partial class InputExecutor
         if ((handle ?? (targetEl is null ? LiveElementReader.Focused()?.Handle : null)) is { } at && await SetWithoutTextAsync(index, step, target, at, config, ct) is { } set) return set;
 
         // A 7 in a field for a number that says 1 is 7, and not 71.
-        var isNumber = targetEl is { ControlType: "Spinner" } && handle is not null && double.TryParse(text.Trim(), System.Globalization.CultureInfo.InvariantCulture, out _);
+        var isNumber = targetEl is { ControlType: "Spinner" } && handle is not null && double.TryParse(text.Trim().Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture, out _);
         // Setting the value directly replaces all of it, so it is used only for an empty field. A web page's own editor is written
         // to with real keys, since the page is not told when its value is set from outside. Some fields of Windows do not tell their program either.
         if (step.Kind == ActionKind.SetValueOrType && !thenEnter && targetEl is not null && handle is not null && (!step.ClearFirst || isNumber) &&
@@ -2565,8 +2565,8 @@ public sealed partial class InputExecutor
         {
             // What it is called in the list was not known when the step was judged. What holds for the whole window, such as that it runs as administrator, was.
             var judged = _riskEngine.Evaluate(step, target.Element, target.Window, SafetyMode.TieredLive, config, target.Context);
-            bool MayTake(UiElementNode item, AutomationElement? its) => _riskEngine.Evaluate(new ActionStep(ActionKind.InvokeOrClickId, TargetName: item.Name), item, target.Window, SafetyMode.TieredLive, config,
-                WithQuestion(new ActionContext(), item, its, new nint(target.Window?.Handle ?? 0))) is { HardBlocked: false } asks && (!asks.RequiresConfirmation || (judged.RequiresConfirmation && judged.Reason == asks.Reason));
+            bool MayTake(UiElementNode item) => _riskEngine.Evaluate(new ActionStep(ActionKind.InvokeOrClickId, TargetName: item.Name), item, target.Window, SafetyMode.TieredLive, config,
+                WithQuestion(new ActionContext(), item, field, new nint(target.Window?.Handle ?? 0))) is { HardBlocked: false } asks && (!asks.RequiresConfirmation || (judged.RequiresConfirmation && judged.Reason == asks.Reason));
             (bool? Stands, string Say)? chosen;
             try { chosen = await Task.Run(() => FieldsWithoutText.Choose(field, text, new nint(target.Window?.Handle ?? 0), MayTake, CheckInterrupted), ct); }
             catch (Exception ex) when (ex is ElementNotAvailableException or COMException or InvalidOperationException) { chosen = (false, "went away while a choice was taken in it. Look at the window."); }
@@ -2576,7 +2576,7 @@ public sealed partial class InputExecutor
         foreach (var part in parted!.Parts)
         {
             if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
-            if (!LiveElementReader.GiveKeyboard(part.Handle) || !await WaitForAsync(() => LiveElementReader.Focused() is { } has && has.Handle == part.Handle, 400, ct))
+            if (!await GetsKeyboardAsync(part.Handle))
                 return Told(part == parted.Parts[0] ? null : false, "did not get the cursor. Look at it, click the part that is wrong and type the number.");
             if (InFrontOfTarget(target, config) is { } moved) return new ActionStepOutcome(index, step.Kind, false, false, false, "wrong_window", moved);
             if (!await SendUnicodeTextAsync(part.Keys, null, CheckInterrupted, ct)) return CheckInterrupted() ? InterruptedOutcome(index, step.Kind) : InputBlocked(index, step.Kind);
@@ -2590,6 +2590,13 @@ public sealed partial class InputExecutor
         return parted.Parts.All(p => p.Number is not { } number || FieldsWithoutText.StandsAt(p.Handle, number))
             ? Told(true, $"now says '{says}'.{(parted.IsAll ? "" : " Its other parts are as they were.")}")
             : Told(false, $"was given '{text}', but now says '{says}'. Look at it.");
+
+        async Task<bool> GetsKeyboardAsync(AutomationElement part)
+        {
+            try { return LiveElementReader.GiveKeyboard(part) && await WaitForAsync(() => LiveElementReader.Focused() is { } has && LiveElementReader.IsSameOrInside(has.Handle, part), 400, ct); }
+            // A page can put a new field in its place.
+            catch (Exception ex) when (ex is ElementNotAvailableException or COMException) { return false; }
+        }
     }
 
     /// <summary>Whether the beginning of any of the lines can be seen. A program puts signs of its own between them, and breaks long ones.</summary>
