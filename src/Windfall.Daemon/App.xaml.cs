@@ -381,7 +381,7 @@ public partial class App : Application, ISettingsHost
         {
             if (MicrophoneIsOff) Say(Face.Trouble, $"Windfall cannot hear you. Windows is not letting apps use the microphone. Press {TypeKeysText} to type instead.", ("Turn it on", () => Open("ms-settings:privacy-microphone")));
             // Somebody has pressed the keys to ask for something, and can do that without one.
-            else if (_someoneWaits) _ = Task.Run(() => TypeAsync("No microphone was found, so type it instead."));
+            else if (_someoneWaits) _ = Task.Run(() => TypeAsync(Interlocked.Exchange(ref _isToldOfNone, 1) == 0 ? "No microphone was found, so type it instead." : null));
             else if (!_config.Introduced) Introduce(inWriting: true);
             else Say(Face.Notice, $"No microphone found. Press {TalkKeysText} to type to Windfall");
         };
@@ -422,16 +422,13 @@ public partial class App : Application, ISettingsHost
         _capsule.TypeClicked += () => _ = Task.Run(() => TypeAsync());
         _capsule.TypeHint = $"Type instead ({TypeKeysText})";
         _capsule.Sized += () => _typing?.MakeRoom(_capsule.Taken);
-        _capsule.Dismissed += () => _overlay.Clear();
+        // An answer to a question they had about a step leaves the step where it is.
+        _capsule.Dismissed += closed => { if (closed == Face.Answer) _overlay.TellAgain(); else _overlay.Clear(); };
         _capsule.PageFolded += folded => Change(c => c with { FoldBackgroundPage = folded }, nameof(WindfallConfig.FoldBackgroundPage));
         _capsule.Moved += at => Change(c => c with { CapsuleAt = [Math.Round(at.X, 4), Math.Round(at.Y, 4)] }, nameof(WindfallConfig.CapsuleAt));
-        _overlay.StepChanged += (lead, text) => _capsule.Say(Face.Guide, text, lead: lead);
-        _overlay.Ended += done =>
-        {
-            _visualState = RestingState;
-            if (_capsule.Face == Face.Guide) _capsule.Dismiss();
-            if (done) _capsule.Say(Face.Done, "That was the last step");
-        };
+        _overlay.Read = ReadGuided;
+        _overlay.StepChanged += TellStep;
+        _overlay.Ended += GuideEnded;
 
         SystemEvents.UserPreferenceChanged += OnLooksChanged;
     }
@@ -578,6 +575,8 @@ public partial class App : Application, ISettingsHost
     {
         _visualState = RestingState;
         _voice.KeepAwake();
+        // Nobody listens for the answer of somebody who types, so a question is there until they have found the time to answer it.
+        if (mayReply && _isWritten && _hasAsked) atLeastMs = Math.Max(atLeastMs, 60_000);
         Dispatcher.BeginInvoke(() => _capsule.Answer(title, body, TimeSpan.FromMilliseconds(atLeastMs), mayReply: mayReply && _isWritten));
     }
 
@@ -1122,8 +1121,10 @@ public partial class App : Application, ISettingsHost
 
     /// <param name="more">What the assistant has to know besides, such as how far a routine came.</param>
     /// <param name="arranged">What was asked for before, for now, and what was said of it when it was begun once already.</param>
-    private async Task<HowItEnded> AskAssistantAsync(string said, WorldSnapshot world, string? more = null, RoutineRescue? rescue = null, TimeSpan initialReading = default, (Arranged What, string? Before)? arranged = null)
+    /// <param name="shown">What is said instead when they have done a step they were shown (<see cref="AssistantPrompt.Shown"/>).</param>
+    private async Task<HowItEnded> AskAssistantAsync(string said, WorldSnapshot world, string? more = null, RoutineRescue? rescue = null, TimeSpan initialReading = default, (Arranged What, string? Before)? arranged = null, string? shown = null)
     {
+        _askedNow = said;
         var clock = Stopwatch.StartNew();
         var work = new Work(PlainWords.Short(said, 60), arranged?.What);
         var thought = ThoughtSwitch.For(said, _config.DefaultBrainGear);
@@ -1147,7 +1148,7 @@ public partial class App : Application, ISettingsHost
             var controls = world.ActiveUiTree is { } tree && (tree.Elements.Count > 0 || tree.RanOutOfTime) ? UiTreeFormatter.ToCompactText(tree) : null;
             var picture = world.ActiveWindow is { IsPrivacyExcluded: false } && (Questions.IsAboutLooks(said) || world.ActiveUiTree is not { Elements.Count: >= 6, RanOutOfTime: false }) ? Photograph() : null;
             var request = AssistantPrompt.Request(said, world, _memory.FormatCompactPromptHeader(), controls, picture is not null, [.. _macros.ListAll().Select(m => MacroStore.Phrases(m)[0])],
-                AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now), arranged is { } then ? AssistantPrompt.Then(then.What, DateTime.Now, IsSomeoneHere, then.Before) : null);
+                AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now), arranged is { } then ? AssistantPrompt.Then(then.What, DateTime.Now, IsSomeoneHere, then.Before) : shown);
             return new AssistantRequest(request + (more is null ? "" : $"\n\n{more}"), AssistantPrompt.Rules, thought, picture, EarlierTalk());
         }
 
@@ -1787,6 +1788,8 @@ public partial class App : Application, ISettingsHost
                     var breq = IpcSerializer.FromNode<ActionBatchRequest>(req.Params);
                     if (breq?.Steps is not { Count: > 0 } || breq.Steps.Any(s => s is null))
                         return new IpcResponse(req.Id, false, null, "ActionBatchRequest requires at least one step.");
+                    // It does it for them now, and what was pointed out is not theirs to press any more.
+                    if (!forJob && _overlay.IsGuiding) await Dispatcher.InvokeAsync(() => _overlay.Clear()).Task;
 
                     var cfg = ConfigLoader.LoadEffective(breq.WorkspacePath);
                     if (forJob)
@@ -1820,10 +1823,7 @@ public partial class App : Application, ISettingsHost
                     var greq = IpcSerializer.FromNode<OverlayGuideRequest>(req.Params);
                     if (greq?.Annotations is null)
                         return new IpcResponse(req.Id, false, null, "Invalid OverlayGuideRequest.");
-
-                    if (greq.Annotations.Count > 0) _visualState = AgentVisualState.GuideMode;
-                    await Dispatcher.InvokeAsync(() => _overlay.Guide(greq)).Task;
-                    return new IpcResponse(req.Id, true, new JsonObject { ["shown"] = greq.Annotations.Count, ["autoAdvance"] = greq.AutoAdvanceSteps });
+                    return await GuideAsync(req.Id, greq, isOurs: !forJob && _assistant.IsBusy);
                 }
 
                 case IpcMethods.OverlayClear:

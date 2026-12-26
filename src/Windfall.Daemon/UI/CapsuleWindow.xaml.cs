@@ -198,12 +198,13 @@ public partial class CapsuleWindow : Window
     public event Action? TypeClicked;
     /// <summary>It takes up more or less room than it did.</summary>
     public event Action? Sized;
-    public event Action? Dismissed;
+    /// <summary>They closed it, and what it showed.</summary>
+    public event Action<Face>? Dismissed;
     public event Action<Point>? Moved;
 
     public void Hear(float level) { if (Face is Face.Listening or Face.Hearing) Mark.Level = level; }
 
-    private bool CanBeHelped(Face face) => face is Face.Trouble or Face.Done or Face.Notice && _help is not null;
+    private bool CanBeHelped(Face face) => face is Face.Trouble or Face.Done or Face.Notice or Face.Guide && _help is not null;
 
     /// <param name="lead">Comes before the text and matters less, such as how far one has come.</param>
     /// <param name="help">A button that takes care of the trouble, or takes back what was done.</param>
@@ -616,7 +617,7 @@ public partial class CapsuleWindow : Window
         Trail.ToolTip = face == Face.Working ? "Stop" : "Close";
         AutomationProperties.SetName(Trail, face == Face.Working ? "Stop" : "Close");
 
-        (First.Content, Second.Content) = face switch { Face.Question => (_cancel, (object?)_yes), Face.Answer => ("Copy", _help?.Label), Face.Stopped => (null, "Resume"), Face.Trouble or Face.Done or Face.Notice => (null, _help?.Label), _ => (null, null) };
+        (First.Content, Second.Content) = face switch { Face.Question => (_cancel, (object?)_yes), Face.Answer => ("Copy", _help?.Label), Face.Stopped => (null, "Resume"), Face.Trouble or Face.Done or Face.Notice or Face.Guide => (null, _help?.Label), _ => (null, null) };
         ForAll.Content = face == Face.Question ? _all?.Label : null;
         ForAll.Visibility = ForAll.Content is null ? Visibility.Collapsed : Visibility.Visible;
         First.Visibility = First.Content is null ? Visibility.Collapsed : Visibility.Visible;
@@ -912,8 +913,9 @@ public partial class CapsuleWindow : Window
     private void OnTrail(object sender, RoutedEventArgs e)
     {
         if (Face == Face.Working) { StopClicked?.Invoke(); return; }
+        var closed = Face;
         Dismiss();
-        Dismissed?.Invoke();
+        Dismissed?.Invoke(closed);
     }
 
     private void OnFirst(object sender, RoutedEventArgs e)

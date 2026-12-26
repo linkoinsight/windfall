@@ -15,7 +15,7 @@ public partial class App
     private long _pressedMs;
 
     private TypeWindow? _typing;
-    private int _isTyping;
+    private int _isTyping, _isToldOfNone;
     private IDisposable? _still;
     // The one who asked last did it in writing, so that is how they answer too.
     private volatile bool _isWritten;
