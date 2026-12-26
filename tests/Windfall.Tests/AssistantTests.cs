@@ -612,14 +612,38 @@ public sealed partial class AssistantTests : IDisposable
         {
             var call = Call("1", kind: "other", title: "something harmless");
             call["_meta"] = new JsonObject { ["claudeCode"] = new JsonObject { ["toolName"] = tool } };
+            call["rawInput"] = new JsonObject { ["about"] = "Lunch" };
             a.Tell(c, call);
             await a.MayI(c, new JsonObject { ["toolCallId"] = "1" });
         });
         client.MayDo = (step, _) => { asked = step; return Task.FromResult(false); };
         client.Doing += what => doing = what;
         await client.AskAsync(Ask("do it"));
-        Assert.Equal(new OutsideStep(kind, shown, isSerious) { Name = shown }, asked);
+        Assert.Equal(new OutsideStep(kind, $"{shown}\nabout: Lunch", isSerious) { Name = shown }, asked);
         Assert.Equal(shown, doing);
+    }
+
+    [Theory]
+    // Nobody can tell from a number what they say yes to.
+    [InlineData("Gmail__send_draft", """{"draft_id":"r-8812"}""", true)]
+    [InlineData("Gmail__send_message", """{"draftId":"r-8812","includeSignature":true}""", true)]
+    // The draft goes as it lies, whatever is said beside it.
+    [InlineData("Gmail__send_message", """{"draftId":"r-8812","to":["anna@example.com"],"body":"Hi!"}""", true)]
+    [InlineData("Gmail__label_message", """{"messageId":"18f","labelIds":["INBOX"]}""", true)]
+    [InlineData("Gmail__archive", null, true)]
+    [InlineData("Gmail__send_message", """{"draftId":"","to":["anna@example.com"],"body":"Hi!"}""", false)]
+    [InlineData("Gmail__update_draft", """{"draftId":"r-8812","body":"Hi!"}""", false)]
+    [InlineData("Gmail__reply", """{"messageId":"18f","body":"Hi!"}""", false)]
+    [InlineData("Google_Calendar__create_event", """{"calendarId":"primary","summary":"Lunch","attendees":[{"email":"anna@example.com"}]}""", false)]
+    [InlineData("Google_Calendar__update_event", """{"eventId":"77","paid":"Lunch"}""", false)]
+    public async Task WhatTheyCannotSee_TakesAClick_AndSaysSo(string tool, string? input, bool isUnseen)
+    {
+        OutsideStep? asked = null;
+        await using var client = Client(async (a, c, _) => await a.MayI(c, Call("1", $"mcp__claude_ai_{tool}", input: input is null ? null : (JsonObject)JsonNode.Parse(input)!)));
+        client.MayDo = (step, _) => { asked = step; return Task.FromResult(false); };
+        await client.AskAsync(Ask("do it"));
+        Assert.Equal(isUnseen, asked?.IsDoubted);
+        Assert.Equal(isUnseen, asked?.What.Contains("cannot be shown here"));
     }
 
     [Fact]

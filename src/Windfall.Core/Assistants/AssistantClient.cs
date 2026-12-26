@@ -839,9 +839,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
         /// <summary>
         /// What is done in a service the user has connected in Claude, such as "Google Calendar: list events", what kind of thing that is, and whether a spoken yes is too little for it,
-        /// as it is for what costs money and for what is not understood. Null for everything else.
+        /// as it is for what costs money, for what is not understood and for what they cannot see. Null for everything else.
         /// </summary>
-        public (string What, string Kind, bool IsSerious)? Service
+        public (string What, string Kind, bool IsSerious, bool IsUnseen)? Service
         {
             get
             {
@@ -849,11 +849,31 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 var (service, tool) = (match.Groups["service"].Value.Replace('_', ' '), string.Join(' ', Words().Matches(match.Groups["tool"].Value).Select(w => w.Value.ToLowerInvariant())));
                 // Some say the name of the service once more: "slack_read_channel".
                 var does = tool.StartsWith($"{service} ", StringComparison.OrdinalIgnoreCase) ? tool[(service.Length + 1)..] : tool;
-                return Deletes().IsMatch(does) ? ($"{service}: {does}", "delete", false)
-                    : Reads().IsMatch(does) && !Changes().IsMatch(does) ? ($"{service}: {does}", "search", false)
-                    : ($"{service}: {does}", "other", !Everyday().IsMatch(does) || Weighs().IsMatch(does));
+                return Deletes().IsMatch(does) ? ($"{service}: {does}", "delete", false, IsUnseen(does))
+                    : Reads().IsMatch(does) && !Changes().IsMatch(does) ? ($"{service}: {does}", "search", false, false)
+                    : ($"{service}: {does}", "other", !Everyday().IsMatch(does) || Weighs().IsMatch(does) || IsUnseen(does), IsUnseen(does));
             }
         }
+
+        // It only points to something by its number, so nobody can tell from the question what will happen. A draft goes as it lies, whatever is said beside its number.
+        private bool IsUnseen(string does) => !(Input ?? []).Any(p => !Number().IsMatch(p.Key) && HasWords(p.Value)) ||
+            (does.StartsWith("send", StringComparison.Ordinal) && Input!.Any(p => DraftNumber().IsMatch(p.Key) && HasWords(p.Value)));
+
+        private static bool HasWords(JsonNode? value) => value switch
+        {
+            JsonArray list => list.Any(HasWords),
+            JsonObject parts => parts.Any(p => !Number().IsMatch(p.Key) && HasWords(p.Value)),
+            _ => value.Text() is { } text && text.Any(char.IsLetterOrDigit)
+        };
+
+        private const string NotShown = "(What it is about cannot be shown here.)";
+
+        // draftId, message_ids, id
+        [GeneratedRegex("(?:^[Ii][Dd]|[_-][Ii][Dd]|[a-z0-9]I[Dd])s?$")]
+        private static partial Regex Number();
+
+        [GeneratedRegex("^draft.*id$", RegexOptions.IgnoreCase)]
+        private static partial Regex DraftNumber();
 
         // mcp__claude_ai_Google_Calendar__list_events. The name is Claude Code's own.
         [GeneratedRegex("^mcp__claude_ai_(?<service>.+?)__(?<tool>.+)$")]
@@ -897,7 +917,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             if (Service is { } service)
                 // A line of its own for each thing, as in a letter, with a text of several lines last, or it would have who gets it out of sight. It is set in, so that it
                 // cannot look like one of them.
-                return new OutsideStep(service.Kind, string.Join('\n', [service.What, .. (Input ?? []).Select(p => $"{p.Key}: {Plain(p.Value).Replace("\n", "\n    ")}").OrderBy(line => line.Contains('\n')).ThenBy(line => line.Length)]), service.IsSerious)
+                return new OutsideStep(service.Kind, string.Join('\n', [service.What, .. service.IsUnseen ? new[] { NotShown } : [], .. (Input ?? []).Select(p => $"{p.Key}: {Plain(p.Value).Replace("\n", "\n    ")}").OrderBy(line => line.Contains('\n')).ThenBy(line => line.Length)]), service.IsSerious)
                     { Name = service.What };
             string? Given(params string[] names) => names.Select(n => Input?[n]?.ToString()).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
             var what = Kind switch
