@@ -75,10 +75,12 @@ public static class Look
     };
 
     /// <summary>Never takes the keyboard, is not in the task switcher, and is left out of the pictures the assistant sees.</summary>
-    public static void StayOutOfTheWay(Window window, bool clicksPassThrough = false) => window.SourceInitialized += (_, _) =>
+    /// <param name="takesKeyboard">For the one that is there to be written in.</param>
+    public static void StayOutOfTheWay(Window window, bool clicksPassThrough = false, bool takesKeyboard = false) => window.SourceInitialized += (_, _) =>
     {
         var hwnd = new WindowInteropHelper(window).Handle;
-        var style = NativeMethods.GetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE) | NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_NOACTIVATE;
+        var style = NativeMethods.GetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE) | NativeMethods.WS_EX_TOOLWINDOW;
+        if (!takesKeyboard) style |= NativeMethods.WS_EX_NOACTIVATE;
         if (clicksPassThrough) style |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TRANSPARENT;
         NativeMethods.SetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE, style);
         lock (Hidden) Hidden.Add(hwnd);

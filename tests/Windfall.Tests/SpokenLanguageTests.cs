@@ -276,7 +276,7 @@ public sealed class SpokenLanguageTests
 }
 
 /// <summary>The session itself, with sentences handed to it instead of a microphone.</summary>
-public sealed class VoiceSessionTests : IDisposable
+public sealed partial class VoiceSessionTests : IDisposable
 {
     private sealed class Deaf : ISpeechRecognizer
     {

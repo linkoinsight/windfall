@@ -179,6 +179,12 @@ public partial class CapsuleWindow : Window
     /// <summary>What is being worked on, or null. Work that goes on has its Stop button on the screen, whatever came and went on top of it.</summary>
     public Func<string?>? WorkingOn { get; set; }
 
+    /// <summary>What they press to write instead of speaking, for the button that does the same.</summary>
+    public string TypeHint { set => Type.ToolTip = value; }
+
+    /// <summary>How much of its place it takes up, with a little air. Nothing when only the leaf is there.</summary>
+    public double Taken => IsVisible && !_leaving && Face != Face.Rest ? _becomes.Height + 6 : 0;
+
     /// <summary>Keeps the leaf on the screen when nothing is going on.</summary>
     public bool StaysOnScreen { get; set; }
 
@@ -188,6 +194,10 @@ public partial class CapsuleWindow : Window
     public event Action? StopClicked;
     public event Action? ResumeClicked;
     public event Action? LeafClicked;
+    /// <summary>They would rather write than speak, or answer in writing what is on the screen.</summary>
+    public event Action? TypeClicked;
+    /// <summary>It takes up more or less room than it did.</summary>
+    public event Action? Sized;
     public event Action? Dismissed;
     public event Action<Point>? Moved;
 
@@ -245,10 +255,13 @@ public partial class CapsuleWindow : Window
 
     /// <param name="help">A button for what can be done with it, such as opening what it is about.</param>
     /// <param name="topic">What to know it by afterwards (<see cref="Topic"/>).</param>
-    public void Answer(string? title, string body, TimeSpan atLeast, (string Label, Action Do)? help = null, object? topic = null)
+    /// <param name="mayReply">Whether there is a button for answering it in writing.</param>
+    public void Answer(string? title, string body, TimeSpan atLeast, (string Label, Action Do)? help = null, object? topic = null, bool mayReply = false)
     {
         if (IsStopped?.Invoke() == true) return;
         ForgetRemark();
+        // It stays while they write.
+        if (mayReply) help ??= (InWriting, () => TypeClicked?.Invoke());
         if (_question is not null) { _unread = (title, body, atLeast, help, topic); return; }
         (_help, _topic) = (help, topic);
         Draw(Face.Answer, string.IsNullOrWhiteSpace(title) ? "Windfall" : title.Trim(), body.Trim());
@@ -593,6 +606,8 @@ public partial class CapsuleWindow : Window
             : face is Face.Answer or Face.Guide || CanBeHelped(face) ? "M0,0 L8,8 M8,0 L0,8" : null;
         Trail.Visibility = trail is null ? Visibility.Collapsed : Visibility.Visible;
         if (trail is not null) TrailShape.Data = Geometry.Parse(trail);
+        // Only while nobody has said anything yet, and not when the words beside it say what to do.
+        Type.Visibility = face == Face.Listening && text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         TrailShape.StrokeThickness = face == Face.Working ? 0 : 1.4;
         TrailShape.Opacity = face == Face.Working ? 1 : 0.65;
         // The one that stops something is a button to find in a hurry. The one that closes is only there for those who look for it.
@@ -621,7 +636,7 @@ public partial class CapsuleWindow : Window
         var asks = face == Face.Question;
         var beside = face == Face.Stopped;
         Mark.Margin = face == Face.Rest ? new Thickness(9) : isCard ? new Thickness(16, 15, 10, 0) : new Thickness(13, 9, 9, 9);
-        Words.Margin = isCard ? new Thickness(0, 14, asks ? 16 : 10, 0) : new Thickness(0, 8, Trail.IsVisible || Trail.Visibility == Visibility.Visible ? 10 : 16, 9);
+        Words.Margin = isCard ? new Thickness(0, 14, asks ? 16 : 10, 0) : new Thickness(0, 8, Trail.Visibility == Visibility.Visible || Type.Visibility == Visibility.Visible ? 10 : 16, 9);
         Words.VerticalAlignment = isCard ? VerticalAlignment.Top : VerticalAlignment.Center;
         Trail.Margin = isCard ? new Thickness(0, 10, 12, 0) : new Thickness(0, 5, 5, 5);
         // Below the work it stands close to the first line, and is the last thing there is.
@@ -724,6 +739,7 @@ public partial class CapsuleWindow : Window
     {
         if (!IsVisible || _leaving) return;
         _leaving = true;
+        Sized?.Invoke();
         var fade = Look.To(0, Look.Moves ? 167 : 0);
         fade.Completed += (_, _) => { if (_leaving) { _leaving = false; Hide(); } };
         Whole.BeginAnimation(OpacityProperty, fade);
@@ -736,6 +752,7 @@ public partial class CapsuleWindow : Window
         // Two more for the line around it.
         var (width, height) = (to.Width + 2, Math.Max(38, to.Height + 2));
         _becomes = new Size(width, height);
+        Sized?.Invoke();
         if (Whole.Opacity > 0.05) LookThrough();
         if (!Look.Moves || ms == 0 || Whole.Opacity < 0.05 || double.IsNaN(Surface.Width))
         {
@@ -909,9 +926,14 @@ public partial class CapsuleWindow : Window
     private void OnSecond(object sender, RoutedEventArgs e)
     {
         if (Face == Face.Question) Reply(true);
+        else if (Face == Face.Answer && _help is { Label: InWriting } reply) { StayFor(TimeSpan.FromMinutes(5)); reply.Do(); }
         else if ((CanBeHelped(Face) || Face == Face.Answer) && _help is { } help) { Dismiss(); help.Do(); }
         else ResumeClicked?.Invoke();
     }
+
+    private const string InWriting = "Reply";
+
+    private void OnType(object sender, RoutedEventArgs e) => TypeClicked?.Invoke();
 
     private void OnForAll(object sender, RoutedEventArgs e) => ReplyForAll();
 }
