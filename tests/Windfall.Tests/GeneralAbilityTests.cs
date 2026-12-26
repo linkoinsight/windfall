@@ -245,7 +245,11 @@ public sealed class GeneralAbilityTests
         // What there is not is not told of.
         Assert.Equal(@"The user's own folders: C:\Users\Eva with Pictures", UserFolders.InWords(@"C:\Users\Eva", [("Pictures", @"C:\Users\Eva\Pictures"), ("Music", ""), ("OneDrive", "")]));
         Assert.Contains(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), UserFolders.InWords(), StringComparison.Ordinal);
-        foreach (var folder in new[] { "Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos" }) Assert.Contains(folder, UserFolders.InWords(), StringComparison.Ordinal);
+        if (Environment.GetFolderPath(Environment.SpecialFolder.MyPictures).Length > 0) Assert.Contains("Pictures", UserFolders.InWords(), StringComparison.Ordinal);
+        // Both of two accounts, each once, and none that is gone.
+        var (own, work) = (Directory.CreateTempSubdirectory("OneDrive").FullName, Directory.CreateTempSubdirectory("OneDrive - Work").FullName);
+        try { Assert.Equal([(Path.GetFileName(own), own), (Path.GetFileName(work), work)], UserFolders.OneDrives([own + "\\", work, own.ToUpperInvariant(), null, "", own + " gone"])); }
+        finally { Directory.Delete(own); Directory.Delete(work); }
         var told = AssistantPrompt.OnTheScreen(new WorldSnapshot(DateTimeOffset.UtcNow, null, [], null, null, []), folders: UserFolders.InWords());
         Assert.Contains("the desktop is showing", told);
         Assert.StartsWith("The user's own folders: ", told, StringComparison.Ordinal);

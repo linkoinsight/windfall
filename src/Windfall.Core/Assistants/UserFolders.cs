@@ -20,9 +20,12 @@ public static class UserFolders
             ("Pictures", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)),
             ("Music", Environment.GetFolderPath(Environment.SpecialFolder.MyMusic)),
             ("Videos", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos)),
-            // Set when somebody is signed in to it.
-            ("OneDrive", Environment.GetEnvironmentVariable("OneDrive") ?? "")]);
+            .. OneDrives([.. new[] { "OneDriveConsumer", "OneDriveCommercial", "OneDrive" }.Select(Environment.GetEnvironmentVariable)])]);
     }
+
+    /// <summary>One for a private account, one for work, or both. Windows goes on naming a folder after they have signed out and it is gone.</summary>
+    internal static IEnumerable<(string Name, string Path)> OneDrives(IEnumerable<string?> named) =>
+        named.OfType<string>().Select(p => p.TrimEnd('\\')).Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists).Select(p => (Path.GetFileName(p), p));
 
     internal static string InWords(string home, IReadOnlyList<(string Name, string Path)> folders)
     {
