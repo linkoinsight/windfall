@@ -67,7 +67,7 @@ PackageIdentifier: $packageId
 PackageVersion: $Version
 Platform:
 - Windows.Desktop
-MinimumOSVersion: 10.0.19041.0
+MinimumOSVersion: 10.0.22000.0
 InstallerType: exe
 Scope: user
 InstallModes:
@@ -102,11 +102,12 @@ PackageUrl: https://github.com/linkoinsight/windfall
 License: MIT
 LicenseUrl: https://github.com/linkoinsight/windfall/blob/main/LICENSE
 Copyright: Copyright (c) 2026 Windfall Contributors
-ShortDescription: Use your Windows computer by talking to it, with offline speech recognition and your own AI assistant.
+ShortDescription: An assistant for Windows 11 that does what you ask on your PC, and runs on the AI you already have.
 Description: |-
-  Windfall lets you control Windows by voice in 25 European languages using offline speech recognition,
-  fast local commands, background web browsing, and your own AI assistant via ACP or MCP.
-  Password fields and private windows are protected, and risky actions always ask before running.
+  Say or type what you want, and Windfall opens, clicks, types and builds on your PC. Speech is recognised
+  on the computer itself, in 25 European languages. It works through the AI you already have: Claude Code,
+  Codex, Antigravity, GitHub Copilot, Cursor or another, signed in by you. Everyday commands work without one.
+  Password fields and private windows are left alone, and it asks before it sends, pays or deletes something.
 Moniker: windfall
 Tags:
 - voice
