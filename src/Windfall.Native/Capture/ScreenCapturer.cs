@@ -343,7 +343,7 @@ public sealed record ScreenFrame(ScreenRect Bounds, int[] Pixels)
             {
                 if (((Pixels[at] ^ other.Pixels[at]) & 0xFFFFFF) == 0) continue;
                 var column = at - (row * Bounds.Width);
-                if (within?.Contains(Bounds.X + column, Bounds.Y + row) == false || except?.Contains(Bounds.X + column, Bounds.Y + row) == true) continue;
+                if (within?.Contains(Bounds.X + column, y) == false || except?.Contains(Bounds.X + column, y) == true) continue;
                 var i = lines.FindIndex(l => column >= l.Left - 1 && column <= l.Right + 1);
                 if (i < 0) lines.Add((column, column, row, row, 1));
                 else lines[i] = (Math.Min(lines[i].Left, column), Math.Max(lines[i].Right, column), lines[i].First, row, lines[i].Count + 1);
@@ -352,8 +352,8 @@ public sealed record ScreenFrame(ScreenRect Bounds, int[] Pixels)
             }
         }
         var here = y - Bounds.Y;
-        // What goes on above and below is the edge of something, or a scroll bar.
-        return lines.TrueForAll(l => l.First > top || l.Last < bottom) && lines.Exists(l => l.Last - l.First + 1 >= atLeast && l.Count >= l.Last - l.First + 1 && l.First <= here + 4 && l.Last >= here - 4);
+        // What goes on above or below is the edge of something, or a scroll bar.
+        return lines.TrueForAll(l => l.First > top && l.Last < bottom) && lines.Exists(l => l.Last - l.First + 1 >= atLeast && l.Count >= l.Last - l.First + 1 && l.First <= here + 4 && l.Last >= here - 4);
     }
 
     /// <summary>

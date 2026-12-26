@@ -52,8 +52,8 @@ internal sealed class ClickWatch
         // Pressing a button takes the highlight away from the control that had it, and that is not a result either.
         var focused = LiveElementReader.Focused(250)?.Node;
         _ignore = [Around(pressed.Bounds), .. focused is null ? [] : Highlight(focused)];
-        // The cursor that stands in another field blinks on, whatever is pressed.
-        if (focused is { ControlType: "Edit" or "Document" or "ComboBox" or "Spinner", Bounds: { IsEmpty: false } field } && !field.Contains(at.X, at.Y)) _writtenIn = Around(field);
+        // The cursor that stands somewhere else blinks on, whatever is pressed.
+        if (focused is { Bounds: { IsEmpty: false } field } && !field.Contains(at.X, at.Y)) _writtenIn = field;
 
         // Where a video or an animation is already playing, a difference afterwards proves nothing.
         if (frame is null) return;
@@ -123,7 +123,7 @@ internal sealed class ClickWatch
 
     private bool CursorIsHere() =>
         LiveElementReader.Focused(250)?.Node is { ControlType: "Edit" or "Document" or "ComboBox" or "Spinner" } field && !RiskPolicyEngine.IsWebPage(field) &&
-        (field.Bounds.Contains(_pressed.Bounds.CenterX, _pressed.Bounds.CenterY) || _pressed.Bounds.Contains(field.Bounds.CenterX, field.Bounds.CenterY));
+        (field.Bounds.Contains(_at.X, _at.Y) || (_pressed.Bounds.Contains(field.Bounds.CenterX, field.Bounds.CenterY) && field.Bounds != _writtenIn));
 
     private bool AnotherWindowCameUp()
     {
