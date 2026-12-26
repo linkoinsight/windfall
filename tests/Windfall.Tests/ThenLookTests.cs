@@ -106,6 +106,30 @@ public sealed class ThenLookTests : IDisposable
     }
 
     [Fact]
+    public async Task StepsThatStop_ComeBackWithThePictureThatWasAskedFor()
+    {
+        Look();
+        var picture = new ScreenshotResult(false, Convert.ToBase64String([0xFF, 0xD8, 0xFF, 0xD9]), "image/jpeg", 480, 360, new ScreenRect(100, 100, 480, 360), 1, 1, "0123456789abcdef", 0, 0, null);
+        _executor.ScreenshotRunner = (_, _) => picture;
+        var missing = new ActionStep(ActionKind.ClickSemantic, TargetName: "Finns inte här");
+
+        var seen = await Do("screenshot", missing);
+        Assert.Equal((false, "element_not_found"), (seen.Succeeded, seen.Outcomes[0].Status));
+        Assert.Same(picture, seen.Screenshot);
+        Assert.Null(seen.Appeared);
+
+        // Without one it is told what is there, as before. So it is when no picture can be taken.
+        foreach (var asked in new[] { "controls", null })
+        {
+            var told = await Do(asked, missing);
+            Assert.Null(told.Screenshot);
+            Assert.StartsWith("Window: ", told.Appeared, StringComparison.Ordinal);
+        }
+        _executor.ScreenshotRunner = (_, _) => throw new InvalidOperationException();
+        Assert.StartsWith("Window: ", (await Do("screenshot", missing)).Appeared, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ThenLookScreenshot_ReturnsJpegAndMcpEmitsTextAndImageBlocks()
     {
         var quietId = Find(Look(), "Stilla knapp").Id;

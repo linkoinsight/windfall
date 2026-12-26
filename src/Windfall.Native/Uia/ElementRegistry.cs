@@ -144,7 +144,8 @@ public sealed class ElementRegistry
                 OutOfSightCount: outOfSightCount,
                 IsMenuOpen: isMenuOpen);
             _latestSnapshot = snap;
-            if (outOfSight is not null) _outOfSight = (window.Handle, outOfSight);
+            // Of a window that has become private nothing is kept.
+            if (outOfSight is not null || (window.IsPrivacyExcluded && _outOfSight.Window == window.Handle)) _outOfSight = (window.Handle, outOfSight ?? []);
             return snap;
         }
     }

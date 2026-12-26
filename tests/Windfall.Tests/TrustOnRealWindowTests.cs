@@ -271,6 +271,23 @@ public sealed class TrustOnRealWindowTests : IDisposable
     }
 
     [Fact]
+    public async Task AYes_IsNotAskedForTwice_WhenTheProgramWasOnlyBusyForAMoment()
+    {
+        var send = Find(Look(), "Skicka").Id;
+        _executor.ConfirmationHandler = (_, _, _, _) =>
+        {
+            _window.Run(w => w.Send.Content = "Vänta");
+            _ = Task.Delay(500).ContinueWith(_ => _window.Run(w => w.Send.Content = "Skicka"), TaskScheduler.Default);
+            return Task.FromResult(true);
+        };
+
+        var result = await Do(new ActionStep(ActionKind.InvokeOrClickId, ElementId: send));
+
+        Assert.True(result.Succeeded, result.Summary);
+        Assert.Equal(["Skicka"], _window.PressedSoFar());
+    }
+
+    [Fact]
     public async Task NothingElseRuns_WhileAQuestionIsOpen()
     {
         var tree = Look();

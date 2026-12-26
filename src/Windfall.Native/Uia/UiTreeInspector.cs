@@ -225,12 +225,14 @@ public sealed class UiTreeInspector
         var keys = new Dictionary<int, string>(elements.Count);
         foreach (var (id, control) in live ?? new Dictionary<int, AutomationElement>())
             if (reading.Keys.TryGetValue(control, out var key)) keys[id] = key;
+        // One that ran out of time before it came to that says nothing about it.
+        var looked = reading.LooksFurther && (reading.OutOfSight.Count > 0 || !reading.RanOut) ? reading.OutOfSight : null;
         lock (_keeping)
         {
             // One that nobody waited for can have been finished before a later one began, and still come here after it.
             if (!reading.IsLookedFor && reading.Order < _lastKept) return Nothing(reading);
             _lastKept = Math.Max(_lastKept, reading.Order);
-            return _registry.RegisterSnapshot(reading.Window, elements, live, reading.Visited, reading.IsFull || reading.GoesDeeper || reading.RanOut, keys, reading.RanOut, reading.LooksFurther ? reading.OutOfSight : null, reading.OutOfSightCount, reading.IsMenuOpen);
+            return _registry.RegisterSnapshot(reading.Window, elements, live, reading.Visited, reading.IsFull || reading.GoesDeeper || reading.RanOut, keys, reading.RanOut, looked, reading.OutOfSightCount, reading.IsMenuOpen);
         }
     }
 
@@ -843,13 +845,13 @@ public sealed class UiTreeInspector
     {
         // A program's own list can have a hundred thousand rows. A web page has what it was sent, and one at a time a few hundred of them take longer than all at once.
         var isList = kind == ControlType.List || kind == ControlType.DataGrid || kind == ControlType.Table || kind == ControlType.Tree;
-        var canBeLong = isList && reading.Page is null;
+        var isLong = isList && reading.Page is { } page && element.Cached.BoundingRectangle.Height > page.Height * 6;
+        var canBeLong = isList && (reading.Page is null || (isLong && isOutOfSight));
         AutomationElementCollection? all = null;
-        if (reading.IsSteady ? !canBeLong && !reading.IsTimeUp : reading.Page is not null && reading.QuickInARow >= SurelyQuick)
+        if (!canBeLong && (reading.IsSteady ? !reading.IsTimeUp : reading.Page is not null && reading.QuickInARow >= SurelyQuick))
         {
             // Of thousands of rows only those in view are asked for.
-            var isLong = isList && reading.Page is { } page && element.Cached.BoundingRectangle.Height > page.Height * 6;
-            all = !isLong ? AllIn(element, reading) : isOutOfSight ? null : InViewIn(element);
+            all = isLong ? InViewIn(element) : AllIn(element, reading);
             if (all is not null)
             {
                 foreach (AutomationElement one in all) yield return one;
@@ -935,8 +937,6 @@ public sealed class UiTreeInspector
     /// <summary>Notes what is called what in a part of the window that has to be scrolled to.</summary>
     private static void LookOutOfSight(AutomationElement element, int depth, int maxDepth, Reading reading, int most, long until)
     {
-        // Once there are enough, the next part is not asked about either.
-        if (reading.OutOfSight.Count >= most) return;
         var told = element.Cached;
         var kind = NormalizeControlType(told.ControlType);
         if (reading.RanOut || told.IsPassword || !told.IsOffscreen || IsSecret(element, kind)) return;
@@ -955,13 +955,15 @@ public sealed class UiTreeInspector
             }
             return;
         }
+        // Once there are enough, no more parts are asked what is in them.
+        if (reading.OutOfSight.Count >= most) return;
         // Not into a page or a window of its own: that is another tab, or something that is hidden and not scrolled away.
         if (kind is not ("Group" or "Pane" or "Custom" or "List" or "Table" or "DataGrid" or "Tree" or "ListItem" or "DataItem") || told.NativeWindowHandle != 0 || depth > maxDepth || Environment.TickCount64 >= until) return;
         try
         {
             foreach (var child in WhatIsIn(element, told.ControlType, reading, isOutOfSight: true))
             {
-                if (reading.RanOut || Environment.TickCount64 >= until) return;
+                if (reading.RanOut || reading.OutOfSight.Count >= most || Environment.TickCount64 >= until) return;
                 LookOutOfSight(child, depth + 1, maxDepth, reading, most, until);
             }
         }

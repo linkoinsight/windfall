@@ -257,8 +257,8 @@ public sealed partial class InputExecutor
                 if (effectiveMode != SafetyMode.DryRun && await BringBackAsync(step, expectedWindow, config, ct) is { } lost)
                 {
                     outcomes.Add(Refusal(i, step, "wrong_window", lost));
-                    var stoppedLook = !isRoutine ? await CaptureEarlyStopLookAsync(lastWindowHandle, beforeUi, config, ct) : null;
-                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, lost, outcomes, stoppedLook);
+                    var stoppedLook = !isRoutine ? await LookWhereItStoppedAsync(thenLook, lastWindowHandle, beforeUi, config, ct) : default;
+                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, lost, outcomes, stoppedLook.Appeared, stoppedLook.Screenshot);
                 }
 
                 // In a routine, a place on the screen says nothing about what is there today.
@@ -314,9 +314,9 @@ public sealed partial class InputExecutor
                     outcomes.Add(Refusal(i, step, target.Status, target.Refusal, target.Element?.Bounds));
                     _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "action_refused", effectiveMode.ToString(), target.Window?.Title ?? "", target.Window?.ProcessName ?? "", PlainWords.Step(step, target.Element, target.Window), false, target.Refusal));
                     var stoppedLook = !isRoutine && effectiveMode != SafetyMode.DryRun && ShouldLookAfterRefusal(target.Status)
-                        ? await CaptureEarlyStopLookAsync(target.Window?.Handle ?? lastWindowHandle, beforeUi, config, ct)
-                        : null;
-                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, target.Refusal, outcomes, stoppedLook);
+                        ? await LookWhereItStoppedAsync(thenLook, target.Window?.Handle ?? lastWindowHandle, beforeUi, config, ct)
+                        : default;
+                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, target.Refusal, outcomes, stoppedLook.Appeared, stoppedLook.Screenshot);
                 }
 
                 var targetEl = target.Element;
@@ -387,9 +387,9 @@ public sealed partial class InputExecutor
                     {
                         outcomes.Add(Refusal(i, step, again.Status, again.Refusal, targetEl?.Bounds));
                         var stoppedLook = !isRoutine && ShouldLookAfterRefusal(again.Status)
-                            ? await CaptureEarlyStopLookAsync(again.Window?.Handle ?? lastWindowHandle, beforeUi, config, ct)
-                            : null;
-                        return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, again.Refusal, outcomes, stoppedLook);
+                            ? await LookWhereItStoppedAsync(thenLook, again.Window?.Handle ?? lastWindowHandle, beforeUi, config, ct)
+                            : default;
+                        return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, again.Refusal, outcomes, stoppedLook.Appeared, stoppedLook.Screenshot);
                     }
                     yes = _given.Said(step, targetEl, window, decision, target.Context, request.ForWork, forAll);
                     target = again;
@@ -448,9 +448,9 @@ public sealed partial class InputExecutor
                     var stoppedLook = !isRoutine && effectiveMode != SafetyMode.DryRun &&
                                       !_guard.IsHumanInterrupted && !_guard.IsEmergencyStopped &&
                                       ShouldLookAfterFailure(stepOutcome)
-                        ? await CaptureEarlyStopLookAsync(lastWindowHandle, beforeUi, config, ct)
-                        : null;
-                    return Finish(false, _guard.IsHumanInterrupted, _guard.IsEmergencyStopped, false, false, batchClock.ElapsedMilliseconds, stepOutcome.Detail ?? "Step failed.", outcomes, stoppedLook);
+                        ? await LookWhereItStoppedAsync(thenLook, lastWindowHandle, beforeUi, config, ct)
+                        : default;
+                    return Finish(false, _guard.IsHumanInterrupted, _guard.IsEmergencyStopped, false, false, batchClock.ElapsedMilliseconds, stepOutcome.Detail ?? "Step failed.", outcomes, stoppedLook.Appeared, stoppedLook.Screenshot);
                 }
 
                 // What follows was planned for the screen this click was meant to bring up.
@@ -458,9 +458,9 @@ public sealed partial class InputExecutor
                 {
                     var stopped = $"{stepOutcome.Detail} The steps after it were not done.";
                     var stoppedLook = !isRoutine && effectiveMode != SafetyMode.DryRun
-                        ? await CaptureEarlyStopLookAsync(lastWindowHandle, beforeUi, config, ct)
-                        : null;
-                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, stopped, outcomes, stoppedLook);
+                        ? await LookWhereItStoppedAsync(thenLook, lastWindowHandle, beforeUi, config, ct)
+                        : default;
+                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, stopped, outcomes, stoppedLook.Appeared, stoppedLook.Screenshot);
                 }
 
                 executedStepsForRecorder.Add(Recordable(step, target));
@@ -976,21 +976,32 @@ public sealed partial class InputExecutor
             }
         }
 
-        var now = ResolveTarget(step, config, exactly);
-        if (now.Refusal is not null)
-            return now;
-        // What is opened is the same whatever window is in front, and that can be one that was just closing.
-        if (step.Kind is ActionKind.OpenUrl or ActionKind.LaunchApp) return now;
+        // While the question was there the program can have been too busy to say what it said before. A yes is not asked for twice because of that.
+        for (var asking = Stopwatch.StartNew(); ; await Task.Delay(150, ct))
+        {
+            var now = ResolveTarget(step, config, exactly);
+            // What is opened is the same whatever window is in front, and that can be one that was just closing.
+            if (now.Refusal is null && (step.Kind is ActionKind.OpenUrl or ActionKind.LaunchApp || IsWhatWasAskedAbout(step, now, before))) return now;
+            if (asking.ElapsedMilliseconds >= AskAgainForMs || now.Status == "hard_blocked" || CheckInterrupted())
+                return now.Refusal is not null ? now : Target.Refuse("changed_while_waiting", "Nothing done: the window changed while the question was open. Ask again.", before.Element, before.Window);
+        }
+    }
 
-        var same = now.Window?.Handle == before.Window?.Handle && SameTitle(now.Window?.Title, before.Window?.Title) &&
-                   now.Element?.Name == before.Element?.Name && now.Element?.ControlType == before.Element?.ControlType &&
-                   now.Context.Focused?.Name == before.Context.Focused?.Name && now.Context.Focused?.ControlType == before.Context.Focused?.ControlType &&
-                   now.Context.AlsoThere?.Node.Name == before.Context.AlsoThere?.Node.Name && now.Context.AlsoThere?.Node.ControlType == before.Context.AlsoThere?.Node.ControlType &&
-                   SameTitle(now.Context.AlsoThere?.NearbyText, before.Context.AlsoThere?.NearbyText) &&
-                   now.Context.DropTarget?.Name == before.Context.DropTarget?.Name && SameTitle(now.Context.NearbyText, before.Context.NearbyText) &&
-                   now.Context.SelectedCount == before.Context.SelectedCount &&
-                   (before.Context.SelectedNames ?? []).SequenceEqual(now.Context.SelectedNames ?? [], StringComparer.Ordinal);
-        return same ? now : Target.Refuse("changed_while_waiting", "Nothing done: the window changed while the question was open. Ask again.", before.Element, before.Window);
+    private const int AskAgainForMs = 1500;
+
+    private static bool IsWhatWasAskedAbout(ActionStep step, Target now, Target before)
+    {
+        // It did not say what lies there when the user was asked, so the question gave the name it has in the picture. Now it says that it is called just that.
+        var hasOnlyNowSaid = before.Element is null && now.Element is { } told && step.TargetName is { Length: > 0 } called && LocalIntentRouter.NamesAgree(called, told);
+        return now.Window?.Handle == before.Window?.Handle && SameTitle(now.Window?.Title, before.Window?.Title) &&
+            (hasOnlyNowSaid || (now.Element?.Name == before.Element?.Name && now.Element?.ControlType == before.Element?.ControlType)) &&
+            now.Context.Focused?.Name == before.Context.Focused?.Name && now.Context.Focused?.ControlType == before.Context.Focused?.ControlType &&
+            now.Context.AlsoThere?.Node.Name == before.Context.AlsoThere?.Node.Name && now.Context.AlsoThere?.Node.ControlType == before.Context.AlsoThere?.Node.ControlType &&
+            SameTitle(now.Context.AlsoThere?.NearbyText, before.Context.AlsoThere?.NearbyText) &&
+            now.Context.DropTarget?.Name == before.Context.DropTarget?.Name &&
+            ((hasOnlyNowSaid && before.Context.NearbyUnknown) || SameTitle(now.Context.NearbyText, before.Context.NearbyText)) &&
+            now.Context.SelectedCount == before.Context.SelectedCount &&
+            (before.Context.SelectedNames ?? []).SequenceEqual(now.Context.SelectedNames ?? [], StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -1367,17 +1378,25 @@ public sealed partial class InputExecutor
         return fgUsable ? fg.ToInt64() : 0;
     }
 
-    private async Task<string?> CaptureEarlyStopLookAsync(long fallbackWindowHandle, BeforeUi? before, WindfallConfig config, CancellationToken ct)
+    private async Task<(string? Appeared, ScreenshotResult? Screenshot)> LookWhereItStoppedAsync(ThenLookMode asked, long fallbackWindowHandle, BeforeUi? before, WindfallConfig config, CancellationToken ct)
     {
+        // Whoever asked for a picture of how it went needs it most when it went wrong. Without one, the next round is spent on asking for it.
+        if (asked == ThenLookMode.Screenshot)
+        {
+            // What stopped it, such as a message, can still be on its way to the screen.
+            await ScreenWait.UntilSettledAsync(SettleMs, hasChanged: true, CheckInterrupted, ct);
+            if (await CaptureThenLookAsync(asked, fallbackWindowHandle, before, null, hadWaitAfterOpen: true, config, ct) is { Screenshot: not null } picture) return picture;
+        }
+
         if (CheckInterrupted() || ct.IsCancellationRequested)
-            return null;
+            return (null, null);
 
         var hwnd = ResolveLookWindow(fallbackWindowHandle, before, config);
         if (hwnd == 0)
-            return null;
+            return (null, null);
 
         var snap = await _inspector.InspectWithPageAsync(hwnd, config, maxDepth: 25, maxElements: 100, includeNonInteractiveText: false, ct);
-        return snap.TargetWindow.IsPrivacyExcluded ? null : UiTreeFormatter.FormatWindowControls(snap, maxElements: 60);
+        return (snap.TargetWindow.IsPrivacyExcluded ? null : UiTreeFormatter.FormatWindowControls(snap, maxElements: 60), null);
     }
 
     private async Task<string?> CaptureAfterOpenUrlAsync(BeforeUi before, bool hadWaitAfterOpen, WindfallConfig config, CancellationToken ct)
