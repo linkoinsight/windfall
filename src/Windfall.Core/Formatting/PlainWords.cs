@@ -73,6 +73,8 @@ public static partial class PlainWords
             _ => (pack.Ask.Other, "other", pack.Yes.Let)
         };
         var why = QuestionWords.Format(pack.OutsideWhy[kindKey], assistant);
+        // Not beside what it is about, where it could be taken for a part of that.
+        if (step.Said is { } said) why = $"{why}\n{assistant}: “{AsWritten(Short(said, 300))}”";
         return new Question(text, why, yes, step.Kind is "execute" or "delete" || step.IsDoubted, AsWritten(step.What), Cancel: pack.Cancel, CancelIn: pack.CancelIn);
     }
 

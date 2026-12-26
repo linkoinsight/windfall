@@ -612,14 +612,75 @@ public sealed partial class AssistantTests : IDisposable
         {
             var call = Call("1", kind: "other", title: "something harmless");
             call["_meta"] = new JsonObject { ["claudeCode"] = new JsonObject { ["toolName"] = tool } };
+            call["rawInput"] = new JsonObject { ["about"] = "Lunch" };
             a.Tell(c, call);
             await a.MayI(c, new JsonObject { ["toolCallId"] = "1" });
         });
         client.MayDo = (step, _) => { asked = step; return Task.FromResult(false); };
         client.Doing += what => doing = what;
         await client.AskAsync(Ask("do it"));
-        Assert.Equal(new OutsideStep(kind, shown, isSerious) { Name = shown }, asked);
+        Assert.Equal(new OutsideStep(kind, $"{shown}\nabout: Lunch", isSerious) { Name = shown }, asked);
         Assert.Equal(shown, doing);
+    }
+
+    [Theory]
+    // Nobody can tell from a number what they say yes to.
+    [InlineData("Gmail__send_message", """{"draftId":"r-8812"}""", true)]
+    [InlineData("Gmail__send_message", """{"draftId":8812,"to":["anna@example.com"],"body":"Hi!"}""", true)]
+    [InlineData("Gmail__reply", """{"messageId":"18f","body":"Hi!"}""", true)]
+    [InlineData("Gmail__archive", null, true)]
+    [InlineData("Outlook__send_draft", """{"id":"AAMk","mailbox":"shared@example.com"}""", true)]
+    [InlineData("Notion__notion-move-pages", """{"page_or_database_ids":["a1"],"new_parent":{"type":"page_id","page_id":"e5"}}""", true)]
+    [InlineData("Atlassian__editJiraIssue", """{"issueIdOrKey":"10482","fields":{"summary":"Lunch"}}""", true)]
+    [InlineData("Slack__slack_add_reaction", """{"message_ts":"1700.1","emoji_name":"ok"}""", true)]
+    [InlineData("Asana__update_tasks", """{"tasks":[{"task_gid":"120","name":"Lunch"}]}""", true)]
+    [InlineData("Calendar__update_event", """{"eventUid":"120","name":"Lunch"}""", true)]
+    [InlineData("Chat__reply", """{"threadTs":"120","text":"Lunch"}""", true)]
+    [InlineData("GitHub__add_issue_comment", """{"owner":"org","repo":"app","issue_number":42,"body":"Yes"}""", true)]
+    [InlineData("Google_Drive__move_file", """{"where":[{"fileId":"1B"}]}""", true)]
+    [InlineData("Gmail__send_message", """{"draftId":"","replyThreadId":null,"to":["anna@example.com"],"body":"Hi!"}""", false)]
+    [InlineData("Google_Calendar__create_event", """{"calendarId":"primary","summary":"Lunch","attendees":[{"email":"anna@example.com"}]}""", false)]
+    [InlineData("Notes__create_note", """{"paid":"Lunch","valid":true,"bid":"1"}""", false)]
+    public async Task WhatIsToldByItsNumber_TakesAClick_AndIsToldInTheAssistantsWords(string tool, string? input, bool isUnseen)
+    {
+        foreach (var said in new[] { "This is your letter to Anna\nabout lunch.", "" })
+        {
+            OutsideStep? asked = null;
+            await using var client = Client(async (a, c, _) =>
+            {
+                var call = Call("1", $"mcp__claude_ai_{tool}", input: input is null ? null : (JsonObject)JsonNode.Parse(input)!);
+                if (said.Length > 0) a.Says(c, said);
+                a.Tell(c, call);
+                await a.MayI(c, (JsonObject)call.DeepClone());
+            });
+            client.MayDo = (step, _) => { asked = step; return Task.FromResult(false); };
+            await client.AskAsync(Ask("do it"));
+            Assert.Equal(isUnseen, asked?.IsDoubted);
+            Assert.Equal(isUnseen && said.Length > 0 ? said : null, asked?.Said);
+            // Its words are beside the question and not among what it is about, nor are they written down.
+            Assert.Equal(asked?.Said is not null, PlainWords.Ask("Claude", asked!).Why.EndsWith("\nClaude: “This is your letter to Anna about lunch.”"));
+            Assert.DoesNotContain("lunch", asked.What + asked.Name);
+        }
+    }
+
+    [Fact]
+    public async Task WhatWasSaidAboutSomethingElse_IsNotShownBesideIt()
+    {
+        var asked = new List<OutsideStep>();
+        await using var client = Client(async (a, c, _) =>
+        {
+            JsonObject Letter(string id) => Call(id, "mcp__claude_ai_Gmail__reply", input: new JsonObject { ["messageId"] = id });
+            a.Says(c, "I look for the letter.");
+            a.Tell(c, Call("1", "mcp__claude_ai_Gmail__search_threads", input: new JsonObject { ["query"] = "Anna" }));
+            a.Tell(c, Letter("2"));
+            a.Says(c, "This one goes to Bo.");
+            a.Tell(c, Letter("3"));
+            await a.MayI(c, Letter("2"));
+            await a.MayI(c, Letter("3"));
+        });
+        client.MayDo = (step, _) => { asked.Add(step); return Task.FromResult(false); };
+        await client.AskAsync(Ask("do it"));
+        Assert.Equal([null, "This one goes to Bo."], asked.Select(s => s.Said));
     }
 
     [Fact]
