@@ -587,6 +587,9 @@ public sealed partial class AssistantTests : IDisposable
     [InlineData("mcp__claude_ai_Google_Drive__get_shareable_link", "Google Drive: get shareable link", "other", true)]
     [InlineData("mcp__claude_ai_Postgres__query", "Postgres: query", "other", true)]
     [InlineData("mcp__claude_ai_Zapier__trigger_search", "Zapier: trigger search", "other", true)]
+    [InlineData("mcp__claude_ai_Square__make_api_request", "Square: make api request", "other", true)]
+    [InlineData("mcp__claude_ai_Box__create_shared_link", "Box: create shared link", "other", true)]
+    [InlineData("mcp__claude_ai_Microsoft_365__create_sharepoint_page", "Microsoft 365: create sharepoint page", "other")]
     public async Task InAConnectedService_ReadingIsLookingSomethingUp_AndTheRestIsAskedAbout(string tool, string shown, string kind, bool isSerious = false)
     {
         var (asked, doing) = ((OutsideStep?)null, "");

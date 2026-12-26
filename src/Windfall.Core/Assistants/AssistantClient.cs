@@ -872,8 +872,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         [GeneratedRegex(@"^(?:send|reply|respond|forward|create|make|draft|add|insert|update|edit|write|save|copy|move|rename|label|mark|archive|post|comment|react|suggest|download|schedule|untrash|unmark|unlabel)\b")]
         private static partial Regex Everyday();
 
-        // It costs money, or lets somebody in.
-        [GeneratedRegex(@"\b(?:pay|paid|purchas|buy|order|charg|refund|invoic|transfer|subscri|checkout|price|coupon|money|fund|bill|permission|access|collaborat|member|key|token|secret|password|webhook)\w*")]
+        // It costs money, lets somebody in, or can be anything at all.
+        [GeneratedRegex(@"\b(?:pay|paid|purchas|buy|order|charg|refund|invoic|transfer|subscri|checkout|price|coupon|money|fund|bill|permission|access|collaborat|member|key|token|secret|password|webhook|shar(?!epoint)|invit|api|request)\w*")]
         private static partial Regex Weighs();
 
         [GeneratedRegex(@"\b(?:and|or|then|create|make|add|insert|update|edit|change|set|save|write|send|reply|respond|forward|post|publish|invite|delete|remove|trash|clear|move|archive|mark|apply|run|execute|trigger|start|stop|cancel|upload|import|export|copy|replace|reset|grant|revoke|assign|pay|charge|refund)\b|\bshar(?:e|ing)")]
