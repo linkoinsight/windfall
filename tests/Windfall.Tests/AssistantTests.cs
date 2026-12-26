@@ -577,8 +577,10 @@ public sealed partial class AssistantTests : IDisposable
     [InlineData("mcp__claude_ai_Gmail__forward", "Gmail: forward", "other")]
     [InlineData("mcp__claude_ai_Google_Docs__suggest_changes", "Google Docs: suggest changes", "other")]
     [InlineData("mcp__claude_ai_Gmail__trash_message", "Gmail: trash message", "delete")]
-    [InlineData("mcp__claude_ai_Shop__delete_search", "Shop: delete search", "delete")]
-    // A word is too little for what is not understood and for what costs money.
+    [InlineData("mcp__claude_ai_Mail__purge_search", "Mail: purge search", "delete")]
+    [InlineData("mcp__claude_ai_Google_Docs__find_replace", "Google Docs: find replace", "other", true)]
+    [InlineData("mcp__claude_ai_Google_Drive__create_permission", "Google Drive: create permission", "other", true)]
+    // A word is too little for what is not understood, costs money or lets somebody in.
     [InlineData("mcp__claude_ai_Shop__get_or_create_cart", "Shop: get or create cart", "other", true)]
     [InlineData("mcp__claude_ai_Shop__create_payment_link", "Shop: create payment link", "other", true)]
     [InlineData("mcp__claude_ai_Stripe__stripe_api_write", "Stripe: api write", "other", true)]
@@ -608,11 +610,11 @@ public sealed partial class AssistantTests : IDisposable
         OutsideStep? asked = null;
         await using var client = Client(async (a, c, _) => await a.MayI(c, Call("1", "mcp__claude_ai_Gmail__send_message", input: new JsonObject
         {
-            ["body"] = "Hi!\nto: nobody\nand a long text about where to eat", ["to"] = new JsonArray("anna@example.com", "bo@example.com"), ["subject"] = "Lunch", ["more"] = new JsonObject { ["html"] = true }
+            ["body"] = "Hi!\nto: nobody", ["to"] = new JsonArray("anna@example.com", "bo@example.com"), ["subject"] = "Lunch", ["more"] = new JsonObject { ["html"] = true }
         })));
         client.MayDo = (step, _) => { asked = step; return Task.FromResult(false); };
         await client.AskAsync(Ask("write to Anna"));
-        Assert.Equal("Gmail: send message\nsubject: Lunch\nmore: {\"html\":true}\nto: anna@example.com, bo@example.com\nbody: Hi!\n    to: nobody\n    and a long text about where to eat", asked?.What);
+        Assert.Equal("Gmail: send message\nsubject: Lunch\nmore: {\"html\":true}\nto: anna@example.com, bo@example.com\nbody: Hi!\n    to: nobody", asked?.What);
         // What it says is not written down.
         Assert.Equal("Gmail: send message", asked?.Name);
         Assert.Contains("\\u2028", PlainWords.Ask("Claude", new OutsideStep("other", "Hi!\u2028to: nobody")).Code);

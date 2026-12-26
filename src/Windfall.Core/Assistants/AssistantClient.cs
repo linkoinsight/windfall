@@ -849,9 +849,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 var (service, tool) = (match.Groups["service"].Value.Replace('_', ' '), string.Join(' ', Words().Matches(match.Groups["tool"].Value).Select(w => w.Value.ToLowerInvariant())));
                 // Some say the name of the service once more: "slack_read_channel".
                 var does = tool.StartsWith($"{service} ", StringComparison.OrdinalIgnoreCase) ? tool[(service.Length + 1)..] : tool;
-                return Reads().IsMatch(does) && !Changes().IsMatch(does) ? ($"{service}: {does}", "search", false)
-                    : Deletes().IsMatch(does) ? ($"{service}: {does}", "delete", false)
-                    : ($"{service}: {does}", "other", !Everyday().IsMatch(does) || Costs().IsMatch(does));
+                return Deletes().IsMatch(does) ? ($"{service}: {does}", "delete", false)
+                    : Reads().IsMatch(does) && !Changes().IsMatch(does) ? ($"{service}: {does}", "search", false)
+                    : ($"{service}: {does}", "other", !Everyday().IsMatch(does) || Weighs().IsMatch(does));
             }
         }
 
@@ -872,10 +872,11 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         [GeneratedRegex(@"^(?:send|reply|respond|forward|create|make|draft|add|insert|update|edit|write|save|copy|move|rename|label|mark|archive|post|comment|react|suggest|download|schedule|untrash|unmark|unlabel)\b")]
         private static partial Regex Everyday();
 
-        [GeneratedRegex(@"\b(?:pay|paid|purchas|buy|order|charg|refund|invoic|transfer|subscri|checkout|price|coupon|payout)\w*")]
-        private static partial Regex Costs();
+        // It costs money, or lets somebody in.
+        [GeneratedRegex(@"\b(?:pay|paid|purchas|buy|order|charg|refund|invoic|transfer|subscri|checkout|price|coupon|money|fund|bill|permission|access|collaborat|member|key|token|secret|password|webhook)\w*")]
+        private static partial Regex Weighs();
 
-        [GeneratedRegex(@"\b(?:and|or|then|create|make|add|insert|update|edit|change|set|save|write|send|reply|respond|forward|post|publish|invite|delete|remove|trash|clear|move|archive|mark|apply|run|execute|trigger|start|stop|cancel|upload|export|copy|assign|pay|charge|refund)\b|\bshar(?:e|ing)")]
+        [GeneratedRegex(@"\b(?:and|or|then|create|make|add|insert|update|edit|change|set|save|write|send|reply|respond|forward|post|publish|invite|delete|remove|trash|clear|move|archive|mark|apply|run|execute|trigger|start|stop|cancel|upload|import|export|copy|replace|reset|grant|revoke|assign|pay|charge|refund)\b|\bshar(?:e|ing)")]
         private static partial Regex Changes();
 
         public Step With(JsonObject call) => this with
@@ -894,9 +895,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         public OutsideStep Outside()
         {
             if (Service is { } service)
-                // A line of its own for each thing, as in a letter, with what is short first, or a long text would have who gets it out of sight. What goes on over several lines
-                // is set in, so that it cannot look like one of them.
-                return new OutsideStep(service.Kind, string.Join('\n', [service.What, .. (Input ?? []).Select(p => $"{p.Key}: {Plain(p.Value).Replace("\n", "\n    ")}").OrderBy(line => line.Length)]), service.IsSerious)
+                // A line of its own for each thing, as in a letter, with a text of several lines last, or it would have who gets it out of sight. It is set in, so that it
+                // cannot look like one of them.
+                return new OutsideStep(service.Kind, string.Join('\n', [service.What, .. (Input ?? []).Select(p => $"{p.Key}: {Plain(p.Value).Replace("\n", "\n    ")}").OrderBy(line => line.Contains('\n')).ThenBy(line => line.Length)]), service.IsSerious)
                     { Name = service.What };
             string? Given(params string[] names) => names.Select(n => Input?[n]?.ToString()).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
             var what = Kind switch
