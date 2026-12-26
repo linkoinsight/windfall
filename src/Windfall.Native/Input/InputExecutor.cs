@@ -2123,7 +2123,7 @@ public sealed partial class InputExecutor
         {
             true => new ActionStepOutcome(index, kind, true, false, false, okStatus, detail ?? (watch.PutCursor ? $"Clicked {name}; the cursor was put there." : $"Clicked {name}; {WindowChanged}."), pressed.Bounds),
             false => new ActionStepOutcome(index, kind, true, false, false, "no_visible_change",
-                $"Clicked {name}, but nothing changed on the screen. Look before clicking again.", pressed.Bounds, false),
+                $"Clicked {name}, but nothing changed on the screen.{SeenInstead(pressed, pressed.Bounds.CenterX, pressed.Bounds.CenterY)} Look before clicking again.", pressed.Bounds, false),
             null => new ActionStepOutcome(index, kind, true, false, false, okStatus, detail ?? $"Clicked {name}; the window was not in view or only came forward, so the result was not seen.", pressed.Bounds)
         };
     }
@@ -2218,6 +2218,12 @@ public sealed partial class InputExecutor
         el.Id > 0 && _registry.GetHandle(el.Id) is { } handle && LiveElementReader.InTheWayOf(handle, x, y) is { } other
             ? $"Nothing clicked: '{Label(other.Node)}' lies on top of '{Label(el)}'."
             : null;
+
+    /// <summary>Why a click or a text did not arrive, when that is to be seen: something without a button of its own there, such as a dialog, lies over the control.</summary>
+    private string SeenInstead(UiElementNode el, int x, int y) =>
+        el.Id > 0 && _registry.GetHandle(el.Id) is { } handle && LiveElementReader.SeenInsteadOf(handle, x, y) is { } other && other != el.Name
+            ? $" What lies there is '{(other.Length > 80 ? other[..80].TrimEnd() + "…" : other)}'."
+            : string.Empty;
 
     /// <summary>Where to scroll when the step does not say: where the pointer is, if that is in the window and below its toolbars, otherwise the middle of the window.</summary>
     private static (int? X, int? Y) ScrollPlace(WindowInfo? window)
@@ -2572,7 +2578,7 @@ public sealed partial class InputExecutor
             return inTheWay;
         if (!SendMouseClick(rightButton: false, doubleClick: false))
             return "Nothing typed: Windows did not accept the click.";
-        return await WaitForAsync(HasKeyboard, 400, ct) ? null : $"Nothing typed: the cursor did not land in '{Label(el)}'.";
+        return await WaitForAsync(HasKeyboard, 400, ct) ? null : $"Nothing typed: the cursor did not land in '{Label(el)}'.{SeenInstead(el, x, y)}";
     }
 
     private static bool AcceptsText(LiveElement el)

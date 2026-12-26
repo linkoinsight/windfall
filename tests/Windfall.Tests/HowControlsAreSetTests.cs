@@ -477,6 +477,67 @@ public sealed class HowControlsAreSetTests
         finally { File.Delete(audit); }
     }
 
+    /// <summary>
+    /// With its own stand-ins back, newer Windows answers "the desktop" to every question about a place. Then nobody knows what a click would press.
+    /// </summary>
+    [Fact]
+    public void WhatLiesAtAPlace_IsTheControlThatIsSeenThere_InOldProgramsAndNew()
+    {
+        void IsThere(System.Windows.Automation.AutomationElement control, string name)
+        {
+            var at = control.Current.BoundingRectangle;
+            var (x, y) = ((int)(at.X + Math.Min(at.Width / 2, 20)), (int)(at.Y + Math.Min(at.Height / 2, 10)));
+            var seen = LiveElementReader.FromPoint(x, y);
+            Assert.Equal(name, seen?.Node.Name);
+            Assert.True(LiveElementReader.IsAt(control, x, y), $"'{seen?.Node.Name}' is not taken for the one that was asked about.");
+            Assert.Null(LiveElementReader.InTheWayOf(control, x, y));
+            Assert.Null(LiveElementReader.SeenInsteadOf(control, x, y));
+        }
+
+        using (var tree = new OldTree("Visa dolda filer", ("Button", 0x50000000)))
+        {
+            var registry = new ElementRegistry();
+            var line = new UiTreeInspector(registry).InspectWindow(tree.Handle, new WindfallConfig()).Elements.Single(e => e.ControlType == "TreeItem");
+            IsThere(registry.GetHandle(line.Id)!, "Visa dolda filer");
+            IsThere(System.Windows.Automation.AutomationElement.FromHandle(tree.Field), "");
+        }
+
+        using var window = new TestWindow(() => new Button { Content = "Skicka" });
+        var all = System.Windows.Automation.AutomationElement.FromHandle(new nint(window.Handle)).FindAll(System.Windows.Automation.TreeScope.Descendants,
+            new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.ControlTypeProperty, System.Windows.Automation.ControlType.Button)).Cast<System.Windows.Automation.AutomationElement>().ToList();
+        Assert.True(all.Count >= 2, "The buttons in the title row are told as well.");
+        foreach (var button in all) IsThere(button, button.Current.Name);
+    }
+
+    [Fact]
+    public void WhatIsLaidOverAField_IsNamedByWhatItIsAPartOf()
+    {
+        static FrameworkElement Named(FrameworkElement one, string name) { System.Windows.Automation.AutomationProperties.SetName(one, name); return one; }
+        using var window = new TestWindow(() => new Grid
+        {
+            Children =
+            {
+                Named(new TextBox { Height = 60, VerticalAlignment = VerticalAlignment.Top }, "Namn"),
+                Named(new TextBox { Height = 60, VerticalAlignment = VerticalAlignment.Bottom }, "Sök"),
+                Named(new UserControl { Height = 200, VerticalAlignment = VerticalAlignment.Bottom, Content = new TextBlock { Text = "Vi använder kakor", FontSize = 40, TextWrapping = TextWrapping.Wrap, Background = System.Windows.Media.Brushes.White } }, "Innan du fortsätter")
+            }
+        });
+        var root = System.Windows.Automation.AutomationElement.FromHandle(new nint(window.Handle));
+        (System.Windows.Automation.AutomationElement Field, int X, int Y) Find(string name)
+        {
+            var field = root.FindFirst(System.Windows.Automation.TreeScope.Descendants, new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.NameProperty, name));
+            var at = field.Current.BoundingRectangle;
+            return (field, (int)(at.X + (at.Width / 2)), (int)(at.Y + (at.Height / 2)));
+        }
+
+        var (covered, x, y) = Find("Sök");
+        Assert.Equal("Innan du fortsätter", LiveElementReader.SeenInsteadOf(covered, x, y));
+        var (free, freeX, freeY) = Find("Namn");
+        Assert.Null(LiveElementReader.SeenInsteadOf(free, freeX, freeY));
+        // What a control lies in is not over it.
+        Assert.Null(LiveElementReader.SeenInsteadOf(free, freeX, freeY + 100));
+    }
+
     private static string Row(string told, string name) => told.Split('\n').Single(r => r.Contains($"\"{name}\"", StringComparison.Ordinal)).TrimEnd();
 
     private static StackPanel Stack(params UIElement[] what)

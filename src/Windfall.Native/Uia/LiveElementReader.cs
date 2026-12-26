@@ -71,7 +71,8 @@ public static class LiveElementReader
     // Which window it is comes first: an answer that comes too late must not have Windfall's own window stand aside for nobody.
     private static LiveElement? FromPoint(nint top, int x, int y) => Bounded(() =>
     {
-        var el = AutomationElement.FromPoint(new System.Windows.Point(x, y));
+        var el = StandIns.At(x, y);
+        if (el is not null && StandIns.IsDesktop(el)) el = null;
         // Parts of Windows itself do not always answer. Then there is only a frame without a name, or the answer is about the window behind. What would be pressed is still
         // what lies in front.
         if (el is not null && top != nint.Zero && IsBehind(TopWindowOf(el), top, KindAround(el))) el = null;
@@ -389,8 +390,36 @@ public static class LiveElementReader
         if (FromPoint(x, y) is not { } hit || !Pressable.Contains(hit.Node.ControlType)) return null;
         // Without an identity on both sides there is nothing to compare.
         if (RuntimeKey(wanted) is null || RuntimeKey(hit.Handle) is null) return null;
-        return IsSameOrInside(hit.Handle, wanted) || IsSameOrInside(wanted, hit.Handle) ? null : hit;
+        if (IsSameOrInside(hit.Handle, wanted) || IsSameOrInside(wanted, hit.Handle)) return null;
+        // One that is called the same and fills the very same place is the same control, told by somebody else.
+        return Bounded(() => ReadNode(wanted)) is { Bounds.IsEmpty: false } asked && asked.Bounds == hit.Node.Bounds && asked.Name == hit.Node.Name && asked.ControlType == hit.Node.ControlType ? null : hit;
     }
+
+    /// <summary>
+    /// What is seen at this place instead of the control, such as the question a site laid over its page: the outermost part with a name that the control is not in itself.
+    /// Null when it is the control that is seen there, or when what lies over it has no name.
+    /// </summary>
+    public static string? SeenInsteadOf(AutomationElement wanted, int x, int y) => Bounded(() =>
+    {
+        if (FromPoint(x, y) is not { } hit || RuntimeKey(wanted) is not { } own) return null;
+        var around = new HashSet<string>(StringComparer.Ordinal) { own };
+        AutomationElement? current = wanted;
+        for (var i = 0; i < 60 && (current = TreeWalker.RawViewWalker.GetParent(current)) is not null; i++)
+            if (RuntimeKey(current) is { } key) around.Add(key);
+
+        string? name = null;
+        current = hit.Handle;
+        for (var i = 0; i < 60 && current is not null; i++)
+        {
+            // Without an identity there is nothing to compare, and a way up that never meets the control's own says nothing about which of them lies over the other.
+            if (RuntimeKey(current) is not { } key) return null;
+            if (key == own) return null;
+            if (around.Contains(key)) return name;
+            if (current.Current.Name?.Trim() is { Length: > 0 } called) name = called;
+            current = TreeWalker.RawViewWalker.GetParent(current);
+        }
+        return null;
+    });
 
     /// <summary>True when it is this control, or something in it, that is to be seen at that place.</summary>
     public static bool IsAt(AutomationElement wanted, int x, int y) => FromPoint(x, y) is { } hit && IsSameOrInside(hit.Handle, wanted);
