@@ -118,12 +118,16 @@ public sealed class SpeechModel
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Still in use, and gone the next time. */ }
     }
 
+    // Measured in December 2026 on 2.3 seconds of speech, time until the words are there and processor time. The small one: 142 and 136 ms with one thread, 83 and 1395 ms with
+    // six. The larger one: 492 and 476 ms with one, 312 and 791 ms with two, 193 and 2018 ms with six.
+    private int Threads => this == Many ? 2 : 1;
+
     /// <summary>Makes it ready to hear with.</summary>
     /// <param name="wakePhrase">The words that wake Windfall, asked for each time.</param>
     /// <param name="isName">Whether that is what the user calls something they have saved.</param>
     public ISpeechRecognizer Open(Func<WakePhrase> wakePhrase, Func<string, bool>? isName = null) => _beside is null
-        ? new ParakeetRecognizer(Folder)
-        : new TwoLanguagesRecognizer(new ParakeetRecognizer(_beside.Folder), () => new WhisperRecognizer(Folder, "kb-whisper-small", "sv"), wakePhrase, isName);
+        ? new ParakeetRecognizer(Folder, Threads)
+        : new TwoLanguagesRecognizer(new ParakeetRecognizer(_beside.Folder, _beside.Threads), () => new WhisperRecognizer(Folder, "kb-whisper-small", "sv"), wakePhrase, isName);
 
     /// <param name="progress">How much has been fetched, from 0 to 1.</param>
     public async Task FetchAsync(IProgress<double>? progress, CancellationToken ct)

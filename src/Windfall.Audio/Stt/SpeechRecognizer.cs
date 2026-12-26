@@ -35,7 +35,8 @@ public sealed partial class ParakeetRecognizer : ISpeechRecognizer
     private readonly object _gate = new();
     private bool _disposed;
 
-    public ParakeetRecognizer(string folder)
+    /// <param name="threads">How many threads it works with. It hears everything that is said in the room, all day, and more threads mostly wait for each other at full speed.</param>
+    public ParakeetRecognizer(string folder, int threads)
     {
         var config = new OfflineRecognizerConfig();
         config.ModelConfig.Transducer.Encoder = Path.Combine(folder, "encoder.int8.onnx");
@@ -43,7 +44,7 @@ public sealed partial class ParakeetRecognizer : ISpeechRecognizer
         config.ModelConfig.Transducer.Joiner = Path.Combine(folder, "joiner.int8.onnx");
         config.ModelConfig.Tokens = Path.Combine(folder, "tokens.txt");
         config.ModelConfig.ModelType = "nemo_transducer";
-        config.ModelConfig.NumThreads = Math.Clamp(Environment.ProcessorCount / 2, 2, 6);
+        config.ModelConfig.NumThreads = threads;
         _recognizer = new OfflineRecognizer(config);
         // The first time takes longer than all later ones; better now than when somebody is waiting.
         Recognize(new float[16000]);
