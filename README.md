@@ -27,7 +27,7 @@ Windows 11, open source, MIT. Not made, endorsed or sponsored by OpenAI, Anthrop
 
 1. Download **[Windfall-Setup.exe](https://github.com/linkoinsight/windfall/releases/latest/download/Windfall-Setup.exe)** and open it. It does not ask for an administrator, and everyday things work at once.
 2. The file is not signed yet, so Windows may say that it protected your PC. Choose **More info**, then **Run anyway**.
-3. Say *"Hey Windfall"*. The first time, it fetches the speech model: about 140 MB for English, 510 MB for English and Swedish, or 670 MB for English and 24 other European languages. It goes by the languages, keyboard and country you have in Windows, and you can change it in the settings.
+3. Say *"Hey Windfall"*. Before it can hear you, it fetches the speech model once: about 140 MB for English, 510 MB for English and Swedish, or 670 MB for English and 24 other European languages. It goes by the languages, keyboard and country you have in Windows, and you can change it in the settings.
 4. For everything that takes thought, connect the AI you already have: click the leaf by the clock, and under *AI assistant* choose *Connect Claude Code…*, *Connect ChatGPT (Codex)…*, *Connect Google (Antigravity)…* or *Connect GitHub Copilot…*. Windows fetches the program from the company that makes it, and its own sign-in opens. That is done once. One that is on the computer already is found by itself.
 
    Claude Code takes a paid Claude plan; the others have a free one too. Windfall never sees your password or your sign-in. A model on your own computer works as well: see [Assistants](#assistants).
@@ -100,7 +100,7 @@ Antigravity and Claude Code have been tried with real requests. The others follo
 { "assistantCommand": "my-assistant --acp" }
 ```
 
-What goes to the assistant: what you said, the date and time, the name of the window in front and its controls, the names of the other windows, the text you have selected, the text in the field you are writing in what you have asked Windfall to remember and the names of your saved routines, and the steps that are left when one of those gets stuck. When the question is about how something looks, or the window has few controls to read, a picture of it too. When it works in the background, the words of the pages it opens there, and a picture of one when the assistant asks for it. Passwords are left out, and so is everything in password managers, BankID, online banks and private browsing, the name of the window included.
+What goes to the assistant: what you said, the date and time, the name of the window in front and its controls, the names of the other windows, the text you have selected, the text in the field you are writing in, where your own folders are, what you have asked Windfall to remember, what the two of you said earlier the same day, how a big job is going, what you have arranged for later when its time comes, the names of your saved routines, and the steps that are left when one of those gets stuck. When the question is about how something looks, or the window has few controls to read, a picture of it too. When it works in the background, the words of the pages it opens there, and a picture of one when the assistant asks for it. Passwords are left out, and so is everything in password managers, BankID, online banks and private browsing, the name of the window included.
 
 ### Use Windfall from other apps
 
