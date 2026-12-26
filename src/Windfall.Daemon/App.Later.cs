@@ -122,7 +122,7 @@ public partial class App
 
     /// <summary>What was arranged or taken away, all of it, with a way back. A page that was read may have had a part in what the assistant did.</summary>
     /// <param name="answer">What the assistant said, when it has just answered.</param>
-    private bool ShowArranged(string? answer)
+    private bool ShowArranged(string? answer, Action? alsoBack = null)
     {
         var all = new List<(Arranged What, bool IsGone)>();
         while (_justArranged.TryDequeue(out var one)) all.Add(one);
@@ -138,6 +138,7 @@ public partial class App
                 else if (_later.Remove(what.Id) is null) continue;
                 LogLater(isGone ? "arranged" : "arranged_removed", what, "undone");
             }
+            alsoBack?.Invoke();
             Say(Face.Done, "Undone");
         })));
         return true;

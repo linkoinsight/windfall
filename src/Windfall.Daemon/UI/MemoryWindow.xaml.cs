@@ -35,25 +35,32 @@ public partial class MemoryWindow : Window
     private void Add(MemoryFact fact)
     {
         if (Lines.Children.Count > 0) Lines.Children.Add(new System.Windows.Shapes.Rectangle { Style = (Style)FindResource("Between") });
-        var isGone = _gone.Contains(fact);
-        var button = new Button { Style = (Style)FindResource("Side"), Content = isGone ? "Undo" : "Forget" };
-        AutomationProperties.SetName(button, $"{button.Content} {fact.InWords}");
+        var button = new Button { Style = (Style)FindResource("Side") };
         var text = new StackPanel
         {
             Style = (Style)FindResource("Text"),
-            Opacity = isGone ? 0.45 : 1,
             Children = { new TextBlock { Text = fact.InWords, TextWrapping = TextWrapping.Wrap }, new TextBlock { Style = (Style)FindResource("Why"), Text = $"{fact.UpdatedAtUtc.ToLocalTime():d MMMM yyyy}" } }
         };
         Lines.Children.Add(new DockPanel { Style = (Style)FindResource("Row"), Children = { button, text } });
+        Set(_gone.Contains(fact));
         button.Click += (_, _) =>
         {
-            if (isGone) _store.Restore(fact);
-            else
+            var goes = !_gone.Remove(fact);
+            if (goes)
             {
                 _gone.Add(fact);
                 _store.ForgetFact(fact.Key);
             }
-            Refresh();
+            else _store.Restore(fact);
+            // The button stays where it is, and so does who came to it with the keyboard.
+            Set(goes);
         };
+
+        void Set(bool isGone)
+        {
+            button.Content = isGone ? "Undo" : "Forget";
+            AutomationProperties.SetName(button, $"{button.Content} {fact.InWords}");
+            text.Opacity = isGone ? 0.45 : 1;
+        }
     }
 }

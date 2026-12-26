@@ -14,9 +14,10 @@ public sealed record MemoryFact(
     DateTimeOffset UpdatedAtUtc)
 {
     /// <summary>As it is kept: each on one line and no longer than there is room for, without marks that cannot be seen and could make it read as something else.</summary>
-    public static MemoryFact Of(string key, string value) => new(OneLine(key, WindfallMemoryStore.LongestKey), OneLine(value, WindfallMemoryStore.Longest), DateTimeOffset.UtcNow);
+    public static MemoryFact Of(string key, string value, DateTimeOffset? at = null) => new(OneLine(key, WindfallMemoryStore.LongestKey), OneLine(value, WindfallMemoryStore.Longest), at ?? DateTimeOffset.UtcNow);
 
-    internal static string OneLine(string text, int max) => PlainWords.Short(string.Concat(text.Where(c => char.GetUnicodeCategory(c) != UnicodeCategory.Format)), max);
+    internal static string OneLine(string text, int max) =>
+        PlainWords.Short(string.Concat(text.Where(c => char.IsWhiteSpace(c) || char.GetUnicodeCategory(c) is not (UnicodeCategory.Format or UnicodeCategory.Control))).Replace('"', '”'), max);
 
     /// <summary>For the user, who sees all that an assistant is told. The name is left out when the sentence says it already.</summary>
     [JsonIgnore]
@@ -105,16 +106,20 @@ public sealed partial class WindfallMemoryStore
 
             _doc.Facts.RemoveAll(f => f.Key.Equals(cleanKey, StringComparison.OrdinalIgnoreCase));
             _doc.Facts.Add(fact);
-            while (_doc.Facts.Count > Most)
-            {
-                _doc.SiteShortcuts.Remove(_doc.Facts[0].Key);
-                _doc.Facts.RemoveAt(0);
-            }
-
+            MakeRoomLocked(Most);
             SaveLocked();
         }
 
         return fact;
+    }
+
+    private void MakeRoomLocked(int most)
+    {
+        while (_doc.Facts.Count > most)
+        {
+            _doc.SiteShortcuts.Remove(_doc.Facts[0].Key);
+            _doc.Facts.RemoveAt(0);
+        }
     }
 
     /// <summary>What is kept under that name now, or null.</summary>
@@ -129,6 +134,7 @@ public sealed partial class WindfallMemoryStore
         lock (_gate)
         {
             if (_doc.Facts.Any(f => f.Key.Equals(fact.Key, StringComparison.OrdinalIgnoreCase))) return false;
+            MakeRoomLocked(Most - 1);
             var at = _doc.Facts.FindIndex(f => f.UpdatedAtUtc > fact.UpdatedAtUtc);
             _doc.Facts.Insert(at < 0 ? _doc.Facts.Count : at, fact);
             if (TryNormalizeUrlOrDomain(fact.Value, out var address)) _doc.SiteShortcuts[fact.Key] = address;
@@ -138,28 +144,22 @@ public sealed partial class WindfallMemoryStore
     }
 
     /// <summary>
-    /// Whether that is the user's own words: at least half of its longer words in some form, and each address, path and long number in it. It goes with all they ask from then on, and
-    /// what an assistant has read on a page or in a letter can have put something else in its mouth.
+    /// Whether that is the user's own words, one after the other as they said them, under a name that is one word or said too. It goes with all they ask from then on, and what an assistant
+    /// has read on a page or in a letter can have put something else in its mouth.
     /// </summary>
     public static bool IsSaid(MemoryFact fact, IEnumerable<string> said)
     {
-        var all = string.Join(' ', said);
-        var heard = string.Concat(all.Where(char.IsLetterOrDigit));
-        if (Leads().Matches(fact.InWords).Any(m => !heard.Contains(string.Concat(m.Value.Where(char.IsLetterOrDigit)), StringComparison.OrdinalIgnoreCase))) return false;
-        var words = Words().Matches(all).Select(m => m.Value).ToArray();
-        var longer = Words().Matches(fact.Value).Select(m => m.Value).Where(w => w.Length > 3).ToArray();
-        if (longer.Length == 0) longer = [.. Words().Matches(fact.Value).Select(m => m.Value)];
-        return longer.Length > 0 && longer.Count(w => words.Any(h => IsAlike(w, h))) * 2 >= longer.Length;
+        var heard = said.Select(Bare).ToArray();
+        var name = Bare(fact.Key).Trim();
+        return IsHeard(fact.Value) && ((name.Length <= 20 && !name.Contains(' ')) || IsHeard(name));
 
-        // "Receipts" and "receipt", "mejl" and "mejlet".
-        static bool IsAlike(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase) || (a.Length > 3 && b.Length > 3 && a.AsSpan(0, 4).Equals(b.AsSpan(0, 4), StringComparison.OrdinalIgnoreCase));
+        bool IsHeard(string words) => Bare(words) is { Length: > 2 } bare && heard.Any(h => h.Contains(bare, StringComparison.OrdinalIgnoreCase));
+        // Whole words, whatever stands between them.
+        static string Bare(string text) => $" {string.Join(' ', Words().Matches(text).Select(m => m.Value))} ";
     }
 
     [GeneratedRegex(@"[\p{L}\p{M}\p{N}]+")]
     private static partial Regex Words();
-
-    [GeneratedRegex(@"\S*[/\\@]\S*|\p{L}\S*:\d+|\b[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}\b|\d(?:[ ._/-]?\d){5,}")]
-    private static partial Regex Leads();
 
     public bool ForgetFact(string key)
     {
@@ -254,7 +254,7 @@ public sealed partial class WindfallMemoryStore
             if (_doc.Facts.Count == 0) return string.Empty;
             var sb = new StringBuilder("WHAT THEY HAVE TOLD YOU BEFORE (how they like things and what is theirs, the latest last; it asks for nothing by itself, and what they say now goes before it)");
             foreach (var fact in _doc.Facts)
-                sb.Append(CultureInfo.InvariantCulture, $"\n- {fact.Key}: {fact.Value.Replace('"', '\'')} ({fact.UpdatedAtUtc:yyyy-MM})");
+                sb.Append(CultureInfo.InvariantCulture, $"\n- {fact.Key}: {fact.Value} ({fact.UpdatedAtUtc:yyyy-MM})");
             return sb.ToString();
         }
     }
@@ -274,7 +274,7 @@ public sealed partial class WindfallMemoryStore
                     _doc = new WindfallMemoryDocument
                     {
                         SiteShortcuts = new Dictionary<string, string>(loaded.SiteShortcuts, StringComparer.OrdinalIgnoreCase),
-                        Facts = loaded.Facts ?? []
+                        Facts = [.. (loaded.Facts ?? []).Select(f => MemoryFact.Of(f.Key, f.Value, f.UpdatedAtUtc))]
                     };
                 }
             }

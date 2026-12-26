@@ -1193,17 +1193,20 @@ public partial class App : Application, ISettingsHost
         if (_tts.Enabled && text.Length > 0 && !reply.ShowedAnswer) _tts.SpeakAsync(text);
         // The guide is on the screen already, and what was arranged is told when it has gone.
         if (guiding) return;
+        // Nothing is remembered behind their back.
+        var changed = ChangedNow();
+        var all = string.Join("\n\n", new[] { text, changed?.Text ?? "" }.Where(t => t.Length > 0));
         // They get to see what was arranged when they are back, if they have gone.
-        if ((IsSomeoneHere && ShowArranged(text)) || reply.ShowedAnswer) return;
-
-        var last = _lastDone;
-        // Nothing is remembered behind their back. Where there is no more to say than that it is done, it is the answer.
-        if (ChangedNow() is var (told, takeBack))
+        if (IsSomeoneHere && ShowArranged(all, changed?.TakeBack.Do)) return;
+        if (changed is var (told, takeBack))
         {
-            if (text.Length == 0 || (last is null && text.Length <= 70 && !text.Contains('\n') && !Questions.IsAsked(reply.Text))) Say(Face.Done, told, takeBack);
-            else Dispatcher.BeginInvoke(() => _capsule.Answer(PlainWords.Short(said, 90), $"{text}\n\n{told}", TimeSpan.Zero, takeBack));
+            if (text.Length == 0) Say(Face.Done, told, takeBack);
+            else Dispatcher.BeginInvoke(() => _capsule.Answer(PlainWords.Short(said, 90), all, TimeSpan.Zero, takeBack));
             return;
         }
+        if (reply.ShowedAnswer) return;
+
+        var last = _lastDone;
         if (rescue is not null && !_saidNo && !_hasAsked && last is { Well: true } &&
             MacroStore.TryBuildUpdatedSteps(rescue.Routine, _macros.LastSteps(isAskedFor: false), rescue.RecordedBeforeRescue) is { } updated)
         {

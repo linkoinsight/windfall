@@ -19,22 +19,25 @@ public partial class App
     private async Task<IpcResponse> RememberAsync(IpcRequest req, CancellationToken ct)
     {
         IpcResponse No(string why) => new(req.Id, false, null, why);
-        if (req.Params?["key"]?.GetValue<string>() is not { } key || req.Params["value"]?.GetValue<string>() is not { } value || string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(value))
-            return No("Both key and value are required.");
+        var (key, value) = (req.Params?["key"]?.GetValue<string>() ?? "", req.Params?["value"]?.GetValue<string>() ?? "");
         if (key.Length > WindfallMemoryStore.LongestKey || value.Length > WindfallMemoryStore.Longest)
             return No($"Say it in one short sentence, {WindfallMemoryStore.Longest} letters at most, and what it is about in a word or two.");
+        var fact = MemoryFact.Of(key, value);
+        if (fact.Key.Length == 0 || fact.Value.Length == 0) return No("Both key and value are required.");
         if (MayNotChangeMemory(req) is { } why) return No(why);
 
-        var fact = MemoryFact.Of(key, value);
         var talks = req.Role == nameof(AssistantRole.Talk);
         var isSaid = talks && WindfallMemoryStore.IsSaid(fact, SaidNow());
-        if (!isSaid && !await AskAloneAsync(PlainWords.AskRemember(fact.InWords, _spokenLanguage), talks ? AgentVisualState.Thinking : RestingState, ct))
+        // What is asked about goes when the request does.
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, talks ? _assistant.Stopping : CancellationToken.None, _halt.Token);
+        if (!isSaid && !await AskAloneAsync(PlainWords.AskRemember(fact.InWords, _spokenLanguage), talks ? AgentVisualState.Thinking : RestingState, either.Token))
             return No("The user did not say yes to remembering that. Go on without it.");
         var before = _memory.Find(key);
         var kept = _memory.RememberFact(key, value);
         // They have just seen the others, and said yes.
         if (isSaid) Changed(kept, before);
-        else if (!talks) Say(Face.Done, "I’ll remember this");
+        else if (talks) _lastDone = ("I’ll remember this", true);
+        else Say(Face.Done, "I’ll remember this");
         MemoryChanged();
         return new IpcResponse(req.Id, true, IpcSerializer.ToNode(kept));
     }
@@ -51,8 +54,10 @@ public partial class App
     }
 
     private string? MayNotChangeMemory(IpcRequest req) =>
-        req.Role == nameof(AssistantRole.Work) || (req.Role == nameof(AssistantRole.Talk) && !_assistant.IsBusy) || (req.Role is null && req.Method == IpcMethods.MemoryForget)
+        // Another program may ask to have something remembered, when nothing else goes on.
+        (req.Role is null ? req.Method == IpcMethods.MemoryForget : req.Role != nameof(AssistantRole.Talk) || !_assistant.IsBusy)
             ? "Only the assistant that talks with the user can do that. The user can do it in Windfall's settings."
+        : req.Role is null && _assistant.IsBusy ? "Windfall is busy with something the user asked for. Try again when that is done."
         : req.Role is not null && Volatile.Read(ref _work) is { Arranged: not null } ? "They have not said anything just now, so there is nothing to remember or forget."
         : _safetyMode == SafetyMode.DryRun ? AssistantPrompt.OnlyTells
         : null;
@@ -89,10 +94,10 @@ public partial class App
     private (string Text, (string Label, Action Do) TakeBack) Told(params (MemoryFact? Now, MemoryFact? Before)[] changed)
     {
         var (kept, gone) = (changed.Where(c => c.Now is not null).Select(c => c.Now!), changed.Where(c => c.Now is null).Select(c => c.Before!));
+        static string Line(string what, IEnumerable<MemoryFact> facts) => $"{what} {string.Join("; ", facts.Select(f => f.InWords.TrimEnd('.')))}";
         // The first full stop parts what stands large from the rest.
-        static string Line(string what, IEnumerable<MemoryFact> facts) => $"{what}. {string.Join("; ", facts.Select(f => f.InWords.TrimEnd('.')))}";
-        var text = string.Join("\n", new[] { kept.Any() ? Line("I’ll remember this", kept) : "", gone.Any() ? Line("Forgotten", gone) : "" }.Where(l => l.Length > 0));
-        return (text, (gone.Any() ? "Undo" : "Forget", () =>
+        var text = !kept.Any() ? Line("Forgotten.", gone) : Line("I’ll remember this.", kept) + (gone.Any() ? "\n" + Line("Forgotten:", gone) : "");
+        return (text, ("Undo", () =>
         {
             foreach (var (now, before) in changed)
             {
@@ -101,7 +106,7 @@ public partial class App
                 if (before is not null) _memory.Restore(before);
             }
             MemoryChanged();
-            Say(Face.Done, gone.Any() ? "It is back" : "Forgotten");
+            Say(Face.Done, "Undone");
         }));
     }
 
