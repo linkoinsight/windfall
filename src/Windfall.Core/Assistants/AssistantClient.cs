@@ -32,12 +32,21 @@ public sealed record AssistantReply(string Text, bool Acted, bool ShowedAnswer, 
 /// <param name="IsDoubted">A judge of the assistant's own has looked at it and would not let it through.</param>
 public sealed record OutsideStep(string Kind, string What, bool IsDoubted = false)
 {
+    /// <summary>The number of the step it is about.</summary>
+    public string Id { get; init; } = "";
+
     /// <summary>What it is without what is in it, for what is written down: a letter is nobody's but the user's. Null when all of it may be.</summary>
     public string? Name { get; init; }
 
     /// <summary>What the assistant said about it, where nothing else tells what it is: a letter it answers is only a number. These are its words, and are shown as such.</summary>
     public string? Said { get; init; }
 }
+
+/// <summary>One step of the assistant's: told of when it begins, when more is known about it, and when it is over.</summary>
+/// <param name="Tool">Which of Windfall's own tools it is, if it is one of those.</param>
+/// <param name="Service">What is done in a connected service, if it is that.</param>
+/// <param name="Given">All that it was given, as far as that is known.</param>
+public sealed record StepSeen(string Id, string Kind, string? Tool, string? Service, string Given, bool IsOver);
 
 public sealed record AssistantModel(string Id, string Name);
 
@@ -147,6 +156,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
     /// <summary>What it said before it went on with the work: what it is about to do, or an answer to something the user said meanwhile.</summary>
     public event Action<string>? Remarked;
+
+    /// <summary>A step has begun, is known better or is over.</summary>
+    public event Action<StepSeen>? Stepped;
 
     /// <summary>The models the assistant offers. Empty until it has been started.</summary>
     public IReadOnlyList<AssistantModel> Models { get; private set; } = [];
@@ -609,9 +621,11 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 Writing?.Invoke(soFar);
                 break;
             case "tool_call" or "tool_call_update":
-                if (turn?.Add(update) is not { } begun) break;
-                if (begun.Remark.Length > 0) Remarked?.Invoke(begun.Remark);
-                if (begun.Outside is { } outside) Doing?.Invoke(outside);
+                var begun = turn?.Add(update);
+                if (turn is not null) Stepped?.Invoke(turn.Seen(update));
+                if (begun is null) break;
+                if (begun.Value.Remark.Length > 0) Remarked?.Invoke(begun.Value.Remark);
+                if (begun.Value.Outside is { } outside) Doing?.Invoke(outside);
                 break;
             case "async_task_spawned" when update["asyncTaskId"].Text() is { } id:
                 _running[id] = (update["description"].Text() is { Length: > 0 } about ? about : update["name"].Text() ?? "a command", update["taskType"].Text() == "turn");
@@ -619,6 +633,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 turn?.HasBegun();
                 // It was not asked about this one.
                 turn?.AskAgain();
+                Stepped?.Invoke(new StepSeen(id, "execute", null, null, _running[id].Name, IsOver: false));
                 break;
             case "async_task_progress":
                 turn?.HasBegun();
@@ -636,6 +651,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                     else turn.IsToGoOn = (turn.IsHeld || turn.EndsWaiting) && update["state"].Text() != "stopped";
                 }
                 turn?.HasBegun();
+                Stepped?.Invoke(new StepSeen(id, "execute", null, null, "", IsOver: true));
                 break;
             case "current_mode_update" when update["currentModeId"].Text() is { } mode:
                 KeepMode(mode);
@@ -659,7 +675,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         if (!allowed && MayDo is { } ask)
         {
             turn.IsAsking = true;
-            var what = step.Outside();
+            var what = step.Outside() with { Id = parameters["toolCall"].At("toolCallId").Text() ?? "" };
             // That a connected service is asked about is Windfall's own doing and no doubt of its judge's.
             try { allowed = await ask(step.Service is null ? what with { IsDoubted = _isJudged } : what, turn.Stopped); }
             catch (OperationCanceledException) { return Outcome(null); }
@@ -827,6 +843,15 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
         public Step Find(JsonObject call) { lock (_gate) return Keep(call); }
 
+        public StepSeen Seen(JsonObject update)
+        {
+            var id = update["toolCallId"].Text() ?? "";
+            Step? step;
+            lock (_gate) step = _steps.GetValueOrDefault(id);
+            var service = step?.Service;
+            return new StepSeen(id, service?.Kind ?? step?.Kind ?? "other", step?.Tool, service?.What, step?.Input?.ToJsonString(Step.AsItIs) ?? "", update["status"].Text() is "completed" or "failed");
+        }
+
         private Step Keep(JsonObject call)
         {
             _heardAt = Awake.Ms;
@@ -860,7 +885,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         /// <summary>What was said just before it, and after what was done before that.</summary>
         public string Remark { get; init; } = "";
 
-        private static readonly JsonSerializerOptions AsItIs = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        internal static readonly JsonSerializerOptions AsItIs = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
         /// <summary>The name of the Windfall tool this is, or null when it is something else. The title is the assistant's own text and proves nothing.</summary>
         public string? Tool => Named is { } name && WindfallTools.Names.Contains(name) ? name : null;

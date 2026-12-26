@@ -83,6 +83,15 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     /// <summary>It has finished, or could not go on. Not told when the user stopped it.</summary>
     public Action<Job>? Ended { get; init; }
 
+    /// <summary>It begins, or goes on after it had ended. Called before its first step.</summary>
+    public Action<Job>? Begun { get; init; }
+
+    /// <summary>It has ended, however that came about. Called before anybody is told.</summary>
+    public Action<Job>? Over { get; init; }
+
+    /// <summary>One of its steps has begun, is known better or is over.</summary>
+    public Action<StepSeen>? Stepped { get; init; }
+
     /// <summary>The latest one, also when it has ended.</summary>
     public Job? Latest { get { lock (_gate) return _job; } }
 
@@ -190,16 +199,18 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     public bool Stop()
     {
         CancellationTokenSource? going;
+        Job job;
         lock (_gate)
         {
-            if (_job is not { IsWorking: true } job) return false;
+            if (_job is not { IsWorking: true } its) return false;
             // It is over now, however long the assistant takes to notice.
             (going, _going, _resting) = (_going, null, null);
-            Keep(job with { State = JobState.Stopped, Ended = DateTimeOffset.Now });
+            Keep(job = its with { State = JobState.Stopped, Ended = DateTimeOffset.Now });
         }
         going?.Cancel();
         // What it had begun, such as a command that takes an hour, ends with it.
         lock (_gate) if (_going is null) Forget();
+        Over?.Invoke(job);
         return true;
     }
 
@@ -217,6 +228,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         _look.Change(_between, _between);
         _rest.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         Keep(job);
+        Begun?.Invoke(job);
         _ = Task.Run(() => WorkAsync(job, request, going));
     }
 
@@ -425,6 +437,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             if (state == JobState.Done) _rest.Change(TimeSpan.FromMinutes(30), Timeout.InfiniteTimeSpan);
             else Forget();
         }
+        Over?.Invoke(ended);
         Ended?.Invoke(ended);
     }
 
@@ -451,6 +464,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         };
         client.Remarked += text => { if (Note(client, text) is { } now) Remarked?.Invoke(now); };
         client.Doing += what => { if (Latest is { Latest.Length: 0 }) Note(client, what); };
+        client.Stepped += step => Stepped?.Invoke(step);
         lock (_gate)
         {
             // It can have been stopped while this was on its way.

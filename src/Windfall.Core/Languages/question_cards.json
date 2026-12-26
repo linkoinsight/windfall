@@ -108,6 +108,18 @@
       "removesProgram": "{0} removes a program.",
       "canRunCommands": "{0} can run commands and change the system.",
       "unknownBrowser": "It opens in {0}, which is not a browser Windfall knows."
+    },
+    "undo": {
+      "ask": "Undo “{0}”?",
+      "yes": "Undo it",
+      "back": ["1 file goes back to where it was.", "{0} files go back to where they were."],
+      "folders": ["1 folder goes back to where it was, with everything in it.", "{0} folders go back to where they were, with everything in them."],
+      "new": ["1 new file goes to the recycle bin.", "{0} new files go to the recycle bin."],
+      "newFolders": ["1 new folder goes to the recycle bin, with everything in it.", "{0} new folders go to the recycle bin, with everything in them."],
+      "contents": ["1 file gets its old contents back.", "{0} files get their old contents back."],
+      "lost": ["1 file cannot be brought back. There is no copy of it.", "{0} files cannot be brought back. There is no copy of them."],
+      "unsure": ["1 file is left as it is. It changed meanwhile, and that may have been you.", "{0} files are left as they are. They changed meanwhile, and that may have been you."],
+      "elsewhere": "After that, what was done in other windows is put back, as far as it can be."
     }
   },
   "sv": {
@@ -219,6 +231,18 @@
       "removesProgram": "{0} tar bort ett program.",
       "canRunCommands": "{0} kan köra kommandon och ändra systemet.",
       "unknownBrowser": "Det öppnas i {0}, som inte är en webbläsare Windfall känner igen."
+    },
+    "undo": {
+      "ask": "Ångra ”{0}”?",
+      "yes": "Ångra",
+      "back": ["1 fil går tillbaka dit den var.", "{0} filer går tillbaka dit de var."],
+      "folders": ["1 mapp går tillbaka dit den var, med allt i den.", "{0} mappar går tillbaka dit de var, med allt i dem."],
+      "new": ["1 ny fil läggs i papperskorgen.", "{0} nya filer läggs i papperskorgen."],
+      "newFolders": ["1 ny mapp läggs i papperskorgen, med allt i den.", "{0} nya mappar läggs i papperskorgen, med allt i dem."],
+      "contents": ["1 fil får tillbaka sitt gamla innehåll.", "{0} filer får tillbaka sitt gamla innehåll."],
+      "lost": ["1 fil kan inte fås tillbaka. Det finns ingen kopia av den.", "{0} filer kan inte fås tillbaka. Det finns ingen kopia av dem."],
+      "unsure": ["1 fil lämnas som den är. Den ändrades under tiden, och det kan ha varit du.", "{0} filer lämnas som de är. De ändrades under tiden, och det kan ha varit du."],
+      "elsewhere": "Sedan återställs det som gjordes i andra fönster, så långt det går."
     }
   },
   "no": {
@@ -330,6 +354,18 @@
       "removesProgram": "{0} fjerner et program.",
       "canRunCommands": "{0} kan kjøre kommandoer og endre systemet.",
       "unknownBrowser": "Det åpnes i {0}, som ikke er en nettleser Windfall kjenner."
+    },
+    "undo": {
+      "ask": "Angre «{0}»?",
+      "yes": "Angre",
+      "back": ["1 fil legges tilbake der den var.", "{0} filer legges tilbake der de var."],
+      "folders": ["1 mappe legges tilbake der den var, med alt i den.", "{0} mapper legges tilbake der de var, med alt i dem."],
+      "new": ["1 ny fil legges i papirkurven.", "{0} nye filer legges i papirkurven."],
+      "newFolders": ["1 ny mappe legges i papirkurven, med alt i den.", "{0} nye mapper legges i papirkurven, med alt i dem."],
+      "contents": ["1 fil får tilbake det gamle innholdet.", "{0} filer får tilbake det gamle innholdet."],
+      "lost": ["1 fil kan ikke hentes tilbake. Det finnes ingen kopi av den.", "{0} filer kan ikke hentes tilbake. Det finnes ingen kopi av dem."],
+      "unsure": ["1 fil blir som den er. Den ble endret i mellomtiden, og det kan ha vært deg.", "{0} filer blir som de er. De ble endret i mellomtiden, og det kan ha vært deg."],
+      "elsewhere": "Etterpå settes det som ble gjort i andre vinduer tilbake, så langt det går."
     }
   },
   "da": {
@@ -441,6 +477,18 @@
       "removesProgram": "{0} fjerner et program.",
       "canRunCommands": "{0} kan køre kommandoer og ændre systemet.",
       "unknownBrowser": "Det åbnes i {0}, som ikke er en browser, Windfall kender."
+    },
+    "undo": {
+      "ask": "Fortryde “{0}”?",
+      "yes": "Fortryd",
+      "back": ["1 fil kommer tilbage, hvor den var.", "{0} filer kommer tilbage, hvor de var."],
+      "folders": ["1 mappe kommer tilbage, hvor den var, med alt i den.", "{0} mapper kommer tilbage, hvor de var, med alt i dem."],
+      "new": ["1 ny fil lægges i papirkurven.", "{0} nye filer lægges i papirkurven."],
+      "newFolders": ["1 ny mappe lægges i papirkurven, med alt i den.", "{0} nye mapper lægges i papirkurven, med alt i dem."],
+      "contents": ["1 fil får sit gamle indhold tilbage.", "{0} filer får deres gamle indhold tilbage."],
+      "lost": ["1 fil kan ikke hentes tilbage. Der er ingen kopi af den.", "{0} filer kan ikke hentes tilbage. Der er ingen kopi af dem."],
+      "unsure": ["1 fil bliver, som den er. Den blev ændret imens, og det kan have været dig.", "{0} filer bliver, som de er. De blev ændret imens, og det kan have været dig."],
+      "elsewhere": "Bagefter sættes det, der blev gjort i andre vinduer, tilbage, så vidt det er muligt."
     }
   },
   "fi": {
@@ -552,6 +600,18 @@
       "removesProgram": "{0} poistaa ohjelman.",
       "canRunCommands": "{0} voi suorittaa komentoja ja muuttaa järjestelmää.",
       "unknownBrowser": "Se avautuu ohjelmassa {0}, jota Windfall ei tunne selaimeksi."
+    },
+    "undo": {
+      "ask": "Kumotaanko ”{0}”?",
+      "yes": "Kumoa",
+      "back": ["1 tiedosto palaa sinne, missä se oli.", "{0} tiedostoa palaa sinne, missä ne olivat."],
+      "folders": ["1 kansio sisältöineen palaa sinne, missä se oli.", "{0} kansiota sisältöineen palaa sinne, missä ne olivat."],
+      "new": ["1 uusi tiedosto siirretään roskakoriin.", "{0} uutta tiedostoa siirretään roskakoriin."],
+      "newFolders": ["1 uusi kansio sisältöineen siirretään roskakoriin.", "{0} uutta kansiota sisältöineen siirretään roskakoriin."],
+      "contents": ["1 tiedosto saa vanhan sisältönsä takaisin.", "{0} tiedostoa saa vanhan sisältönsä takaisin."],
+      "lost": ["1 tiedostoa ei voi palauttaa. Siitä ei ole kopiota.", "{0} tiedostoa ei voi palauttaa. Niistä ei ole kopiota."],
+      "unsure": ["1 tiedosto jätetään sellaiseksi kuin se on. Se muuttui sillä välin, ja muuttaja saatoit olla sinä.", "{0} tiedostoa jätetään sellaisiksi kuin ne ovat. Ne muuttuivat sillä välin, ja muuttaja saatoit olla sinä."],
+      "elsewhere": "Sen jälkeen palautetaan se, mitä muissa ikkunoissa tehtiin, niin pitkälle kuin se onnistuu."
     }
   },
   "de": {
@@ -663,6 +723,18 @@
       "removesProgram": "{0} entfernt ein Programm.",
       "canRunCommands": "{0} kann Befehle ausführen und das System ändern.",
       "unknownBrowser": "Es öffnet sich in {0}, keinem Browser, den Windfall kennt."
+    },
+    "undo": {
+      "ask": "„{0}“ rückgängig machen?",
+      "yes": "Rückgängig machen",
+      "back": ["1 Datei kommt wieder dorthin, wo sie war.", "{0} Dateien kommen wieder dorthin, wo sie waren."],
+      "folders": ["1 Ordner kommt mit allem darin wieder dorthin, wo er war.", "{0} Ordner kommen mit allem darin wieder dorthin, wo sie waren."],
+      "new": ["1 neue Datei kommt in den Papierkorb.", "{0} neue Dateien kommen in den Papierkorb."],
+      "newFolders": ["1 neuer Ordner kommt mit allem darin in den Papierkorb.", "{0} neue Ordner kommen mit allem darin in den Papierkorb."],
+      "contents": ["1 Datei bekommt ihren alten Inhalt zurück.", "{0} Dateien bekommen ihren alten Inhalt zurück."],
+      "lost": ["1 Datei lässt sich nicht zurückholen. Es gibt keine Kopie davon.", "{0} Dateien lassen sich nicht zurückholen. Es gibt keine Kopien davon."],
+      "unsure": ["1 Datei bleibt, wie sie ist. Sie wurde inzwischen geändert, vielleicht von dir.", "{0} Dateien bleiben, wie sie sind. Sie wurden inzwischen geändert, vielleicht von dir."],
+      "elsewhere": "Danach wird zurückgesetzt, was in anderen Fenstern gemacht wurde, soweit es geht."
     }
   },
   "nl": {
@@ -774,6 +846,18 @@
       "removesProgram": "{0} verwijdert een programma.",
       "canRunCommands": "{0} kan opdrachten uitvoeren en het systeem wijzigen.",
       "unknownBrowser": "Het opent in {0}, geen browser die Windfall kent."
+    },
+    "undo": {
+      "ask": "“{0}” ongedaan maken?",
+      "yes": "Ongedaan maken",
+      "back": ["1 bestand gaat terug naar waar het was.", "{0} bestanden gaan terug naar waar ze waren."],
+      "folders": ["1 map gaat terug naar waar die was, met alles erin.", "{0} mappen gaan terug naar waar ze waren, met alles erin."],
+      "new": ["1 nieuw bestand gaat naar de prullenbak.", "{0} nieuwe bestanden gaan naar de prullenbak."],
+      "newFolders": ["1 nieuwe map gaat naar de prullenbak, met alles erin.", "{0} nieuwe mappen gaan naar de prullenbak, met alles erin."],
+      "contents": ["1 bestand krijgt zijn oude inhoud terug.", "{0} bestanden krijgen hun oude inhoud terug."],
+      "lost": ["1 bestand kan niet worden teruggehaald. Er is geen kopie van.", "{0} bestanden kunnen niet worden teruggehaald. Er is geen kopie van."],
+      "unsure": ["1 bestand blijft zoals het is. Het is intussen gewijzigd, misschien door jou.", "{0} bestanden blijven zoals ze zijn. Ze zijn intussen gewijzigd, misschien door jou."],
+      "elsewhere": "Daarna wordt teruggezet wat in andere vensters is gedaan, voor zover dat kan."
     }
   },
   "fr": {
@@ -885,6 +969,18 @@
       "removesProgram": "{0} supprime un programme.",
       "canRunCommands": "{0} peut exécuter des commandes et modifier le système.",
       "unknownBrowser": "Cela s'ouvre dans {0}, qui n'est pas un navigateur connu de Windfall."
+    },
+    "undo": {
+      "ask": "Revenir en arrière pour « {0} » ?",
+      "yes": "Revenir en arrière",
+      "back": ["1 fichier retourne là où il était.", "{0} fichiers retournent là où ils étaient."],
+      "folders": ["1 dossier retourne là où il était, avec tout son contenu.", "{0} dossiers retournent là où ils étaient, avec tout leur contenu."],
+      "new": ["1 nouveau fichier va à la corbeille.", "{0} nouveaux fichiers vont à la corbeille."],
+      "newFolders": ["1 nouveau dossier va à la corbeille, avec tout son contenu.", "{0} nouveaux dossiers vont à la corbeille, avec tout leur contenu."],
+      "contents": ["1 fichier retrouve son ancien contenu.", "{0} fichiers retrouvent leur ancien contenu."],
+      "lost": ["1 fichier ne peut pas être récupéré. Il n'en existe pas de copie.", "{0} fichiers ne peuvent pas être récupérés. Il n'en existe pas de copie."],
+      "unsure": ["1 fichier reste tel quel. Il a changé entre-temps, et c'était peut-être vous.", "{0} fichiers restent tels quels. Ils ont changé entre-temps, et c'était peut-être vous."],
+      "elsewhere": "Ensuite, ce qui a été fait dans d'autres fenêtres est remis en place, dans la mesure du possible."
     }
   },
   "es": {
@@ -996,6 +1092,18 @@
       "removesProgram": "{0} elimina un programa.",
       "canRunCommands": "{0} puede ejecutar comandos y cambiar el sistema.",
       "unknownBrowser": "Se abre en {0}, que no es un navegador que Windfall conozca."
+    },
+    "undo": {
+      "ask": "¿Deshacer «{0}»?",
+      "yes": "Deshacer",
+      "back": ["1 archivo vuelve a donde estaba.", "{0} archivos vuelven a donde estaban."],
+      "folders": ["1 carpeta vuelve a donde estaba, con todo lo que contiene.", "{0} carpetas vuelven a donde estaban, con todo lo que contienen."],
+      "new": ["1 archivo nuevo va a la papelera.", "{0} archivos nuevos van a la papelera."],
+      "newFolders": ["1 carpeta nueva va a la papelera, con todo lo que contiene.", "{0} carpetas nuevas van a la papelera, con todo lo que contienen."],
+      "contents": ["1 archivo recupera su contenido anterior.", "{0} archivos recuperan su contenido anterior."],
+      "lost": ["1 archivo no se puede recuperar. No hay copia de él.", "{0} archivos no se pueden recuperar. No hay copia de ellos."],
+      "unsure": ["1 archivo se queda como está. Cambió mientras tanto, y quizá fuiste tú.", "{0} archivos se quedan como están. Cambiaron mientras tanto, y quizá fuiste tú."],
+      "elsewhere": "Después se restablece lo que se hizo en otras ventanas, en la medida de lo posible."
     }
   },
   "pt": {
@@ -1107,6 +1215,18 @@
       "removesProgram": "{0} remove um programa.",
       "canRunCommands": "{0} pode executar comandos e alterar o sistema.",
       "unknownBrowser": "Abre em {0}, que não é um navegador que o Windfall conheça."
+    },
+    "undo": {
+      "ask": "Desfazer “{0}”?",
+      "yes": "Desfazer",
+      "back": ["1 ficheiro volta para onde estava.", "{0} ficheiros voltam para onde estavam."],
+      "folders": ["1 pasta volta para onde estava, com tudo o que contém.", "{0} pastas voltam para onde estavam, com tudo o que contêm."],
+      "new": ["1 ficheiro novo vai para a reciclagem.", "{0} ficheiros novos vão para a reciclagem."],
+      "newFolders": ["1 pasta nova vai para a reciclagem, com tudo o que contém.", "{0} pastas novas vão para a reciclagem, com tudo o que contêm."],
+      "contents": ["1 ficheiro recupera o conteúdo anterior.", "{0} ficheiros recuperam o conteúdo anterior."],
+      "lost": ["1 ficheiro não pode ser recuperado. Não existe cópia dele.", "{0} ficheiros não podem ser recuperados. Não existe cópia deles."],
+      "unsure": ["1 ficheiro fica como está. Mudou entretanto, e pode ter sido você.", "{0} ficheiros ficam como estão. Mudaram entretanto, e pode ter sido você."],
+      "elsewhere": "Depois, o que foi feito noutras janelas é reposto, na medida do possível."
     }
   },
   "it": {
@@ -1218,6 +1338,18 @@
       "removesProgram": "{0} rimuove un programma.",
       "canRunCommands": "{0} può eseguire comandi e modificare il sistema.",
       "unknownBrowser": "Si apre in {0}, che non è un browser conosciuto da Windfall."
+    },
+    "undo": {
+      "ask": "Tornare indietro su “{0}”?",
+      "yes": "Torna indietro",
+      "back": ["1 file torna dov'era.", "{0} file tornano dov'erano."],
+      "folders": ["1 cartella torna dov'era, con tutto il contenuto.", "{0} cartelle tornano dov'erano, con tutto il contenuto."],
+      "new": ["1 nuovo file va nel cestino.", "{0} nuovi file vanno nel cestino."],
+      "newFolders": ["1 nuova cartella va nel cestino, con tutto il contenuto.", "{0} nuove cartelle vanno nel cestino, con tutto il contenuto."],
+      "contents": ["1 file riprende il contenuto di prima.", "{0} file riprendono il contenuto di prima."],
+      "lost": ["1 file non si può recuperare. Non ne esiste una copia.", "{0} file non si possono recuperare. Non ne esiste una copia."],
+      "unsure": ["1 file resta com'è. Nel frattempo è cambiato, e potresti essere stato tu.", "{0} file restano come sono. Nel frattempo sono cambiati, e potresti essere stato tu."],
+      "elsewhere": "Dopo viene ripristinato quello che è stato fatto in altre finestre, per quanto possibile."
     }
   },
   "ro": {
@@ -1329,6 +1461,18 @@
       "removesProgram": "{0} elimină un program.",
       "canRunCommands": "{0} poate rula comenzi și modifica sistemul.",
       "unknownBrowser": "Se deschide în {0}, care nu este un browser cunoscut de Windfall."
+    },
+    "undo": {
+      "ask": "Să pun totul înapoi pentru „{0}”?",
+      "yes": "Pune înapoi",
+      "back": ["1 fișier se întoarce unde era.", "Fișiere care se întorc unde erau: {0}."],
+      "folders": ["1 dosar se întoarce unde era, cu tot ce conține.", "Dosare care se întorc unde erau, cu tot ce conțin: {0}."],
+      "new": ["1 fișier nou ajunge în coșul de reciclare.", "Fișiere noi care ajung în coșul de reciclare: {0}."],
+      "newFolders": ["1 dosar nou ajunge în coșul de reciclare, cu tot ce conține.", "Dosare noi care ajung în coșul de reciclare, cu tot ce conțin: {0}."],
+      "contents": ["1 fișier își recapătă vechiul conținut.", "Fișiere care își recapătă vechiul conținut: {0}."],
+      "lost": ["1 fișier nu poate fi recuperat. Nu există o copie a lui.", "Fișiere care nu pot fi recuperate, fiindcă nu există copii: {0}."],
+      "unsure": ["1 fișier rămâne cum este. S-a schimbat între timp, poate chiar de tine.", "Fișiere care rămân cum sunt, fiindcă s-au schimbat între timp, poate chiar de tine: {0}."],
+      "elsewhere": "Apoi se pune la loc ce s-a făcut în alte ferestre, pe cât posibil."
     }
   },
   "pl": {
@@ -1440,6 +1584,18 @@
       "removesProgram": "{0} usuwa program.",
       "canRunCommands": "{0} może uruchamiać polecenia i zmieniać system.",
       "unknownBrowser": "Otwiera się w {0}, a Windfall nie zna tej przeglądarki."
+    },
+    "undo": {
+      "ask": "Cofnąć „{0}”?",
+      "yes": "Cofnij",
+      "back": ["1 plik wraca na swoje miejsce.", "Pliki wracające na swoje miejsce: {0}."],
+      "folders": ["1 folder wraca na swoje miejsce z całą zawartością.", "Foldery wracające na swoje miejsce z całą zawartością: {0}."],
+      "new": ["1 nowy plik trafia do Kosza.", "Nowe pliki trafiające do Kosza: {0}."],
+      "newFolders": ["1 nowy folder trafia do Kosza z całą zawartością.", "Nowe foldery trafiające do Kosza z całą zawartością: {0}."],
+      "contents": ["1 plik odzyskuje poprzednią zawartość.", "Pliki odzyskujące poprzednią zawartość: {0}."],
+      "lost": ["1 pliku nie da się odzyskać. Nie ma jego kopii.", "Pliki, których nie da się odzyskać, bo nie ma kopii: {0}."],
+      "unsure": ["1 plik zostaje taki, jaki jest. Zmienił się w międzyczasie, być może przez ciebie.", "Pliki, które zostają takie, jakie są, bo zmieniły się w międzyczasie, być może przez ciebie: {0}."],
+      "elsewhere": "Potem zostanie przywrócone to, co zrobiono w innych oknach, o ile to możliwe."
     }
   },
   "cs": {
@@ -1551,6 +1707,18 @@
       "removesProgram": "{0} odstraní program.",
       "canRunCommands": "{0} může spouštět příkazy a měnit systém.",
       "unknownBrowser": "Otevře se v {0}, což není prohlížeč, který Windfall zná."
+    },
+    "undo": {
+      "ask": "Vrátit zpět „{0}“?",
+      "yes": "Vrátit zpět",
+      "back": ["1 soubor se vrátí tam, kde byl.", "Soubory, které se vrátí tam, kde byly: {0}."],
+      "folders": ["1 složka se vrátí tam, kde byla, i s obsahem.", "Složky, které se vrátí tam, kde byly, i s obsahem: {0}."],
+      "new": ["1 nový soubor se přesune do koše.", "Nové soubory, které se přesunou do koše: {0}."],
+      "newFolders": ["1 nová složka se přesune do koše i s obsahem.", "Nové složky, které se přesunou do koše i s obsahem: {0}."],
+      "contents": ["1 souboru se vrátí původní obsah.", "Soubory, kterým se vrátí původní obsah: {0}."],
+      "lost": ["1 soubor nelze obnovit. Neexistuje jeho kopie.", "Soubory, které nelze obnovit, protože neexistuje kopie: {0}."],
+      "unsure": ["1 soubor zůstane, jak je. Mezitím se změnil a mohli jste to být vy.", "Soubory, které zůstanou, jak jsou, protože se mezitím změnily, možná vámi: {0}."],
+      "elsewhere": "Potom se vrátí i to, co se udělalo v jiných oknech, pokud to půjde."
     }
   },
   "sk": {
@@ -1662,6 +1830,18 @@
       "removesProgram": "{0} odstráni program.",
       "canRunCommands": "{0} môže spúšťať príkazy a meniť systém.",
       "unknownBrowser": "Otvorí sa v {0}, čo nie je prehliadač, ktorý Windfall pozná."
+    },
+    "undo": {
+      "ask": "Vrátiť späť „{0}“?",
+      "yes": "Vrátiť späť",
+      "back": ["1 súbor sa vráti tam, kde bol.", "Súbory, ktoré sa vrátia tam, kde boli: {0}."],
+      "folders": ["1 priečinok sa vráti tam, kde bol, aj s obsahom.", "Priečinky, ktoré sa vrátia tam, kde boli, aj s obsahom: {0}."],
+      "new": ["1 nový súbor sa presunie do koša.", "Nové súbory, ktoré sa presunú do koša: {0}."],
+      "newFolders": ["1 nový priečinok sa presunie do koša aj s obsahom.", "Nové priečinky, ktoré sa presunú do koša aj s obsahom: {0}."],
+      "contents": ["1 súboru sa vráti pôvodný obsah.", "Súbory, ktorým sa vráti pôvodný obsah: {0}."],
+      "lost": ["1 súbor sa nedá obnoviť. Neexistuje jeho kópia.", "Súbory, ktoré sa nedajú obnoviť, lebo neexistuje kópia: {0}."],
+      "unsure": ["1 súbor zostane, ako je. Medzitým sa zmenil a mohli ste to byť vy.", "Súbory, ktoré zostanú, ako sú, lebo sa medzitým zmenili, možno vami: {0}."],
+      "elsewhere": "Potom sa vráti aj to, čo sa urobilo v iných oknách, pokiaľ sa to dá."
     }
   },
   "hu": {
@@ -1773,6 +1953,18 @@
       "removesProgram": "A(z) {0} eltávolít egy programot.",
       "canRunCommands": "A(z) {0} parancsokat futtathat és módosíthatja a rendszert.",
       "unknownBrowser": "A(z) {0} programban nyílik meg, amelyet a Windfall nem ismer böngészőként."
+    },
+    "undo": {
+      "ask": "Visszavonod ezt: „{0}”?",
+      "yes": "Visszavonás",
+      "back": ["1 fájl visszakerül oda, ahol volt.", "{0} fájl visszakerül oda, ahol volt."],
+      "folders": ["1 mappa visszakerül oda, ahol volt, mindennel együtt, ami benne van.", "{0} mappa visszakerül oda, ahol volt, mindennel együtt, ami benne van."],
+      "new": ["1 új fájl a Lomtárba kerül.", "{0} új fájl a Lomtárba kerül."],
+      "newFolders": ["1 új mappa a Lomtárba kerül, mindennel együtt, ami benne van.", "{0} új mappa a Lomtárba kerül, mindennel együtt, ami benne van."],
+      "contents": ["1 fájl visszakapja a régi tartalmát.", "{0} fájl visszakapja a régi tartalmát."],
+      "lost": ["1 fájl nem hozható vissza. Nincs róla másolat.", "{0} fájl nem hozható vissza. Nincs róluk másolat."],
+      "unsure": ["1 fájl úgy marad, ahogy van. Közben megváltozott, és lehet, hogy te voltál.", "{0} fájl úgy marad, ahogy van. Közben megváltoztak, és lehet, hogy te voltál."],
+      "elsewhere": "Utána visszaáll az is, ami más ablakokban történt, amennyire lehet."
     }
   },
   "hr": {
@@ -1884,6 +2076,18 @@
       "removesProgram": "{0} uklanja program.",
       "canRunCommands": "{0} može pokretati naredbe i mijenjati sustav.",
       "unknownBrowser": "Otvara se u {0}, što nije preglednik koji Windfall poznaje."
+    },
+    "undo": {
+      "ask": "Poništiti „{0}”?",
+      "yes": "Poništi",
+      "back": ["1 datoteka vraća se tamo gdje je bila.", "Datoteke koje se vraćaju tamo gdje su bile: {0}."],
+      "folders": ["1 mapa vraća se tamo gdje je bila, sa svime u njoj.", "Mape koje se vraćaju tamo gdje su bile, sa svime u njima: {0}."],
+      "new": ["1 nova datoteka ide u Koš za smeće.", "Nove datoteke koje idu u Koš za smeće: {0}."],
+      "newFolders": ["1 nova mapa ide u Koš za smeće, sa svime u njoj.", "Nove mape koje idu u Koš za smeće, sa svime u njima: {0}."],
+      "contents": ["1 datoteka dobiva natrag stari sadržaj.", "Datoteke koje dobivaju natrag stari sadržaj: {0}."],
+      "lost": ["1 datoteka ne može se vratiti. Nema njezine kopije.", "Datoteke koje se ne mogu vratiti jer nema kopije: {0}."],
+      "unsure": ["1 datoteka ostaje kakva jest. U međuvremenu se promijenila, a možda si to bio ti.", "Datoteke koje ostaju kakve jesu jer su se u međuvremenu promijenile, a možda si to bio ti: {0}."],
+      "elsewhere": "Nakon toga vraća se ono što je učinjeno u drugim prozorima, koliko je moguće."
     }
   },
   "sl": {
@@ -1995,6 +2199,18 @@
       "removesProgram": "{0} odstrani program.",
       "canRunCommands": "{0} lahko izvaja ukaze in spreminja sistem.",
       "unknownBrowser": "Odpre se v {0}, kar ni brskalnik, ki ga Windfall pozna."
+    },
+    "undo": {
+      "ask": "Razveljavim »{0}«?",
+      "yes": "Razveljavi",
+      "back": ["1 datoteka se vrne tja, kjer je bila.", "Datoteke, ki se vrnejo tja, kjer so bile: {0}."],
+      "folders": ["1 mapa se vrne tja, kjer je bila, z vsem, kar je v njej.", "Mape, ki se vrnejo tja, kjer so bile, z vsem, kar je v njih: {0}."],
+      "new": ["1 nova datoteka gre v koš.", "Nove datoteke, ki gredo v koš: {0}."],
+      "newFolders": ["1 nova mapa gre v koš, z vsem, kar je v njej.", "Nove mape, ki gredo v koš, z vsem, kar je v njih: {0}."],
+      "contents": ["1 datoteka dobi nazaj staro vsebino.", "Datoteke, ki dobijo nazaj staro vsebino: {0}."],
+      "lost": ["1 datoteke ni mogoče obnoviti. Njene kopije ni.", "Datoteke, ki jih ni mogoče obnoviti, ker ni kopije: {0}."],
+      "unsure": ["1 datoteka ostane, kot je. Medtem se je spremenila, morda si jo spremenil ti.", "Datoteke, ki ostanejo, kot so, ker so se medtem spremenile, morda si jih spremenil ti: {0}."],
+      "elsewhere": "Nato se povrne še tisto, kar je bilo narejeno v drugih oknih, kolikor je mogoče."
     }
   },
   "bg": {
@@ -2106,6 +2322,18 @@
       "removesProgram": "{0} премахва програма.",
       "canRunCommands": "{0} може да изпълнява команди и да променя системата.",
       "unknownBrowser": "Отваря се в {0}, който не е браузър, познат на Windfall."
+    },
+    "undo": {
+      "ask": "Да се отмени ли „{0}“?",
+      "yes": "Върни",
+      "back": ["1 файл се връща там, където беше.", "{0} файла се връщат там, където бяха."],
+      "folders": ["1 папка се връща там, където беше, с всичко в нея.", "{0} папки се връщат там, където бяха, с всичко в тях."],
+      "new": ["1 нов файл отива в кошчето.", "{0} нови файла отиват в кошчето."],
+      "newFolders": ["1 нова папка отива в кошчето, с всичко в нея.", "{0} нови папки отиват в кошчето, с всичко в тях."],
+      "contents": ["1 файл получава обратно старото си съдържание.", "{0} файла получават обратно старото си съдържание."],
+      "lost": ["1 файл не може да бъде върнат. Няма негово копие.", "{0} файла не могат да бъдат върнати. Няма техни копия."],
+      "unsure": ["1 файл остава, какъвто е. Променил се е междувременно, може би от вас.", "{0} файла остават, каквито са. Променили са се междувременно, може би от вас."],
+      "elsewhere": "След това се връща и направеното в други прозорци, доколкото е възможно."
     }
   },
   "el": {
@@ -2217,6 +2445,18 @@
       "removesProgram": "Το {0} αφαιρεί ένα πρόγραμμα.",
       "canRunCommands": "Το {0} μπορεί να εκτελεί εντολές και να αλλάζει το σύστημα.",
       "unknownBrowser": "Ανοίγει στο {0}, που δεν είναι πρόγραμμα περιήγησης που γνωρίζει το Windfall."
+    },
+    "undo": {
+      "ask": "Αναίρεση του «{0}»;",
+      "yes": "Αναίρεση",
+      "back": ["1 αρχείο επιστρέφει εκεί που ήταν.", "{0} αρχεία επιστρέφουν εκεί που ήταν."],
+      "folders": ["1 φάκελος επιστρέφει εκεί που ήταν, με όλα όσα περιέχει.", "{0} φάκελοι επιστρέφουν εκεί που ήταν, με όλα όσα περιέχουν."],
+      "new": ["1 νέο αρχείο πηγαίνει στον Κάδο Ανακύκλωσης.", "{0} νέα αρχεία πηγαίνουν στον Κάδο Ανακύκλωσης."],
+      "newFolders": ["1 νέος φάκελος πηγαίνει στον Κάδο Ανακύκλωσης, με όλα όσα περιέχει.", "{0} νέοι φάκελοι πηγαίνουν στον Κάδο Ανακύκλωσης, με όλα όσα περιέχουν."],
+      "contents": ["1 αρχείο παίρνει πίσω το παλιό του περιεχόμενο.", "{0} αρχεία παίρνουν πίσω το παλιό τους περιεχόμενο."],
+      "lost": ["1 αρχείο δεν μπορεί να ανακτηθεί. Δεν υπάρχει αντίγραφό του.", "{0} αρχεία δεν μπορούν να ανακτηθούν. Δεν υπάρχουν αντίγραφά τους."],
+      "unsure": ["1 αρχείο μένει όπως είναι. Άλλαξε στο μεταξύ, και ίσως να ήσουν εσύ.", "{0} αρχεία μένουν όπως είναι. Άλλαξαν στο μεταξύ, και ίσως να ήσουν εσύ."],
+      "elsewhere": "Μετά επαναφέρονται όσα έγιναν σε άλλα παράθυρα, όσο γίνεται."
     }
   },
   "et": {
@@ -2328,6 +2568,18 @@
       "removesProgram": "{0} eemaldab programmi.",
       "canRunCommands": "{0} saab käivitada käske ja muuta süsteemi.",
       "unknownBrowser": "See avaneb rakenduses {0}, mida Windfall ei tunne brauserina."
+    },
+    "undo": {
+      "ask": "Kas võtta „{0}“ tagasi?",
+      "yes": "Võta tagasi",
+      "back": ["1 fail läheb tagasi sinna, kus see oli.", "{0} faili läheb tagasi sinna, kus need olid."],
+      "folders": ["1 kaust läheb koos kõigega selles tagasi sinna, kus see oli.", "{0} kausta läheb koos kõigega neis tagasi sinna, kus need olid."],
+      "new": ["1 uus fail läheb prügikasti.", "{0} uut faili läheb prügikasti."],
+      "newFolders": ["1 uus kaust läheb koos kõigega selles prügikasti.", "{0} uut kausta läheb koos kõigega neis prügikasti."],
+      "contents": ["1 fail saab vana sisu tagasi.", "{0} faili saab vana sisu tagasi."],
+      "lost": ["1 faili ei saa taastada. Sellest pole koopiat.", "{0} faili ei saa taastada. Neist pole koopiaid."],
+      "unsure": ["1 fail jääb nii, nagu see on. See muutus vahepeal ja muutja võisid olla sina.", "{0} faili jääb nii, nagu need on. Need muutusid vahepeal ja muutja võisid olla sina."],
+      "elsewhere": "Pärast seda taastatakse ka teistes akendes tehtu, nii palju kui võimalik."
     }
   },
   "lv": {
@@ -2439,6 +2691,18 @@
       "removesProgram": "{0} noņem programmu.",
       "canRunCommands": "{0} var izpildīt komandas un mainīt sistēmu.",
       "unknownBrowser": "Tas atveras programmā {0}, ko Windfall nepazīst kā pārlūku."
+    },
+    "undo": {
+      "ask": "Atsaukt “{0}”?",
+      "yes": "Atsaukt",
+      "back": ["1 fails atgriežas tur, kur tas bija.", "Faili, kas atgriežas tur, kur tie bija: {0}."],
+      "folders": ["1 mape atgriežas tur, kur tā bija, ar visu saturu.", "Mapes, kas atgriežas tur, kur tās bija, ar visu saturu: {0}."],
+      "new": ["1 jauns fails nonāk atkritnē.", "Jauni faili, kas nonāk atkritnē: {0}."],
+      "newFolders": ["1 jauna mape nonāk atkritnē ar visu saturu.", "Jaunas mapes, kas nonāk atkritnē ar visu saturu: {0}."],
+      "contents": ["1 fails atgūst veco saturu.", "Faili, kas atgūst veco saturu: {0}."],
+      "lost": ["1 failu nevar atgūt. Tam nav kopijas.", "Faili, kurus nevar atgūt, jo nav kopijas: {0}."],
+      "unsure": ["1 fails paliek, kāds ir. Tas pa to laiku mainījās, un varbūt tas biji tu.", "Faili, kas paliek, kādi ir, jo pa to laiku mainījās, un varbūt tas biji tu: {0}."],
+      "elsewhere": "Pēc tam tiek atjaunots arī tas, kas darīts citos logos, cik vien iespējams."
     }
   },
   "lt": {
@@ -2550,6 +2814,18 @@
       "removesProgram": "{0} pašalina programą.",
       "canRunCommands": "{0} gali vykdyti komandas ir keisti sistemą.",
       "unknownBrowser": "Atidaroma programoje {0}, kurios Windfall nepažįsta kaip naršyklės."
+    },
+    "undo": {
+      "ask": "Grąžinti kaip buvo: „{0}“?",
+      "yes": "Grąžinti",
+      "back": ["1 failas grįžta ten, kur buvo.", "Failai, kurie grįžta ten, kur buvo: {0}."],
+      "folders": ["1 aplankas grįžta ten, kur buvo, su visu turiniu.", "Aplankai, kurie grįžta ten, kur buvo, su visu turiniu: {0}."],
+      "new": ["1 naujas failas perkeliamas į šiukšlinę.", "Nauji failai, perkeliami į šiukšlinę: {0}."],
+      "newFolders": ["1 naujas aplankas perkeliamas į šiukšlinę su visu turiniu.", "Nauji aplankai, perkeliami į šiukšlinę su visu turiniu: {0}."],
+      "contents": ["1 failas atgauna seną turinį.", "Failai, kurie atgauna seną turinį: {0}."],
+      "lost": ["1 failo nepavyks atkurti. Nėra jo kopijos.", "Failai, kurių nepavyks atkurti, nes nėra kopijos: {0}."],
+      "unsure": ["1 failas lieka toks, koks yra. Jis tuo metu pasikeitė, ir galbūt tai buvai tu.", "Failai, kurie lieka tokie, kokie yra, nes tuo metu pasikeitė, ir galbūt tai buvai tu: {0}."],
+      "elsewhere": "Po to, kiek įmanoma, atkuriama tai, kas padaryta kituose languose."
     }
   },
   "ru": {
@@ -2661,6 +2937,18 @@
       "removesProgram": "{0} удаляет программу.",
       "canRunCommands": "{0} может выполнять команды и изменять систему.",
       "unknownBrowser": "Открывается в {0}, а это не браузер, известный Windfall."
+    },
+    "undo": {
+      "ask": "Вернуть как было: «{0}»?",
+      "yes": "Вернуть",
+      "back": ["1 файл вернётся туда, где был.", "Файлы, которые вернутся туда, где были: {0}."],
+      "folders": ["1 папка вернётся туда, где была, со всем содержимым.", "Папки, которые вернутся туда, где были, со всем содержимым: {0}."],
+      "new": ["1 новый файл отправится в Корзину.", "Новые файлы, которые отправятся в Корзину: {0}."],
+      "newFolders": ["1 новая папка отправится в Корзину со всем содержимым.", "Новые папки, которые отправятся в Корзину со всем содержимым: {0}."],
+      "contents": ["1 файлу вернётся прежнее содержимое.", "Файлы, которым вернётся прежнее содержимое: {0}."],
+      "lost": ["1 файл нельзя вернуть. Его копии нет.", "Файлы, которые нельзя вернуть, потому что нет копии: {0}."],
+      "unsure": ["1 файл останется как есть. Он изменился за это время, и, возможно, это были вы.", "Файлы, которые останутся как есть, потому что изменились за это время, возможно вами: {0}."],
+      "elsewhere": "После этого будет возвращено и то, что сделано в других окнах, насколько это возможно."
     }
   },
   "uk": {
@@ -2772,6 +3060,18 @@
       "removesProgram": "{0} видаляє програму.",
       "canRunCommands": "{0} може виконувати команди й змінювати систему.",
       "unknownBrowser": "Відкривається в {0}, що не є браузером, відомим Windfall."
+    },
+    "undo": {
+      "ask": "Повернути як було: «{0}»?",
+      "yes": "Повернути",
+      "back": ["1 файл повернеться туди, де був.", "Файли, які повернуться туди, де були: {0}."],
+      "folders": ["1 папка повернеться туди, де була, з усім вмістом.", "Папки, які повернуться туди, де були, з усім вмістом: {0}."],
+      "new": ["1 новий файл потрапить до Кошика.", "Нові файли, які потраплять до Кошика: {0}."],
+      "newFolders": ["1 нова папка потрапить до Кошика з усім вмістом.", "Нові папки, які потраплять до Кошика з усім вмістом: {0}."],
+      "contents": ["1 файлу повернеться попередній вміст.", "Файли, яким повернеться попередній вміст: {0}."],
+      "lost": ["1 файл не можна повернути. Його копії немає.", "Файли, які не можна повернути, бо немає копії: {0}."],
+      "unsure": ["1 файл залишиться як є. Він змінився за цей час, і, можливо, це були ви.", "Файли, які залишаться як є, бо змінилися за цей час, можливо вами: {0}."],
+      "elsewhere": "Після цього буде повернуто й те, що зроблено в інших вікнах, наскільки це можливо."
     }
   },
   "mt": {
@@ -2883,6 +3183,18 @@
       "removesProgram": "{0} ineħħi programm.",
       "canRunCommands": "{0} jista' jħaddem kmandi u jbiddel is-sistema.",
       "unknownBrowser": "Jiftaħ fi {0}, li mhux browser magħruf minn Windfall."
+    },
+    "undo": {
+      "ask": "Reġġa' lura “{0}”?",
+      "yes": "Reġġa' lura",
+      "back": ["Fajl 1 imur lura fejn kien.", "Fajls li jmorru lura fejn kienu: {0}."],
+      "folders": ["Folder 1 imur lura fejn kien, b'kull ma fih.", "Folders li jmorru lura fejn kienu, b'kull ma fihom: {0}."],
+      "new": ["Fajl ġdid 1 imur fir-Recycle Bin.", "Fajls ġodda li jmorru fir-Recycle Bin: {0}."],
+      "newFolders": ["Folder ġdid 1 imur fir-Recycle Bin, b'kull ma fih.", "Folders ġodda li jmorru fir-Recycle Bin, b'kull ma fihom: {0}."],
+      "contents": ["Fajl 1 jieħu lura l-kontenut il-qadim.", "Fajls li jieħdu lura l-kontenut il-qadim: {0}."],
+      "lost": ["Fajl 1 ma jistax jinġieb lura. M'hemmx kopja tiegħu.", "Fajls li ma jistgħux jinġiebu lura għax m'hemmx kopja: {0}."],
+      "unsure": ["Fajl 1 jibqa' kif inhu. Inbidel sadanittant, u forsi kont int.", "Fajls li jibqgħu kif inhuma għax inbidlu sadanittant, u forsi kont int: {0}."],
+      "elsewhere": "Wara, dak li sar f'twieqi oħra jitreġġa' lura, sa fejn ikun possibbli."
     }
   }
 }

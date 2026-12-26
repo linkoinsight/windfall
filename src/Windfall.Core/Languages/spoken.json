@@ -9,6 +9,7 @@
     "saveAs": ["save what you did as", "save what you just did as", "save the routine as", "save this routine as", "save that routine as", "save it as a routine called", "save that as a routine called", "save as a routine called"],
     "notVerb": ["google chrome", "google drive", "google docs", "google sheets", "google maps", "google calendar", "google translate", "google meet", "google photos", "google home", "google account", "google is", "google was", "google has", "google and", "google does", "google doesn't", "google isn't", "google won't", "google can't", "google says", "google keeps", "type of", "tape it", "tape the", "tape this", "tape that", "tape my", "tape up", "select committee", "look up at"],
     "say": {
+      "undo that": ["undo it", "undo this"], "undo what you did": ["undo what you just did", "undo what you did last", "undo everything you did", "undo the last thing you did", "take back what you did", "take back what you just did", "put everything back", "put it back the way it was", "put everything back the way it was"], "undo the last job": ["undo the job", "undo that job", "undo the latest job", "undo the last task"],
       "stop": ["stop", "cancel", "halt", "abort", "wait", "never mind", "nevermind", "stop it"],
       "sleep": ["go to sleep", "stop listening", "go to standby", "end session", "goodbye", "bye", "bye bye", "good night"], "done": ["that's all", "that is all", "thanks that's all", "thank you that's all", "that will be all", "that's all for now", "that's all for today", "that's it for now", "that's everything", "nothing else", "nothing more"],
       "hide": ["hide yourself", "go away"],
@@ -29,6 +30,7 @@
     "dictate": ["diktera"], "dictateStart": ["diktera tills jag säger stopp", "skriv tills jag säger stopp", "börja diktera", "starta diktering", "dikteringsläge", "fortsätt diktera"], "dictateStop": ["sluta diktera", "stoppa diktering", "avsluta diktering", "klar med diktering"],
     "saveAs": ["spara det du gjorde som", "spara det du nyss gjorde som", "spara rutinen som", "spara den här rutinen som", "spara det som rutinen", "spara som rutin som heter", "spara som rutin", "spara det som en rutin som heter", "spara det som rutin som heter"],
     "say": {
+      "undo that": ["ångra det", "ångra det där", "ångra detta"], "undo what you did": ["ångra det du gjorde", "ångra det du nyss gjorde", "ångra det du precis gjorde", "ångra det sista du gjorde", "ångra vad du gjorde", "ångra allt du gjorde", "lägg tillbaka allt", "ställ allt som det var"], "undo the last job": ["ångra jobbet", "ångra det senaste jobbet", "ångra senaste jobbet", "ångra det sista jobbet"],
       "stop": ["stopp", "stoppa", "avbryt", "sluta", "vänta", "strunta i det", "glöm det"],
       "sleep": ["sluta lyssna", "gå och sov", "gå och lägg dig", "hej då", "avsluta sessionen", "ha det bra", "ha det så bra", "ha en bra dag", "vi hörs", "hejdå", "adjö", "god natt"], "done": ["det var allt", "tack det var allt", "det räcker", "tack det räcker", "det var bra så", "det var allt för nu", "det var allt för idag", "det var bra för idag", "inget mer", "ingenting mer", "inget annat", "det är allt"],
       "hide": ["göm dig", "försvinn"],
@@ -36,7 +38,7 @@
       "volume up": ["höj volymen", "höj ljudet", "skruva upp volymen", "högre", "slå på ljudet"], "volume down": ["sänk volymen", "sänk ljudet", "skruva ner volymen", "lägre"], "mute": ["stäng av ljudet", "tysta ljudet", "ljud av"],
       "play pause": ["pausa", "pausa musiken", "spela", "spela musik", "fortsätt spela"], "next track": ["nästa låt", "hoppa över låten"], "previous track": ["förra låten", "föregående låt"],
       "scroll down": ["skrolla ner", "scrolla ner", "rulla ner", "bläddra ner"], "scroll up": ["skrolla upp", "scrolla upp", "rulla upp", "bläddra upp"], "scroll to the top": ["gå högst upp", "skrolla högst upp", "scrolla högst upp"], "scroll to the bottom": ["gå längst ner", "skrolla längst ner", "scrolla längst ner"],
-      "copy": ["kopiera", "kopiera det"], "paste": ["klistra in", "klistra in det"], "undo": ["ångra", "ångra det"], "redo": ["gör om"], "save": ["spara", "spara filen"], "select all": ["markera allt", "välj allt"],
+      "copy": ["kopiera", "kopiera det"], "paste": ["klistra in", "klistra in det"], "undo": ["ångra"], "redo": ["gör om"], "save": ["spara", "spara filen"], "select all": ["markera allt", "välj allt"],
       "new tab": ["ny flik", "öppna ny flik", "öppna en ny flik"], "close tab": ["stäng fliken", "stäng flik", "stäng den här fliken"], "reopen tab": ["öppna fliken igen", "öppna stängd flik"], "next tab": ["nästa flik"], "previous tab": ["förra fliken", "föregående flik"],
       "refresh": ["uppdatera", "uppdatera sidan", "ladda om", "ladda om sidan"], "zoom in": ["zooma in"], "zoom out": ["zooma ut"], "go back": ["gå tillbaka", "tillbaka", "bakåt"], "go forward": ["gå framåt", "framåt"], "press enter": ["tryck enter", "tryck på enter"],
       "show desktop": ["visa skrivbordet", "minimera allt"], "minimize": ["minimera", "minimera fönstret"], "maximize": ["maximera", "maximera fönstret"], "take a screenshot": ["ta en skärmdump", "ta en skärmbild", "skärmdump"]
@@ -49,6 +51,7 @@
     "dictate": ["dikter", "diktere"], "dictateStart": ["dikter til jeg sier stopp", "skriv til jeg sier stopp", "begynn å diktere", "start diktering", "dikteringsmodus"], "dictateStop": ["slutt å diktere", "stopp diktering", "avslutt diktering"],
     "saveAs": ["lagre det du gjorde som", "lagre rutinen som", "lagre det som en rutine som heter", "lagre det som rutinen"],
     "say": {
+      "undo that": ["angre det", "angre dette"], "undo what you did": ["angre det du gjorde", "angre det du nettopp gjorde", "angre det siste du gjorde", "angre alt du gjorde"], "undo the last job": ["angre jobben", "angre den siste jobben", "angre siste jobb"],
       "stop": ["stopp", "avbryt", "vent"], "sleep": ["slutt å lytte", "gå og sov", "ha det", "ha det bra"], "done": ["det var alt", "takk det var alt", "det var alt for nå", "det var alt for i dag", "ikke noe mer", "ingenting mer", "det er alt"],
       "volume up": ["skru opp volumet", "skru opp lyden", "høyere"], "volume down": ["skru ned volumet", "skru ned lyden", "lavere"], "mute": ["slå av lyden", "demp lyden"], "play pause": ["pause", "spill musikk"], "next track": ["neste sang", "neste låt"], "previous track": ["forrige sang", "forrige låt"],
       "scroll down": ["rull ned", "skroll ned"], "scroll up": ["rull opp", "skroll opp"], "copy": ["kopier"], "paste": ["lim inn"], "undo": ["angre"], "save": ["lagre"], "select all": ["merk alt", "velg alt"],
@@ -62,6 +65,7 @@
     "dictate": ["dikter", "diktér"], "dictateStart": ["dikter indtil jeg siger stop", "skriv indtil jeg siger stop", "begynd at diktere", "start diktering", "dikteringstilstand"], "dictateStop": ["stop diktering", "hold op med at diktere", "afslut diktering"],
     "saveAs": ["gem det du gjorde som", "gem rutinen som", "gem det som en rutine der hedder", "gem det som rutinen"],
     "say": {
+      "undo that": ["fortryd det", "fortryd dette"], "undo what you did": ["fortryd det du gjorde", "fortryd det du lige gjorde", "fortryd det sidste du gjorde", "fortryd alt hvad du gjorde"], "undo the last job": ["fortryd jobbet", "fortryd det sidste job", "fortryd opgaven", "fortryd den sidste opgave"],
       "stop": ["stop", "annuller", "afbryd", "vent"], "sleep": ["stop med at lytte", "hold op med at lytte", "gå i seng", "farvel", "hav det godt", "ha det godt"], "done": ["det var alt", "tak det var alt", "det var alt for nu", "det var alt for i dag", "ikke mere", "ikke andet", "det er alt"],
       "volume up": ["skru op for lyden", "skru op", "højere"], "volume down": ["skru ned for lyden", "skru ned", "lavere"], "mute": ["slå lyden fra"], "play pause": ["pause", "afspil musik"], "next track": ["næste sang"], "previous track": ["forrige sang"],
       "scroll down": ["rul ned", "scroll ned"], "scroll up": ["rul op", "scroll op"], "copy": ["kopier", "kopiér"], "paste": ["indsæt", "sæt ind"], "undo": ["fortryd"], "save": ["gem"], "select all": ["marker alt", "markér alt", "vælg alt"],
@@ -75,6 +79,7 @@
     "dictate": ["sanele"], "dictateStart": ["sanele kunnes sanon seis", "kirjoita kunnes sanon seis", "aloita sanelu", "sanelutila"], "dictateStop": ["lopeta sanelu", "pysäytä sanelu"],
     "saveAs": ["tallenna rutiini nimellä", "tallenna rutiiniksi nimellä", "tallenna rutiiniksi"],
     "say": {
+      "undo that": ["kumoa se", "kumoa tuo", "kumoa tämä"], "undo what you did": ["kumoa se mitä teit", "kumoa mitä teit", "kumoa mitä äsken teit", "kumoa kaikki mitä teit"], "undo the last job": ["kumoa työ", "kumoa viimeisin työ", "kumoa viime työ"],
       "stop": ["seis", "pysäytä", "peruuta", "odota", "lopeta"], "sleep": ["lopeta kuuntelu", "älä kuuntele", "mene nukkumaan", "näkemiin"], "done": ["siinä kaikki", "kiitos siinä kaikki", "siinä kaikki tältä päivältä", "ei muuta", "se oli kaikki"],
       "volume up": ["lisää ääntä", "kovemmalle", "nosta äänenvoimakkuutta"], "volume down": ["vähennä ääntä", "hiljemmalle", "laske äänenvoimakkuutta"], "mute": ["mykistä", "ääni pois"], "play pause": ["tauko", "soita musiikkia"], "next track": ["seuraava kappale"], "previous track": ["edellinen kappale"],
       "scroll down": ["vieritä alas", "rullaa alas"], "scroll up": ["vieritä ylös", "rullaa ylös"], "copy": ["kopioi"], "paste": ["liitä"], "undo": ["kumoa"], "redo": ["tee uudelleen"], "save": ["tallenna"], "select all": ["valitse kaikki"],
@@ -88,6 +93,7 @@
     "dictate": ["diktiere", "diktier", "diktieren"], "dictateStart": ["diktiere bis ich stopp sage", "schreibe bis ich stopp sage", "schreib bis ich stopp sage", "starte diktat", "diktat starten", "fang an zu diktieren", "diktiermodus"], "dictateStop": ["diktat beenden", "stoppe diktat", "hör auf zu diktieren", "beende diktat"],
     "saveAs": ["speichere die routine als", "speicher die routine als", "speichern sie die routine als", "speichere das als routine namens", "speicher das als routine namens", "speichere das als routine", "speicher das als routine"],
     "say": {
+      "undo that": ["mach das rückgängig", "mach es rückgängig", "das rückgängig machen"], "undo what you did": ["mach rückgängig was du gemacht hast", "mach rückgängig was du getan hast", "mach alles wieder rückgängig", "mach das letzte rückgängig", "rückgängig machen was du gemacht hast"], "undo the last job": ["mach den auftrag rückgängig", "mach den letzten auftrag rückgängig", "letzten auftrag rückgängig machen", "mach den letzten job rückgängig"],
       "stop": ["stopp", "stop", "halt", "abbrechen", "anhalten", "warte", "vergiss es"], "sleep": ["hör auf zuzuhören", "nicht mehr zuhören", "geh schlafen", "tschüss", "auf wiedersehen", "tschau", "bis bald", "bis dann"], "done": ["das war alles", "danke das war alles", "das ist alles", "das war's", "das war's für heute", "das war alles für heute", "nichts weiter", "sonst nichts"],
       "volume up": ["lauter", "mach lauter", "lautstärke erhöhen"], "volume down": ["leiser", "mach leiser", "lautstärke verringern"], "mute": ["stumm", "ton aus", "stummschalten"], "play pause": ["pause", "musik abspielen", "weiterspielen"], "next track": ["nächstes lied", "nächster titel", "nächster song"], "previous track": ["vorheriges lied", "letztes lied"],
       "scroll down": ["nach unten scrollen", "scroll runter", "scrolle nach unten", "runterscrollen"], "scroll up": ["nach oben scrollen", "scroll hoch", "scrolle nach oben", "hochscrollen"], "copy": ["kopieren", "kopiere das"], "paste": ["einfügen", "füge das ein"], "undo": ["rückgängig", "rückgängig machen"], "redo": ["wiederholen"], "save": ["speichern", "speichere das"], "select all": ["alles markieren", "alles auswählen", "markiere alles"],
@@ -101,6 +107,7 @@
     "dictate": ["dicteer", "dicteren"], "dictateStart": ["dicteer tot ik stop zeg", "typ tot ik stop zeg", "schrijf tot ik stop zeg", "start dicteren", "begin met dicteren", "dicteermodus"], "dictateStop": ["stop met dicteren", "stop dicteren", "beëindig dicteren"],
     "saveAs": ["sla de routine op als", "bewaar de routine als", "sla dat op als routine met de naam", "sla dat op als routine"],
     "say": {
+      "undo that": ["maak dat ongedaan", "maak het ongedaan", "dat ongedaan maken"], "undo what you did": ["maak ongedaan wat je deed", "maak ongedaan wat je hebt gedaan", "maak ongedaan wat je net deed", "maak alles ongedaan", "draai terug wat je deed"], "undo the last job": ["maak de laatste taak ongedaan", "maak de klus ongedaan", "maak de laatste klus ongedaan"],
       "stop": ["stop", "annuleer", "annuleren", "wacht", "laat maar"], "sleep": ["stop met luisteren", "ga slapen", "tot ziens", "doei"], "done": ["dat is alles", "dat was alles", "bedankt dat was alles", "dat was het", "dat was alles voor vandaag", "niets meer", "verder niets"],
       "volume up": ["harder", "volume omhoog", "zet het geluid harder"], "volume down": ["zachter", "volume omlaag", "zet het geluid zachter"], "mute": ["dempen", "geluid uit"], "play pause": ["pauze", "pauzeer", "speel muziek"], "next track": ["volgend nummer", "volgende nummer"], "previous track": ["vorig nummer", "vorige nummer"],
       "scroll down": ["scroll naar beneden", "naar beneden scrollen"], "scroll up": ["scroll naar boven", "naar boven scrollen"], "copy": ["kopieer", "kopiëren"], "paste": ["plakken", "plak"], "undo": ["ongedaan maken"], "redo": ["opnieuw uitvoeren"], "save": ["opslaan"], "select all": ["alles selecteren", "selecteer alles"],
@@ -114,9 +121,10 @@
     "dictate": ["dicte", "dictez", "dicter"], "dictateStart": ["dicte jusqu'à ce que je dise stop", "écris jusqu'à ce que je dise stop", "commence la dictée", "démarre la dictée", "mode dictée"], "dictateStop": ["arrête la dictée", "arrêtez la dictée", "termine la dictée", "fin de dictée"],
     "saveAs": ["enregistre la routine sous le nom de", "enregistre la routine sous le nom", "enregistrez la routine sous le nom", "enregistre la routine comme", "enregistre ça comme routine nommée", "enregistre ça comme routine"],
     "say": {
+      "undo that": ["annule ça", "annule cela"], "undo what you did": ["annule ce que tu as fait", "annule ce que vous avez fait", "annule ce que tu viens de faire", "annule tout ce que tu as fait", "remets tout comme avant"], "undo the last job": ["annule le dernier travail", "annule la dernière tâche", "annule ce travail"],
       "stop": ["stop", "arrête", "arrêtez", "annule", "annuler", "attends", "laisse tomber"], "sleep": ["arrête d'écouter", "arrêtez d'écouter", "va dormir", "au revoir", "à bientôt", "bonne journée"], "done": ["c'est tout", "merci c'est tout", "ce sera tout", "c'est tout pour aujourd'hui", "c'est tout pour le moment", "rien d'autre"],
       "volume up": ["monte le son", "augmente le volume", "plus fort"], "volume down": ["baisse le son", "baisse le volume", "moins fort"], "mute": ["coupe le son", "muet"], "play pause": ["pause", "mets en pause", "joue de la musique"], "next track": ["chanson suivante", "piste suivante", "morceau suivant"], "previous track": ["chanson précédente", "piste précédente"],
-      "scroll down": ["fais défiler vers le bas", "défile vers le bas", "descends"], "scroll up": ["fais défiler vers le haut", "défile vers le haut", "remonte"], "copy": ["copie", "copier", "copie ça"], "paste": ["colle", "coller", "colle ça"], "undo": ["annule ça", "annule la dernière action", "annuler la dernière action"], "redo": ["rétablir", "refaire"], "save": ["enregistre", "enregistrer", "sauvegarde", "sauvegarder"], "select all": ["sélectionne tout", "tout sélectionner"],
+      "scroll down": ["fais défiler vers le bas", "défile vers le bas", "descends"], "scroll up": ["fais défiler vers le haut", "défile vers le haut", "remonte"], "copy": ["copie", "copier", "copie ça"], "paste": ["colle", "coller", "colle ça"], "undo": ["annule la dernière action", "annuler la dernière action"], "redo": ["rétablir", "refaire"], "save": ["enregistre", "enregistrer", "sauvegarde", "sauvegarder"], "select all": ["sélectionne tout", "tout sélectionner"],
       "new tab": ["nouvel onglet", "ouvre un nouvel onglet"], "close tab": ["ferme l'onglet", "fermer l'onglet", "ferme cet onglet"], "refresh": ["actualise", "actualiser", "recharge la page"], "go back": ["retour", "retourne en arrière", "reviens en arrière"], "go forward": ["avance"], "press enter": ["appuie sur entrée", "appuyez sur entrée"], "show desktop": ["affiche le bureau", "montre le bureau"], "minimize": ["réduis la fenêtre", "réduire la fenêtre"], "maximize": ["agrandis la fenêtre", "agrandir la fenêtre"], "take a screenshot": ["fais une capture d'écran", "capture d'écran"]
     }
   },
@@ -127,6 +135,7 @@
     "dictate": ["dicta", "dicte", "dictar"], "dictateStart": ["dicta hasta que diga para", "dicta hasta que diga stop", "escribe hasta que diga para", "empieza a dictar", "inicia el dictado", "modo dictado"], "dictateStop": ["deja de dictar", "detén el dictado", "termina el dictado", "fin del dictado"],
     "saveAs": ["guarda la rutina como", "guarde la rutina como", "guarda eso como rutina llamada", "guarda eso como rutina"], "notVerb": ["cerca de", "cerca del", "cerca hay", "cerca está", "cerca estoy"],
     "say": {
+      "undo that": ["deshaz eso", "deshazlo", "deshacer eso"], "undo what you did": ["deshaz lo que hiciste", "deshaz lo que has hecho", "deshaz lo que acabas de hacer", "deshaz lo último que hiciste", "deshaz todo lo que hiciste", "deja todo como estaba"], "undo the last job": ["deshaz el último trabajo", "deshaz la última tarea", "deshaz el trabajo"],
       "stop": ["para", "para ya", "párate", "alto", "detente", "cancela", "cancelar", "espera", "olvídalo"], "sleep": ["deja de escuchar", "vete a dormir", "adiós", "hasta luego", "hasta pronto", "chao"], "done": ["eso es todo", "gracias eso es todo", "eso es todo por hoy", "eso es todo por ahora", "nada más", "es todo"],
       "volume up": ["sube el volumen", "más alto", "más fuerte"], "volume down": ["baja el volumen", "más bajo"], "mute": ["silencio", "silencia", "quita el sonido"], "play pause": ["pausa", "pon música", "reproduce música"], "next track": ["siguiente canción", "canción siguiente"], "previous track": ["canción anterior"],
       "scroll down": ["desplázate hacia abajo", "baja", "baja la página"], "scroll up": ["desplázate hacia arriba", "sube", "sube la página"], "copy": ["copia", "copiar", "copia eso"], "paste": ["pega", "pegar", "pega eso"], "undo": ["deshacer", "deshaz"], "redo": ["rehacer"], "save": ["guarda", "guardar"], "select all": ["selecciona todo", "seleccionar todo"],
@@ -140,6 +149,7 @@
     "dictate": ["dita", "dite", "ditar"], "dictateStart": ["dita até eu dizer para", "dite até eu dizer para", "escreve até eu dizer para", "começa a ditar", "inicia o ditado", "modo ditado"], "dictateStop": ["para de ditar", "pare de ditar", "termina o ditado", "fim do ditado"],
     "saveAs": ["guarda a rotina como", "guarde a rotina como", "salva a rotina como", "salve a rotina como"],
     "say": {
+      "undo that": ["desfaz isso", "desfaça isso", "desfazer isso"], "undo what you did": ["desfaz o que fizeste", "desfaça o que você fez", "desfaz o que acabaste de fazer", "desfaça o que acabou de fazer", "desfaz tudo o que fizeste", "desfaça tudo o que você fez"], "undo the last job": ["desfaz o último trabalho", "desfaça o último trabalho", "desfaz a última tarefa", "desfaça a última tarefa"],
       "stop": ["para", "para já", "para com isso", "pare", "cancela", "cancelar", "espera", "esquece"], "sleep": ["para de ouvir", "pare de ouvir", "vai dormir", "adeus", "tchau", "até logo", "até já", "até mais"], "done": ["é tudo", "isso é tudo", "obrigado é tudo", "obrigada é tudo", "é tudo por hoje", "é tudo por agora", "isso é tudo por hoje", "mais nada", "nada mais", "é só isso", "só isso"],
       "volume up": ["aumenta o volume", "aumente o volume", "mais alto"], "volume down": ["baixa o volume", "abaixe o volume", "mais baixo"], "mute": ["tira o som", "sem som", "silenciar"], "play pause": ["pausa", "toca música"], "next track": ["próxima música"], "previous track": ["música anterior"],
       "scroll down": ["desliza para baixo", "role para baixo"], "scroll up": ["desliza para cima", "role para cima"], "copy": ["copia", "copiar", "copie"], "paste": ["cola", "colar", "cole"], "undo": ["desfazer", "desfaz"], "redo": ["refazer"], "save": ["guarda", "guardar", "salvar", "salve"], "select all": ["seleciona tudo", "selecionar tudo"],
@@ -153,6 +163,7 @@
     "dictate": ["detta", "dettare"], "dictateStart": ["detta finché non dico stop", "scrivi finché non dico stop", "inizia a dettare", "avvia la dettatura", "modalità dettatura"], "dictateStop": ["smetti di dettare", "ferma la dettatura", "fine dettatura"],
     "saveAs": ["salva la routine come", "salvalo come routine chiamata", "salvalo come routine"],
     "say": {
+      "undo that": ["annulla questo", "annulla quello"], "undo what you did": ["annulla quello che hai fatto", "annulla ciò che hai fatto", "annulla quello che hai appena fatto", "annulla tutto quello che hai fatto", "rimetti tutto com'era"], "undo the last job": ["annulla l'ultimo lavoro", "annulla l'ultimo compito", "annulla il lavoro"],
       "stop": ["ferma", "fermati", "stop", "annulla", "aspetta", "lascia stare"], "sleep": ["smetti di ascoltare", "vai a dormire", "arrivederci", "a presto", "buona giornata"], "done": ["è tutto", "grazie è tutto", "basta così", "è tutto per oggi", "è tutto per ora", "nient'altro", "niente altro"],
       "volume up": ["alza il volume", "più forte"], "volume down": ["abbassa il volume", "più piano"], "mute": ["muto", "togli l'audio", "disattiva l'audio"], "play pause": ["pausa", "metti in pausa", "riproduci musica"], "next track": ["canzone successiva", "prossima canzone"], "previous track": ["canzone precedente"],
       "scroll down": ["scorri in basso", "scorri verso il basso", "scorri giù"], "scroll up": ["scorri in alto", "scorri verso l'alto", "scorri su"], "copy": ["copia", "copialo"], "paste": ["incolla", "incollalo"], "undo": ["annulla l'ultima azione", "annulla l'ultima operazione"], "redo": ["ripeti", "ripristina"], "save": ["salva", "salvare"], "select all": ["seleziona tutto"],
@@ -166,6 +177,7 @@
     "dictate": ["dictează"], "dictateStart": ["dictează până spun stop", "scrie până spun stop", "începe dictarea", "pornește dictarea", "mod dictare"], "dictateStop": ["oprește dictarea", "încheie dictarea"],
     "saveAs": ["salvează rutina ca"],
     "say": {
+      "undo that": ["anulează asta", "anulează aia"], "undo what you did": ["anulează ce ai făcut", "anulează ceea ce ai făcut", "anulează ce tocmai ai făcut", "anulează tot ce ai făcut", "pune totul la loc"], "undo the last job": ["anulează ultima lucrare", "anulează ultima sarcină"],
       "stop": ["stop", "oprește", "oprește-te", "anulează", "așteaptă"], "sleep": ["nu mai asculta", "du-te la culcare", "la revedere", "pe curând"], "done": ["asta e tot", "asta a fost tot", "mulțumesc asta e tot", "asta e tot pentru azi", "nimic altceva"],
       "volume up": ["mărește volumul", "dă mai tare", "mai tare"], "volume down": ["micșorează volumul", "dă mai încet", "mai încet"], "mute": ["oprește sunetul", "fără sunet"], "play pause": ["pauză", "pune muzică"], "next track": ["melodia următoare", "următoarea melodie"], "previous track": ["melodia anterioară"],
       "scroll down": ["derulează în jos"], "scroll up": ["derulează în sus"], "copy": ["copiază"], "paste": ["lipește"], "undo": ["anulează acțiunea"], "redo": ["refă"], "save": ["salvează"], "select all": ["selectează tot"],
@@ -179,6 +191,7 @@
     "dictate": ["dyktuj", "podyktuj"], "dictateStart": ["dyktuj aż powiem stop", "pisz aż powiem stop", "zacznij dyktować", "włącz dyktowanie", "tryb dyktowania"], "dictateStop": ["przestań dyktować", "zakończ dyktowanie", "wyłącz dyktowanie"],
     "saveAs": ["zapisz rutynę jako", "zapisz to jako rutynę"],
     "say": {
+      "undo that": ["cofnij to"], "undo what you did": ["cofnij to co zrobiłeś", "cofnij co zrobiłeś", "cofnij wszystko co zrobiłeś", "cofnij to co przed chwilą zrobiłeś"], "undo the last job": ["cofnij ostatnie zadanie", "cofnij ostatnią pracę", "cofnij to zadanie"],
       "stop": ["stop", "zatrzymaj", "zatrzymaj się", "anuluj", "czekaj", "poczekaj", "nieważne"], "sleep": ["przestań słuchać", "idź spać", "do widzenia"], "done": ["to wszystko", "dziękuję to wszystko", "to tyle", "to wszystko na dziś", "nic więcej"],
       "volume up": ["głośniej", "zwiększ głośność"], "volume down": ["ciszej", "zmniejsz głośność"], "mute": ["wycisz", "wyłącz dźwięk"], "play pause": ["pauza", "wstrzymaj", "odtwórz muzykę"], "next track": ["następna piosenka", "następny utwór"], "previous track": ["poprzednia piosenka", "poprzedni utwór"],
       "scroll down": ["przewiń w dół"], "scroll up": ["przewiń w górę"], "copy": ["kopiuj", "skopiuj"], "paste": ["wklej"], "undo": ["cofnij"], "redo": ["ponów"], "save": ["zapisz"], "select all": ["zaznacz wszystko"],
@@ -192,6 +205,7 @@
     "dictate": ["diktuj", "diktujte"], "dictateStart": ["diktuj dokud neřeknu stop", "piš dokud neřeknu stop", "začni diktovat", "spusť diktování", "režim diktování"], "dictateStop": ["přestaň diktovat", "ukonči diktování", "zastav diktování"],
     "saveAs": ["ulož rutinu jako", "ulož to jako rutinu"],
     "say": {
+      "undo that": ["vrať to zpět", "vrať to"], "undo what you did": ["vrať zpět co jsi udělal", "vrať to co jsi udělal", "vrať zpět všechno co jsi udělal"], "undo the last job": ["vrať zpět poslední úkol", "vrať zpět poslední práci"],
       "stop": ["stop", "zastav", "přestaň", "zruš", "zrušit", "počkej"], "sleep": ["přestaň poslouchat", "jdi spát", "na shledanou", "nashle"], "done": ["to je vše", "to je všechno", "děkuji to je vše", "to je pro dnešek vše", "to je vše pro dnešek", "nic víc", "nic dalšího"],
       "volume up": ["hlasitěji", "zesil", "zvyš hlasitost"], "volume down": ["tišeji", "ztlum", "sniž hlasitost"], "mute": ["vypni zvuk"], "play pause": ["pauza", "pozastav", "přehraj hudbu"], "next track": ["další písnička", "další skladba"], "previous track": ["předchozí písnička", "předchozí skladba"],
       "scroll down": ["posuň dolů"], "scroll up": ["posuň nahoru"], "copy": ["kopíruj", "zkopíruj", "kopírovat"], "paste": ["vlož", "vložit"], "undo": ["vrať zpět", "krok zpět"], "redo": ["znovu provést", "opakovat akci", "zopakuj to"], "save": ["ulož", "uložit"], "select all": ["vyber vše", "označ vše"],
@@ -205,6 +219,7 @@
     "dictate": ["diktuj", "diktujte"], "dictateStart": ["diktuj kým nepoviem stop", "píš kým nepoviem stop", "začni diktovať", "spusti diktovanie", "režim diktovania"], "dictateStop": ["prestaň diktovať", "ukonči diktovanie", "zastav diktovanie"],
     "saveAs": ["ulož rutinu ako", "ulož to ako rutinu"],
     "say": {
+      "undo that": ["vráť to späť", "vráť to"], "undo what you did": ["vráť späť čo si urobil", "vráť to čo si urobil", "vráť späť všetko čo si urobil"], "undo the last job": ["vráť späť poslednú úlohu", "vráť späť poslednú prácu"],
       "stop": ["stop", "zastav", "prestaň", "zruš", "počkaj"], "sleep": ["prestaň počúvať", "choď spať", "dovidenia"], "done": ["to je všetko", "ďakujem to je všetko", "to je na dnes všetko", "to je pre dnešok všetko", "nič viac", "nič ďalšie"],
       "volume up": ["hlasnejšie", "zvýš hlasitosť"], "volume down": ["tichšie", "zníž hlasitosť"], "mute": ["vypni zvuk", "stlm"], "play pause": ["pauza", "pozastav", "prehraj hudbu"], "next track": ["ďalšia pesnička", "ďalšia skladba"], "previous track": ["predchádzajúca pesnička"],
       "scroll down": ["posuň nadol", "posuň dole"], "scroll up": ["posuň nahor", "posuň hore"], "copy": ["kopíruj", "skopíruj"], "paste": ["vlož", "prilep"], "undo": ["vráť späť"], "save": ["ulož"], "select all": ["vyber všetko", "označ všetko"],
@@ -218,6 +233,7 @@
     "dictate": ["diktálj", "diktálás"], "dictateStart": ["diktálj amíg azt nem mondom állj", "írj amíg azt nem mondom állj", "kezdd a diktálást", "diktálás indítása", "diktálás mód"], "dictateStop": ["fejezd be a diktálást", "diktálás leállítása", "hagyd abba a diktálást"],
     "saveAs": ["mentsd el a rutint mint", "mentsd el a rutint ezen a néven"],
     "say": {
+      "undo that": ["vond vissza ezt", "vond vissza azt", "ezt vond vissza"], "undo what you did": ["vond vissza amit csináltál", "vond vissza amit tettél", "vond vissza amit az előbb csináltál", "vonj vissza mindent amit csináltál"], "undo the last job": ["vond vissza az utolsó feladatot", "vond vissza az utolsó munkát", "vond vissza a feladatot"],
       "stop": ["állj", "stop", "mégse", "várj", "hagyd abba"], "sleep": ["ne figyelj tovább", "menj aludni", "viszlát", "viszontlátásra"], "done": ["ennyi volt", "köszönöm ennyi", "ez minden", "mára ennyi", "ennyi volt mára", "semmi más"],
       "volume up": ["hangosabban", "hangosítsd fel"], "volume down": ["halkabban", "halkítsd le"], "mute": ["némítás", "némítsd el"], "play pause": ["szünet", "játssz zenét"], "next track": ["következő szám", "következő dal"], "previous track": ["előző szám", "előző dal"],
       "scroll down": ["görgess le", "görgess lefelé"], "scroll up": ["görgess fel", "görgess felfelé"], "copy": ["másold", "másolás"], "paste": ["illeszd be", "beillesztés"], "undo": ["visszavonás", "vond vissza"], "save": ["mentés", "mentsd el"], "select all": ["jelölj ki mindent", "összes kijelölése"],
@@ -231,6 +247,7 @@
     "dictate": ["diktiraj"], "dictateStart": ["diktiraj dok ne kažem stop", "piši dok ne kažem stop", "počni diktirati", "pokreni diktiranje", "način diktiranja"], "dictateStop": ["prestani diktirati", "zaustavi diktiranje", "završi diktiranje"],
     "saveAs": ["spremi rutinu kao", "spremi to kao rutinu"],
     "say": {
+      "undo that": ["poništi to", "poništi ovo"], "undo what you did": ["poništi ono što si napravio", "poništi što si napravio", "poništi to što si upravo napravio", "poništi sve što si napravio", "vrati sve kako je bilo"], "undo the last job": ["poništi zadnji posao", "poništi posljednji posao", "poništi zadnji zadatak", "poništi posljednji zadatak"],
       "stop": ["stop", "stani", "zaustavi", "otkaži", "odustani", "čekaj", "pričekaj"], "sleep": ["prestani slušati", "prestani da slušaš", "idi spavati", "doviđenja", "vidimo se"], "done": ["to je sve", "hvala to je sve", "to je sve za danas", "to je sve za sada", "ništa više", "ništa drugo"],
       "volume up": ["glasnije", "pojačaj", "pojačaj zvuk"], "volume down": ["tiše", "smanji zvuk"], "mute": ["isključi zvuk"], "play pause": ["pauza", "pauziraj", "pusti glazbu", "pusti muziku"], "next track": ["sljedeća pjesma", "sledeća pesma"], "previous track": ["prethodna pjesma", "prethodna pesma"],
       "scroll down": ["pomakni dolje", "skrolaj dolje"], "scroll up": ["pomakni gore", "skrolaj gore"], "copy": ["kopiraj"], "paste": ["zalijepi", "nalepi"], "undo": ["poništi"], "redo": ["ponovi"], "save": ["spremi", "sačuvaj"], "select all": ["odaberi sve", "označi sve", "izaberi sve"],
@@ -244,6 +261,7 @@
     "dictate": ["narekuj"], "dictateStart": ["narekuj dokler ne rečem stop", "piši dokler ne rečem stop", "začni narekovati", "zaženi narekovanje", "način narekovanja"], "dictateStop": ["nehaj narekovati", "ustavi narekovanje", "končaj narekovanje"],
     "saveAs": ["shrani rutino kot", "shrani to kot rutino"],
     "say": {
+      "undo that": ["razveljavi to"], "undo what you did": ["razveljavi kar si naredil", "razveljavi to kar si naredil", "razveljavi vse kar si naredil", "razveljavi kar si pravkar naredil"], "undo the last job": ["razveljavi zadnje delo", "razveljavi zadnjo nalogo", "razveljavi zadnje opravilo"],
       "stop": ["stop", "ustavi", "ustavi se", "prekliči", "počakaj"], "sleep": ["nehaj poslušati", "pojdi spat", "nasvidenje", "se vidimo"], "done": ["to je vse", "hvala to je vse", "to je vse za danes", "to je vse za zdaj", "nič več", "nič drugega"],
       "volume up": ["glasneje", "povečaj glasnost"], "volume down": ["tišje", "zmanjšaj glasnost"], "mute": ["izklopi zvok"], "play pause": ["premor", "začasno ustavi", "predvajaj glasbo"], "next track": ["naslednja pesem", "naslednja skladba"], "previous track": ["prejšnja pesem", "prejšnja skladba"],
       "scroll down": ["pomakni navzdol", "drsaj navzdol"], "scroll up": ["pomakni navzgor", "drsaj navzgor"], "copy": ["kopiraj"], "paste": ["prilepi"], "undo": ["razveljavi"], "redo": ["uveljavi"], "save": ["shrani"], "select all": ["izberi vse", "označi vse"],
@@ -257,6 +275,7 @@
     "dictate": ["диктувай"], "dictateStart": ["диктувай докато не кажа стоп", "пиши докато не кажа стоп", "започни диктуване", "режим на диктуване"], "dictateStop": ["спри диктуването", "спри да диктуваш", "край на диктуването"],
     "saveAs": ["запази рутината като"],
     "say": {
+      "undo that": ["върни това", "отмени това", "отмени го"], "undo what you did": ["отмени това което направи", "върни това което направи", "отмени каквото направи", "отмени всичко което направи", "върни всичко както беше"], "undo the last job": ["отмени последната задача", "отмени последната работа", "върни последната задача"],
       "stop": ["стоп", "спри", "отмени", "отказ", "чакай", "изчакай"], "sleep": ["спри да слушаш", "отивай да спиш", "довиждане", "чао", "до скоро"], "done": ["това е всичко", "благодаря това е всичко", "това е всичко за днес", "това е всичко засега", "нищо повече", "нищо друго"],
       "volume up": ["по-силно", "увеличи звука"], "volume down": ["по-тихо", "намали звука"], "mute": ["изключи звука", "без звук"], "play pause": ["пауза", "пусни музика"], "next track": ["следваща песен", "следващата песен"], "previous track": ["предишна песен", "предишната песен"],
       "scroll down": ["превърти надолу"], "scroll up": ["превърти нагоре"], "copy": ["копирай"], "paste": ["постави"], "undo": ["върни"], "save": ["запази", "запиши"], "select all": ["избери всичко", "маркирай всичко"],
@@ -270,6 +289,7 @@
     "dictate": ["υπαγόρευσε", "υπαγόρευση"], "dictateStart": ["υπαγόρευσε μέχρι να πω στοπ", "γράψε μέχρι να πω στοπ", "ξεκίνα υπαγόρευση", "λειτουργία υπαγόρευσης"], "dictateStop": ["σταμάτα την υπαγόρευση", "τέλος υπαγόρευσης"],
     "saveAs": ["αποθήκευσε τη ρουτίνα ως"],
     "say": {
+      "undo that": ["αναίρεσέ το", "αναίρεσε αυτό"], "undo what you did": ["αναίρεσε αυτό που έκανες", "αναίρεσε ό,τι έκανες", "αναίρεσε αυτό που μόλις έκανες", "αναίρεσε όλα όσα έκανες"], "undo the last job": ["αναίρεσε την τελευταία εργασία", "αναίρεσε την τελευταία δουλειά", "αναίρεσε την εργασία"],
       "stop": ["στοπ", "σταμάτα", "σταμάτησε", "ακύρωσε", "άκυρο", "περίμενε"], "sleep": ["σταμάτα να ακούς", "πήγαινε για ύπνο", "αντίο", "τα λέμε"], "done": ["αυτό ήταν", "αυτό είναι όλο", "ευχαριστώ αυτό ήταν", "αυτά για σήμερα", "αυτό ήταν για σήμερα", "τίποτα άλλο"],
       "volume up": ["πιο δυνατά", "δυνάμωσε", "αύξησε την ένταση"], "volume down": ["πιο σιγά", "χαμήλωσε", "μείωσε την ένταση"], "mute": ["σίγαση", "κλείσε τον ήχο"], "play pause": ["παύση", "παίξε μουσική"], "next track": ["επόμενο τραγούδι"], "previous track": ["προηγούμενο τραγούδι"],
       "scroll down": ["κύλησε κάτω", "κύλησε προς τα κάτω"], "scroll up": ["κύλησε πάνω", "κύλησε προς τα πάνω"], "copy": ["αντιγραφή", "αντέγραψε"], "paste": ["επικόλληση", "επικόλλησε"], "undo": ["αναίρεση"], "save": ["αποθήκευση", "αποθήκευσε"], "select all": ["επιλογή όλων", "επίλεξε όλα"],
@@ -283,6 +303,7 @@
     "dictate": ["dikteeri"], "dictateStart": ["dikteeri kuni ma ütlen stopp", "kirjuta kuni ma ütlen stopp", "alusta dikteerimist", "dikteerimisrežiim"], "dictateStop": ["lõpeta dikteerimine", "peata dikteerimine"],
     "saveAs": ["salvesta rutiin nimega"],
     "say": {
+      "undo that": ["võta see tagasi"], "undo what you did": ["võta tagasi mida sa tegid", "võta tagasi see mida sa tegid", "võta tagasi mida sa just tegid", "võta kõik tagasi mida sa tegid"], "undo the last job": ["võta viimane töö tagasi", "võta tagasi viimane töö", "võta tagasi viimane ülesanne"],
       "stop": ["stopp", "peatu", "tühista", "katkesta", "oota"], "sleep": ["lõpeta kuulamine", "ära kuula", "mine magama", "head aega", "nägemist"], "done": ["see on kõik", "aitäh see on kõik", "see on tänaseks kõik", "ei midagi muud", "rohkem ei midagi"],
       "volume up": ["valjemaks", "tee valjemaks"], "volume down": ["vaiksemaks", "tee vaiksemaks"], "mute": ["vaigista", "heli välja"], "play pause": ["paus", "mängi muusikat"], "next track": ["järgmine laul", "järgmine lugu"], "previous track": ["eelmine laul", "eelmine lugu"],
       "scroll down": ["keri alla"], "scroll up": ["keri üles"], "copy": ["kopeeri"], "paste": ["kleebi"], "undo": ["võta tagasi"], "save": ["salvesta"], "select all": ["vali kõik"], "new tab": ["uus vahekaart", "uus vaheleht"], "close tab": ["sulge vahekaart", "sulge vaheleht"], "refresh": ["värskenda"],
@@ -296,6 +317,7 @@
     "dictate": ["diktē"], "dictateStart": ["diktē līdz es saku stop", "raksti līdz es saku stop", "sāc diktēt", "diktēšanas režīms"], "dictateStop": ["beidz diktēt", "apturi diktēšanu"],
     "saveAs": ["saglabā rutīnu kā"],
     "say": {
+      "undo that": ["atsauc to", "atsauc šo"], "undo what you did": ["atsauc to ko izdarīji", "atsauc ko izdarīji", "atsauc to ko tikko izdarīji", "atsauc visu ko izdarīji"], "undo the last job": ["atsauc pēdējo darbu", "atsauc pēdējo uzdevumu"],
       "stop": ["stop", "apstājies", "atcel", "pagaidi"], "sleep": ["beidz klausīties", "ej gulēt", "uz redzēšanos", "atā"], "done": ["tas ir viss", "paldies tas ir viss", "tas šodien ir viss", "neko vairāk", "neko citu"],
       "volume up": ["skaļāk"], "volume down": ["klusāk"], "mute": ["izslēdz skaņu"], "play pause": ["pauze", "atskaņo mūziku"], "next track": ["nākamā dziesma"], "previous track": ["iepriekšējā dziesma"],
       "scroll down": ["ritini uz leju"], "scroll up": ["ritini uz augšu"], "copy": ["kopē", "nokopē"], "paste": ["ielīmē"], "undo": ["atsauc"], "save": ["saglabā"], "select all": ["atlasi visu", "iezīmē visu"], "new tab": ["jauna cilne"], "close tab": ["aizver cilni"], "refresh": ["atsvaidzini"],
@@ -309,6 +331,7 @@
     "dictate": ["diktuok"], "dictateStart": ["diktuok kol pasakysiu stop", "rašyk kol pasakysiu stop", "pradėk diktuoti", "diktavimo režimas"], "dictateStop": ["nustok diktuoti", "sustabdyk diktavimą", "baik diktavimą"],
     "saveAs": ["išsaugok rutiną kaip"],
     "say": {
+      "undo that": ["anuliuok tai", "atšauk tai"], "undo what you did": ["anuliuok tai ką padarei", "atšauk tai ką padarei", "anuliuok ką padarei", "anuliuok viską ką padarei", "atšauk viską ką padarei"], "undo the last job": ["anuliuok paskutinį darbą", "atšauk paskutinį darbą", "anuliuok paskutinę užduotį", "atšauk paskutinę užduotį"],
       "stop": ["stop", "sustok", "sustabdyk", "atšauk", "palauk"], "sleep": ["nustok klausytis", "eik miegoti", "viso gero", "iki pasimatymo"], "done": ["tai viskas", "ačiū tai viskas", "šiandien tiek", "nieko daugiau"],
       "volume up": ["garsiau", "pagarsink"], "volume down": ["tyliau", "patylink"], "mute": ["išjunk garsą"], "play pause": ["pauzė", "pristabdyk", "grok muziką"], "next track": ["kita daina"], "previous track": ["ankstesnė daina"],
       "scroll down": ["slink žemyn"], "scroll up": ["slink aukštyn"], "copy": ["kopijuok", "nukopijuok"], "paste": ["įklijuok"], "undo": ["anuliuok"], "save": ["išsaugok"], "select all": ["pažymėk viską"], "new tab": ["naujas skirtukas"], "close tab": ["uždaryk skirtuką"], "refresh": ["atnaujink"],
@@ -322,6 +345,7 @@
     "dictate": ["диктуй", "продиктуй"], "dictateStart": ["диктуй пока я не скажу стоп", "пиши пока я не скажу стоп", "начни диктовку", "включи диктовку", "режим диктовки"], "dictateStop": ["останови диктовку", "закончи диктовку", "хватит диктовать", "выключи диктовку"],
     "saveAs": ["сохрани рутину как", "сохраните рутину как", "сохрани это как рутину"],
     "say": {
+      "undo that": ["отмени это", "отменить это"], "undo what you did": ["отмени то что ты сделал", "отмени то что сделал", "отмени то что ты только что сделал", "отмени всё что ты сделал", "верни всё как было"], "undo the last job": ["отмени последнее задание", "отмени последнюю работу", "отмени последнюю задачу"],
       "stop": ["стоп", "остановись", "останови", "отмена", "отмени", "подожди", "хватит"], "sleep": ["перестань слушать", "не слушай", "иди спать", "до свидания", "пока пока"], "done": ["это всё", "это все", "спасибо это всё", "на сегодня всё", "на сегодня все", "это всё на сегодня", "больше ничего", "ничего больше"],
       "volume up": ["громче", "сделай громче"], "volume down": ["тише", "сделай тише"], "mute": ["выключи звук", "без звука"], "play pause": ["пауза", "включи музыку"], "next track": ["следующая песня", "следующий трек"], "previous track": ["предыдущая песня", "предыдущий трек"],
       "scroll down": ["прокрути вниз", "листай вниз"], "scroll up": ["прокрути вверх", "листай вверх"], "copy": ["копировать", "скопируй"], "paste": ["вставить", "вставь"], "undo": ["отменить действие"], "redo": ["повторить"], "save": ["сохранить", "сохрани"], "select all": ["выделить всё", "выдели всё", "выдели все"],
@@ -335,6 +359,7 @@
     "dictate": ["диктуй", "продиктуй"], "dictateStart": ["диктуй поки я не скажу стоп", "пиши поки я не скажу стоп", "почни диктування", "увімкни диктування", "режим диктування"], "dictateStop": ["зупини диктування", "закінчи диктування", "досить диктувати", "вимкни диктування"],
     "saveAs": ["збережи рутину як", "збережіть рутину як"],
     "say": {
+      "undo that": ["скасуй це", "скасувати це"], "undo what you did": ["скасуй те що ти зробив", "скасуй те що зробив", "скасуй те що ти щойно зробив", "скасуй усе що ти зробив", "поверни все як було"], "undo the last job": ["скасуй останнє завдання", "скасуй останню роботу", "скасуй останню задачу"],
       "stop": ["стоп", "зупинись", "зупини", "скасуй", "скасувати", "зачекай", "досить"], "sleep": ["перестань слухати", "не слухай", "іди спати", "до побачення", "бувай", "до зустрічі"], "done": ["це все", "дякую це все", "на сьогодні все", "це все на сьогодні", "більше нічого", "нічого більше"],
       "volume up": ["гучніше", "зроби гучніше"], "volume down": ["тихіше", "зроби тихіше"], "mute": ["вимкни звук", "без звуку"], "play pause": ["пауза", "увімкни музику"], "next track": ["наступна пісня"], "previous track": ["попередня пісня"],
       "scroll down": ["прокрути вниз", "гортай вниз"], "scroll up": ["прокрути вгору", "гортай вгору"], "copy": ["копіювати", "скопіюй"], "paste": ["вставити", "встав"], "undo": ["скасувати дію"], "redo": ["повторити"], "save": ["зберегти", "збережи"], "select all": ["виділити все", "виділи все"],
@@ -347,7 +372,8 @@
     "open": ["iftaħ"], "switch": ["mur fuq"], "click": ["agħfas", "ikklikkja fuq"], "type": ["ikteb"], "search": ["fittex"],
     "dictate": ["iddetta"], "dictateStart": ["iddetta sakemm ngħid ieqaf", "ikteb sakemm ngħid ieqaf", "ibda d-dettatura", "modalità ta' dettatura"], "dictateStop": ["waqqaf id-dettatura", "temm id-dettatura"],
     "saveAs": ["issejvja r-rutina bħala"],
-    "say": { "stop": ["ieqaf", "waqqaf", "ikkanċella", "stenna"], "sleep": ["tibqax tisma'", "mur orqod", "saħħa"], "done": ["dak kollox", "grazzi dak kollox", "dak kollox għal-lum", "xejn iżjed", "xejn aktar"], "copy": ["ikkopja"], "paste": ["waħħal"], "save": ["issejvja", "salva"], "select all": ["agħżel kollox"], "refresh": ["aġġorna"], "go back": ["lura"], "go forward": ["'il quddiem"], "press enter": ["agħfas enter"],
+    "say": {
+      "undo that": ["reġġa' lura dan", "reġġa' dan lura"], "undo what you did": ["reġġa' lura dak li għamilt", "reġġa' lura li għamilt", "reġġa' lura kull ma għamilt"], "undo the last job": ["reġġa' lura l-aħħar xogħol", "reġġa' lura dan ix-xogħol"], "stop": ["ieqaf", "waqqaf", "ikkanċella", "stenna"], "sleep": ["tibqax tisma'", "mur orqod", "saħħa"], "done": ["dak kollox", "grazzi dak kollox", "dak kollox għal-lum", "xejn iżjed", "xejn aktar"], "copy": ["ikkopja"], "paste": ["waħħal"], "save": ["issejvja", "salva"], "select all": ["agħżel kollox"], "refresh": ["aġġorna"], "go back": ["lura"], "go forward": ["'il quddiem"], "press enter": ["agħfas enter"],
              "volume up": ["għolli l-volum"], "volume down": ["baxxi l-volum"], "mute": ["itfi l-ħoss"], "play pause": ["pawża"], "new tab": ["tab ġdid"], "close tab": ["agħlaq it-tab"] }
   }
 }

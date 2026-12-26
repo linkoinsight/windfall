@@ -14,13 +14,14 @@ public sealed partial class AssistantTests
 
     private JobDesk Desk(Func<Actor, string, JsonObject, Task> play, Action<Job>? ended = null, Func<Actor, JsonObject, string>? told = null, bool takesRules = true, JsonNode? modes = null,
         Func<string, OutsideStep, CancellationToken, Task<bool>>? mayDo = null, TimeSpan? pause = null, TimeSpan? longest = null, Assistant? who = null, List<string>? heard = null,
-        Func<JsonNode>? plan = null, Func<JsonNode?>? usedUp = null, string models = Models, Func<string>? known = null) =>
+        Func<JsonNode>? plan = null, Func<JsonNode?>? usedUp = null, string models = Models, Func<string>? known = null, List<string>? course = null) =>
         new("Windfall.Mcp.exe", Path.Combine(_folder, "jobs"), Path.Combine(_folder, "data", "job.json"), () => new AssistantChoice(null, null, null), _ => who ?? Worker, (_, _) =>
         {
             var actor = new Actor(async (a, p) => { await play(a, p["sessionId"]!.ToString(), p); return EndTurn.DeepClone(); }, plan is null ? null : JsonNode.Parse(models)) { Told = told, TakesRules = takesRules, Modes = modes, Plan = plan, UsedUp = usedUp };
             _started.Add(actor);
             return actor.Line;
-        }, pause ?? TimeSpan.FromMilliseconds(1), longest, TimeSpan.FromMilliseconds(100)) { Ended = ended, MayDo = mayDo, MayJudge = () => true, Known = known, Remarked = job => heard?.Add(job.Latest) };
+        }, pause ?? TimeSpan.FromMilliseconds(1), longest, TimeSpan.FromMilliseconds(100)) { Ended = ended, MayDo = mayDo, MayJudge = () => true, Known = known, Remarked = job => heard?.Add(job.Latest),
+            Begun = _ => course?.Add("begun"), Stepped = step => course?.Add(step.IsOver ? "stepped" : "steps"), Over = job => course?.Add($"over: {job.State}") };
 
     [Fact]
     public async Task AJob_IsDoneInAFolderOfItsOwn_AndToldWhenItIsFinished()
@@ -51,6 +52,28 @@ public sealed partial class AssistantTests
         // The next one of the same name does not get mixed up with it.
         Assert.Null(desk.Begin("A film: about us?", "And another one", []));
         Assert.EndsWith("A film about us 2", desk.Latest!.Folder);
+    }
+
+    [Fact]
+    public async Task AJob_IsFollowedFromItsFirstStepToItsLast_SoThatItCanBeUndone()
+    {
+        var (course, ended, working) = (new List<string>(), 0, new TaskCompletionSource());
+        await using var desk = Desk(async (a, c, p) =>
+        {
+            a.Tell(c, Call("1", kind: "execute"));
+            a.Tell(c, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "1", ["status"] = "completed" });
+            if (TextOf(p).Contains("And once more")) { working.SetResult(); await Task.Delay(Timeout.Infinite); }
+            a.Says(c, "Ready.");
+        }, _ => ended++, course: course);
+        desk.Begin("Film", "Make a film", []);
+        await Until(() => ended == 1);
+        Assert.Equal(["begun", "steps", "stepped", "over: Done"], course);
+        course.Clear();
+        // To go on with it is another thing to undo, and stopped it can be undone all the same.
+        await desk.TellAsync("And once more", []);
+        await working.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(desk.Stop());
+        Assert.Equal(["begun", "steps", "stepped", "over: Stopped"], course);
     }
 
     [Fact]

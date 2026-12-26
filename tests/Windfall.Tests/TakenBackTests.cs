@@ -61,6 +61,19 @@ public sealed class TakenBackTests
         }
     }
 
+    /// <summary>The step that is about to change something waits for this, and it is asked beside whatever else goes on.</summary>
+    [Fact]
+    public async Task WhatIsToBeKept_DoesNotStandInLine()
+    {
+        using var rig = new Rig();
+        await rig.Say.WriteLineAsync(Call(1, "desktop_act_batch"));
+        await rig.Asking.Task.WaitAsync(Patience);
+        await rig.Say.WriteLineAsync(Call(2, WindfallTools.Keep));
+        var answer = JsonNode.Parse(await rig.NextAsync())!;
+        Assert.Equal((2, "{}"), ((int)answer["id"]!, answer["result"]!["content"]![0]!["text"]!.ToString()));
+        Assert.Equal(1, rig.Batches);
+    }
+
     [Fact]
     public async Task AStopInTheAssistant_TakesTheQuestionAway_AndTheNextCallIsAnswered()
     {

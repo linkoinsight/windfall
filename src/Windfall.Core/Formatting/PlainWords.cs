@@ -4,6 +4,7 @@ using Windfall.Core.Assistants;
 using Windfall.Core.Languages;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
+using Windfall.Core.Undo;
 
 namespace Windfall.Core.Formatting;
 
@@ -92,6 +93,31 @@ public static partial class PlainWords
         var pack = QuestionWords.For(language);
         return new Question(pack.Ask.Remember, pack.Why["remember"], pack.Yes.Ok, IsSerious: false, Code: fact, Cancel: pack.Cancel, CancelIn: pack.CancelIn);
     }
+
+    /// <summary>Asks whether to undo something, and says all that will happen, one kind of thing to a line.</summary>
+    public static Question AskUndo(UndoRecord record, string? language = null)
+    {
+        var pack = QuestionWords.For(language);
+        int Count(params UndoKind[] kinds) => record.Changes.Count(c => kinds.Contains(c.Kind) && (c.Kind != UndoKind.Back || !c.IsFolder));
+        (string[] Says, int Many)[] lines =
+        [
+            (pack.Undo.Back, Count(UndoKind.Back, UndoKind.Gone)), (pack.Undo.Folders, record.Changes.Count(c => c.IsFolder && c.Kind is UndoKind.Back or UndoKind.Folder)), (pack.Undo.Contents, Count(UndoKind.Contents)),
+            (pack.Undo.New, Count(UndoKind.New)), (pack.Undo.NewFolders, Count(UndoKind.NewFolder)), (pack.Undo.Lost, record.Lost), (pack.Undo.Unsure, record.Unsure)
+        ];
+        var says = lines.Where(l => l.Many > 0).Select(l => QuestionWords.Format(l.Says[l.Many == 1 ? 0 : 1], l.Many));
+        if (record.Elsewhere.Count > 0) says = says.Append(pack.Undo.Elsewhere);
+        return new Question(QuestionWords.Format(pack.Undo.Ask, Short(record.Title, 60)), string.Join('\n', says), pack.Undo.Yes, IsSerious: false, Cancel: pack.Cancel, CancelIn: pack.CancelIn);
+    }
+
+    public const string AllUndone = "The files are as they were.";
+
+    /// <summary>What came of that.</summary>
+    public static string Undone(UndoOutcome came) => came is { Theirs: 0, Busy.Count: 0 } ? AllUndone : string.Join(' ', new[]
+    {
+        came.Done switch { 0 => "Nothing was put back.", 1 => "One thing is as it was.", _ => $"{came.Done} things are as they were." },
+        came.Theirs switch { 0 => "", 1 => "One thing was left as it is: it has been changed since.", _ => $"{came.Theirs} things were left as they are: they have been changed since." },
+        came.Busy.Count switch { 0 => "", 1 => "One could not be reached. A program may have it open: close it and say “undo that” again.", _ => $"{came.Busy.Count} could not be reached. A program may have them open: close it and say “undo that” again." }
+    }.Where(s => s.Length > 0));
 
     /// <summary>Asks to open Windfall's own browser so the user can sign in to a site once.</summary>
     public static Question AskSignIn(string host, string? language = null)

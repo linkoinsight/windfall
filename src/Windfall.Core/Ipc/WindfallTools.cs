@@ -25,6 +25,12 @@ public static class WindfallTools
     /// <summary>What an assistant asks for when the user wants to see Windfall's settings, or what it remembers: it cannot press Windfall's own buttons.</summary>
     public const string OpenSettings = "open_settings", ShowMemory = "show_memory";
 
+    /// <summary>What it asks for when the user is sorry for something that was done for them before.</summary>
+    public const string UndoLast = "undo_last";
+
+    /// <summary>No tool of the assistant's, so it is not told of it. The program it runs in uses it before a step that can change a file (<see cref="Undo.UndoTrail.Before"/>).</summary>
+    public const string Keep = "desktop_keep";
+
     /// <summary>For an app that Windfall did not start. What Windfall's own assistants answer is shown anyway.</summary>
     public const string Card = "desktop_show_card";
 

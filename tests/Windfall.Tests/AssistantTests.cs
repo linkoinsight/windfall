@@ -179,6 +179,30 @@ public sealed partial class AssistantTests : IDisposable
             return actor.Line;
         }, silence);
 
+    [Fact]
+    public async Task EveryStep_IsToldOf_FromItsBeginningToItsEnd_SoThatItCanBeUndone()
+    {
+        var seen = new List<StepSeen>();
+        await using var client = Client((a, c, _) =>
+        {
+            a.Tell(c, Call("1", kind: "execute", title: "Terminal"));
+            a.Tell(c, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "1", ["rawInput"] = new JsonObject { ["command"] = "mv Räkning.pdf PDF" } });
+            a.Tell(c, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "1", ["status"] = "completed" });
+            a.Tell(c, Call("2", "mcp__windfall__desktop_act_batch"));
+            a.Tell(c, Call("3", "mcp__claude_ai_Gmail__send_message"));
+            // A command that goes on by itself after its step.
+            a.Tell(c, new JsonObject { ["sessionUpdate"] = "async_task_spawned", ["asyncTaskId"] = "t", ["description"] = "make the film" });
+            a.Tell(c, new JsonObject { ["sessionUpdate"] = "async_task_state_update", ["asyncTaskId"] = "t", ["state"] = "completed" });
+            a.Says(c, "Done.");
+            return Task.CompletedTask;
+        });
+        client.Stepped += step => { lock (seen) seen.Add(step); };
+        await client.AskAsync(Ask("sort my files"));
+        Assert.Equal([("1", "execute", false), ("1", "execute", false), ("1", "execute", true), ("2", "other", false), ("3", "other", false), ("t", "execute", false), ("t", "execute", true)], seen.Select(s => (s.Id, s.Kind, s.IsOver)));
+        Assert.Contains("mv Räkning.pdf PDF", seen[1].Given);
+        Assert.Equal((null, null, "desktop_act_batch", "Gmail: send message", "make the film"), (seen[1].Tool, seen[1].Service, seen[3].Tool, seen[4].Service, seen[5].Given));
+    }
+
     private static async Task Until(Func<bool> so, int seconds = 5)
     {
         for (var i = 0; i < seconds * 200 && !so(); i++) await Task.Delay(5);
@@ -353,7 +377,13 @@ public sealed partial class AssistantTests : IDisposable
         Assert.Equal(["allowedTools", "disallowedTools", "settings", "settingSources", "tools"], options.Select(o => o.Key).Order(StringComparer.OrdinalIgnoreCase));
         // What they have allowed elsewhere is not allowed here. Windfall's own tools are judged by Windfall.
         Assert.Equal("mcp__windfall", Assert.Single(options["allowedTools"]!.AsArray())!.ToString());
-        Assert.Equal(["permissions", "autoMode"], options["settings"]!.AsObject().Select(o => o.Key));
+        Assert.Equal(["permissions", "hooks", "autoMode"], options["settings"]!.AsObject().Select(o => o.Key));
+        // Windfall is told before a step that can change a file, so that it can be undone, by the program that has its tools already. It is no tool of the assistant's.
+        var before = options["settings"]!["hooks"]!["PreToolUse"]![0]!;
+        Assert.All(new[] { "Write", "Edit", "Bash", "PowerShell" }, t => Assert.Contains(t, before["matcher"]!.ToString().Split('|')));
+        Assert.Equal(("mcp_tool", "windfall", WindfallTools.Keep, "${tool_input}"), (before["hooks"]![0]!["type"]!.ToString(), before["hooks"]![0]!["server"]!.ToString(), before["hooks"]![0]!["tool"]!.ToString(), before["hooks"]![0]!["input"]!["given"]!.ToString()));
+        Assert.DoesNotContain(WindfallTools.Keep, WindfallTools.Names);
+        Assert.DoesNotContain(WindfallTools.Keep, Mcp.McpStdioServer.BuildToolSchemas().Select(t => t!["name"]!.ToString()));
         // Its judge would let a letter be sent. What is done in a connected service is always asked about.
         Assert.Equal("""{"ask":["mcp__claude_ai_*"]}""", options["settings"]!["permissions"]!.ToJsonString());
         // Work that takes its time has every tool there is, and the same is forbidden there.
@@ -619,7 +649,7 @@ public sealed partial class AssistantTests : IDisposable
         client.MayDo = (step, _) => { asked = step; return Task.FromResult(false); };
         client.Doing += what => doing = what;
         await client.AskAsync(Ask("do it"));
-        Assert.Equal(new OutsideStep(kind, $"{shown}\nabout: Lunch", isSerious) { Name = shown }, asked);
+        Assert.Equal(new OutsideStep(kind, $"{shown}\nabout: Lunch", isSerious) { Name = shown, Id = "1" }, asked);
         Assert.Equal(shown, doing);
     }
 
@@ -710,7 +740,7 @@ public sealed partial class AssistantTests : IDisposable
         });
         client.MayDo = (step, _) => { asked = step; return Task.FromResult(false); };
         await client.AskAsync(Ask("publish"));
-        Assert.Equal(new OutsideStep("execute", "git push"), asked);
+        Assert.Equal(new OutsideStep("execute", "git push") { Id = "7" }, asked);
     }
 
     [Fact]

@@ -2,6 +2,7 @@ using System.IO;
 using Velopack;
 using Windfall.Core.Assistants;
 using Windfall.Core.Safety;
+using Windfall.Core.Undo;
 
 namespace Windfall.Daemon;
 
@@ -100,6 +101,7 @@ internal static class Program
             try { program.Kill(); }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { /* It has ended by itself. */ }
         // What is private goes first, should the time run out.
+        UndoStore.Clear(WindfallPaths.UndoDir);
         foreach (var file in new[] { WindfallPaths.AuditLogPath, WindfallPaths.TaskTimingsPath })
             try { File.Delete(file); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Something holds on to it. */ }

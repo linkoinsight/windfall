@@ -86,6 +86,7 @@ public partial class App : Application, ISettingsHost
     private Forms.ToolStripMenuItem _listenItem = null!;
     private Forms.ToolStripMenuItem _wakeItem = null!;
     private Forms.ToolStripMenuItem _jobItem = null!;
+    private Forms.ToolStripMenuItem _undoItem = null!;
     private Forms.ToolStripMenuItem _laterItem = null!;
 
     // Stopped by voice: the next thing asked for lifts it.
@@ -208,7 +209,8 @@ public partial class App : Application, ISettingsHost
             MayJudge = () => _safetyMode != SafetyMode.DryRun,
             IsSignedIn = async (who, ct) => Connector.All.FirstOrDefault(c => c.Id == who.Id) is { } what ? await _connector.IsSignedInAsync(what, ct) : null,
             Doing = what => Say(Face.Working, PlainWords.Short(what, 60)),
-            Remarked = text => Remark(PlainWords.Reading(text), aloud: true)
+            Remarked = text => Remark(PlainWords.Reading(text), aloud: true),
+            Stepped = step => _trail?.Saw(step)
         };
         SetUpJobs();
         SetUpLater();
@@ -663,6 +665,8 @@ public partial class App : Application, ISettingsHost
             $"{clock.ElapsedMilliseconds}ms after the keys were let go, heard after {heardAfter}ms: {written?.Status ?? "no field"}"));
         if (written?.Executed == true)
         {
+            // From here "undo that" is about what they wrote.
+            _justDone = null;
             if (_inputGuard.IsTalkHeld) return;
             if (Volatile.Read(ref _work) is { } work) Say(Face.Working, work.Text);
             else Say(wasListening ? Face.Listening : Face.Rest);
@@ -761,6 +765,8 @@ public partial class App : Application, ISettingsHost
             await DictateChunkAsync(evt.Transcript, clock);
             return;
         }
+
+        if (await UndoesAsync(evt.Transcript)) return;
 
         if (SpokenCommands.TryMatchStartDictation(evt.Transcript, out var initialText))
         {
@@ -1091,9 +1097,11 @@ public partial class App : Application, ISettingsHost
 
     /// <param name="more">What the assistant has to know besides, such as how far a routine came.</param>
     /// <param name="arranged">What was asked for before, for now, and what was said of it when it was begun once already.</param>
-    private async Task<HowItEnded> AskAssistantAsync(string said, WorldSnapshot world, string? more = null, RoutineRescue? rescue = null, TimeSpan initialReading = default, (Arranged What, string? Before)? arranged = null)
+    private async Task<HowItEnded> AskAssistantAsync(string said, WorldSnapshot world, string? more = null, RoutineRescue? rescue = null, TimeSpan initialReading = default, (Arranged What, string? Before)? arranged = null, bool isUndo = false)
     {
         var clock = Stopwatch.StartNew();
+        // To undo is not followed itself, or the next undo would do it all again.
+        var trail = _trail = isUndo ? null : Follow(PlainWords.Short(said, 60));
         var work = new Work(PlainWords.Short(said, 60), arranged?.What);
         var thought = ThoughtSwitch.For(said, _config.DefaultBrainGear);
         using var timing = _timings.BeginTask("assistant", thoughtGear: thought.ToString(), hasAi: true, initialReading: initialReading);
@@ -1126,6 +1134,7 @@ public partial class App : Application, ISettingsHost
         try
         {
             var (name, reply) = await _assistant.AskAsync(Make);
+            var changes = EndAsync(trail);
             timing.Complete("answered", true, assistant: name);
             Log("assistant_answered", true, $"{name}, {thought}{(_saidNo && _safetyMode == SafetyMode.DryRun ? Windfall.Core.Audit.Activity.OnlyTold : reply.Acted ? ", acted" : "")}");
             if (Connector.All.FirstOrDefault(c => AssistantCatalog.NameOf(c.Id) == name) is { } works) KeepSignIn(works.Id, true);
@@ -1136,7 +1145,8 @@ public partial class App : Application, ISettingsHost
             if (arranged is { } done && asked is null) Hold(done.What, reply.Text.Length > 0 ? PlainWords.Reading(reply.Text) : _lastDone?.What ?? "It is done.", _isLeft);
             // Something else has been asked since, and that is what the screen is for now.
             if (Interlocked.CompareExchange(ref _work, null, work) != work) return HowItEnded.Answered;
-            if (arranged is null || asked is not null) Show(name, asked ?? said, reply, rescue);
+            // Nobody waits for that when there is much to look through. It can be undone all the same.
+            if (arranged is null || asked is not null) Show(name, asked ?? said, reply, rescue, JustDone(await Task.WhenAny(changes, Task.Delay(400)) == changes ? await changes : null));
             else
             {
                 _visualState = RestingState;
@@ -1147,6 +1157,7 @@ public partial class App : Application, ISettingsHost
         catch (OperationCanceledException)
         {
             timing.Complete("stopped", false);
+            _ = EndAsync(trail, isStopped: true);
             // Whoever stopped it, or asked for something else instead, is already on the screen.
             Log("assistant_stopped", true, "stopped");
             var isTheirs = Interlocked.CompareExchange(ref _work, null, work) != work;
@@ -1160,6 +1171,7 @@ public partial class App : Application, ISettingsHost
         catch (AssistantProblem ex)
         {
             timing.Complete("failed", false);
+            _ = EndAsync(trail);
             Log("assistant_failed", false, ex.Message);
             // Without an assistant the work was never begun.
             if (Interlocked.CompareExchange(ref _work, null, work) is { } other && other != work) return HowItEnded.Replaced;
@@ -1183,7 +1195,7 @@ public partial class App : Application, ISettingsHost
     }
 
     /// <summary>What came of a request: a tick when something was done, and words when there is something to read.</summary>
-    private void Show(string name, string said, AssistantReply reply, RoutineRescue? rescue = null)
+    private void Show(string name, string said, AssistantReply reply, RoutineRescue? rescue = null, (string Label, Action Do)? undo = null)
     {
         var guiding = _visualState == AgentVisualState.GuideMode;
         // Known before Windfall counts as ready for the answer to it.
@@ -1222,13 +1234,14 @@ public partial class App : Application, ISettingsHost
         if (text.Length == 0)
         {
             if (_saidNo) Say(Face.Notice, "Nothing was done");
-            else if (last is { } done) Say(done.Well ? Face.Done : Face.Trouble, done.What);
+            else if (last is { } done) Say(done.Well ? Face.Done : Face.Trouble, done.What, undo);
             else Say(Face.Trouble, $"{name} had no answer. Try saying it another way.");
         }
-        else if (last is { Well: true } && isShort) Say(Face.Done, text.TrimEnd('.'));
+        else if (last is { Well: true } && isShort) Say(Face.Done, text.TrimEnd('.'), undo);
         else if (_saidNo && isShort) Say(Face.Notice, text);
         else if (last is { Well: false } && isShort) Say(Face.Trouble, text);
-        else Answer(PlainWords.Short(said, 90), text);
+        else if (undo is null) Answer(PlainWords.Short(said, 90), text);
+        else Dispatcher.BeginInvoke(() => _capsule.Answer(PlainWords.Short(said, 90), text, TimeSpan.Zero, undo));
     }
 
     private byte[]? Photograph()
@@ -1263,6 +1276,10 @@ public partial class App : Application, ISettingsHost
 
         var question = PlainWords.Ask(name, step, _spokenLanguage);
         var yes = forJob ? await AskForJobAsync(question, ct) : await AskAloneAsync(question, AgentVisualState.Thinking, ct);
+        // Nothing has been done yet, and not every assistant tells of a step before it.
+        var trail = forJob ? _jobTrail : _trail;
+        if (!yes) trail?.Refuse(step.Id);
+        else if (step.Kind is "execute" or "edit" or "delete" or "move") await Task.Run(() => trail?.Before(step.Id, step.What), CancellationToken.None);
         return Log(yes, yes ? "the user said yes" : "no yes");
     }
 
@@ -1655,6 +1672,7 @@ public partial class App : Application, ISettingsHost
             _wakeItem,
             new Forms.ToolStripSeparator(),
             _jobItem = new Forms.ToolStripMenuItem("", null, (_, _) => OnJobItem()),
+            _undoItem = new Forms.ToolStripMenuItem("", null, (_, _) => { if (_undo.Latest() is { } last) _ = UndoAsync(last, SpokenCommands.UndoLast); }),
             _laterItem = new Forms.ToolStripMenuItem(""),
             new Forms.ToolStripMenuItem("Start over with the assistant", null, (_, _) => { _assistant.StartOver(); lock (_talk) _talk.Clear(); Say(Face.Done, "The next thing you ask starts afresh"); }),
             new Forms.ToolStripMenuItem("Settings…", null, (_, _) => OpenSettings()),
@@ -1679,6 +1697,8 @@ public partial class App : Application, ISettingsHost
         var job = _jobs.Latest is { } last && (_jobs.IsWorking || DateTimeOffset.Now - last.Ended < TimeSpan.FromHours(24)) ? last : null;
         _jobItem.Visible = job is not null;
         _jobItem.Text = job is null ? "" : $"{(_jobs.IsWorking ? "Stop" : "Open")} “{job.Title}”";
+        _undoItem.Visible = _undo.Latest() is not null;
+        _undoItem.Text = $"Undo “{_undo.Latest()?.Title}”";
         ShowComingUp();
         var state = _jobs.IsWorking ? $"Working on “{job!.Title}”" : _voice.IsSessionActive ? "Listening" : wakes ? $"Say “{_config.WakePhrase}”" : "Microphone off";
         // Windows allows 127 characters here.
@@ -1873,6 +1893,13 @@ public partial class App : Application, ISettingsHost
 
                 case IpcMethods.SessionControl when req.Role == nameof(AssistantRole.Work):
                     return new IpcResponse(req.Id, false, null, "Only the assistant that talks with the user can do that.");
+
+                case IpcMethods.Keep:
+                    Keep(req);
+                    return new IpcResponse(req.Id, true, new JsonObject());
+
+                case IpcMethods.SessionControl when (req.Params?["action"]?.ToString() == WindfallTools.UndoLast):
+                    return await UndoLastAsync(req, ct);
 
                 case IpcMethods.SessionControl when (req.Params?["action"]?.ToString() is WindfallTools.OpenSettings or WindfallTools.ShowMemory):
                     if (req.Role != nameof(AssistantRole.Talk) || !_assistant.IsBusy || _assistant.Stopping.IsCancellationRequested) return new IpcResponse(req.Id, false, null, "Only the assistant that talks with the user can do that.");
