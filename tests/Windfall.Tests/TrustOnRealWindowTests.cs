@@ -457,6 +457,7 @@ public sealed class TrustOnRealWindowTests : IDisposable
         var came = await running;
         Assert.False(came.Succeeded);
         Assert.True(came.EmergencyStopped);
+        Assert.Empty(came.Outcomes);
     }
 
     [Fact]

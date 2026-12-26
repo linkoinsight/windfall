@@ -420,10 +420,10 @@ public sealed partial class InputExecutor
                 if (openBefore is not null && stepOutcome.Executed)
                     stepOutcome = await WithWhatStartedAsync(stepOutcome, new nint(target.Window!.Handle), openBefore, request.Steps.Skip(i + 1).FirstOrDefault(s => s.Kind is not (ActionKind.WaitMs or ActionKind.WaitUiChange)), config, ct);
                 if (menusBefore is not null && stepOutcome.Executed) stepOutcome = await WithMenuAsync(stepOutcome, target, menusBefore, ct);
-                outcomes.Add(stepOutcome);
-                if (stepOutcome.Executed) _given.Did(step, yes);
                 // A hand on the mouse, or Esc twice, during the very last wait: whoever asked is told of it as after any other step.
                 if (step.Kind is ActionKind.WaitMs or ActionKind.WaitUiChange && Halted() is { } whileWaiting) return whileWaiting;
+                outcomes.Add(stepOutcome);
+                if (stepOutcome.Executed) _given.Did(step, yes);
 
                 if (beforeUi is not null && stepOutcome.Executed)
                 {
