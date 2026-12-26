@@ -5,7 +5,6 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using Windfall.Core.Formatting;
 using Windfall.Core.Ipc;
 
 namespace Windfall.Core.Assistants;
@@ -35,6 +34,9 @@ public sealed record OutsideStep(string Kind, string What, bool IsDoubted = fals
 {
     /// <summary>What it is without what is in it, for what is written down: a letter is nobody's but the user's. Null when all of it may be.</summary>
     public string? Name { get; init; }
+
+    /// <summary>What the assistant said about it, where nothing else tells what it is: a letter it answers is only a number. These are its words, and are shown as such.</summary>
+    public string? Said { get; init; }
 }
 
 public sealed record AssistantModel(string Id, string Name);
@@ -645,7 +647,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         if (!allowed && MayDo is { } ask)
         {
             turn.IsAsking = true;
-            var what = step.Outside(turn.SaidLast);
+            var what = step.Outside();
             // That a connected service is asked about is Windfall's own doing and no doubt of its judge's.
             try { allowed = await ask(step.Service is null ? what with { IsDoubted = _isJudged } : what, turn.Stopped); }
             catch (OperationCanceledException) { return Outcome(null); }
@@ -672,7 +674,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         private long _heardAt = Awake.Ms;
         private int _asking;
         private string? _message, _told;
-        private string _before = "", _remark = "";
+        private string _before = "";
         private bool _isHeld, _hasBegun;
 
         public CancellationToken Stopped { get; } = stopped;
@@ -790,15 +792,11 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 if (!isNew) return null;
                 // "I'll open it now" was said before the work and is not the answer.
                 var remark = Said(_last);
-                if (remark.Length > 0) _remark = remark;
                 _last.Clear();
                 // Its own housekeeping is nothing to show.
                 return (remark, step.Service is { } service ? service.What : step.IsWindfalls || step.Title.Length == 0 || step.Kind is "other" or "think" ? null : step.Title);
             }
         }
-
-        /// <summary>What it said before what it does now.</summary>
-        public string SaidLast { get { lock (_gate) return Said(_last) is { Length: > 0 } last ? last : _remark; } }
 
         public Step Find(JsonObject call) { lock (_gate) return Keep(call); }
 
@@ -806,8 +804,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         {
             _heardAt = Awake.Ms;
             // Without a number of its own nothing said before can be about this one.
-            if (call["toolCallId"].Text() is not { Length: > 0 } id) return new Step(isCodex).With(call);
-            return _steps[id] = (_steps.GetValueOrDefault(id) ?? new Step(isCodex)).With(call);
+            if (call["toolCallId"].Text() is not { Length: > 0 } id) return Begun().With(call);
+            return _steps[id] = (_steps.GetValueOrDefault(id) ?? Begun()).With(call);
+            Step Begun() => new(isCodex) { Remark = Said(_last) };
         }
 
         public AssistantReply Reply()
@@ -824,6 +823,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     /// <summary>A tool the assistant uses. What is known about it arrives bit by bit.</summary>
     private sealed partial record Step(bool IsCodex, string Name = "", string Title = "", string Kind = "other", JsonObject? Input = null, string Place = "")
     {
+        /// <summary>What was said just before it, and after what was done before that.</summary>
+        public string Remark { get; init; } = "";
+
         private static readonly JsonSerializerOptions AsItIs = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
         /// <summary>The name of the Windfall tool this is, or null when it is something else. The title is the assistant's own text and proves nothing.</summary>
@@ -869,8 +871,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             _ => false
         };
 
-        // id, draftId, message_ids, issueIdOrKey, and thread_ts, which is how Slack counts. "primary" is one's own calendar.
-        [GeneratedRegex("(?:^(?:uu|gu)?id|[_-][Ii][Dd]|[a-zA-Z0-9]I[Dd])(?:[sS]|OrKey)?$|_ts$")]
+        // id, draftId, message_ids, task_gid, issueIdOrKey, issue_number, and thread_ts, which is how Slack counts. "primary" is one's own calendar.
+        [GeneratedRegex("(?i:(?:^|[_-])(?:(?:uu|gu|g|u)?ids?|ts|numbers?)$)|[a-zA-Z0-9](?:I[Dd]|[GU]uid|Gid|Number)(?:[sS]|OrKey)?$")]
         private static partial Regex Number();
 
         // mcp__claude_ai_Google_Calendar__list_events. The name is Claude Code's own.
@@ -910,14 +912,13 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         private static string Or(JsonNode? now, string before) => now.Text() is { Length: > 0 } text ? text : before;
 
         /// <summary>What the user is asked about. Everything that decides what happens has to be in it: a title can say something else.</summary>
-        /// <param name="remark">What the assistant said last. It is shown, as its words, where there is nothing else that tells what a step is about.</param>
-        public OutsideStep Outside(string remark = "")
+        public OutsideStep Outside()
         {
             if (Service is { } service)
                 // A line of its own for each thing, as in a letter, with a text of several lines last, or it would have who gets it out of sight. It is set in, so that it
                 // cannot look like one of them.
-                return new OutsideStep(service.Kind, string.Join('\n', [service.What, .. service.IsUnseen ? new[] { remark.Length > 0 ? $"Claude says: {PlainWords.Short(remark, 300)}" : "Only a number says what this is about" } : [], .. (Input ?? []).Select(p => $"{p.Key}: {Plain(p.Value).Replace("\n", "\n    ")}").OrderBy(line => line.Contains('\n')).ThenBy(line => line.Length)]), service.IsSerious)
-                    { Name = service.What };
+                return new OutsideStep(service.Kind, string.Join('\n', [service.What, .. (Input ?? []).Select(p => $"{p.Key}: {Plain(p.Value).Replace("\n", "\n    ")}").OrderBy(line => line.Contains('\n')).ThenBy(line => line.Length)]), service.IsSerious)
+                    { Name = service.What, Said = service.IsUnseen && Remark.Length > 0 ? Remark : null };
             string? Given(params string[] names) => names.Select(n => Input?[n]?.ToString()).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
             var what = Kind switch
             {
