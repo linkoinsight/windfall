@@ -80,6 +80,7 @@ UpgradeBehavior: install
 AppsAndFeaturesEntries:
 - DisplayName: Windfall
   Publisher: Windfall
+  ProductCode: Windfall.Desktop
 ReleaseDate: $ReleaseDate
 Installers:
 - Architecture: x64
