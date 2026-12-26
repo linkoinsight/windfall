@@ -34,6 +34,9 @@ public sealed record OutsideStep(string Kind, string What, bool IsDoubted = fals
 {
     /// <summary>What it is without what is in it, for what is written down: a letter is nobody's but the user's. Null when all of it may be.</summary>
     public string? Name { get; init; }
+
+    /// <summary>What the assistant said about it, where nothing else tells what it is: a letter it answers is only a number. These are its words, and are shown as such.</summary>
+    public string? Said { get; init; }
 }
 
 public sealed record AssistantModel(string Id, string Name);
@@ -787,11 +790,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 var isNew = !_steps.ContainsKey(update["toolCallId"].Text() ?? string.Empty);
                 var step = Keep(update);
                 if (!isNew) return null;
-                // "I'll open it now" was said before the work and is not the answer.
-                var remark = Said(_last);
-                _last.Clear();
                 // Its own housekeeping is nothing to show.
-                return (remark, step.Service is { } service ? service.What : step.IsWindfalls || step.Title.Length == 0 || step.Kind is "other" or "think" ? null : step.Title);
+                return (step.Remark, step.Service is { } service ? service.What : step.IsWindfalls || step.Title.Length == 0 || step.Kind is "other" or "think" ? null : step.Title);
             }
         }
 
@@ -801,8 +801,16 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         {
             _heardAt = Awake.Ms;
             // Without a number of its own nothing said before can be about this one.
-            if (call["toolCallId"].Text() is not { Length: > 0 } id) return new Step(isCodex).With(call);
-            return _steps[id] = (_steps.GetValueOrDefault(id) ?? new Step(isCodex)).With(call);
+            if (call["toolCallId"].Text() is not { Length: > 0 } id) return Begun().With(call);
+            return _steps[id] = (_steps.GetValueOrDefault(id) ?? Begun()).With(call);
+
+            // "I'll open it now" was said before the work and is not the answer.
+            Step Begun()
+            {
+                var step = new Step(isCodex) { Remark = Said(_last) };
+                _last.Clear();
+                return step;
+            }
         }
 
         public AssistantReply Reply()
@@ -819,6 +827,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     /// <summary>A tool the assistant uses. What is known about it arrives bit by bit.</summary>
     private sealed partial record Step(bool IsCodex, string Name = "", string Title = "", string Kind = "other", JsonObject? Input = null, string Place = "")
     {
+        /// <summary>What was said just before it, and after what was done before that.</summary>
+        public string Remark { get; init; } = "";
+
         private static readonly JsonSerializerOptions AsItIs = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
         /// <summary>The name of the Windfall tool this is, or null when it is something else. The title is the assistant's own text and proves nothing.</summary>
@@ -839,9 +850,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
         /// <summary>
         /// What is done in a service the user has connected in Claude, such as "Google Calendar: list events", what kind of thing that is, and whether a spoken yes is too little for it,
-        /// as it is for what costs money and for what is not understood. Null for everything else.
+        /// as it is for what costs money, for what is not understood and for what they cannot see. Null for everything else.
         /// </summary>
-        public (string What, string Kind, bool IsSerious)? Service
+        public (string What, string Kind, bool IsSerious, bool IsUnseen)? Service
         {
             get
             {
@@ -849,11 +860,24 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 var (service, tool) = (match.Groups["service"].Value.Replace('_', ' '), string.Join(' ', Words().Matches(match.Groups["tool"].Value).Select(w => w.Value.ToLowerInvariant())));
                 // Some say the name of the service once more: "slack_read_channel".
                 var does = tool.StartsWith($"{service} ", StringComparison.OrdinalIgnoreCase) ? tool[(service.Length + 1)..] : tool;
-                return Deletes().IsMatch(does) ? ($"{service}: {does}", "delete", false)
-                    : Reads().IsMatch(does) && !Changes().IsMatch(does) ? ($"{service}: {does}", "search", false)
-                    : ($"{service}: {does}", "other", !Everyday().IsMatch(does) || Weighs().IsMatch(does));
+                var isUnseen = Input is null || Points(Input);
+                return Deletes().IsMatch(does) ? ($"{service}: {does}", "delete", false, isUnseen)
+                    : Reads().IsMatch(does) && !Changes().IsMatch(does) ? ($"{service}: {does}", "search", false, false)
+                    : ($"{service}: {does}", "other", !Everyday().IsMatch(does) || Weighs().IsMatch(does) || isUnseen, isUnseen);
             }
         }
+
+        // A letter, an event or a draft that is told by its number is not to be seen in the question.
+        private static bool Points(JsonNode? node) => node switch
+        {
+            JsonObject parts => parts.Any(p => Number().IsMatch(p.Key) ? Plain(p.Value) is not ("" or "primary") : Points(p.Value)),
+            JsonArray list => list.Any(Points),
+            _ => false
+        };
+
+        // id, draftId, message_ids, task_gid, issueIdOrKey, issue_number, and thread_ts, which is how Slack counts. "primary" is one's own calendar.
+        [GeneratedRegex("(?i:(?:^|[_-])(?:(?:uu|gu|g|u)?ids?|ts|numbers?)$)|[a-zA-Z0-9](?:I[Dd]|[GU][Uu]?[Ii][Dd]|Ts|Number)(?:[sS]|OrKey)?$")]
+        private static partial Regex Number();
 
         // mcp__claude_ai_Google_Calendar__list_events. The name is Claude Code's own.
         [GeneratedRegex("^mcp__claude_ai_(?<service>.+?)__(?<tool>.+)$")]
@@ -898,7 +922,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 // A line of its own for each thing, as in a letter, with a text of several lines last, or it would have who gets it out of sight. It is set in, so that it
                 // cannot look like one of them.
                 return new OutsideStep(service.Kind, string.Join('\n', [service.What, .. (Input ?? []).Select(p => $"{p.Key}: {Plain(p.Value).Replace("\n", "\n    ")}").OrderBy(line => line.Contains('\n')).ThenBy(line => line.Length)]), service.IsSerious)
-                    { Name = service.What };
+                    { Name = service.What, Said = service.IsUnseen && Remark.Length > 0 ? Remark : null };
             string? Given(params string[] names) => names.Select(n => Input?[n]?.ToString()).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
             var what = Kind switch
             {
