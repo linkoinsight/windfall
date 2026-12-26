@@ -242,7 +242,10 @@ public sealed class GeneralAbilityTests
         // Windows moves these two into OneDrive when its backup is on, and calls them what the language calls them.
         Assert.Equal(@"The user's own folders: C:\Users\Eva with Downloads; Desktop is C:\Users\Eva\OneDrive\Skrivbord; Documents is D:\Dokument",
             UserFolders.InWords(@"C:\Users\Eva", [("Desktop", @"C:\Users\Eva\OneDrive\Skrivbord"), ("Documents", @"D:\Dokument"), ("Downloads", @"C:\Users\Eva\Downloads")]));
+        // What there is not is not told of.
+        Assert.Equal(@"The user's own folders: C:\Users\Eva with Pictures", UserFolders.InWords(@"C:\Users\Eva", [("Pictures", @"C:\Users\Eva\Pictures"), ("Music", ""), ("OneDrive", "")]));
         Assert.Contains(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), UserFolders.InWords(), StringComparison.Ordinal);
+        foreach (var folder in new[] { "Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos" }) Assert.Contains(folder, UserFolders.InWords(), StringComparison.Ordinal);
         var told = AssistantPrompt.OnTheScreen(new WorldSnapshot(DateTimeOffset.UtcNow, null, [], null, null, []), folders: UserFolders.InWords());
         Assert.Contains("the desktop is showing", told);
         Assert.StartsWith("The user's own folders: ", told, StringComparison.Ordinal);
