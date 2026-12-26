@@ -25,14 +25,12 @@ public sealed partial record MemoryFact(
 
     /// <summary>The number on a bank card, told from other long numbers by its last figure. It would go with every request, so it is never kept.</summary>
     [JsonIgnore]
-    public bool HoldsCard => LongNumber().Matches($"{Key} {Value}").Any(m =>
-    {
-        var figures = m.Value.Where(char.IsAsciiDigit).Select(c => c - '0').Reverse().ToArray();
-        return figures.Length is >= 13 and <= 19 && figures.Select((f, at) => at % 2 == 0 ? f : f > 4 ? f * 2 - 9 : f * 2).Sum() % 10 == 0;
-    });
+    public bool HoldsCard => new[] { Key, Value }.SelectMany(t => CardNumber().Matches(t)).Any(m =>
+        m.Value.Where(char.IsAsciiDigit).Reverse().Select((c, at) => (c - '0') * (at % 2 + 1)).Sum(f => f > 9 ? f - 9 : f) % 10 == 0);
 
-    [GeneratedRegex(@"\d(?:[ -]?\d){12,18}")]
-    private static partial Regex LongNumber();
+    // Four by four, or as American Express has it. What stands after it, such as the month it ends, is left out.
+    [GeneratedRegex(@"(?<!\d)(?:[2-6]\d{3}([ -]?)\d{4}\1\d{4}\1\d{4}|3[47]\d\d([ -]?)\d{6}\2\d{5})(?!\d)")]
+    private static partial Regex CardNumber();
 
     /// <summary>For the user, who sees all that an assistant is told. The name is left out when the sentence says it already.</summary>
     [JsonIgnore]
@@ -166,16 +164,17 @@ public sealed partial class WindfallMemoryStore
     }
 
     /// <summary>
-    /// Whether that is the user's own words, one after the other as they said them, under a name that is theirs too or was there before. It goes with all they ask from then on, and what an
-    /// assistant has read on a page or in a letter can have put something else in its mouth.
+    /// Whether that is the user's own words, one after the other as they said them, under a name that is theirs too. It goes with all they ask from then on, and what an assistant has read on a
+    /// page or in a letter can have put something else in its mouth. An address is theirs only sign for sign: "tell me what it says" is no "tell.me/what/it/says".
     /// </summary>
-    public bool IsSaid(MemoryFact fact, IReadOnlyList<string> said) =>
-        !fact.SpeaksOfSecret && IsHeard(fact.Value, said) && (IsHeard(fact.Key, said) || Find(fact.Key) is not null);
+    public static bool IsSaid(MemoryFact fact, IReadOnlyList<string> said) =>
+        !fact.SpeaksOfSecret && IsHeard(fact.Value, said) && IsHeard(fact.Key, said)
+        && (!TryNormalizeUrlOrDomain(fact.Value, out _) || said.Any(s => s.Contains(fact.Value, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>A name the assistant made up is changed for a word of the sentence itself: it is no more than something to find it by, and nothing is to be told in it.</summary>
     public MemoryFact UnderTheirName(MemoryFact fact, IReadOnlyList<string> said)
     {
-        if (IsHeard(fact.Key, said) || Find(fact.Key) is not null) return fact;
+        if (fact.SpeaksOfSecret || IsHeard(fact.Key, said) || Find(fact.Key) is not null) return fact;
         var words = Words().Matches(fact.Value).Select(m => m.Value).ToArray();
         return words.Length > 2 && words.OrderByDescending(w => w.Length).FirstOrDefault(w => Find(w) is null) is { Length: > 3 } own ? fact with { Key = own } : fact;
     }

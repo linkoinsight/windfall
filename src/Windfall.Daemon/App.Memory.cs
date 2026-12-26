@@ -30,7 +30,7 @@ public partial class App
         var talks = req.Role == nameof(AssistantRole.Talk);
         var said = SaidNow();
         if (talks) fact = _memory.UnderTheirName(fact, said);
-        var isSaid = talks && _memory.IsSaid(fact, said);
+        var isSaid = talks && WindfallMemoryStore.IsSaid(fact, said);
         // What is asked about goes when the request does.
         using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, talks ? _assistant.Stopping : CancellationToken.None, _halt.Token);
         if (!isSaid && !await AskAloneAsync(PlainWords.AskRemember(fact.InWords, _spokenLanguage), talks ? AgentVisualState.Thinking : RestingState, either.Token))
