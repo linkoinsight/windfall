@@ -230,6 +230,8 @@ public sealed partial class AssistantTests
         await using var desk = Desk((a, c, p) =>
         {
             if (_started[0].Sent("session/prompt").Length == 1) { a.Says(c, "The film is ready.", "1"); a.Tell(c, Begun("film", "bash make.sh")); return Task.CompletedTask; }
+            // Its last word was that it waits, and nothing was running that would have woken it.
+            if (TextOf(p).Contains("nothing is running that will wake you")) { a.Says(c, "The film is in the folder.", "4"); return Task.CompletedTask; }
             a.Says(c, "It is nearly there.\n\nWAITING", "2");
             _ = Task.Run(async () =>
             {
@@ -242,7 +244,50 @@ public sealed partial class AssistantTests
             return Task.CompletedTask;
         }, finished.SetResult);
         desk.Begin("Film", "Make a film", []);
-        Assert.Equal("It is nearly there.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(20))).Answer);
+        Assert.Equal("The film is in the folder.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(40))).Answer);
+        Assert.Equal(3, _started[0].Sent("session/prompt").Length);
+    }
+
+    [Theory]
+    [InlineData("WAITING", true)]
+    [InlineData("It is nearly there.\n\n**WAITING**", true)]
+    [InlineData("WAITING for the film.\n", true)]
+    [InlineData("WAITING\n\nThe film is ready.", false)]
+    [InlineData("The film is ready.", false)]
+    [InlineData("", false)]
+    public void ThatItWaits_IsItsLastWordOnlyWhenNothingComesAfterIt(string said, bool isLast) => Assert.Equal(isLast, AssistantPrompt.EndsWaiting(said));
+
+    [Fact]
+    public async Task OneThatWaitsForWhatNobodySees_IsToldSo_AndHasNotFinished()
+    {
+        var finished = new TaskCompletionSource<Job>();
+        await using var desk = Desk((a, c, p) =>
+        {
+            a.Says(c, TextOf(p).Contains("nothing is running that will wake you") ? "The film is ready." : "WAITING", TextOf(p).Length.ToString());
+            return Task.CompletedTask;
+        }, finished.SetResult);
+        desk.Begin("Film", "Make a film", []);
+        Assert.Equal("The film is ready.", (await finished.Task.WaitAsync(TimeSpan.FromSeconds(10))).Answer);
+        Assert.Equal(2, _started[0].Sent("session/prompt").Length);
+    }
+
+    [Fact]
+    public async Task OneThatWaitsForNothingAgainAndAgain_IsLetBe()
+    {
+        var finished = new TaskCompletionSource<Job>();
+        await using var desk = Desk((a, c, p) => { a.Says(c, "WAITING", Guid.NewGuid().ToString()); return Task.CompletedTask; }, finished.SetResult);
+        desk.Begin("Film", "Make a film", []);
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(3, _started[0].Sent("session/prompt").Length);
+    }
+
+    [Fact]
+    public void OnlyTheOneThatIsWoken_IsToldNotToLookForItself()
+    {
+        Assert.Contains("you are woken the moment", AssistantPrompt.WorkRulesForOneThatIsWoken);
+        Assert.DoesNotContain("you wait for it", AssistantPrompt.WorkRulesForOneThatIsWoken);
+        Assert.Contains("you wait for it", AssistantPrompt.WorkRules);
+        Assert.DoesNotContain("WAITING", AssistantPrompt.WorkRules);
     }
 
     [Fact]

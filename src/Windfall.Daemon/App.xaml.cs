@@ -1428,7 +1428,7 @@ public partial class App : Application, ISettingsHost
             _activity.Closed += (_, _) => _activity = null;
             _activity.Show();
         }
-        _activity.Activate();
+        Forward(_activity);
     }
 
     /// <summary>Shows what came of something an assistant did, unless it was taken back meanwhile.</summary>
@@ -1511,7 +1511,7 @@ public partial class App : Application, ISettingsHost
             _routinesWindow.Closed += (_, _) => _routinesWindow = null;
             _routinesWindow.Show();
         }
-        _routinesWindow.Activate();
+        Forward(_routinesWindow);
     }
 
     async void ISettingsHost.ShowApps()
@@ -1523,7 +1523,7 @@ public partial class App : Application, ISettingsHost
             _appsWindow.Closed += (_, _) => _appsWindow = null;
             _appsWindow.Show();
         }
-        _appsWindow.Activate();
+        Forward(_appsWindow);
     }
 
     bool ISettingsHost.ShortcutPaused { set { _shortcutPaused = value; _inputGuard.Talk = value ? null : TalkKeys; } }
@@ -1583,6 +1583,13 @@ public partial class App : Application, ISettingsHost
         });
     }
 
+    /// <summary>To the front, also when it lies on the taskbar: nothing happened when Windfall was opened again then.</summary>
+    private static void Forward(Window window)
+    {
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        window.Activate();
+    }
+
     private void OpenSettings()
     {
         VoiceIsWanted();
@@ -1593,7 +1600,7 @@ public partial class App : Application, ISettingsHost
             _settings.Show();
             _ = Task.Run(LookForSignInsAsync);
         }
-        _settings.Activate();
+        Forward(_settings);
     }
 
     /// <summary>The user is here. What was left for later begins now, and so does what could not be fetched the last time.</summary>
