@@ -453,6 +453,7 @@ public sealed class UiTreeInspector
     /// <summary>
     /// Removes occluded background Electron/Chromium RootWebArea documents (such as hidden OAuth or preload webviews
     /// occupying the same full-window viewport behind the active document) and renumbers IDs contiguously [1..N].
+    /// A page inside another page is no such thing: the question about cookies on many sites is one, laid over the whole of the page it asks about.
     /// These are positions in one reading; <see cref="ElementRegistry"/> turns them into the lasting numbers a model is shown.
     /// </summary>
     public static (IReadOnlyList<UiElementNode> Elements, IReadOnlyDictionary<int, AutomationElement>? Handles) PruneOccludedBackgroundWebAreas(
@@ -476,6 +477,19 @@ public sealed class UiTreeInspector
 
         if (fullWebRoots.Count <= 1)
             return (elements, liveHandles);
+
+        var parents = elements.ToDictionary(e => e.Id, e => e.ParentId);
+        var rootIds = fullWebRoots.Select(r => r.Id).ToHashSet();
+        fullWebRoots.RemoveAll(IsInAnotherPage);
+        if (fullWebRoots.Count <= 1)
+            return (elements, liveHandles);
+
+        bool IsInAnotherPage(UiElementNode page)
+        {
+            for (var at = page.ParentId; at is { } id; at = parents.GetValueOrDefault(id))
+                if (rootIds.Contains(id)) return true;
+            return false;
+        }
 
         // Verify they actually overlap the same viewport (>= 80% of the smaller root's area).
         var first = fullWebRoots[0];

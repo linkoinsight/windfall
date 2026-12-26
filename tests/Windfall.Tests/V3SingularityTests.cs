@@ -109,6 +109,29 @@ public sealed class V3SingularityTests
     }
 
     [Fact]
+    public void AQuestionAboutCookies_LaidOverAWholePage_IsToldTogetherWithThePage()
+    {
+        // On BBC News and many other sites it is a page of its own inside the page. None of its buttons were told, only what lay under it (26 December 2026).
+        var page = new ScreenRect(0, 100, 1540, 1000);
+        var win = new WindowInfo(1, "BBC News - Breaking news - Microsoft Edge", "msedge", 42, new ScreenRect(0, 0, 1557, 1100), true, false, false, false);
+        var raw = new List<UiElementNode>
+        {
+            new(1, "Document", "BBC News - Breaking news", "RootWebArea", "https://www.bbc.com/news", page, true, true, false, false, 2, null),
+            new(2, "Hyperlink", "Sport", null, null, new ScreenRect(300, 270, 80, 50), true, true, false, false, 4, 1, UiaCapabilities.Invoke),
+            new(3, "Pane", "", null, null, page, true, true, false, false, 4, 1),
+            new(4, "Document", "SP Consent Message", "RootWebArea", null, page, true, true, false, false, 5, 3),
+            new(5, "Button", "I agree", null, null, new ScreenRect(780, 900, 340, 65), true, true, false, false, 8, 4, UiaCapabilities.Invoke)
+        };
+
+        Assert.Equal(["BBC News - Breaking news", "Sport", "", "SP Consent Message", "I agree"], Windfall.Native.Uia.UiTreeInspector.PruneOccludedBackgroundWebAreas(win, raw).Elements.Select(e => e.Name));
+
+        // One that lies behind goes with all that is in it.
+        raw.Add(new(6, "Document", "Sign in", "RootWebArea", null, page, true, true, false, false, 2, null));
+        raw.Add(new(7, "Document", "A frame in it", "RootWebArea", null, page, true, true, false, false, 3, 6));
+        Assert.Equal(["BBC News - Breaking news", "Sport", "", "SP Consent Message", "I agree"], Windfall.Native.Uia.UiTreeInspector.PruneOccludedBackgroundWebAreas(win, raw).Elements.Select(e => e.Name));
+    }
+
+    [Fact]
     public void CompoundDictationAndClipboardReflexes_ResolveInZeroTokens()
     {
         var typeAndEnter = LocalIntentRouter.TryMatch("Can you write testing and press Enter?");
