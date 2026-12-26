@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using System.Windows;
+using System.Windows.Interop;
 using Microsoft.Win32;
 using Windfall.Audio;
 using Windfall.Audio.Stt;
@@ -1874,7 +1875,12 @@ public partial class App : Application, ISettingsHost
                     return new IpcResponse(req.Id, false, null, "Only the assistant that talks with the user can do that.");
 
                 case IpcMethods.SessionControl when (req.Params?["action"]?.ToString() is WindfallTools.OpenSettings):
-                    await Dispatcher.InvokeAsync(OpenSettings);
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        OpenSettings();
+                        // Nobody clicked on Windfall just now, and then Windows only lets the button on the taskbar blink.
+                        WindowEnumerator.FocusWindow(new WindowInteropHelper(_settings!).Handle);
+                    });
                     return new IpcResponse(req.Id, true, new JsonObject { ["opened"] = true });
 
                 case IpcMethods.SessionControl:
