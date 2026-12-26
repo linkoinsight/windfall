@@ -68,7 +68,7 @@ public sealed class PackagingTests
                 Assert.False(bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF, $"{Path.GetFileName(file)} must not have a UTF-8 BOM.");
                 var content = Encoding.UTF8.GetString(bytes);
                 Assert.DoesNotContain("\r\n", content);
-                Assert.Contains("ManifestVersion: 1.9.0", content);
+                Assert.Contains("ManifestVersion: 1.28.0", content);
                 Assert.Contains($"PackageVersion: {version}", content);
             }
 
