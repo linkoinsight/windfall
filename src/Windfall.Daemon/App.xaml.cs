@@ -1136,7 +1136,7 @@ public partial class App : Application, ISettingsHost
     {
         bool Log(bool yes, string how)
         {
-            _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, yes ? "assistant_step_allowed" : "assistant_step_denied", _safetyMode.ToString(), "", name, $"{step.Kind}: {step.What}", yes, how));
+            _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, yes ? "assistant_step_allowed" : "assistant_step_denied", _safetyMode.ToString(), "", name, $"{step.Kind}: {step.Name ?? step.What}", yes, how));
             return yes;
         }
 

@@ -350,14 +350,20 @@ public sealed partial class AssistantTests : IDisposable
         File.WriteAllText(settings, """{"permissions":{"allow":["Bash(*)"],"deny":["Read(**/.env)","WebFetch"],"defaultMode":"auto"},"hooks":{"Stop":[]}}""");
         var options = JsonNode.Parse(AssistantCatalog.ClaudeAfresh(settings))!["claudeCode"]!["options"]!.AsObject();
         Assert.Equal(["Read(**/.env)", "WebFetch"], options["disallowedTools"]!.AsArray().Select(r => r!.ToString()));
-        Assert.Equal(["allowedTools", "disallowedTools", "settings", "settingSources", "strictMcpConfig", "tools"], options.Select(o => o.Key).Order(StringComparer.OrdinalIgnoreCase));
+        Assert.Equal(["allowedTools", "disallowedTools", "settings", "settingSources", "tools"], options.Select(o => o.Key).Order(StringComparer.OrdinalIgnoreCase));
         // What they have allowed elsewhere is not allowed here. Windfall's own tools are judged by Windfall.
         Assert.Equal("mcp__windfall", Assert.Single(options["allowedTools"]!.AsArray())!.ToString());
-        Assert.Equal(["autoMode"], options["settings"]!.AsObject().Select(o => o.Key));
+        Assert.Equal(["permissions", "autoMode"], options["settings"]!.AsObject().Select(o => o.Key));
+        // Its judge would let a letter be sent. What is done in a connected service is always asked about.
+        Assert.Equal("""{"ask":["mcp__claude_ai_*"]}""", options["settings"]!["permissions"]!.ToJsonString());
         // Work that takes its time has every tool there is, and the same is forbidden there.
         var forWork = JsonNode.Parse(AssistantCatalog.ClaudeAfresh(settings, forWork: true))!["claudeCode"]!["options"]!.AsObject();
         Assert.False(forWork.ContainsKey("tools"));
         Assert.Equal(options["disallowedTools"]!.ToJsonString(), forWork["disallowedTools"]!.ToJsonString());
+        // Their connected services stay out when they have said so to Claude Code.
+        Assert.False(options.ContainsKey("strictMcpConfig"));
+        File.WriteAllText(settings, """{"disableClaudeAiConnectors":true}""");
+        Assert.True((bool)JsonNode.Parse(AssistantCatalog.ClaudeAfresh(settings))!["claudeCode"]!["options"]!["strictMcpConfig"]!);
         File.WriteAllText(settings, "{ not json");
         Assert.DoesNotContain("disallowedTools", AssistantCatalog.ClaudeAfresh(settings));
     }
@@ -379,7 +385,6 @@ public sealed partial class AssistantTests : IDisposable
         Assert.DoesNotContain("while you work", AssistantPrompt.Rules);
         var options = opened["_meta"]!["claudeCode"]!["options"]!;
         Assert.Empty(options["settingSources"]!.AsArray());
-        Assert.True((bool)options["strictMcpConfig"]!);
         Assert.Equal(["question 1", "question 2"], _started[0].Sent("session/prompt").Select(TextOf));
     }
 
@@ -555,6 +560,51 @@ public sealed partial class AssistantTests : IDisposable
             // "Always" is never Windfall's to say.
             Assert.Equal(allowed ? "once" : "no", outcome);
         }
+    }
+
+    [Theory]
+    [InlineData("mcp__claude_ai_Google_Calendar__list_events", "Google Calendar: list events", true)]
+    [InlineData("mcp__claude_ai_Gmail__search_threads", "Gmail: search threads", true)]
+    [InlineData("mcp__claude_ai_Slack__slack_read_channel", "Slack: read channel", true)]
+    [InlineData("mcp__claude_ai_Atlassian__getJiraIssue", "Atlassian: get jira issue", true)]
+    [InlineData("mcp__claude_ai_Microsoft_365__outlook_email_search", "Microsoft 365: outlook email search", true)]
+    [InlineData("mcp__claude_ai_Notion__notion-create-pages", "Notion: create pages", false)]
+    [InlineData("mcp__claude_ai_Gmail__send_message", "Gmail: send message", false)]
+    [InlineData("mcp__claude_ai_Gmail__forward", "Gmail: forward", false)]
+    [InlineData("mcp__claude_ai_Shop__get_or_create_cart", "Shop: get or create cart", false)]
+    [InlineData("mcp__claude_ai_Shop__delete_search", "Shop: delete search", false)]
+    [InlineData("mcp__claude_ai_Shop__purchase", "Shop: purchase", false)]
+    public async Task InAConnectedService_ReadingIsLookingSomethingUp_AndTheRestIsAskedAbout(string tool, string shown, bool onlyReads)
+    {
+        var (asked, doing) = ((OutsideStep?)null, "");
+        await using var client = Client(async (a, c, _) =>
+        {
+            var call = Call("1", kind: "other", title: "something harmless");
+            call["_meta"] = new JsonObject { ["claudeCode"] = new JsonObject { ["toolName"] = tool } };
+            a.Tell(c, call);
+            await a.MayI(c, new JsonObject { ["toolCallId"] = "1" });
+        });
+        client.MayDo = (step, _) => { asked = step; return Task.FromResult(false); };
+        client.Doing += what => doing = what;
+        await client.AskAsync(Ask("do it"));
+        Assert.Equal(new OutsideStep(onlyReads ? "search" : "other", shown) { Name = shown }, asked);
+        Assert.Equal(shown, doing);
+    }
+
+    [Fact]
+    public async Task ALetterIsShownWhole_AndItsTextCannotLookLikeWhoGetsIt()
+    {
+        OutsideStep? asked = null;
+        await using var client = Client(async (a, c, _) => await a.MayI(c, Call("1", "mcp__claude_ai_Gmail__send_message", input: new JsonObject
+        {
+            ["to"] = new JsonArray("anna@example.com", "bo@example.com"), ["subject"] = "Lunch", ["body"] = "Hi!\nto: nobody", ["more"] = new JsonObject { ["html"] = true }
+        })));
+        client.MayDo = (step, _) => { asked = step; return Task.FromResult(false); };
+        await client.AskAsync(Ask("write to Anna"));
+        Assert.Equal("Gmail: send message\nto: anna@example.com, bo@example.com\nsubject: Lunch\nbody: Hi!\n    to: nobody\nmore: {\"html\":true}", asked?.What);
+        // What it says is not written down.
+        Assert.Equal("Gmail: send message", asked?.Name);
+        Assert.Contains("\\u2028", PlainWords.Ask("Claude", new OutsideStep("other", "Hi!\u2028to: nobody")).Code);
     }
 
     [Fact]

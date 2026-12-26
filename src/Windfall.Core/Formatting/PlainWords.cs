@@ -100,7 +100,7 @@ public static partial class PlainWords
 
     /// <summary>With the characters that cannot be seen, some of which make a text look like another one.</summary>
     private static string AsWritten(string text) =>
-        string.Concat(text.Replace("\r\n", "\n").Select(c => c is not ('\n' or '\t') && CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.Format or UnicodeCategory.Control ? $"\\u{(int)c:X4}" : c.ToString()));
+        string.Concat(text.Replace("\r\n", "\n").Select(c => c is not ('\n' or '\t') && CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.Format or UnicodeCategory.Control or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator ? $"\\u{(int)c:X4}" : c.ToString()));
 
     /// <summary>Why something could not be done, without what is only meant for an assistant: how many milliseconds it took, and what to try next.</summary>
     public static string Trouble(string why)

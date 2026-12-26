@@ -470,6 +470,8 @@ public sealed class McpStdioServer
     {
         ["name"] = name,
         ["description"] = description,
-        ["inputSchema"] = JsonNode.Parse(inputSchemaJson)!
+        ["inputSchema"] = JsonNode.Parse(inputSchemaJson)!,
+        // Claude Code would only tell the assistant their names, and it would spend a turn on finding out about each.
+        ["_meta"] = new JsonObject { ["anthropic/alwaysLoad"] = true }
     };
 }
