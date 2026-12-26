@@ -60,6 +60,14 @@ public sealed class ElementRegistry
 
     public UiTreeSnapshot? LatestSnapshot => _latestSnapshot;
 
+    private (long Window, IReadOnlyList<OutOfSight> Names) _outOfSight = (0, []);
+
+    /// <summary>What was last told about as out of sight in a window. It has mostly been read since by somebody who did not ask for that.</summary>
+    public IReadOnlyList<OutOfSight> ToldOutOfSight(long window)
+    {
+        lock (_gate) return _outOfSight.Window == window ? _outOfSight.Names : [];
+    }
+
     /// <param name="firstId">
     /// Where to start counting. By default somewhere new each time, so a number a model still remembers from before a restart is unknown rather than wrong.
     /// </param>
@@ -136,6 +144,7 @@ public sealed class ElementRegistry
                 OutOfSightCount: outOfSightCount,
                 IsMenuOpen: isMenuOpen);
             _latestSnapshot = snap;
+            if (outOfSight is not null) _outOfSight = (window.Handle, outOfSight);
             return snap;
         }
     }

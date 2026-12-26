@@ -90,7 +90,7 @@ public sealed class HowControlsAreSetTests
         var (executor, inspector, audit) = Hands();
         try
         {
-            var tree = inspector.InspectWindow(window.Handle, new WindfallConfig());
+            var tree = inspector.InspectWindow(window.Handle, new WindfallConfig(), looksFurther: true);
             Assert.DoesNotContain(tree.Elements, e => e.Name == "Rad 60");
             Assert.Contains("out of sight", UiTreeFormatter.ToCompactText(tree), StringComparison.Ordinal);
             Assert.InRange(tree.OutOfSightCount, 40, 80);
@@ -146,8 +146,9 @@ public sealed class HowControlsAreSetTests
         var (executor, inspector, audit) = Hands();
         try
         {
-            // What is out of sight is known from the reading before.
-            inspector.InspectWindow(window.Handle, new WindfallConfig());
+            // What is out of sight is known from the reading that told about it, also when the window has been read since by somebody who did not ask for that.
+            inspector.InspectWindow(window.Handle, new WindfallConfig(), looksFurther: true);
+            Assert.Null(inspector.InspectWindow(window.Handle, new WindfallConfig()).OutOfSight);
             var result = await executor.ExecuteBatchAsync(new ActionBatchRequest([new ActionStep(ActionKind.ClickSemantic, TargetName: "synpunkter", WindowHandle: window.Handle)]), SafetyMode.TieredLive, new WindfallConfig());
             Assert.True(result.Succeeded, result.Summary);
             Assert.Equal(40, window.Read(c => ((ListBox)c).SelectedIndex));
@@ -518,7 +519,7 @@ public sealed class HowControlsAreSetTests
     public void APageInABoxThatWasScrolledPast_IsStillRead()
     {
         using var window = new TestWindow(() => new Page());
-        var read = new UiTreeInspector(new ElementRegistry()).InspectWindow(window.Handle, new WindfallConfig());
+        var read = new UiTreeInspector(new ElementRegistry()).InspectWindow(window.Handle, new WindfallConfig(), looksFurther: true);
         var told = UiTreeFormatter.ToCompactText(read);
 
         // A heading is a text, and often the link is in it.

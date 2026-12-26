@@ -130,7 +130,7 @@ public sealed class DesktopWorldModel : IDisposable
             var isRead = !inBackground || IsListening?.Invoke() != false;
             if (isRead && active is { IsPrivacyExcluded: false })
             {
-                tree = _inspector.InspectWindow(active.Handle, cfg, maxDepth: 20, maxElements: 220, inBackground: inBackground);
+                tree = _inspector.InspectWindow(active.Handle, cfg, maxDepth: 20, maxElements: 220, inBackground: inBackground, looksFurther: true);
             }
 
             // It was given up half-way, because somebody asked.

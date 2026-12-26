@@ -1590,7 +1590,7 @@ public sealed partial class InputExecutor
                 return null;
 
             // Use synchronous InspectWindow on retries so we never nest InspectWithPageAsync's 1500 ms wait inside this 750 ms loop.
-            snap = _inspector.InspectWindow(hwnd, config, maxDepth: 25, maxElements: maxElements, includeNonInteractiveText: includeText);
+            snap = _inspector.InspectWindow(hwnd, config, maxDepth: 25, maxElements: maxElements, includeNonInteractiveText: includeText, looksFurther: true);
             if (snap.TargetWindow.IsPrivacyExcluded)
                 return null;
             if (snap.Truncated || snap.Elements.Count >= 6)
@@ -1631,7 +1631,7 @@ public sealed partial class InputExecutor
                 if (fgInfo is null || fgInfo.IsPrivacyExcluded || IsOwnWindow?.Invoke(fgInfo) == true)
                     return null;
 
-                var snap = _inspector.InspectWindow(fg.ToInt64(), config, maxDepth: 25, maxElements: 120);
+                var snap = _inspector.InspectWindow(fg.ToInt64(), config, maxDepth: 25, maxElements: 120, looksFurther: true);
                 if (snap.TargetWindow.IsPrivacyExcluded)
                     return null;
                 if (snap.Elements.Count > 0 || sw.ElapsedMilliseconds >= Math.Min(Math.Max(maxWaitMs, 120), 180))
@@ -1646,7 +1646,7 @@ public sealed partial class InputExecutor
                     if (dlgInfo is null || dlgInfo.IsPrivacyExcluded || IsOwnWindow?.Invoke(dlgInfo) == true)
                         return null;
 
-                    var snap = _inspector.InspectWindow(dlg.ToInt64(), config, maxDepth: 25, maxElements: 120);
+                    var snap = _inspector.InspectWindow(dlg.ToInt64(), config, maxDepth: 25, maxElements: 120, looksFurther: true);
                     if (snap.TargetWindow.IsPrivacyExcluded)
                         return null;
                     if (snap.Elements.Count > 0 || sw.ElapsedMilliseconds >= Math.Min(Math.Max(maxWaitMs, 120), 180))
@@ -1678,7 +1678,7 @@ public sealed partial class InputExecutor
                             var dlgInfo = WindowEnumerator.GetWindowInfo(appearedDlg, config);
                             if (dlgInfo is null || dlgInfo.IsPrivacyExcluded || IsOwnWindow?.Invoke(dlgInfo) == true)
                                 return null;
-                            var dlgSnap = _inspector.InspectWindow(appearedDlg.ToInt64(), config, maxDepth: 25, maxElements: 120);
+                            var dlgSnap = _inspector.InspectWindow(appearedDlg.ToInt64(), config, maxDepth: 25, maxElements: 120, looksFurther: true);
                             if (dlgSnap.TargetWindow.IsPrivacyExcluded)
                                 return null;
                             if (dlgSnap.Elements.Count > 0)
