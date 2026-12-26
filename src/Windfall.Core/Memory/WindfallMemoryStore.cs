@@ -8,7 +8,7 @@ using Windfall.Core.Safety;
 
 namespace Windfall.Core.Memory;
 
-public sealed record MemoryFact(
+public sealed partial record MemoryFact(
     string Key,
     string Value,
     DateTimeOffset UpdatedAtUtc)
@@ -19,13 +19,20 @@ public sealed record MemoryFact(
     internal static string OneLine(string text, int max) =>
         PlainWords.Short(string.Concat(text.Where(c => char.IsWhiteSpace(c) || char.GetUnicodeCategory(c) is not (UnicodeCategory.Format or UnicodeCategory.Control))).Replace('"', '”'), max);
 
-    /// <summary>A word for a password, a code or a bank card stands in it, as in "always pin new apps" too.</summary>
+    /// <summary>A word for a password or a code stands in it. So it does in "always pin new apps", and the user is asked.</summary>
     [JsonIgnore]
-    public bool SpeaksOfSecret => new[] { Key, Value }.Any(t => SecretFields.IsSecretLabel(t, null) || SecretFields.IsCardLabel(t, null));
+    public bool SpeaksOfSecret => SecretFields.IsSecretLabel(Key, null) || SecretFields.IsSecretLabel(Value, null);
 
-    /// <summary>The code itself seems to stand there as well. That is never kept, whoever says it: it would go with every request.</summary>
+    /// <summary>The number on a bank card, told from other long numbers by its last figure. It would go with every request, so it is never kept.</summary>
     [JsonIgnore]
-    public bool HoldsSecret => SpeaksOfSecret && Value.Any(char.IsDigit);
+    public bool HoldsCard => LongNumber().Matches($"{Key} {Value}").Any(m =>
+    {
+        var figures = m.Value.Where(char.IsAsciiDigit).Select(c => c - '0').Reverse().ToArray();
+        return figures.Length is >= 13 and <= 19 && figures.Select((f, at) => at % 2 == 0 ? f : f > 4 ? f * 2 - 9 : f * 2).Sum() % 10 == 0;
+    });
+
+    [GeneratedRegex(@"\d(?:[ -]?\d){12,18}")]
+    private static partial Regex LongNumber();
 
     /// <summary>For the user, who sees all that an assistant is told. The name is left out when the sentence says it already.</summary>
     [JsonIgnore]
@@ -159,19 +166,25 @@ public sealed partial class WindfallMemoryStore
     }
 
     /// <summary>
-    /// Whether that is the user's own words, one after the other as they said them, under a name that is said too, or is one word before a whole sentence. It goes with all they ask from then on, and what an assistant
-    /// has read on a page or in a letter can have put something else in its mouth.
+    /// Whether that is the user's own words, one after the other as they said them, under a name that is theirs too or was there before. It goes with all they ask from then on, and what an
+    /// assistant has read on a page or in a letter can have put something else in its mouth.
     /// </summary>
-    public static bool IsSaid(MemoryFact fact, IEnumerable<string> said)
-    {
-        var heard = said.Select(Bare).ToArray();
-        var name = Bare(fact.Key).Trim();
-        return !fact.SpeaksOfSecret && IsHeard(fact.Value) && ((name.Length <= 20 && !name.Contains(' ') && Words().Count(fact.Value) > 2) || IsHeard(name));
+    public bool IsSaid(MemoryFact fact, IReadOnlyList<string> said) =>
+        !fact.SpeaksOfSecret && IsHeard(fact.Value, said) && (IsHeard(fact.Key, said) || Find(fact.Key) is not null);
 
-        bool IsHeard(string words) => Bare(words) is { Length: > 3 } bare && heard.Any(h => h.Contains(bare, StringComparison.OrdinalIgnoreCase));
-        // Whole words, whatever stands between them.
-        static string Bare(string text) => $" {string.Join(' ', Words().Matches(text).Select(m => m.Value))} ";
+    /// <summary>A name the assistant made up is changed for a word of the sentence itself: it is no more than something to find it by, and nothing is to be told in it.</summary>
+    public MemoryFact UnderTheirName(MemoryFact fact, IReadOnlyList<string> said)
+    {
+        if (IsHeard(fact.Key, said) || Find(fact.Key) is not null) return fact;
+        var words = Words().Matches(fact.Value).Select(m => m.Value).ToArray();
+        return words.Length > 2 && words.OrderByDescending(w => w.Length).FirstOrDefault(w => Find(w) is null) is { Length: > 3 } own ? fact with { Key = own } : fact;
     }
+
+    private static bool IsHeard(string words, IEnumerable<string> said) =>
+        Bare(words) is { Length: > 3 } bare && said.Any(s => Bare(s).Contains(bare, StringComparison.OrdinalIgnoreCase));
+
+    // Whole words, whatever stands between them.
+    private static string Bare(string text) => $" {string.Join(' ', Words().Matches(text).Select(m => m.Value))} ";
 
     [GeneratedRegex(@"^(?:localhost(?=:)|\p{L}[\p{L}\p{N}_-]*(?=:\d{1,5}/)|(?:[\p{L}\p{M}\p{N}_-]+\.)+(?:[\p{L}\p{M}]{2,}|xn--[a-z0-9-]+)|\d{1,3}(?:\.\d{1,3}){3})(?::\d{1,5})?(?:[/?#]|$)", RegexOptions.IgnoreCase)]
     private static partial Regex Site();

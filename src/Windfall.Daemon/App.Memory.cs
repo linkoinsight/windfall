@@ -25,16 +25,18 @@ public partial class App
         var fact = MemoryFact.Of(key, value);
         if (fact.Key.Length == 0 || fact.Value.Length == 0) return No("Both key and value are required.");
         if (MayNotChangeMemory(req) is { } why) return No(why);
-        if (fact.HoldsSecret) return No("Windfall keeps no passwords, codes or card numbers. Tell them so, and that a password manager is the place for them.");
+        if (fact.HoldsCard) return No("Windfall keeps no card numbers. Tell them so, and that a password manager is the place for them.");
 
         var talks = req.Role == nameof(AssistantRole.Talk);
-        var isSaid = talks && WindfallMemoryStore.IsSaid(fact, SaidNow());
+        var said = SaidNow();
+        if (talks) fact = _memory.UnderTheirName(fact, said);
+        var isSaid = talks && _memory.IsSaid(fact, said);
         // What is asked about goes when the request does.
         using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, talks ? _assistant.Stopping : CancellationToken.None, _halt.Token);
         if (!isSaid && !await AskAloneAsync(PlainWords.AskRemember(fact.InWords, _spokenLanguage), talks ? AgentVisualState.Thinking : RestingState, either.Token))
             return No("The user did not say yes to remembering that. Go on without it.");
-        var before = _memory.Find(key);
-        var kept = _memory.RememberFact(key, value);
+        var before = _memory.Find(fact.Key);
+        var kept = _memory.RememberFact(fact.Key, fact.Value);
         // They have just seen the others, and said yes.
         if (isSaid) Changed(kept, before);
         else if (talks) _lastDone = ("I’ll remember this", true);
