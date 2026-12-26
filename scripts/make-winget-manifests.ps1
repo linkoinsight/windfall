@@ -73,6 +73,7 @@ Scope: user
 InstallModes:
 - interactive
 - silent
+- silentWithProgress
 InstallerSwitches:
   Silent: --silent
   SilentWithProgress: --silent
@@ -109,8 +110,8 @@ License: MIT
 LicenseUrl: https://github.com/linkoinsight/windfall/blob/main/LICENSE
 Copyright: Copyright (c) 2026 Windfall Contributors
 ShortDescription: An assistant for Windows 11 that does what you ask on your PC, and runs on the AI you already have.
-Description: |-
-  Say or type what you want, and Windfall opens, clicks, types and builds on your PC. Speech is recognised
+Description: >-
+  Say or type what you want, and Windfall opens, clicks, types and builds on your PC. Speech is recognized
   on the computer itself, in 25 European languages. It works through the AI you already have: Claude Code,
   Codex, Antigravity, GitHub Copilot, Cursor or another, signed in by you. Everyday commands work without one.
   Password fields and private windows are left alone, and it asks before it sends, pays or deletes something.
