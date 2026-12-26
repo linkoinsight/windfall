@@ -2563,9 +2563,10 @@ public sealed partial class InputExecutor
 
         if (isChoice)
         {
-            // What it is called in the list was not known when the step was judged.
+            // What it is called in the list was not known when the step was judged. What holds for the whole window, such as that it runs as administrator, was.
+            var judged = _riskEngine.Evaluate(step, target.Element, target.Window, SafetyMode.TieredLive, config, target.Context);
             bool MayTake(UiElementNode item, AutomationElement? its) => _riskEngine.Evaluate(new ActionStep(ActionKind.InvokeOrClickId, TargetName: item.Name), item, target.Window, SafetyMode.TieredLive, config,
-                WithQuestion(new ActionContext(), item, its, new nint(target.Window?.Handle ?? 0))) is { HardBlocked: false, RequiresConfirmation: false };
+                WithQuestion(new ActionContext(), item, its, new nint(target.Window?.Handle ?? 0))) is { HardBlocked: false } asks && (!asks.RequiresConfirmation || (judged.RequiresConfirmation && judged.Reason == asks.Reason));
             (bool? Stands, string Say)? chosen;
             try { chosen = await Task.Run(() => FieldsWithoutText.Choose(field, text, new nint(target.Window?.Handle ?? 0), MayTake, CheckInterrupted), ct); }
             catch (Exception ex) when (ex is ElementNotAvailableException or COMException or InvalidOperationException) { chosen = (false, "went away while a choice was taken in it. Look at the window."); }
