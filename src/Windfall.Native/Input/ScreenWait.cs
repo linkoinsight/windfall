@@ -9,15 +9,16 @@ namespace Windfall.Native.Input;
 /// <summary>
 /// Waits for the screen and not for the clock. An assistant asks for a round number of milliseconds because it cannot see
 /// when the window is ready. Windfall can: once something has changed and then stood still for a while, the rest of the wait
-/// is time lost. Where nothing has changed yet, the wait is as long as was asked for, unless the assistant looks next: then a
-/// shorter one is enough, because whatever comes later is seen by asking again and nothing has been done blindly.
+/// is time lost. Where nothing has changed yet, the wait is as long as was asked for. Before a look both are shorter, because
+/// nothing is done blindly after it: what comes later is seen by looking again.
 /// The shares were chosen on 500 recorded waits, by how much time each saved and how often something came afterwards.
 /// </summary>
 internal static class ScreenWait
 {
     private const int LookEveryMs = 60;
     private const int StillAtLeastMs = 350;
-    private const double StillShare = 0.3;
+    private const double StillShare = 0.4;
+    private const double StillShareBeforeALook = 0.3;
     private const int UntouchedAtLeastMs = 800;
     private const double UntouchedShare = 0.4;
 
@@ -66,7 +67,7 @@ internal static class ScreenWait
     internal static async Task<Ending> UntilSettledAsync(int askedMs, bool hasChanged, bool isLookNext, Func<bool> changedSinceLast, Func<bool> isStarting, Func<bool> isInterrupted, CancellationToken ct)
     {
         var clock = Stopwatch.StartNew();
-        var still = Math.Max(StillAtLeastMs, (int)(askedMs * StillShare));
+        var still = Math.Max(StillAtLeastMs, (int)(askedMs * (isLookNext ? StillShareBeforeALook : StillShare)));
         var untouched = isLookNext ? Math.Max(UntouchedAtLeastMs, (int)(askedMs * UntouchedShare)) : int.MaxValue;
         var stillSince = 0L;
         while (true)

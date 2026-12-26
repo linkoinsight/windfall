@@ -449,6 +449,17 @@ public sealed class TrustOnRealWindowTests : IDisposable
     }
 
     [Fact]
+    public async Task EscTwiceDuringTheLastWait_IsToldAsAStop()
+    {
+        var running = Do(new ActionStep(ActionKind.WaitMs, TimeoutMs: 5000));
+        await Task.Delay(400);
+        _guard.TriggerEmergencyStop("test");
+        var came = await running;
+        Assert.False(came.Succeeded);
+        Assert.True(came.EmergencyStopped);
+    }
+
+    [Fact]
     public async Task WhatWasDoneBeforeItStopped_CanStillBeSaved()
     {
         _macros.NewRequest();

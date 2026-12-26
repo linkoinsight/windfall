@@ -415,13 +415,15 @@ public sealed partial class InputExecutor
 
                 var menusBefore = OpensMenu(step) && target.Window is { Handle: > 0 } over ? Islands.MenusOf(new nint(over.Handle)) : null;
                 var openBefore = RiskPolicyEngine.StartsFromRunBox(step, target.Element, target.Context) is null ? null : WindowEnumerator.ListVisibleWindows(config);
-                var stepOutcome = await ExecuteSingleStepAsync(i, step, target, i + 1 < request.Steps.Count, outcomes.LastOrDefault(), config, ct);
+                var stepOutcome = await ExecuteSingleStepAsync(i, step, target, i + 1 < request.Steps.Count, isLookNext: !isRoutine && i + 1 == request.Steps.Count, outcomes.LastOrDefault(), config, ct);
                 StandBack?.Invoke();
                 if (openBefore is not null && stepOutcome.Executed)
                     stepOutcome = await WithWhatStartedAsync(stepOutcome, new nint(target.Window!.Handle), openBefore, request.Steps.Skip(i + 1).FirstOrDefault(s => s.Kind is not (ActionKind.WaitMs or ActionKind.WaitUiChange)), config, ct);
                 if (menusBefore is not null && stepOutcome.Executed) stepOutcome = await WithMenuAsync(stepOutcome, target, menusBefore, ct);
                 outcomes.Add(stepOutcome);
                 if (stepOutcome.Executed) _given.Did(step, yes);
+                // A hand on the mouse, or Esc twice, during the very last wait: whoever asked is told of it as after any other step.
+                if (step.Kind is ActionKind.WaitMs or ActionKind.WaitUiChange && Halted() is { } whileWaiting) return whileWaiting;
 
                 if (beforeUi is not null && stepOutcome.Executed)
                 {
@@ -1785,6 +1787,7 @@ public sealed partial class InputExecutor
         ActionStep step,
         Target target,
         bool hasFollowUp,
+        bool isLookNext,
         ActionStepOutcome? previous,
         WindfallConfig config,
         CancellationToken ct)
@@ -2093,11 +2096,11 @@ public sealed partial class InputExecutor
                 // What the click brought up counts as a change only when the assistant looks next. A step that follows blindly gets its time, unless something is seen to happen in it.
                 var hasChanged = !hasFollowUp && previous is { Verified: true } && IsClick(previous.Kind);
                 // A wait that follows no step is for something that goes on by itself, such as a download, and is as long as was asked for.
-                var isLookNext = !hasFollowUp && previous is { Kind: not (ActionKind.WaitMs or ActionKind.WaitUiChange) };
-                return await ScreenWait.UntilSettledAsync(asked, hasChanged, isLookNext, () => CheckInterrupted(), ct) switch
+                var followsAStep = previous is { Kind: not (ActionKind.WaitMs or ActionKind.WaitUiChange) };
+                return await ScreenWait.UntilSettledAsync(asked, hasChanged, isLookNext && followsAStep, () => CheckInterrupted(), ct) switch
                 {
                     ScreenWait.Ending.StoodStill => new ActionStepOutcome(index, step.Kind, true, false, false, "settled", $"The window stood still after {sw.ElapsedMilliseconds} ms."),
-                    ScreenWait.Ending.NothingSeen => new ActionStepOutcome(index, step.Kind, true, false, false, "nothing_seen", $"Nothing changed on the screen in {sw.ElapsedMilliseconds} ms, so the wait ended. If something is still to come, wait once more."),
+                    ScreenWait.Ending.NothingSeen => new ActionStepOutcome(index, step.Kind, true, false, false, "nothing_seen", $"The window in front did not change in {sw.ElapsedMilliseconds} ms, so the wait ended early. Look before doing anything over again; wait once more if it is still at work."),
                     _ => new ActionStepOutcome(index, step.Kind, true, false, false, "ok")
                 };
             }
