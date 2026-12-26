@@ -740,6 +740,9 @@ public sealed class TrustRulesTests
         Assert.True(cursor.ShowsCursorAt(nothing, 1060, 551));
         // It blinks in the field beside, where somebody wrote before.
         Assert.False(cursor.ShowsCursorAt(nothing, 1060, 551, except: new ScreenRect(1120, 530, 70, 40)));
+        // The click went just below that field, and not in it.
+        Assert.True(cursor.ShowsCursorAt(nothing, 1060, 560));
+        Assert.False(cursor.ShowsCursorAt(nothing, 1060, 560, except: new ScreenRect(1120, 540, 70, 19)));
         Assert.False(cursor.ShowsCursorAt(nothing, 1060, 551, within: new ScreenRect(1010, 530, 90, 40)));
         Assert.True(cursor.ShowsCursorAt(nothing, 1060, 551, within: new ScreenRect(1010, 530, 180, 40)));
         Assert.False(Line(196, 0, 100).ShowsCursorAt(nothing, 1060, 551));
