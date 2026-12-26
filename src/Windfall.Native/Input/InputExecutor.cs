@@ -476,7 +476,7 @@ public sealed partial class InputExecutor
                 {
                     // What was done last can still be on its way to the screen. A look that comes too early costs one more turn, and that takes ten times as long.
                     if (outcomes.LastOrDefault() is { Executed: true } latest && GoesOnAfterwards(request.Steps[^1]))
-                        await ScreenWait.UntilSettledAsync(SettleMs, hasChanged: latest.Verified == true || latest.Kind == ActionKind.Scroll || HasShown(latest), CheckInterrupted, ct);
+                        await ScreenWait.UntilSettledAsync(SettleMs, hasChanged: latest.Verified == true || latest.Kind == ActionKind.Scroll || HasShown(latest), isLookNext: true, CheckInterrupted, ct);
                     (appeared, screenshot) = await CaptureThenLookAsync(thenLook, lastWindowHandle, beforeUi, lastOpeningStep, hadWaitAfterOpen, config, ct);
                 }
                 else if (beforeUi is not null && lastOpeningStep is { Kind: ActionKind.OpenUrl })
@@ -1389,7 +1389,7 @@ public sealed partial class InputExecutor
         if (asked == ThenLookMode.Screenshot && !CheckInterrupted())
         {
             // What stopped it, such as a message, can still be on its way to the screen.
-            await ScreenWait.UntilSettledAsync(SettleMs, hasChanged: true, CheckInterrupted, ct);
+            await ScreenWait.UntilSettledAsync(SettleMs, hasChanged: true, isLookNext: true, CheckInterrupted, ct);
             if (await CaptureThenLookAsync(asked, fallbackWindowHandle, before, null, hadWaitAfterOpen: true, config, ct) is { Screenshot: not null } picture) return picture;
         }
 
@@ -2092,9 +2092,14 @@ public sealed partial class InputExecutor
                 var sw = Stopwatch.StartNew();
                 // What the click brought up counts as a change only when the assistant looks next. A step that follows blindly gets its time, unless something is seen to happen in it.
                 var hasChanged = !hasFollowUp && previous is { Verified: true } && IsClick(previous.Kind);
-                return await ScreenWait.UntilSettledAsync(asked, hasChanged, () => CheckInterrupted(), ct)
-                    ? new ActionStepOutcome(index, step.Kind, true, false, false, "settled", $"The window stood still after {sw.ElapsedMilliseconds} ms.")
-                    : new ActionStepOutcome(index, step.Kind, true, false, false, "ok");
+                // A wait that follows no step is for something that goes on by itself, such as a download, and is as long as was asked for.
+                var isLookNext = !hasFollowUp && previous is { Kind: not (ActionKind.WaitMs or ActionKind.WaitUiChange) };
+                return await ScreenWait.UntilSettledAsync(asked, hasChanged, isLookNext, () => CheckInterrupted(), ct) switch
+                {
+                    ScreenWait.Ending.StoodStill => new ActionStepOutcome(index, step.Kind, true, false, false, "settled", $"The window stood still after {sw.ElapsedMilliseconds} ms."),
+                    ScreenWait.Ending.NothingSeen => new ActionStepOutcome(index, step.Kind, true, false, false, "nothing_seen", $"Nothing changed on the screen in {sw.ElapsedMilliseconds} ms, so the wait ended. If something is still to come, wait once more."),
+                    _ => new ActionStepOutcome(index, step.Kind, true, false, false, "ok")
+                };
             }
 
             case ActionKind.WaitUiChange:

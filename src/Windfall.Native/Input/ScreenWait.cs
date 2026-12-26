@@ -9,13 +9,19 @@ namespace Windfall.Native.Input;
 /// <summary>
 /// Waits for the screen and not for the clock. An assistant asks for a round number of milliseconds because it cannot see
 /// when the window is ready. Windfall can: once something has changed and then stood still for a while, the rest of the wait
-/// is time lost. Where nothing has changed yet, the wait is as long as was asked for.
+/// is time lost. Where nothing has changed yet, the wait is as long as was asked for, unless the assistant looks next: then a
+/// shorter one is enough, because whatever comes later is seen by asking again and nothing has been done blindly.
+/// The shares were chosen on 500 recorded waits, by how much time each saved and how often something came afterwards.
 /// </summary>
 internal static class ScreenWait
 {
     private const int LookEveryMs = 60;
     private const int StillAtLeastMs = 350;
-    private const double StillShare = 0.4;
+    private const double StillShare = 0.3;
+    private const int UntouchedAtLeastMs = 800;
+    private const double UntouchedShare = 0.4;
+
+    internal enum Ending { TimeIsUp, StoodStill, NothingSeen }
 
     /// <summary>What is in front: which window, what it is called, and how it looks.</summary>
     internal sealed record Look(nint Front, string Title, ScreenFrame? Frame)
@@ -42,12 +48,12 @@ internal static class ScreenWait
     }
 
     /// <param name="hasChanged">True when the step before was already seen to change something.</param>
-    /// <returns>True when the window had settled before the time was up.</returns>
-    public static Task<bool> UntilSettledAsync(int askedMs, bool hasChanged, Func<bool> isInterrupted, CancellationToken ct)
+    /// <param name="isLookNext">True when the assistant looks as soon as the wait is over, and no step follows blindly.</param>
+    public static Task<Ending> UntilSettledAsync(int askedMs, bool hasChanged, bool isLookNext, Func<bool> isInterrupted, CancellationToken ct)
     {
         var last = Look.Now();
         Look? spare = null;
-        return UntilSettledAsync(askedMs, hasChanged, () =>
+        return UntilSettledAsync(askedMs, hasChanged, isLookNext, () =>
         {
             var now = Look.Now(spare);
             // No window in front is the moment in between two, and not a place to stop.
@@ -57,17 +63,18 @@ internal static class ScreenWait
         }, IsStarting, isInterrupted, ct);
     }
 
-    internal static async Task<bool> UntilSettledAsync(int askedMs, bool hasChanged, Func<bool> changedSinceLast, Func<bool> isStarting, Func<bool> isInterrupted, CancellationToken ct)
+    internal static async Task<Ending> UntilSettledAsync(int askedMs, bool hasChanged, bool isLookNext, Func<bool> changedSinceLast, Func<bool> isStarting, Func<bool> isInterrupted, CancellationToken ct)
     {
         var clock = Stopwatch.StartNew();
         var still = Math.Max(StillAtLeastMs, (int)(askedMs * StillShare));
+        var untouched = isLookNext ? Math.Max(UntouchedAtLeastMs, (int)(askedMs * UntouchedShare)) : int.MaxValue;
         var stillSince = 0L;
         while (true)
         {
             var left = askedMs - clock.ElapsedMilliseconds;
-            if (left <= 0) return false;
+            if (left <= 0) return Ending.TimeIsUp;
             await Task.Delay((int)Math.Min(left, LookEveryMs), ct);
-            if (clock.ElapsedMilliseconds >= askedMs || isInterrupted()) return false;
+            if (clock.ElapsedMilliseconds >= askedMs || isInterrupted()) return Ending.TimeIsUp;
 
             if (changedSinceLast())
             {
@@ -78,9 +85,9 @@ internal static class ScreenWait
             {
                 stillSince = clock.ElapsedMilliseconds;
             }
-            else if (hasChanged && clock.ElapsedMilliseconds - stillSince >= still)
+            else if (clock.ElapsedMilliseconds - stillSince >= (hasChanged ? still : untouched))
             {
-                return true;
+                return hasChanged ? Ending.StoodStill : Ending.NothingSeen;
             }
         }
     }
