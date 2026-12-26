@@ -290,7 +290,8 @@ public sealed partial class UndoTrail
         /// <summary>When something happened to it. Not what came before it was kept as it was then: that was the user, and stays as they made it.</summary>
         private long[] Times(FileEntry[] entries)
         {
-            var since = trail._kept.GetValueOrDefault(entries[0].Key)?.At ?? 0;
+            // Windows dates its notes by a clock that moves up to 16 thousandths at a time, so one can seem to be older than the copy that was made before it.
+            var since = (trail._kept.GetValueOrDefault(entries[0].Key)?.At ?? 0) - 20 * TimeSpan.TicksPerMillisecond;
             long[] times = [.. entries.SelectMany(e => _times.GetValueOrDefault(e.Key) ?? []).Where(t => t >= since)];
             return times.Length > 0 || _told.Contains(entries[^1].Key.Drive) ? times : [.. entries.Where(e => e == _after[e.Key]).Select(e => e.Changed)];
         }
