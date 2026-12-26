@@ -52,6 +52,9 @@ internal sealed class ClickWatch
     /// <param name="right">A right click is there to open a menu, not to put the cursor in a field.</param>
     public static ClickWatch Start(UiElementNode pressed, WindowInfo? window, AutomationElement? handle, bool right = false) => new(pressed, window, handle) { _isRight = right };
 
+    /// <summary>All that was seen of the click is the thin line that shows where one writes.</summary>
+    public bool PutCursor { get; private set; }
+
     /// <returns>True when something changed, false when nothing did, null when the window could not be watched.</returns>
     public async Task<bool?> SawChangeAsync(CancellationToken ct)
     {
@@ -72,6 +75,8 @@ internal sealed class ClickWatch
             // Windows itself brings a window forward when one of its buttons is pressed this way, and that alone repaints it.
             if (CameForwardItself()) frame = null;
             if (frame is not null && now is not null && now.DiffersFrom(frame, _ignore)) return true;
+            // Many programs do not tell where the cursor is. In a text it is all that a click shows, and what is typed next is meant for that place.
+            if (!_isRight && frame is not null && now is not null && now.ShowsCursorAt(frame, _pressed.Bounds.CenterX, _pressed.Bounds.CenterY)) return PutCursor = true;
             if (sw.ElapsedMilliseconds >= WaitMs) return frame is null ? null : false;
             await Task.Delay(30, ct);
         }

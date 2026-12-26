@@ -326,6 +326,33 @@ public sealed class ScreenCapturer
 public sealed record ScreenFrame(ScreenRect Bounds, int[] Pixels)
 {
     /// <summary>
+    /// Whether a thin upright line has come, or gone, in the line of text at a place, and nothing else has changed there. It can stand far from the place: a click
+    /// beside a line puts the cursor at its end.
+    /// </summary>
+    public bool ShowsCursorAt(ScreenFrame other, int x, int y)
+    {
+        const int near = 30, thin = 6, atLeast = 9;
+        if (other.Bounds != Bounds || !Bounds.Contains(x, y)) return false;
+        int top = Math.Max(0, y - Bounds.Y - near), bottom = Math.Min(Bounds.Height - 1, y - Bounds.Y + near);
+        var lines = new List<(int Left, int Right, int First, int Last, int Count)>();
+        for (var row = top; row <= bottom; row++)
+        {
+            for (var at = row * Bounds.Width; at < (row + 1) * Bounds.Width; at++)
+            {
+                if (((Pixels[at] ^ other.Pixels[at]) & 0xFFFFFF) == 0) continue;
+                var column = at - (row * Bounds.Width);
+                var i = lines.FindIndex(l => column >= l.Left - 1 && column <= l.Right + 1);
+                if (i < 0) lines.Add((column, column, row, row, 1));
+                else lines[i] = (Math.Min(lines[i].Left, column), Math.Max(lines[i].Right, column), lines[i].First, row, lines[i].Count + 1);
+                // The old place and the new one can lie in the same line. More than that is something else.
+                if (lines.Count > 2 || (i >= 0 && lines[i].Right - lines[i].Left >= thin)) return false;
+            }
+        }
+        var here = y - Bounds.Y;
+        return lines.Exists(l => l.Last - l.First + 1 >= atLeast && l.Count >= l.Last - l.First + 1 && l.First <= here + 4 && l.Last >= here - 4);
+    }
+
+    /// <summary>
     /// True when the two pictures differ by more than a blinking text cursor. The caller leaves out the pressed control itself:
     /// a button that only lights up under the press has not done anything.
     /// </summary>

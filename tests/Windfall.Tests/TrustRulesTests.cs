@@ -702,6 +702,28 @@ public sealed class TrustRulesTests
         Assert.Equal("Spara", step.TargetName);
     }
 
+    [Theory]
+    // Where it was put, at the end of the line that was clicked beside, and moved within the line.
+    [InlineData(true, 60, 50, 1)]
+    [InlineData(true, 20, 50, 1)]
+    [InlineData(true, 60, 50, 2, 90, 50, 2)]
+    // In another line, a line that is not a cursor's, a button that lit up, and three things at once.
+    [InlineData(false, 60, 10, 1)]
+    [InlineData(false, 60, 50, 9)]
+    [InlineData(false, 60, 50, 1, 90, 50, 1, 120, 50, 1)]
+    [InlineData(false)]
+    public void ACursorThatWasPutInAText_IsSeen(bool expected, params int[] lines)
+    {
+        var area = new ScreenRect(1000, 500, 200, 100);
+        var after = new int[200 * 100];
+        for (var i = 0; i < lines.Length; i += 3)
+            for (var y = lines[i + 1] - 7; y < lines[i + 1] + 7; y++)
+                for (var x = lines[i]; x < lines[i] + lines[i + 2]; x++) after[(y * 200) + x] = 0xFFFFFF;
+        Assert.Equal(expected, new ScreenFrame(area, after).ShowsCursorAt(new ScreenFrame(area, new int[200 * 100]), 1060, 551));
+        // Gone is as good as come: it blinks.
+        Assert.Equal(expected, new ScreenFrame(area, new int[200 * 100]).ShowsCursorAt(new ScreenFrame(area, after), 1060, 551));
+    }
+
     [Fact]
     public void ABlinkingTextCursor_IsNotAChange_ButNewTextIs()
     {

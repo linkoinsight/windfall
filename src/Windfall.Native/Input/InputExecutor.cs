@@ -2116,7 +2116,7 @@ public sealed partial class InputExecutor
         StandBack?.Invoke();
         return await sees switch
         {
-            true => new ActionStepOutcome(index, kind, true, false, false, okStatus, detail ?? $"Clicked {name}; {WindowChanged}.", pressed.Bounds),
+            true => new ActionStepOutcome(index, kind, true, false, false, okStatus, detail ?? (watch.PutCursor ? $"Clicked {name}; the cursor was put there." : $"Clicked {name}; {WindowChanged}."), pressed.Bounds),
             false => new ActionStepOutcome(index, kind, true, false, false, "no_visible_change",
                 $"Clicked {name}, but nothing changed on the screen. Look before clicking again.", pressed.Bounds, false),
             null => new ActionStepOutcome(index, kind, true, false, false, okStatus, detail ?? $"Clicked {name}; the window was not in view or only came forward, so the result was not seen.", pressed.Bounds)
