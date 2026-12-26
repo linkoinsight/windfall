@@ -59,6 +59,9 @@ public interface ISettingsHost
 
     void ShowActivity();
 
+    /// <summary>Opens the place where faults and bad answers are told to those who make Windfall.</summary>
+    void ReportProblem();
+
     void ShowApps();
 
     void ShowRoutines();
@@ -124,10 +127,12 @@ public partial class SettingsWindow : Window
         Aloud.IsChecked = config.EnableLocalTts;
         Stays.IsChecked = config.KeepLeafOnScreen;
         Updates.IsChecked = config.KeepUpToDate;
+        // The Store does it by itself.
+        if (StoreApp.Family is not null) UpdatesRow.Visibility = Visibility.Collapsed;
         Starts.IsChecked = host.StartsWithWindows;
         BrowserRow.Visibility = host.CanWorkBeside ? Visibility.Visible : Visibility.Collapsed;
         ShowSignIns();
-        Version.Text = $"Windfall {WindfallPaths.Version}. Your voice stays on this computer.";
+        Version.Text = $"Windfall {WindfallPaths.Version}. Your voice stays on this PC.";
         TellVersion();
         host.LookForNewVersion();
         _ready = true;
@@ -431,6 +436,8 @@ public partial class SettingsWindow : Window
     }
 
     private void OnActivity(object sender, RoutedEventArgs e) => _host.ShowActivity();
+
+    private void OnProblem(object sender, RoutedEventArgs e) => _host.ReportProblem();
 
     private void OnRoutines(object sender, RoutedEventArgs e) => _host.ShowRoutines();
 

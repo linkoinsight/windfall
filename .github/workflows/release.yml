@@ -5,7 +5,7 @@ on:
   push:
     tags: [ 'v*' ]
   pull_request:
-    paths: [ 'scripts/**', '.github/workflows/release.yml', 'Directory.Build.props', 'src/Windfall.Daemon/Program.cs', 'src/Windfall.Daemon/*.csproj' ]
+    paths: [ 'scripts/**', 'store/**', '.github/workflows/release.yml', 'Directory.Build.props', 'src/Windfall.Daemon/Program.cs', 'src/Windfall.Daemon/*.csproj' ]
   workflow_dispatch:
 
 permissions:
@@ -122,3 +122,20 @@ jobs:
           # The small files tell a Windfall that is already installed what is new. They go in the same release as the installer.
           $files = @("out/Windfall-Setup.exe", "out/release/releases.win.json") + (Get-ChildItem out/release/*.nupkg | Where-Object { $_.Name -like "*-$($env:GITHUB_REF_NAME.TrimStart('v'))-*" }).FullName
           gh release create $env:GITHUB_REF_NAME @files --title "Windfall $($env:GITHUB_REF_NAME.TrimStart('v'))" --generate-notes
+
+      # The Store takes it unsigned and signs it. Last, so that nothing about it can stop a release. A version is only made for it once its name there is known.
+      - name: Make the package for the Microsoft Store
+        if: github.ref_type != 'tag' || vars.STORE_NAME != ''
+        shell: pwsh
+        env:
+          STORE_NAME: ${{ vars.STORE_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME }}
+        run: ./scripts/pack-store.ps1 -Name "$env:STORE_NAME" -Publisher "$env:STORE_PUBLISHER" -PublisherName "$env:STORE_PUBLISHER_NAME"
+
+      - name: Upload the package for the Microsoft Store
+        if: github.ref_type != 'tag' || vars.STORE_NAME != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windfall-Store
+          path: out/Windfall.msix

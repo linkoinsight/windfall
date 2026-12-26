@@ -13,7 +13,7 @@
 - **Level with people on Microsoft's own test.** 118 of 154 Windows Agent Arena tasks done (77 %, half of them in under 43 seconds) with Claude Sonnet 5.6. The people in Microsoft's study did 74.5 %. [How it was measured](#how-well-it-does).
 - **It runs on the AI you already have.** Your own Claude Code, Codex (ChatGPT), Antigravity (Google), GitHub Copilot, Cursor or another. You sign in to it yourself, as always; Windfall finds it and starts it, and there is no second subscription. Claude Code and Antigravity have been tried with real requests, the others not yet. [How to connect it](#install).
 - **Windfall itself costs nothing, wherever you are.** Skydive takes ChatGPT Pro or a Premium seat in ChatGPT Business, apart from a trial until 2 January 2027, and [ChatGPT Pro does not include it](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows) in the EU/EEA, the UK or Switzerland (read on 25 December 2026).
-- **Your voice stays on the computer.** Speech is recognised there, without a cloud service and without an account.
+- **Your voice stays on the computer.** Speech is recognised there, without a cloud service and without an account. [What goes where](./PRIVACY.md).
 - **Everyday things need no AI at all.** Opening programs, closing tabs, scrolling, volume, copying and undoing are done on the computer itself, in all the languages.
 - **Easy on your plan.** Listening and everyday things use nothing of it, small tasks little, and a big job leaves the last fifth to you.
 - **Your mouse stays yours.** Windfall presses buttons through Windows itself and shows where with a pointer of its own. Touch the mouse or the keyboard and it stops.

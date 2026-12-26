@@ -129,8 +129,8 @@ public static class WindfallPaths
 {
     public static string Version { get; } = typeof(WindfallPaths).Assembly.GetName().Version?.ToString(3) ?? string.Empty;
 
-    public static string DataDir =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Windfall");
+    public static string DataDir => StoreApp.Family is { } family ? StoreApp.FolderOf(family)
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Windfall");
 
     public static string GlobalConfigPath => Path.Combine(DataDir, "config.json");
     public static string ModelsDir => Path.Combine(DataDir, "models");

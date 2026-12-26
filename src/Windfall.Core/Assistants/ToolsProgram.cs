@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Windfall.Core.Safety;
 
 namespace Windfall.Core.Assistants;
 
@@ -48,7 +49,7 @@ public static class ToolsProgram
         lock (OneAtATime)
             try
             {
-                string next = folder + ".new", before = folder + ".old", from = Path.GetDirectoryName(file)!, windfall = Path.Combine(from, "Windfall.exe"), where = Path.Combine(folder, WhereWindfallIs);
+                string next = folder + ".new", before = folder + ".old", from = Path.GetDirectoryName(file)!, windfall = StoreApp.Family is null ? Path.Combine(from, "Windfall.exe") : StoreApp.Itself, where = Path.Combine(folder, WhereWindfallIs);
                 // The computer was switched off in the middle of it.
                 if (!Directory.Exists(folder) && Directory.Exists(before)) Directory.Move(before, folder);
                 var copy = new FileInfo(Path.Combine(folder, Path.GetFileName(file)));

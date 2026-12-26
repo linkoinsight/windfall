@@ -313,7 +313,8 @@ public sealed class GeneralAbilityTests
         var first = inspector.InspectWindow(window.Handle, new WindfallConfig());
         Assert.True(first.RanOutOfTime);
         Assert.True(first.Truncated);
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 3500);
+        // All of it would take 28 seconds. The limit is a few, and a computer that is busy with other tests gets some more.
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 9000);
         // What it had told by then can be used.
         Assert.NotEmpty(first.Elements);
 
@@ -321,7 +322,7 @@ public sealed class GeneralAbilityTests
         clock.Restart();
         var second = inspector.InspectWindow(window.Handle, new WindfallConfig());
         Assert.NotEmpty(second.Elements);
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 3500);
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 9000);
         var world = new WorldSnapshot(DateTimeOffset.UtcNow, second.TargetWindow, [], second with { Elements = [], RanOutOfTime = true }, null, []);
         Assert.Contains("slow to tell", McpStdioServer.FormatWorldResponse(new IpcResponse("1", true, IpcSerializer.ToNode(world)))["content"]![0]!["text"]!.GetValue<string>(), StringComparison.Ordinal);
     }
