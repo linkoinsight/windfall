@@ -16,7 +16,7 @@ public sealed record WindfallMemoryDocument
 }
 
 /// <summary>
-/// Persistent cross-session memory store (%LOCALAPPDATA%\Windfall\memory.json).
+/// Persistent cross-session memory store (memory.json among Windfall's own files).
 /// Survives Antigravity thread rotations and reboots so Windfall remembers user preferences,
 /// custom site shortcuts, and workflow facts at ~60 tokens per AI prompt.
 /// </summary>

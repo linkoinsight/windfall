@@ -16,6 +16,19 @@ Signing only `Windfall-Setup.exe` **after** `vpk pack` finishes has two serious 
 
 ---
 
+## The Microsoft Store (free, and no warning from the first day)
+
+Microsoft signs what is in the Store, so there is no certificate to get and nothing for SmartScreen to warn about. The Store also keeps Windfall up to date. The installer on GitHub goes on beside it.
+
+1. Register at [storedeveloper.microsoft.com](https://storedeveloper.microsoft.com). It is free, and asks one time for an identity card and a picture of the face.
+2. Reserve the name *Windfall* in Partner Center. Under **Product identity** it tells `Package/Identity/Name` and `Package/Identity/Publisher`: put them in the repository variables `STORE_NAME` and `STORE_PUBLISHER`.
+3. Every run of `release.yml` makes `Windfall.msix` (the artifact *Windfall-Store*). Send that one in.
+4. What the form asks for, by [the Store's rules](https://learn.microsoft.com/windows/apps/publish/store-policies): the description begins with what Windfall needs, an assistant such as Claude Code or Codex with a subscription (10.2.4), and says that it uses generative AI (11.16); the address of [PRIVACY.md](../PRIVACY.md); and why it has `runFullTrust`: it clicks and types in other programs when the user asks for it.
+
+`store/AppxManifest.xml` says how the package is run and `scripts/pack-store.ps1` makes it. Two things are not as with the installer: everything Windfall keeps is in the folder of the package and goes with it, and other apps that were allowed to use Windfall keep a line about it in their settings, since a package is not told when it is removed.
+
+---
+
 ## Option 1: SignPath Foundation (free for open-source projects)
 
 [SignPath Foundation](https://signpath.org/) provides free Authenticode code signing for open-source projects built on GitHub-hosted runners.

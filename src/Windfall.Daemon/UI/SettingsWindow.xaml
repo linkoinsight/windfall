@@ -161,7 +161,7 @@
                         </StackPanel>
                     </DockPanel>
                     <Rectangle Style="{StaticResource Between}"/>
-                    <DockPanel Style="{StaticResource Row}">
+                    <DockPanel x:Name="UpdatesRow" Style="{StaticResource Row}">
                         <CheckBox x:Name="Updates" Style="{StaticResource OnOff}" AutomationProperties.Name="Keep Windfall up to date" Click="OnUpdates"/>
                         <StackPanel Style="{StaticResource Text}">
                             <TextBlock Text="Keep Windfall up to date"/>

@@ -124,6 +124,8 @@ public partial class SettingsWindow : Window
         Aloud.IsChecked = config.EnableLocalTts;
         Stays.IsChecked = config.KeepLeafOnScreen;
         Updates.IsChecked = config.KeepUpToDate;
+        // The Store does it by itself.
+        if (StoreApp.Family is not null) UpdatesRow.Visibility = Visibility.Collapsed;
         Starts.IsChecked = host.StartsWithWindows;
         BrowserRow.Visibility = host.CanWorkBeside ? Visibility.Visible : Visibility.Collapsed;
         ShowSignIns();

@@ -103,6 +103,20 @@ jobs:
           name: Windfall-Setup
           path: out/Windfall-Setup.exe
 
+      # The Store takes it unsigned and signs it. What it is called there is known once the name has been reserved in Partner Center.
+      - name: Make the package for the Microsoft Store
+        shell: pwsh
+        run: ./scripts/pack-store.ps1 -Name "$env:STORE_NAME" -Publisher "$env:STORE_PUBLISHER"
+        env:
+          STORE_NAME: ${{ vars.STORE_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+
+      - name: Upload the package for the Microsoft Store
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windfall-Store
+          path: out/Windfall.msix
+
       - name: Generate winget manifests
         shell: pwsh
         run: ./scripts/make-winget-manifests.ps1 -Setup out/Windfall-Setup.exe -Out out/winget
