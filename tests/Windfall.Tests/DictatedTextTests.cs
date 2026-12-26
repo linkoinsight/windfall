@@ -22,11 +22,13 @@ public sealed class DictatedTextTests
     [InlineData("en", "Meet at five. Scratch that. Meet at six.", "Meet at six.")]
     [InlineData("en", "Dear Anna. Meet at five, scratch that, meet at six.", "Dear Anna. Meet at six.")]
     [InlineData("en", "Meet at five. Scratch that.", "")]
+    [InlineData("en", "Hello. Um. The world.", "Hello. The world.")]
+    [InlineData("en", "I want to to be there, and, and you too.", "I want to be there, and you too.")]
     [InlineData("sv", "Öh, jag jag kommer, eh, klockan fem.", "Jag kommer, klockan fem.")]
     [InlineData("sv", "Vi ses klockan fem. Stryk det. Vi ses klockan sex.", "Vi ses klockan sex.")]
     [InlineData("de", "Ich ich komme, ähm, um acht Uhr.", "Ich komme, um acht Uhr.")]
     [InlineData("fr", "Euh, je je viens demain.", "Je viens demain.")]
-    public void WhatNobodyWouldHaveWritten_IsLeftOut(string language, string said, string written) => Assert.Equal(written, DictatedText.Tidy(said, language));
+    public void WhatNobodyWouldHaveWritten_IsLeftOut(string language, string said, string written) => Assert.Equal(written, DictatedText.Tidy(said, language, [language]));
 
     [Theory]
     [InlineData("en", "I know that that is right, and he had had enough.")]
@@ -36,6 +38,17 @@ public sealed class DictatedTextTests
     [InlineData("en", "Tell him to scratch that idea.")]
     [InlineData("en", "Come at 5 p.m. or later, e.g. after dinner.")]
     [InlineData("en", "Log in in the morning.")]
+    [InlineData("en", "It comes to, to be honest, the people I work with with regard to that.")]
+    // Taken for English because nobody could tell.
+    [InlineData("en", "Um acht Uhr.")]
+    [InlineData("en", "Er hat Zeit.")]
+    [InlineData("en", "Det er bra.")]
+    [InlineData("en", "Quero um, por favor.")]
+    [InlineData("de", "Das bin ich, ich komme. Ich mache zu zu viel.")]
+    [InlineData("sv", "Det är jag, jag kommer. Jag tar en, en räcker. Slå på på måndag.")]
+    [InlineData("nl", "Ik weet dat het het beste is.")]
+    [InlineData("fr", "Il est là, la la la. Le discours de de Gaulle.")]
+    [InlineData("it", "Sono io, io vengo.")]
     [InlineData("pt", "Quero um café e um bolo.")]
     [InlineData("de", "Er kommt um acht, um uns zu sehen.")]
     [InlineData("fr", "Nous nous voyons demain.")]
@@ -43,9 +56,18 @@ public sealed class DictatedTextTests
     [InlineData("ru", "Мы увидимся завтра.")]
     [InlineData("xx", "The the.")]
     [InlineData("en", "")]
-    public void WhatCanBeMeant_IsLeftAsItWas(string language, string said) => Assert.Equal(said, DictatedText.Tidy(said, language));
+    public void WhatCanBeMeant_IsLeftAsItWas(string language, string said) => Assert.Equal(said, DictatedText.Tidy(said, language, ["en", "de", "pt", "da"]));
+
+    [Fact]
+    public void ASoundThatIsAWordInAnotherLanguageOfTheirs_IsLeftOutOnlyOfWhatIsSurelyEnglish()
+    {
+        Assert.Equal("I think that we should go.", DictatedText.Tidy("I think that, um we should er go.", "en", ["en", "de"]).Replace(", we", " we"));
+        Assert.Equal("We need apples, pears.", DictatedText.Tidy("We need apples um, pears.", "en", ["sv", "en"]));
+        Assert.Equal("Jag ser er.", DictatedText.Tidy("Jag ser er.", "en", ["sv", "en"]));
+        Assert.Equal("", DictatedText.Tidy("Um.", "en", ["de"]));
+    }
 
     [Fact]
     public void AfterAnAbbreviation_NothingGetsACapitalLetter() =>
-        Assert.Equal("Come at 5 p.m. or later.", DictatedText.Tidy("Come um at 5 p.m. or later.", "en"));
+        Assert.Equal("Come at 5 p.m. or later.", DictatedText.Tidy("Come um at 5 p.m. or later.", "en", ["en"]));
 }

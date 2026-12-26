@@ -67,7 +67,26 @@ public sealed partial class VoiceSessionTests
         await voice.SetWakeWordEnabledAsync(true);
         Assert.Equal((0, 2), (fetched, told));
         Assert.False(voice.IsSessionActive);
+
+        // Nor is the one that is here already read into memory.
+        using var ready = new VoiceSessionController(_tts, new WakePhrase("Hey Windfall"), false, (_, _) => { fetched++; return Task.FromResult<ISpeechRecognizer>(new Deaf()); }, openMic: () => throw new InvalidOperationException(), isModelOnDisk: () => true) { HasMicrophone = () => false };
+        ready.NoMicrophone += () => told++;
+        await ready.StartSessionAsync();
+        Assert.Equal((0, 3), (fetched, told));
+        Assert.False(ready.IsSessionActive);
     }
+}
+
+public sealed class WhatIsKeptOfARequestTests
+{
+    [Theory]
+    [InlineData("log in with the password sommar", true)]
+    [InlineData("the pin is 4711", true)]
+    [InlineData("pay with 4111 1111 1111 1111", true)]
+    [InlineData("pin Spotify to the taskbar", false)]
+    [InlineData("call 08 123 456 78 at 5", false)]
+    [InlineData("open Notepad", false)]
+    public void ASecret_IsKnownByWhatIsSaidOfIt(string said, bool isSecret) => Assert.Equal(isSecret, SecretFields.MayHold(said));
 }
 
 public sealed partial class CapsuleOnRealWindowTests
@@ -113,6 +132,26 @@ public sealed partial class CapsuleOnRealWindowTests
         Assert.Single(sent);
         window.Open(null, 0);
         Assert.Equal("", Line(window).Text);
+        window.PutAway();
+    });
+
+    [Fact]
+    public Task APasswordOrACardNumber_IsNotThereForTheNextOneWhoPressesUp() => OnScreen(async _ =>
+    {
+        var window = new TypeWindow();
+        var sent = new List<string>();
+        window.Sent += sent.Add;
+        foreach (var words in new[] { "open Notepad", "my password is sommar", "pay with 4111 1111 1111 1111" })
+        {
+            window.Open(null, 0);
+            Assert.True(await Until(() => window.IsVisible));
+            Line(window).Text = words;
+            Press(window, Key.Enter);
+        }
+        Assert.Equal(3, sent.Count);
+        window.Open(null, 0);
+        Press(window, Key.Up);
+        Assert.Equal("open Notepad", Line(window).Text);
         window.PutAway();
     });
 

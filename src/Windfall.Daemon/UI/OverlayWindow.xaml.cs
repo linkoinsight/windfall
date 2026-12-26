@@ -26,6 +26,8 @@ public partial class OverlayWindow : Window
     private ScreenRect _screen;
     private bool _goesOn, _isReading, _isHidden;
     private int _current;
+    private long _shownAt;
+    private IReadOnlyList<GuidedControl?> _seen = [];
     private GuidedStep _step = new();
     private GuidedControl? _now;
 
@@ -41,8 +43,11 @@ public partial class OverlayWindow : Window
 
     public bool IsGuiding => _steps.Length > 0;
 
-    /// <summary>How a control with a number is just now. Not asked on the thread of the window, since a program can take its time to answer.</summary>
-    public Func<int, GuidedControl>? Read { get; set; }
+    /// <summary>How what is pointed out is just now. Not asked on the thread of the window, since a program can take its time to answer.</summary>
+    public Func<OverlayAnnotation, GuidedControl>? Read { get; set; }
+
+    /// <summary>When they last touched the mouse or the keyboard, in <see cref="Environment.TickCount64"/>.</summary>
+    public Func<long>? UsedAt { get; set; }
 
     /// <summary>How far one has come, and what to do now. The last is what to do when they have done it in a way that cannot be seen, or null.</summary>
     public event Action<string, string, Action?>? StepChanged;
@@ -50,7 +55,8 @@ public partial class OverlayWindow : Window
     /// <summary>True when the last step was done, false when the guide was taken away.</summary>
     public event Action<bool, OverlayGuideRequest>? Ended;
 
-    public void Guide(OverlayGuideRequest request)
+    /// <param name="seen">What is pointed out, as it was a moment ago. Somebody can be quicker than the first look at it.</param>
+    public void Guide(OverlayGuideRequest request, IReadOnlyList<GuidedControl?>? seen = null)
     {
         if (request.Annotations.Count == 0)
         {
@@ -60,6 +66,7 @@ public partial class OverlayWindow : Window
 
         _guide = request;
         _steps = [.. request.Annotations];
+        _seen = seen ?? [];
         _current = 0;
         _goesOn = request.MoreToCome || (request.AutoAdvanceSteps && _steps.Length > 1);
         if (!IsVisible) Show();
@@ -95,7 +102,7 @@ public partial class OverlayWindow : Window
 
     private void Begin()
     {
-        (_step, _now, _isHidden) = (new GuidedStep(), null, false);
+        (_step, _now, _isHidden, _shownAt) = (new GuidedStep(), _seen.ElementAtOrDefault(_current), false, Environment.TickCount64);
         Draw();
         Tell();
     }
@@ -111,17 +118,17 @@ public partial class OverlayWindow : Window
     /// <summary>The ring goes with the control, is away while that cannot be seen, and goes on when they have done the step without pressing.</summary>
     private async Task FollowAsync()
     {
-        if (_isReading || Read is not { } read || _current >= _steps.Length || _steps[_current].ElementId is not { } id) return;
+        if (_isReading || Read is not { } read || _current >= _steps.Length || _steps[_current] is not ({ ElementId: not null } or { Window: not null }) || _steps[_current] is not { } shown) return;
         var (step, guide) = (_step, _guide);
         GuidedControl now;
         _isReading = true;
-        try { now = await Task.Run(() => read(id)); }
+        try { now = await Task.Run(() => read(shown)); }
         catch (Exception) { return; /* A program that does not answer is asked again in a moment. */ }
         finally { _isReading = false; }
         if (!IsGuiding || step != _step || guide != _guide) return;
 
         _now = now;
-        var what = step.Look(now, Environment.TickCount64);
+        var what = step.Look(now, Environment.TickCount64, UsedAt is not { } used || used() > _shownAt);
         if (what == GuidedStep.Now.Done && _goesOn) { GoOn(); return; }
         var isHidden = what != GuidedStep.Now.Shown;
         var hasMoved = !isHidden && now.Bounds != _steps[_current].Bounds;

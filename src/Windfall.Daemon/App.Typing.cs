@@ -93,13 +93,21 @@ public partial class App
         }
     }
 
+    // Whether they are in the line just now. It can be over before the screen has come to rest for it.
+    private volatile bool _isWriting;
+
     private async Task HoldStillAsync()
     {
+        _isWriting = true;
         if (Volatile.Read(ref _still) is not null || await _executor.HoldStillAsync() is not { } still) return;
         // Somebody else got there first, or they have gone again meanwhile.
         if (Interlocked.CompareExchange(ref _still, still, null) is not null) still.Dispose();
-        else if (Volatile.Read(ref _isTyping) == 0) MoveAgain();
+        else if (!_isWriting) MoveAgain();
     }
 
-    private void MoveAgain() => Interlocked.Exchange(ref _still, null)?.Dispose();
+    private void MoveAgain()
+    {
+        _isWriting = false;
+        Interlocked.Exchange(ref _still, null)?.Dispose();
+    }
 }

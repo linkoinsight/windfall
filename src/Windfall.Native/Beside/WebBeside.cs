@@ -20,7 +20,7 @@ internal sealed class Refused(string why) : Exception(why);
 public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string folder) : IAsyncDisposable
 {
     private const int IdleMs = 5 * 60_000, SignInMs = 45_000;
-    private const string Stopped = "Nothing done: the user has stopped Windfall. It goes on when they click Resume or ask for something new by voice.";
+    private const string Stopped = "Nothing done: the user has stopped Windfall. It goes on when they click Resume or ask for something new.";
 
     private readonly SemaphoreSlim _turn = new(1, 1);
     private OwnBrowser? _browser;

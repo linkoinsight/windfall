@@ -564,7 +564,7 @@ public partial class CapsuleWindow : Window
         // The leaf that is always there must not cost anything worth mentioning.
         _looking.Interval = TimeSpan.FromMilliseconds(face == Face.Rest ? 3000 : 500);
 
-        var isCard = face is Face.Answer or Face.Question || CanBeHelped(face);
+        var isCard = face is Face.Answer or Face.Question || (face != Face.Guide && CanBeHelped(face));
         var wraps = isCard || face is Face.Notice or Face.Trouble or Face.Guide;
         Inside.Width = isCard ? Inside.MaxWidth : double.NaN;
 
@@ -635,7 +635,8 @@ public partial class CapsuleWindow : Window
     private void Place(Face face, bool isCard)
     {
         var asks = face == Face.Question;
-        var beside = face == Face.Stopped;
+        // A guide is read while looking at something else, so it stays small.
+        var beside = face is Face.Stopped or Face.Guide;
         Mark.Margin = face == Face.Rest ? new Thickness(9) : isCard ? new Thickness(16, 15, 10, 0) : new Thickness(13, 9, 9, 9);
         Words.Margin = isCard ? new Thickness(0, 14, asks ? 16 : 10, 0) : new Thickness(0, 8, Trail.Visibility == Visibility.Visible || Type.Visibility == Visibility.Visible ? 10 : 16, 9);
         Words.VerticalAlignment = isCard ? VerticalAlignment.Top : VerticalAlignment.Center;
@@ -648,7 +649,8 @@ public partial class CapsuleWindow : Window
         Grid.SetRow(Answers, beside ? 0 : 3);
         Grid.SetColumn(Answers, beside ? 2 : 0);
         Grid.SetColumnSpan(Answers, beside ? 1 : 3);
-        Answers.Margin = beside ? new Thickness(-2, 6, 6, 6) : new Thickness(14, 14, 14, 14);
+        Answers.VerticalAlignment = beside ? VerticalAlignment.Top : VerticalAlignment.Stretch;
+        Answers.Margin = beside ? new Thickness(-2, 6, face == Face.Guide ? 36 : 6, 6) : new Thickness(14, 14, 14, 14);
         First.Margin = new Thickness(Second.Visibility == Visibility.Visible ? 8 : 0, 0, 0, 0);
         ForAll.Margin = new Thickness(8, 0, 0, 0);
         First.Height = Second.Height = ForAll.Height = beside ? 24 : 32;

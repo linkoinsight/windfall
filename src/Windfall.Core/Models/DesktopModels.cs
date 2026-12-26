@@ -337,7 +337,9 @@ public sealed record OverlayAnnotation(
     int DurationMs = 12000,
     int? StepNumber = null,
     int? ElementId = null,
-    bool InPicture = false);
+    bool InPicture = false,
+    // Where a place without a number belongs, so that it is not pointed out on top of something else. Windfall fills it in.
+    long? Window = null);
 
 /// <param name="MoreToCome">The next step cannot be shown until this one is done. The assistant is told when it is.</param>
 public sealed record OverlayGuideRequest(

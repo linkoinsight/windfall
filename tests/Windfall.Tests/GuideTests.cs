@@ -63,6 +63,29 @@ public sealed class GuidedStepTests
     }
 
     [Fact]
+    public void WhatChangesByItself_IsNotTheirDoing()
+    {
+        var step = new GuidedStep();
+        var gone = Button with { IsThere = false };
+        step.Look(gone, 0, hasActed: false);
+        Assert.Equal(Now.Hidden, step.Look(gone, 60_000, hasActed: false));
+        Assert.Equal(Now.Done, step.Look(gone, 60_400));
+
+        // A page that goes on filling a field in, or a program that does not say for a moment what is in it.
+        var field = new GuidedStep();
+        field.Look(Field, 0, hasActed: false);
+        Assert.Equal(Now.Shown, field.Look(Field with { Text = 2 }, 400, hasActed: false));
+        var silent = new GuidedStep();
+        silent.Look(Field, 0);
+        Assert.Equal(Now.Shown, silent.Look(Field with { Text = null }, 400));
+        Assert.Equal(Now.Shown, silent.Look(Field, 800));
+        var late = new GuidedStep();
+        late.Look(Field with { Text = null }, 0);
+        Assert.Equal(Now.Shown, late.Look(Field with { Text = 4 }, 9_000));
+        Assert.Equal(Now.Shown, late.Look(Field with { Text = 4 }, 18_000));
+    }
+
+    [Fact]
     public void ANumberIsEnough_ToPointSomethingOut()
     {
         var guide = IpcSerializer.FromNode<OverlayGuideRequest>(JsonNode.Parse("""{"moreToCome":true,"annotations":[{"elementId":12,"label":"Press File"}]}"""));
@@ -154,6 +177,42 @@ public sealed partial class CapsuleOnRealWindowTests
             now = now with { IsThere = false };
             Assert.True(await Until(() => ended.Count == 1));
             Assert.True(ended[0]);
+        }
+        finally { overlay.Close(); }
+    });
+
+    [Fact]
+    public Task AFieldPressedAtOnce_IsNotDone_AndAPlaceIsAwayWithItsWindow() => OnScreen(async _ =>
+    {
+        var field = new GuidedControl(new ScreenRect(200, 200, 80, 30), IsField: true, Text: 1);
+        var (isUncovered, isGone, used) = (true, false, 0L);
+        var overlay = new OverlayWindow
+        {
+            UsedAt = () => used,
+            Read = step => step.ElementId is null ? new GuidedControl(step.Bounds, IsInSight: isUncovered) : field with { IsThere = !isGone }
+        };
+        int Drawn() => ((System.Windows.Controls.Canvas)overlay.FindName("Sheet")).Children.Count;
+        try
+        {
+            overlay.Guide(new([Step("Write your name", id: 7)], MoreToCome: true), [field]);
+            overlay.NotifyPhysicalClick(240, 215);
+            Assert.True(overlay.IsGuiding);
+            // The page is drawn anew, and nobody has touched anything.
+            isGone = true;
+            Assert.True(await Until(() => Drawn() == 0));
+            await Task.Delay(1700);
+            Assert.True(overlay.IsGuiding);
+            used = Environment.TickCount64 + 1;
+            Assert.True(await Until(() => !overlay.IsGuiding));
+
+            overlay.Guide(new([Step("Draw here") with { Window = 5 }], MoreToCome: true));
+            Assert.True(Drawn() > 0);
+            isUncovered = false;
+            Assert.True(await Until(() => Drawn() == 0));
+            overlay.NotifyPhysicalClick(240, 215);
+            Assert.True(overlay.IsGuiding);
+            isUncovered = true;
+            Assert.True(await Until(() => Drawn() > 0));
         }
         finally { overlay.Close(); }
     });

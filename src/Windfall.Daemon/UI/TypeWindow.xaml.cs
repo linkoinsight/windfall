@@ -6,6 +6,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Windfall.Core.Models;
+using Windfall.Core.Safety;
 using Windfall.Native.Win32;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using Point = System.Windows.Point;
@@ -22,16 +23,19 @@ public partial class TypeWindow : Window
     private readonly List<string> _sent = [];
     // Those who go somewhere else to look something up, and come back, are writing about that window.
     private readonly DispatcherTimer _elsewhere = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    private readonly string _invitation;
     private int _recalled;
     private Point? _spot;
     private double _taken;
     private bool _isPutAway = true;
+    private nint _own;
 
     public TypeWindow()
     {
         InitializeComponent();
         Look.Dress(this);
         Look.StayOutOfTheWay(this, takesKeyboard: true);
+        _invitation = Hint.Text;
         Mark.Show(Sign.Leaf);
         Send.IsEnabled = false;
         _elsewhere.Tick += (_, _) => Over = WindowEnumerator.InFront() is var there && there != nint.Zero ? there : Over;
@@ -62,6 +66,9 @@ public partial class TypeWindow : Window
     public event Action? Came;
 
     public bool IsFullLive { set => Mark.IsFullLive = value; }
+
+    /// <summary>What is pressed now goes into it.</summary>
+    public bool IsInFront => !_isPutAway && _own != nint.Zero && NativeMethods.GetForegroundWindow() == _own;
 
     /// <summary>The window they came from, which is the one they write about.</summary>
     public nint Over { get; private set; }
@@ -97,11 +104,13 @@ public partial class TypeWindow : Window
     public void TakeKeyboard()
     {
         // Windows does not let just any program come in front, and tells the window that it is active all the same.
-        var own = new WindowInteropHelper(this).Handle;
-        for (var i = 0; i < 3 && NativeMethods.GetForegroundWindow() != own; i++) WindowEnumerator.FocusWindow(own);
+        _own = new WindowInteropHelper(this).Handle;
+        for (var i = 0; i < 3 && NativeMethods.GetForegroundWindow() != _own; i++) WindowEnumerator.FocusWindow(_own);
         Activate();
         Words.Focus();
         Keyboard.Focus(Words);
+        // Over a program that runs as an administrator it may not have it before somebody clicks there.
+        Hint.Text = IsInFront ? _invitation : "Click here, then type what you want done";
     }
 
     /// <summary>Hides it. What has been written and not sent is still there the next time.</summary>
@@ -165,7 +174,8 @@ public partial class TypeWindow : Window
         var words = Words.Text.Trim();
         if (words.Length == 0) return;
         _sent.Remove(words);
-        _sent.Add(words);
+        // Whoever sits down here next can press the Up arrow too.
+        if (!SecretFields.MayHold(words)) _sent.Add(words);
         if (_sent.Count > MostRemembered) _sent.RemoveAt(0);
         Words.Clear();
         PutAway();

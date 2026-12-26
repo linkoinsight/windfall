@@ -255,7 +255,7 @@ public sealed partial class InputExecutor
         {
             return new ActionBatchResult(
                 false, false, true, false, false, 0,
-                "The user has stopped Windfall. It goes on when they click Resume or ask for something new by voice.",
+                "The user has stopped Windfall. It goes on when they click Resume or ask for something new.",
                 []);
         }
 

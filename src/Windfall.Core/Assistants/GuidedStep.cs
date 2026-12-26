@@ -19,21 +19,23 @@ public sealed class GuidedStep
     private long? _goneSince;
     private long _wroteAt;
     private int? _first, _last;
-    private bool _isKnown;
 
-    public Now Look(GuidedControl control, long ms)
+    /// <param name="hasActed">Whether they have touched the mouse or the keyboard since it was pointed out. What changes by itself, such as a page that goes on loading, is not their doing.</param>
+    public Now Look(GuidedControl control, long ms, bool hasActed = true)
     {
         if (!control.IsThere)
         {
             _goneSince ??= ms;
-            return ms - _goneSince >= GoneMs ? Now.Done : Now.Hidden;
+            return hasActed && ms - _goneSince >= GoneMs ? Now.Done : Now.Hidden;
         }
         _goneSince = null;
-        if (control.IsField)
+        // A program that does not say just now what is in it has not been written in.
+        if (control is { IsField: true, Text: { } text })
         {
-            if (!_isKnown) (_isKnown, _first, _last) = (true, control.Text, control.Text);
-            if (control.Text != _last) (_last, _wroteAt) = (control.Text, ms);
-            if (_last != _first && (!control.HasKeyboard || ms - _wroteAt >= WrittenMs)) return Now.Done;
+            _first ??= text;
+            if (text != (_last ?? text)) _wroteAt = ms;
+            _last = text;
+            if (hasActed && _last != _first && (!control.HasKeyboard || ms - _wroteAt >= WrittenMs)) return Now.Done;
         }
         return control.IsInSight ? Now.Shown : Now.Hidden;
     }

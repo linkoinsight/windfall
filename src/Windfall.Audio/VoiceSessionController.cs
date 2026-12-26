@@ -283,8 +283,10 @@ public sealed class VoiceSessionController : IDisposable
         {
             lock (_micGate)
             {
-                if (_starting && !_sessionActive && StartMic())
+                if (_starting && !_sessionActive)
                 {
+                    // There is none, and that has been told. Nothing large is read from the disk for it.
+                    if (!StartMic()) { _starting = false; return; }
                     lock (_audioGate)
                     {
                         if (_listener is null)
@@ -458,8 +460,8 @@ public sealed class VoiceSessionController : IDisposable
     private async Task<bool> ReadyAsync(bool quietly = false)
     {
         if (_listener is not null) return true;
-        // Hundreds of megabytes are not fetched for a computer that cannot hear.
-        if (HasMicrophone?.Invoke() == false && !_isModelOnDisk())
+        // Hundreds of megabytes are neither fetched nor kept in memory for a computer that cannot hear.
+        if (HasMicrophone?.Invoke() == false)
         {
             NoMicrophone?.Invoke();
             return false;
