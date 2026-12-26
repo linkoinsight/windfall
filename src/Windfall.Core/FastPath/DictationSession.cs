@@ -6,13 +6,17 @@ namespace Windfall.Core.FastPath;
 /// Identifies the exact window and focused control where continuous offline dictation started,
 /// so dictation stops instead of typing into another window or field if focus moves.
 /// </summary>
+/// <param name="TakesText">False for a page, a button or a list, where letters are commands or nothing at all.</param>
+/// <param name="IsAfterWord">There is something right before the cursor that a new sentence needs a space after.</param>
 public sealed record DictationTarget(
     long WindowHandle,
     string? RuntimeKey,
     string? ControlType,
     string? AutomationId,
     string? Name,
-    bool IsPassword = false)
+    bool IsPassword = false,
+    bool TakesText = true,
+    bool IsAfterWord = false)
 {
     public const string LeftFieldMessage = "Stopped dictating: you left the field";
 
@@ -36,6 +40,13 @@ public sealed record DictationTarget(
 
         return string.IsNullOrEmpty(current.RuntimeKey) && string.IsNullOrEmpty(current.ControlType);
     }
+
+    /// <param name="before">What stands right before the cursor.</param>
+    public static bool NeedsSpaceAfter(char before) => char.IsLetterOrDigit(before) || before is '.' or ',' or '!' or '?' or ';' or ':' or ')' or ']' or '…' or '%';
+
+    /// <summary>The text for something that was said while this was where the cursor was, or null when it can not be written where the cursor is now.</summary>
+    public string? TextFor(string spoken, DictationTarget? now) =>
+        TakesText && Matches(now) && SpokenCommands.FormatDictationChunk(spoken, isFirstChunk: !now!.IsAfterWord) is { Length: > 0 } text ? text : null;
 }
 
 public enum DictationStepKind
@@ -70,7 +81,7 @@ public sealed class DictationSession
     /// <summary>Starts dictation locked to <paramref name="target"/>; returns false when no editable non-password target is in front.</summary>
     public bool Start(DictationTarget? target)
     {
-        if (target is null || target.WindowHandle == 0 || target.IsPassword)
+        if (target is null || target.WindowHandle == 0 || target.IsPassword || !target.TakesText)
             return false;
 
         lock (_gate)
@@ -119,7 +130,7 @@ public sealed class DictationSession
             }
 
             var isFirst = ++_chunks == 1;
-            var formatted = SpokenCommands.FormatDictationChunk(spoken, isFirst);
+            var formatted = SpokenCommands.FormatDictationChunk(spoken, isFirst && currentTarget?.IsAfterWord != true);
             if (formatted.Length == 0)
             {
                 _chunks--;

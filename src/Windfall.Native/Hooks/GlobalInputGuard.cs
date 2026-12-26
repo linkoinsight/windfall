@@ -27,6 +27,7 @@ public sealed class GlobalInputGuard : IDisposable
     private volatile bool _talkHeld;
     private long _talkSeenMs;
     private volatile Shortcut? _talk = Shortcut.Default;
+    private TaskCompletionSource? _letGo;
     private volatile bool _isAgentActing;
     private volatile bool _emergencyStopLatched;
     private volatile bool _humanInterrupted;
@@ -48,7 +49,8 @@ public sealed class GlobalInputGuard : IDisposable
     /// <summary>The user took over. Told with why, and whether it was the work in the background that they took over from.</summary>
     public event Action<string, bool>? HumanInterruptTriggered;
     public event Action? SingleEscapePressed;
-    public event Action? VoiceHotkeyTriggered;
+    /// <summary>The talk keys have been pressed. What comes with it is over when they are let go.</summary>
+    public event Action<Task>? TalkPressed;
     public event Action<int, int>? PhysicalLeftClickObserved;
 
     /// <summary>
@@ -59,7 +61,7 @@ public sealed class GlobalInputGuard : IDisposable
     /// <summary>Where such a press was let go.</summary>
     public event Action<int, int>? PressTaken;
 
-    /// <summary>Starts and ends listening from anywhere. Null while a new one is being chosen.</summary>
+    /// <summary>The keys to talk with, from anywhere. Null while others are being chosen.</summary>
     public Shortcut? Talk
     {
         get => _talk;
@@ -69,6 +71,7 @@ public sealed class GlobalInputGuard : IDisposable
             _talkHeld = value is not null && IsKeyDown(value.Key);
             _talkSeenMs = Environment.TickCount64;
             _talk = value;
+            LetGoOfTalk();
         }
     }
 
@@ -227,8 +230,12 @@ public sealed class GlobalInputGuard : IDisposable
             var isInjected = (info.flags & NativeMethods.LLKHF_INJECTED) != 0;
 
             // Holding the keys down repeats them; only the first press counts.
-            if (msg is NativeMethods.WM_KEYUP or NativeMethods.WM_SYSKEYUP && info.vkCode == Talk?.Key)
-                _talkHeld = false;
+            if (msg is NativeMethods.WM_KEYUP or NativeMethods.WM_SYSKEYUP)
+            {
+                if (info.vkCode == Talk?.Key) _talkHeld = false;
+                // One of them is enough: nobody lifts two fingers in the same moment.
+                if (!isInjected && (info.vkCode == Talk?.Key || IsModifierOnly(info.vkCode))) LetGoOfTalk();
+            }
 
             if (!isInjected && (msg == NativeMethods.WM_KEYDOWN || msg == NativeMethods.WM_SYSKEYDOWN))
             {
@@ -253,16 +260,20 @@ public sealed class GlobalInputGuard : IDisposable
                 else
                 {
                     // 2. The talk shortcut. The program in front never sees it.
-                    if (Talk is { } talk && talk.IsPressed(info.vkCode, IsKeyDown))
+                    // Windows repeats a held key at least once a second. After a longer silence it was let go where Windfall could not see it.
+                    var repeated = _talkHeld && info.vkCode == Talk?.Key && now - _talkSeenMs < 1500;
+                    if (repeated || Talk?.IsPressed(info.vkCode, IsKeyDown) == true)
                     {
-                        // Windows repeats a held key at least once a second. After a longer silence it was let go where Windfall could not see it.
-                        var repeated = _talkHeld && now - _talkSeenMs < 1500;
                         _talkSeenMs = now;
                         if (!repeated)
                         {
                             _talkHeld = true;
-                            ThreadPool.QueueUserWorkItem(_ => VoiceHotkeyTriggered?.Invoke());
+                            LetGoOfTalk();
+                            var letGo = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                            Volatile.Write(ref _letGo, letGo);
+                            ThreadPool.QueueUserWorkItem(_ => TalkPressed?.Invoke(letGo.Task));
                         }
+                        // Also when Ctrl came up first: the rest of Space is no space in what they are writing.
                         return new nint(1);
                     }
 
@@ -340,6 +351,14 @@ public sealed class GlobalInputGuard : IDisposable
         (_humanInterrupted, _isAgentActing) = (true, false);
         ThreadPool.QueueUserWorkItem(_ => HumanInterruptTriggered?.Invoke(why, forWork));
     }
+
+    private void LetGoOfTalk() => Interlocked.Exchange(ref _letGo, null)?.TrySetResult();
+
+    /// <summary>The user took over earlier, and wants something again.</summary>
+    public void GoOn() => _humanInterrupted = false;
+
+    /// <summary>Whether Ctrl, Shift, Alt or the Windows key is down. What is typed then is a command and no text.</summary>
+    public static bool IsModifierDown => IsKeyDown(NativeMethods.VK_CONTROL) || IsKeyDown(NativeMethods.VK_SHIFT) || IsKeyDown(NativeMethods.VK_MENU) || IsKeyDown(NativeMethods.VK_LWIN) || IsKeyDown(NativeMethods.VK_RWIN);
 
     internal bool IsForWindfall(bool isDown, int x, int y)
     {

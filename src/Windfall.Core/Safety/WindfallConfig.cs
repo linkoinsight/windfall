@@ -21,7 +21,7 @@ public sealed record WindfallConfig
     // The session ends by itself when nobody has spoken for this long. 0 keeps it open until told otherwise.
     public int EndSessionAfterSeconds { get; init; } = 30;
 
-    // Starts and ends listening from anywhere.
+    // Pressed, it starts and ends listening. Held, what is said is written where the cursor is.
     public string Hotkey { get; init; } = "Ctrl+Space";
 
     // Where the capsule is, as a share of the screen across and down. Null is the top centre.

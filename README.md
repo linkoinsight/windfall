@@ -42,6 +42,7 @@ Windfall starts with Windows and keeps itself up to date: a few times a day it l
 | :--- | :--- |
 | Start | *"Hey Windfall"*, or `Ctrl+Space` |
 | Say it all at once | *"Hey Windfall, open Spotify"* |
+| Write with your voice | Hold `Ctrl+Space`, speak, and let go: what you said is written where the cursor is. It works offline, and without any AI plan |
 | End | *"that's all"*, *"tack, det var allt"*, *"das war alles"*, *"c'est tout"* …, `Ctrl+Space` again, or say nothing for 30 seconds |
 | Have it done again another day | *"save the routine as morning report"*, and from then on *"morning report"* |
 | Go on working meanwhile | *"find the cheapest train to Malmö on Friday, in the background"* |

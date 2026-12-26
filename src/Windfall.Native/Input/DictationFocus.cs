@@ -34,6 +34,8 @@ public static class DictationFocus
             focused.Node.ControlType,
             focused.Node.AutomationId,
             focused.Node.Name,
-            isPassword);
+            isPassword,
+            LiveElementReader.MayTakeText(focused.Node),
+            !isPassword && LiveElementReader.BeforeCursor(focused.Handle) is { } before && DictationTarget.NeedsSpaceAfter(before));
     }
 }
