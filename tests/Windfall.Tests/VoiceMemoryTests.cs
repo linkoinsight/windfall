@@ -26,6 +26,24 @@ public sealed class VoiceMemoryTests : IDisposable
 
     public void Dispose() => _tts?.Dispose();
 
+    [Fact]
+    public void TheSpeechModelsAreToldToRest_WithTheFileThatComesWithWindfall()
+    {
+        var (provider, threads) = SpeechThreads.For(4);
+        Assert.StartsWith("cpu:", provider);
+        Assert.Equal("SessionConfig.session.intra_op.allow_spinning=0", File.ReadAllText(provider["cpu:".Length..]).Trim());
+        Assert.InRange(threads, 1, 4);
+        Assert.Equal(1, SpeechThreads.For(1).Threads);
+    }
+
+    /// <summary>Without it the speech library finds none of its files for somebody whose folder is called C:\Users\Åsa.</summary>
+    [Fact]
+    public void WindfallSpeaksUtf8WithItsLibraries()
+    {
+        var program = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Windfall.exe"), System.Text.Encoding.Latin1);
+        Assert.Contains("<activeCodePage xmlns=\"http://schemas.microsoft.com/SMI/2019/WindowsSettings\">UTF-8</activeCodePage>", program);
+    }
+
     private sealed class CountingRecognizer(Action onDispose, Func<float[], string>? recognize = null) : ISpeechRecognizer
     {
         public int Calls { get; private set; }

@@ -28,6 +28,26 @@ public enum HeardFor
     Use
 }
 
+/// <summary>
+/// How the speech models use the processor. Threads that are out of work run on at full speed for a while, in case more comes, and Windfall listens all day in pieces of a
+/// second or two. Told to rest instead they are as quick, for a third to a sixth of the processor time (December 2026).
+/// </summary>
+internal static class SpeechThreads
+{
+    private static readonly string RestFile = Path.Combine(AppContext.BaseDirectory, "Models", "threads-rest.txt");
+
+    /// <summary>The library ends the whole program when it cannot open the file, so it is only told of one that is there.</summary>
+    public static (string Provider, int Threads) For(int wanted) => File.Exists(RestFile) && CanBeRead(RestFile)
+        ? ($"cpu:{RestFile}", Math.Clamp(Environment.ProcessorCount / 2, 1, wanted))
+        : ("cpu", Math.Clamp(wanted / 2, 1, 2));
+
+    // See app.manifest. Whatever else runs this code may not have it.
+    private static bool CanBeRead(string path) => GetACP() == 65001 || path.All(char.IsAscii);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetACP();
+}
+
 /// <summary>Turns speech into text on this computer. The language is found out from the speech itself.</summary>
 public sealed partial class ParakeetRecognizer : ISpeechRecognizer
 {
@@ -35,7 +55,7 @@ public sealed partial class ParakeetRecognizer : ISpeechRecognizer
     private readonly object _gate = new();
     private bool _disposed;
 
-    /// <param name="threads">How many threads it works with. It hears everything that is said in the room, all day, and more threads mostly wait for each other at full speed.</param>
+    /// <param name="threads">How many threads it works with at most.</param>
     public ParakeetRecognizer(string folder, int threads)
     {
         var config = new OfflineRecognizerConfig();
@@ -44,7 +64,7 @@ public sealed partial class ParakeetRecognizer : ISpeechRecognizer
         config.ModelConfig.Transducer.Joiner = Path.Combine(folder, "joiner.int8.onnx");
         config.ModelConfig.Tokens = Path.Combine(folder, "tokens.txt");
         config.ModelConfig.ModelType = "nemo_transducer";
-        config.ModelConfig.NumThreads = threads;
+        (config.ModelConfig.Provider, config.ModelConfig.NumThreads) = SpeechThreads.For(threads);
         _recognizer = new OfflineRecognizer(config);
         // The first time takes longer than all later ones; better now than when somebody is waiting.
         Recognize(new float[16000]);
@@ -137,7 +157,7 @@ public sealed class WhisperRecognizer : ISpeechRecognizer
         // With more silence after it, a single word is heard several times.
         config.ModelConfig.Whisper.TailPaddings = -1;
         config.ModelConfig.Tokens = Path.Combine(folder, $"{name}-tokens.txt");
-        config.ModelConfig.NumThreads = Math.Clamp(Environment.ProcessorCount / 2, 2, 6);
+        (config.ModelConfig.Provider, config.ModelConfig.NumThreads) = SpeechThreads.For(4);
         _recognizer = new OfflineRecognizer(config);
         Recognize(new float[16000]);
     }

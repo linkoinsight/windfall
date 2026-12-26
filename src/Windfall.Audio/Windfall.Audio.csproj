@@ -18,5 +18,6 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="Models\silero_vad.onnx" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Models\threads-rest.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -8,6 +8,7 @@
     <AssemblyName>Windfall</AssemblyName>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationIcon>Assets\windfall.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <StartupObject>Windfall.Daemon.Program</StartupObject>
   </PropertyGroup>
   <ItemGroup>

@@ -118,9 +118,9 @@ public sealed class SpeechModel
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Still in use, and gone the next time. */ }
     }
 
-    // Measured in December 2026 on 2.3 seconds of speech, time until the words are there and processor time. The small one: 142 and 136 ms with one thread, 83 and 1395 ms with
-    // six. The larger one: 492 and 476 ms with one, 312 and 791 ms with two, 193 and 2018 ms with six.
-    private int Threads => this == Many ? 2 : 1;
+    // It hears everything that is said in the room. Time until the words are there and processor time, for 2.3 seconds of speech (December 2026): the small one 140 and 136 ms with
+    // one thread, 113 and 171 ms with two. The larger one 222 and 623 ms with four, where it took 193 and 2018 ms with six that did not rest.
+    private int Threads => this == Many ? 4 : 1;
 
     /// <summary>Makes it ready to hear with.</summary>
     /// <param name="wakePhrase">The words that wake Windfall, asked for each time.</param>
