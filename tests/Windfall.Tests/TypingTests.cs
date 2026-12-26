@@ -206,7 +206,8 @@ public sealed class HeldStillTests
             still.Dispose();
             // Let go of twice, it would let two things be done at once.
             still.Dispose();
-            await batch.WaitAsync(TimeSpan.FromSeconds(5));
+            // The first look at the windows takes long on a computer that has just started.
+            await batch.WaitAsync(TimeSpan.FromSeconds(30));
 
             // A question holds everything still already, and what is written may be the answer to it.
             var answer = new TaskCompletionSource<bool>();
