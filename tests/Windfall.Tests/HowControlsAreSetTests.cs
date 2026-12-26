@@ -83,6 +83,136 @@ public sealed class HowControlsAreSetTests
         finally { File.Delete(audit); }
     }
 
+    /// <summary>Text pasted into a drop-down list went nowhere. The list is opened instead, and the one of its choices that is meant is taken.</summary>
+    [Theory]
+    [InlineData("Sverige", "Sverige (+46)", true, "now says 'Sverige (+46)'")]
+    // Enter after it has nothing to set going.
+    [InlineData("danmark\n", "Danmark", true, "now says 'Danmark'")]
+    [InlineData("Norge", "Norge", true, "already says 'Norge'")]
+    [InlineData("4", "Norge", null, "has no '4'. It has: Danmark, Norge, Sverige (+46), 4.5, Ta bort allt, Stängd.")]
+    [InlineData("Stängd", "Norge", null, "cannot be chosen now")]
+    // What a choice is called is not known when the step is judged. One that has to be asked about is left to a click.
+    [InlineData("Ta bort", "Norge", null, "has to be asked about")]
+    public async Task ADropDownList_GetsTheChoiceThatIsMeant_InOneStep(string text, string stands, bool? verified, string said)
+    {
+        var changes = 0;
+        using var window = new TestWindow(() =>
+        {
+            var list = new ComboBox { Width = 200 };
+            AutomationProperties.SetName(list, "Land");
+            foreach (var one in new[] { "Danmark", "Norge", "Sverige (+46)", "4.5", "Ta bort allt", "Stängd" }) list.Items.Add(new ComboBoxItem { Content = one, IsEnabled = one != "Stängd" });
+            list.SelectedIndex = 1;
+            list.SelectionChanged += (_, _) => changes++;
+            return Stack(list);
+        });
+        var (executor, inspector, audit) = Hands();
+        try
+        {
+            var list = inspector.InspectWindow(window.Handle, new WindfallConfig()).Elements.Single(e => e.ControlType == "ComboBox");
+            var done = (await executor.ExecuteBatchAsync(new ActionBatchRequest([new ActionStep(ActionKind.SetValueOrType, list.Id, Text: text)]), SafetyMode.TieredLive, new WindfallConfig())).Outcomes[0];
+            Assert.Contains(said, done.Detail, StringComparison.Ordinal);
+            Assert.Equal((verified, verified is not null), (done.Verified, done.Executed));
+            Assert.Equal(stands, window.Read(c => ((ComboBoxItem)((ComboBox)((StackPanel)c).Children[0]).SelectedItem).Content));
+            Assert.Equal(stands == "Norge" ? 0 : 1, changes);
+            Assert.Equal(said.Contains("asked about", StringComparison.Ordinal), window.Read(c => ((ComboBox)((StackPanel)c).Children[0]).IsDropDownOpen));
+        }
+        finally { File.Delete(audit); }
+    }
+
+    /// <summary>The program must hear of it, as when the user has chosen. It hears of nothing when only what the list shows is changed.</summary>
+    [Theory]
+    [InlineData("ComboBox")]
+    [InlineData("ComboBoxEx32")] // With pictures in it, and one of the other kind inside.
+    public async Task AnOldStyleDropDownList_TellsItsProgram(string kind)
+    {
+        using var old = new OldTree("Rad", (kind, 0x50210003));
+        var isPlain = kind == "ComboBox";
+        // No letter may be lost on the way, whatever language Windows speaks.
+        foreach (var one in new[] { "Danmark", "Norge", "Łódź 東京 €", "Sverige" })
+        {
+            if (isPlain) SendText(old.Field, 0x0143, 0, one);
+            else { var item = new PictureItem { Mask = 1, Which = -1, Text = one }; SendItem(old.Field, 0x040B, 0, ref item); }
+        }
+        Assert.Equal(["Danmark", "Norge", "Łódź 東京 €", "Sverige"], OldControls.ChoicesIn(old.Field));
+        var (executor, inspector, audit) = Hands();
+        try
+        {
+            var list = inspector.InspectWindow(old.Handle, new WindfallConfig()).Elements.First(e => e.ControlType == "ComboBox");
+            var done = (await executor.ExecuteBatchAsync(new ActionBatchRequest([new ActionStep(ActionKind.SetValueOrType, list.Id, Text: "Sverige")]), SafetyMode.TieredLive, new WindfallConfig())).Outcomes[0];
+            Assert.Equal((true, 3), (done.Verified, (int)SendText(old.Field, 0x0147, 0, null)));
+            Assert.Contains("0111:1", old.Heard);
+        }
+        finally { File.Delete(audit); }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageW")] private static extern nint SendText(nint window, uint message, nint w, string? l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageW")] private static extern nint SendItem(nint window, uint message, nint w, ref PictureItem l);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct PictureItem { public uint Mask; public nint Which; [MarshalAs(UnmanagedType.LPWStr)] public string Text; public int Max, Image, Chosen, Over, Indent; public nint Data; }
+
+    /// <summary>One that can be written in as well takes the text as it is, also when it is not among the choices.</summary>
+    [Fact]
+    public void AListOneCanWriteIn_IsAFieldForText()
+    {
+        using var window = new TestWindow(() => Stack(new ComboBox { IsEditable = true, ItemsSource = new[] { "Lund" } }, new ComboBox { ItemsSource = new[] { "Lund" } }));
+        var lists = AutomationElement.FromHandle(new nint(window.Handle)).FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ComboBox));
+        Assert.Equal([false, true], lists.Cast<AutomationElement>().Select(FieldsWithoutText.IsChoice));
+    }
+
+    /// <summary>A date in a browser is shown in parts, in the order of the country, and each is written for itself.</summary>
+    [Theory]
+    [InlineData("1998-04-23", "1998 04 23", "1-275760 1-12 1-31")]
+    [InlineData("1998-04-23", "04 23 1998", "1-12 1-31 1-275760")]
+    [InlineData("23 April 1998", "04 23 1998", "1-12 1-31 1-275760")]
+    [InlineData("April 23, 1998", "23 04 1998", "1-31 1-12 1-275760")]
+    [InlineData("14:30", "14 30", "0-23 0-59")]
+    [InlineData("14:30", "02 30 p", "1-12 0-59 1-2")]
+    [InlineData("2:30 pm", "14 30", "0-23 0-59")]
+    [InlineData("12:05 am", "12 05 a", "1-12 0-59 1-2")]
+    [InlineData("14:30", "14 30 00", "0-23 0-59 0-59")]
+    [InlineData("1998-04-23T14:30", "04 23 1998 02 30 p", "1-12 1-31 1-275760 1-12 0-59 1-2")]
+    [InlineData("1998-04-23", "04 23 1998 - - -", "1-12 1-31 1-275760 1-12 0-59 1-2")]
+    [InlineData("14:30", "- - - 02 30 p", "1-12 1-31 1-275760 1-12 0-59 1-2")]
+    // A page can let only some months or days be chosen.
+    [InlineData("2026-05-07", "05 07 2026", "2-6 1-31 2026-2026")]
+    [InlineData("2026-05-07", "05 07 2026", "5-5 2-12 2026-2026")]
+    [InlineData("2026-05-07", "07 05 2026", "2-12 5-5 2026-2026")]
+    [InlineData("2026-05-07", null, "4-8 2-12 2026-2026")]
+    [InlineData("2026-05-05", "05 05 2026", "4-8 2-12 2026-2026")]
+    [InlineData("2026-07-07", null, "2-6 1-31 2026-2026")]
+    [InlineData("2026-W12", "12 2026", "1-20 2026-2026")]
+    [InlineData("2026-12", null, "1-53 1-275760")]
+    [InlineData("2:30 pm", "p 02 30", "1-2 1-12 0-59")]
+    [InlineData("12:05", "p 00 05", "1-2 0-11 0-59")]
+    [InlineData("14:30", "14 30 00 000", "0-23 0-59 0-59 0-999")]
+    [InlineData("14:30:15", null, "0-23 0-59")]
+    [InlineData("25:00", null, "1-12 0-59 1-2")]
+    [InlineData("13:30 am", null, "1-12 0-59 1-2")]
+    [InlineData("08:00", null, "9-17 0-59")]
+    [InlineData("April 23, 1998 14:30:45", null, "1-12 1-31 1-275760 1-12 0-59 1-2")]
+    [InlineData("2026-12", "12 2026", "1-12 1-275760")]
+    [InlineData("2026-W52", "52 2026", "1-53 1-275760")]
+    // Which is the day and which the month nobody can tell, and what has no place there is not left out in silence.
+    [InlineData("03/04/1998", null, "1-12 1-31 1-275760")]
+    [InlineData("1998-04-23 14:30", null, "1-12 1-31 1-275760")]
+    [InlineData("1998-13-01", null, "1-12 1-31 1-275760")]
+    [InlineData("i morgon", null, "1-12 1-31 1-275760")]
+    [InlineData("", null, "1-12 1-31 1-275760")]
+    public void ADateInParts_GetsEachPartWhereItBelongs(string text, string? expected, string parts) =>
+        Assert.Equal(expected, FieldsWithoutText.Shared(text, Limits(parts)) is { } keys ? string.Join(' ', keys.Select(k => k ?? "-")) : null);
+
+    [Theory]
+    [InlineData("04231998", "04 23 1998", "1-12 1-31 1-275760")]
+    [InlineData("19980423", "1998 04 23", "1-275760 1-12 1-31")]
+    [InlineData("1430", "14 30", "0-23 0-59")]
+    [InlineData("23041998", null, "1-12 1-31 1-275760")]
+    [InlineData("0423", null, "1-12 1-31 1-275760")]
+    public void DigitsInARow_GoOnFromPartToPart(string text, string? expected, string parts) =>
+        Assert.Equal(expected, FieldsWithoutText.InARow(text, Limits(parts)) is { } keys ? string.Join(' ', keys) : null);
+
+    private static (int, int)[] Limits(string parts) => [.. parts.Split(' ').Select(p => p.Split('-')).Select(p => (int.Parse(p[0]), int.Parse(p[1])))];
+
     [Fact]
     public async Task WhatIsFurtherDown_IsNamed_AndScrolledToByItsName()
     {
@@ -696,6 +826,8 @@ public sealed class HowControlsAreSetTests
             _hear = (window, message, w, l, _, _) =>
             {
                 if (message is 0x0114 or 0x0115) Heard.Enqueue(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{message:X4}:{((w & 0xFFFF) == 4 && w >> 32 == 0 ? (short)(w >> 16) : (int)(w & 0xFFFF))}"));
+                // Another choice in the list that sent it.
+                if (message == 0x0111 && w >> 16 == 1) Heard.Enqueue("0111:1");
                 return DefSubclassProc(window, message, w, l);
             };
             using var ready = new ManualResetEventSlim();
@@ -708,7 +840,7 @@ public sealed class HowControlsAreSetTests
                 var tree = CreateWindowEx(0, "SysTreeView32", "", 0x50000100, 5, 5, 260, 160, frame, 0, 0, 0);
                 var item = new Item { After = -0xFFFE, What = new ItemText { Mask = 1, Text = line, Max = line.Length } };
                 SendMessage(tree, 0x1132, 0, ref item);
-                if (field is { } also) Field = CreateWindowEx(0, also.Kind, "", also.Style, 5, 170, 200, 60, frame, 0, 0, 0);
+                if (field is { } also) Field = CreateWindowEx(0, also.Kind, "", also.Style, 5, 170, 200, also.Kind.StartsWith("ComboBox", StringComparison.Ordinal) ? 200 : 60, frame, 0, 0, 0);
                 SetWindowSubclass(frame, _hear, 1, 0);
                 Handle = frame;
                 ready.Set();

@@ -733,7 +733,7 @@ public sealed class UiTreeInspector
             }
 
             var bounds = ToScreenRect(told.BoundingRectangle);
-            var typeName = NormalizeControlType(told.ControlType);
+            var typeName = KindOf(element);
             var name = (told.Name ?? string.Empty).Trim();
             var automationId = string.IsNullOrWhiteSpace(told.AutomationId) ? null : told.AutomationId.Trim();
             var isEnabled = told.IsEnabled;
@@ -1190,6 +1190,11 @@ public sealed class UiTreeInspector
         }
         return new ScreenRect(0, 0, 0, 0);
     }
+
+    /// <summary>The kind of a control that came with <see cref="InOneCall"/>. A time in a browser says that it is a group, and has a value to be set like any other field.</summary>
+    internal static string KindOf(AutomationElement told) =>
+        NormalizeControlType(told.Cached.ControlType) is var kind && kind == "Group" &&
+            told.GetCachedPropertyValue(AutomationElement.IsValuePatternAvailableProperty) is true && told.GetCachedPropertyValue(AutomationElement.IsInvokePatternAvailableProperty) is true ? "Edit" : kind;
 
     internal static string NormalizeControlType(ControlType? ct)
     {

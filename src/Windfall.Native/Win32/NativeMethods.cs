@@ -277,6 +277,10 @@ public static class NativeMethods
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int GetClassName(nint hWnd, StringBuilder lpClassName, int nMaxCount);
 
+    /// <summary>The same, for what is answered with a text.</summary>
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
+    public static extern nint AskForText(nint hWnd, uint Msg, nint wParam, StringBuilder lParam, uint fuFlags, uint uTimeout, out nint lpdwResult);
+
     /// <summary>What Windows itself keeps as the text of a window or an old-style control. Its program is not asked, so a slow one does not matter.</summary>
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int InternalGetWindowText(nint hWnd, StringBuilder lpString, int nMaxCount);

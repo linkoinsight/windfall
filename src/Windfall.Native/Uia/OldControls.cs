@@ -6,12 +6,12 @@ namespace Windfall.Native.Uia;
 
 /// <summary>
 /// The controls that old-style programs get from Windows, asked themselves for what Windows' own stand-ins do not tell. What is sent to them is described at
-/// learn.microsoft.com/windows/win32/controls/trackbar-control-reference, /em-getlimittext and /winauto/the-objid-queryclassnameidx-object-identifier.
+/// learn.microsoft.com/windows/win32/controls/trackbar-control-reference, /combo-box-control-reference, /em-getlimittext and /winauto/the-objid-queryclassnameidx-object-identifier.
 /// </summary>
 internal static class OldControls
 {
-    private const uint WhatAreYou = 0x003D, Room = 0x00D5, Where = 0x0400, Lowest = 0x0401, Highest = 0x0402, Go = 0x0405, MovedAcross = 0x0114, MovedUpOrDown = 0x0115;
-    private const int AskedForItsKind = -12, Field = 65536 + 4, Slider = 65536 + 18, Standing = 0x0002, CountsBackwards = 0x0200, LetGo = 4, Done = 8;
+    private const uint WhatAreYou = 0x003D, Room = 0x00D5, Where = 0x0400, Lowest = 0x0401, Highest = 0x0402, Go = 0x0405, MovedAcross = 0x0114, MovedUpOrDown = 0x0115, HowMany = 0x0146, Words = 0x0148, Length = 0x0149, Take = 0x014E, Tells = 0x0111;
+    private const int AskedForItsKind = -12, Field = 65536 + 4, Slider = 65536 + 18, Standing = 0x0002, CountsBackwards = 0x0200, LetGo = 4, Done = 8, ItsNumber = -12, DrawnByItsProgram = 0x0030, HoldsWords = 0x0200, Chosen = 9, AnotherIsShown = 1;
 
     /// <summary>How many characters a field takes. More than that can be put in it from outside, and then its program goes by the first of them or does nothing at all.</summary>
     /// <returns>Null when it is another kind of control, or does not answer.</returns>
@@ -113,6 +113,43 @@ internal static class OldControls
         Ask(owner, moved, (nint)(uint)(LetGo | (at << 16)), window);
         Ask(owner, moved, Done, window);
     }
+
+    /// <summary>The choices in a drop-down list from Windows itself, in their order. It does not have to be open, and Windows' own stand-in tells of none until it is.</summary>
+    /// <returns>Null when it is another kind of control, does not answer, or holds pictures that only its program can read.</returns>
+    public static IReadOnlyList<string>? ChoicesIn(nint window)
+    {
+        var list = ListIn(window);
+        if (list == nint.Zero || (KindOf(list) == "ComboBox" && Has(list, DrawnByItsProgram) && !Has(list, HoldsWords)) || Ask(list, HowMany) is not (>= 0 and < 5000 and var count)) return null;
+        var choices = new string[count];
+        for (var i = 0; i < count; i++)
+        {
+            if (Ask(list, Length, i) is not (>= 0 and < 4096 and var length)) return null;
+            // Room to spare, for a program that changes its list just then.
+            var text = new System.Text.StringBuilder(length + 256);
+            if (NativeMethods.AskForText(list, Words, i, text, NativeMethods.SMTO_ABORTIFHUNG, 400, out _) == nint.Zero) return null;
+            choices[i] = text.ToString().Trim();
+        }
+        return choices;
+    }
+
+    /// <summary>
+    /// Takes one of the choices in a drop-down list, and lets the program hear of it as when the user has done it with the arrow keys, without opening it. Windows' own stand-in answers that it is done, and nothing has changed.
+    /// </summary>
+    public static void TakeChoice(nint window, int which)
+    {
+        var list = ListIn(window);
+        if (Ask(list, Take, which) != which || NativeMethods.GetAncestor(list, NativeMethods.GA_PARENT) is not (var owner and not 0)) return;
+        var number = NativeMethods.GetWindowLong(list, ItsNumber) & 0xFFFF;
+        foreach (var said in new[] { Chosen, AnotherIsShown }) Ask(owner, Tells, (nint)(uint)(number | (said << 16)), list);
+    }
+
+    // One with pictures in it has one of the older kind inside, and answers for it.
+    private static nint ListIn(nint window) => window == nint.Zero ? nint.Zero : KindOf(window) switch
+    {
+        "ComboBox" => NativeMethods.GetAncestor(window, NativeMethods.GA_PARENT) is var around && around != nint.Zero && KindOf(around) == "ComboBoxEx32" ? around : window,
+        "ComboBoxEx32" => window,
+        _ => nint.Zero
+    };
 
     // One where the program counts from the other end, such as a volume with its loudest at the top.
     private static int Turned(nint window, int from, int to, int at) => Has(window, CountsBackwards) ? from + to - at : at;

@@ -344,7 +344,7 @@ public sealed class ElementRegistry
         }
     }
 
-    private static InvokeReport Carefully(string pattern, Action act, Func<bool?> readBack)
+    internal static InvokeReport Carefully(string pattern, Action act, Func<bool?> readBack)
     {
         try
         {
@@ -366,7 +366,7 @@ public sealed class ElementRegistry
         catch { return new InvokeReport(InvokeOutcome.Done, pattern); }
     }
 
-    private static bool? WaitFor(Func<bool> condition, int timeoutMs = 350)
+    internal static bool? WaitFor(Func<bool> condition, int timeoutMs = 350)
     {
         var until = Environment.TickCount64 + timeoutMs;
         while (true)

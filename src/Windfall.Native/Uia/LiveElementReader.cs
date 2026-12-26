@@ -193,7 +193,7 @@ public static class LiveElementReader
         var c = told.Cached;
         return new UiElementNode(
             Id: id,
-            ControlType: UiTreeInspector.NormalizeControlType(c.ControlType),
+            ControlType: UiTreeInspector.KindOf(told),
             Name: (c.Name ?? string.Empty).Trim(),
             AutomationId: string.IsNullOrWhiteSpace(c.AutomationId) ? null : c.AutomationId.Trim(),
             Value: null,

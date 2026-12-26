@@ -2344,7 +2344,8 @@ public sealed partial class InputExecutor
         if (!RiskPolicyEngine.EndsWithEnter(step.EffectiveText)) return await TypeTextAsync(index, step, target, config, ct);
 
         var typed = await TypeTextAsync(index, step with { Text = step.EffectiveText.TrimEnd(), Value = null }, target, config, ct, thenEnter: true);
-        if (!typed.Executed || typed.Verified == false) return typed;
+        // A choice or a date has been set without typing. As with a slider, there is nothing for Enter to set going.
+        if (!typed.Executed || typed.Verified == false || typed.Status == "ok_direct_uia") return typed;
         var (unsent, nothing) = await PressEnterAsync(index, step, target, config, judgedInField: false, ct);
         return unsent is { Status: "wrong_window" or "focus_moved" } ? unsent with { Detail = $"{typed.Detail} {unsent.Detail}", TargetBounds = typed.TargetBounds }
             : unsent is not null ? unsent
@@ -2380,12 +2381,15 @@ public sealed partial class InputExecutor
         var text = step.EffectiveText;
         var targetEl = target.Element;
         var handle = targetEl is { Id: > 0 } ? _registry.GetHandle(targetEl.Id) : null;
+        if ((handle ?? (targetEl is null ? LiveElementReader.Focused()?.Handle : null)) is { } at && await SetWithoutTextAsync(index, step, target, at, config, ct) is { } set) return set;
 
+        // A 7 in a field for a number that says 1 is 7, and not 71.
+        var isNumber = targetEl is { ControlType: "Spinner" } && handle is not null && double.TryParse(text.Trim(), System.Globalization.CultureInfo.InvariantCulture, out _);
         // Setting the value directly replaces all of it, so it is used only for an empty field. A web page's own editor is written
         // to with real keys, since the page is not told when its value is set from outside. Some fields of Windows do not tell their program either.
-        if (step.Kind == ActionKind.SetValueOrType && !thenEnter && targetEl is not null && handle is not null && !step.ClearFirst &&
+        if (step.Kind == ActionKind.SetValueOrType && !thenEnter && targetEl is not null && handle is not null && (!step.ClearFirst || isNumber) &&
             !LiveElementReader.IsWebRichEditor(handle) && !LiveElementReader.IsSetInSilence(handle) &&
-            string.IsNullOrEmpty(LiveElementReader.ReadText(handle, 64, out _)) &&
+            (isNumber || string.IsNullOrEmpty(LiveElementReader.ReadText(handle, 64, out _))) &&
             _registry.TrySetValueDirect(targetEl.Id, text) &&
             await WaitForAsync(() => SameText(LiveElementReader.ReadText(handle, text.Length + 64, out _), text), 300, ct))
         {
@@ -2397,6 +2401,7 @@ public sealed partial class InputExecutor
             // It turned out to be an editor once it had contents: write it again in a way the page notices.
             step = step with { ClearFirst = true };
         }
+        else if (isNumber && step.Kind == ActionKind.SetValueOrType && LiveElementReader.ReadText(handle!, 64, out _) is { Length: > 0 }) step = step with { ClearFirst = true };
 
         if (targetEl is not null && !targetEl.Bounds.IsEmpty)
         {
@@ -2531,6 +2536,59 @@ public sealed partial class InputExecutor
 
         // Of a long document only the beginning is read, and that is not the field being full.
         int? Held() => LiveElementReader.ReadText(field!.Handle, readLimit, out var cut) is { } now && !cut && !cutBefore ? HeldOnlyTheStart(before!, now, text) : null;
+    }
+
+    /// <summary>Sets a field that holds a choice, or a date in parts. Text that is pasted there is ignored.</summary>
+    /// <returns>Null when it is a field for text.</returns>
+    private async Task<ActionStepOutcome?> SetWithoutTextAsync(int index, ActionStep step, Target target, AutomationElement field, WindfallConfig config, CancellationToken ct)
+    {
+        var text = step.EffectiveText.Trim();
+        if (text.Length == 0) return null;
+        var isChoice = FieldsWithoutText.IsChoice(field);
+        var parted = isChoice ? null : FieldsWithoutText.InParts(field, text);
+        if (!isChoice && parted is null) return null;
+
+        var name = target.Element is { } el ? Label(el) : target.Context.Focused?.Name ?? "";
+        var place = target.Element?.Bounds ?? target.Context.Focused?.Bounds;
+        ActionStepOutcome Told(bool? stands, string say) => new(index, step.Kind, stands is not null, false, false, stands switch { null => "invalid_args", true => "ok_direct_uia", _ => "not_confirmed" }, $"{(stands is null ? "Nothing done: " : "")}'{name}' {say}", place, stands);
+
+        if (parted is { Parts.Count: 0 }) return Told(null, parted.Takes);
+        if (target.Window is { } window && NativeMethods.GetForegroundWindow().ToInt64() != window.Handle)
+        {
+            WindowEnumerator.FocusWindow(new nint(window.Handle));
+            if (!await WaitUntilForegroundAsync(new nint(window.Handle), 400, ct)) return new ActionStepOutcome(index, step.Kind, false, false, false, "focus_failed", $"Nothing done: '{window.Title}' could not be brought to the front.", place);
+        }
+        if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
+        if (place is { IsEmpty: false } there) VirtualCursorHandler?.Invoke(there, $"Set '{name}'", true);
+
+        if (isChoice)
+        {
+            // What it is called in the list was not known when the step was judged.
+            bool MayTake(UiElementNode item, AutomationElement? its) => _riskEngine.Evaluate(new ActionStep(ActionKind.InvokeOrClickId, TargetName: item.Name), item, target.Window, SafetyMode.TieredLive, config,
+                WithQuestion(new ActionContext(), item, its, new nint(target.Window?.Handle ?? 0))) is { HardBlocked: false, RequiresConfirmation: false };
+            (bool? Stands, string Say)? chosen;
+            try { chosen = await Task.Run(() => FieldsWithoutText.Choose(field, text, new nint(target.Window?.Handle ?? 0), MayTake, CheckInterrupted), ct); }
+            catch (Exception ex) when (ex is ElementNotAvailableException or COMException or InvalidOperationException) { chosen = (false, "went away while a choice was taken in it. Look at the window."); }
+            return CheckInterrupted() ? InterruptedOutcome(index, step.Kind) : chosen is { } done ? Told(done.Stands, done.Say) : null;
+        }
+
+        foreach (var part in parted!.Parts)
+        {
+            if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
+            if (!LiveElementReader.GiveKeyboard(part.Handle) || !await WaitForAsync(() => LiveElementReader.Focused() is { } has && has.Handle == part.Handle, 400, ct))
+                return Told(part == parted.Parts[0] ? null : false, "did not get the cursor. Look at it, click the part that is wrong and type the number.");
+            if (InFrontOfTarget(target, config) is { } moved) return new ActionStepOutcome(index, step.Kind, false, false, false, "wrong_window", moved);
+            if (!await SendUnicodeTextAsync(part.Keys, null, CheckInterrupted, ct)) return CheckInterrupted() ? InterruptedOutcome(index, step.Kind) : InputBlocked(index, step.Kind);
+            if (part.Number is not { } number) continue;
+            bool IsThere() => FieldsWithoutText.StandsAt(part.Handle, number);
+            // What before and after noon are called is different in every language. The arrow goes through them.
+            for (var again = 0; !await WaitForAsync(IsThere, again == 0 ? 400 : 200, ct) && part.Keys is "a" or "p" && again < 2 && !CheckInterrupted(); again++) SendKeyCombo("up");
+        }
+        // A browser says nothing of the whole, only of the parts.
+        var says = string.Join(' ', parted.Parts.Select(p => LiveElementReader.ReadText(p.Handle, 32, out _)));
+        return parted.Parts.All(p => p.Number is not { } number || FieldsWithoutText.StandsAt(p.Handle, number))
+            ? Told(true, $"now says '{says}'.{(parted.IsAll ? "" : " Its other parts are as they were.")}")
+            : Told(false, $"was given '{text}', but now says '{says}'. Look at it.");
     }
 
     /// <summary>Whether the beginning of any of the lines can be seen. A program puts signs of its own between them, and breaks long ones.</summary>
