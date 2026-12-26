@@ -53,7 +53,7 @@ internal static class Program
     private static string ToolsCopy => Path.Combine(WindfallPaths.ToolsDir, Path.GetFileName(Tools));
 
     // One that was built and not installed is not replaced either, and leaves the copy of the installed one alone.
-    private static bool IsInstalled => File.Exists(Path.Combine(AppContext.BaseDirectory, "..", "Update.exe"));
+    private static bool IsInstalled => StoreApp.Family is not null || File.Exists(Path.Combine(AppContext.BaseDirectory, "..", "Update.exe"));
 
     /// <summary>What other apps are given is there after this.</summary>
     /// <returns>Whether it is the one that came with this Windfall.</returns>

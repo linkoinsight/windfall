@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Windfall for the Microsoft Store. scripts/pack-store.ps1 fills in what stands between the signs. "win32App" is what lets it change the computer it runs on: as a
+     "packagedClassicApp" what it writes among the settings of others would be kept where nobody else sees it (tried 26 Dec 2026, signed, on Windows 11). -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3" xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10" xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" IgnorableNamespaces="uap uap3 uap10 desktop rescap">
+  <Identity Name="@NAME@" Publisher="@PUBLISHER@" Version="@VERSION@.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Windfall</DisplayName>
+    <PublisherDisplayName>Linko Insight</PublisherDisplayName>
+    <Logo>Store\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26300.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Applications>
+    <Application Id="Windfall" Executable="Windfall.exe" uap10:RuntimeBehavior="win32App" uap10:TrustLevel="mediumIL">
+      <uap:VisualElements DisplayName="Windfall" Description="Use your computer by talking to it" BackgroundColor="transparent" Square150x150Logo="Store\Square150x150Logo.png" Square44x44Logo="Store\Square44x44Logo.png" />
+      <Extensions>
+        <!-- The name is in StoreApp.cs and in StartWithWindows.cs. -->
+        <uap3:Extension Category="windows.appExecutionAlias">
+          <uap3:AppExecutionAlias><desktop:ExecutionAlias Alias="windfall.exe" /></uap3:AppExecutionAlias>
+        </uap3:Extension>
+        <desktop:Extension Category="windows.startupTask" Executable="Windfall.exe" uap10:Parameters="--quietly" uap10:RuntimeBehavior="win32App" uap10:TrustLevel="mediumIL">
+          <desktop:StartupTask TaskId="Windfall" Enabled="true" DisplayName="Windfall" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+    <DeviceCapability Name="microphone" />
+  </Capabilities>
+</Package>
