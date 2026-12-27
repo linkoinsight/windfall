@@ -34,7 +34,7 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
     {
         var came = Clock;
         if (step is { Acts: true, IsAllowed: true }) Before(step.Id, step.Given);
-        else lock (_line) _seen = _seen.ContinueWith(_ => TakeIn(step, came), TaskScheduler.Default);
+        else lock (_line) _seen = _seen.ContinueWith(_ => TakeIn(step, came), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
     }
 
     private void TakeIn(StepSeen step, long came)
@@ -63,7 +63,7 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
             {
                 // As the user has made it by now, and not as it was an hour ago. A link, what is encrypted, and what is in the cloud and not here are not copied.
                 if (FileIndex.At(file.Path) is not { IsFolder: false, Size: <= Large } now || _kept.Values.Sum(k => k.Size) + now.Size > MostBytes ||
-                    new FileInfo(now.Path) is not { LinkTarget: null } its || ((int)its.Attributes & 0x445000) != 0) continue;
+                    new FileInfo(now.Path) is var its && (FileIndex.IsLink(its) || ((int)its.Attributes & 0x445000) != 0)) continue;
                 UndoStore.Try(() =>
                 {
                     var copy = Path.Combine(Directory.CreateDirectory(folder).FullName, $"{_kept.Count}");
@@ -81,14 +81,14 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
     private void Look()
     {
         if (_hasLooked) return;
-        // All at once, so that a large one takes no time from the others.
-        foreach (var look in usual.Prepend(own ?? "").Select(at => Task.Run(() =>
+        // All at once, so that a large one takes no time from the others. Each on a thread of its own: a small computer has not many to share, and they would wait for each other.
+        foreach (var look in usual.Prepend(own ?? "").Select(at => Task.Factory.StartNew(() =>
         {
             // Without the notes nobody knows who changed what. A folder that only points to another drive has them there.
             var (root, drive) = (FileIndex.At(at), Path.GetPathRoot(at)!);
             var since = root is { IsFolder: true } && !FileIndex.IsLink(new DirectoryInfo(at)) && FileIndex.At(drive)?.Key.Drive == root.Key.Drive ? FileIndex.NotesEnd(drive) : null;
             return (at, root, since, since is null ? null : FileIndex.Look(at, Limit.Files, Limit.Ms));
-        })).ToArray())
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray())
         {
             var (at, root, since, all) = look.GetAwaiter().GetResult();
             if (root is not { IsFolder: true }) continue;
@@ -107,7 +107,7 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
         lock (_line) seen = _seen;
         // With a step that is not known about yet, or a folder that cannot be looked through any more, nothing is certain. Then nothing is undone at all.
         var unknown = new UndoRecord(title, DateTimeOffset.Now, folder, [], 0, IsBlind: true);
-        if (Task.WaitAny([seen], 10_000) < 0 || seen.IsFaulted) return unknown;
+        if (Task.WaitAny([seen], 10_000) < 0 || !seen.IsCompletedSuccessfully) return unknown;
         lock (_gate)
         {
             var (after, all, changes, left) = (new Dictionary<FileKey, FileEntry>(), new List<(FileKey Key, long At, uint What)>(), new List<UndoChange>(), 0);

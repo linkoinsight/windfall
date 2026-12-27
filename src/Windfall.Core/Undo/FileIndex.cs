@@ -20,10 +20,10 @@ internal static class FileIndex
     {
         var (clock, seen) = (Stopwatch.StartNew(), 0);
         if (!Directory.Exists(folder)) return [];
-        FileEntry[] all = [.. new FileSystemEnumerable<string>(folder, (ref FileSystemEntry e) => e.ToFullPath(), new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 })
+        var all = new FileSystemEnumerable<string>(folder, (ref FileSystemEntry e) => e.ToFullPath(), new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 })
         {
             ShouldRecursePredicate = (ref FileSystemEntry e) => (e.Attributes & FileAttributes.ReparsePoint) == 0 || !IsLink(e.ToFileSystemInfo())
-        }.TakeWhile(_ => ++seen < most && clock.ElapsedMilliseconds < ms).AsParallel().Select(path => clock.ElapsedMilliseconds < ms ? At(path) : null).OfType<FileEntry>()];
+        }.TakeWhile(_ => ++seen < most && clock.ElapsedMilliseconds < ms).AsParallel().Select(path => clock.ElapsedMilliseconds < ms ? At(path) : null).OfType<FileEntry>().ToArray();
         return seen < most && clock.ElapsedMilliseconds < ms ? all : null;
     }
 

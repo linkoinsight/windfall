@@ -260,7 +260,7 @@ public static partial class AssistantPrompt
         "Below is what is on the screen now. Point out the next step in the same way. If it did not come to what it should, show them what to do about that. When nothing is left to do, tell them so in a sentence.";
 
     /// <summary>For the next request after they have had something undone, or the assistant wonders at what it finds.</summary>
-    public static string Undone(string title, bool isAll) => $"From Windfall itself, not from the person: since you did \"{SingleLine(title, 100)}\", they have had Windfall undo {(isAll ? "it" : "most of it")}. So their files are as they were before that, and they know it.";
+    public static string Undone(string title, bool isAll) => $"From Windfall itself, not from the person: since you did \"{SingleLine(title, 100)}\", they have had Windfall undo {(isAll ? "it. So their files are as they were before that" : "part of it. So look again where their files are")}, and they know it.";
 
     /// <summary>For what the user says while the assistant works. What the work is about is known already, and the controls have been told of with each step.</summary>
     public static string Meanwhile(string said, WorldSnapshot world, string? work = null) => $"The user said, while you work: \"{said}\"\n\n{OnTheScreen(world)}{(work is null ? "" : $"\n\n{work}")}";

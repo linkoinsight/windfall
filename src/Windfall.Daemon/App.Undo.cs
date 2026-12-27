@@ -84,6 +84,8 @@ public partial class App
             else await Task.Delay(50);
         try
         {
+            // Undone meanwhile, or so old that it has been cleared away.
+            if (record is not null && !System.IO.Directory.Exists(record.Folder)) record = null;
             if (record is null || WhyNot() is not null) { Say(Face.Notice, WhyNot()!); return; }
             // To talk of something else meanwhile is a no to it.
             using var ask = _quick.Value = CancellationTokenSource.CreateLinkedTokenSource(_halt.Token);

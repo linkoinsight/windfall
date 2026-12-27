@@ -587,7 +587,7 @@ public sealed class UndoTests : IDisposable
         Assert.Equal("Windfall is set to do nothing now", PlainWords.WhyNoUndo(Some(1, 0, 0), isWorking: false, isTrying: true));
         Assert.Equal("There is nothing left to undo", PlainWords.WhyNoUndo(null, isWorking: false, isTrying: false));
         Assert.StartsWith("Files were changed, but it may have been you", PlainWords.WhyNoUndo(Some(0, 0, 1), isWorking: false, isTrying: false));
-        Assert.Contains("since you did \"Sort my files\", they have had Windfall undo most of it.", AssistantPrompt.Undone("Sort my files", isAll: false));
+        Assert.Contains("since you did \"Sort my files\", they have had Windfall undo part of it.", AssistantPrompt.Undone("Sort my files", isAll: false));
         Assert.StartsWith("Windows could not tell", PlainWords.WhyNoUndo(Some(0, 0, 0) with { IsBlind = true }, isWorking: false, isTrying: false));
     }
 
