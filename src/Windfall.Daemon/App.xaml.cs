@@ -616,6 +616,9 @@ public partial class App : Application, ISettingsHost
     private static readonly string[] TriesByItself = ["Search YouTube for calm piano music", "Open Paint"];
     private static string[] TriesWithAssistant => ["Draw an orange cat in Paint", "Make a quick Snake game I can play", $"Show me how to turn on {(Look.IsDark ? "light" : "dark")} mode"];
 
+    // One that thinks on the user's own computer has Windfall's tools and nothing to make a game with.
+    private static string[] TriesWithOwnModel => ["Search YouTube for calm piano music", $"Show me how to turn on {(Look.IsDark ? "light" : "dark")} mode", "What is on my screen?"];
+
     /// <summary>For somebody who is new here: a few things that are done when they are pressed, so that nobody has to think of something first.</summary>
     /// <param name="text">What it is, a full stop, and what to do.</param>
     private void Offer(string text)
@@ -623,7 +626,7 @@ public partial class App : Application, ISettingsHost
         // Nobody should have to ask for something first to learn that it takes one.
         var lacksOne = AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is not { } own || _config.NotSignedIn.Contains(own.Id);
         Dispatcher.Invoke(() => _capsule.Say(Face.Notice, lacksOne ? $"{text}\n\nFor more than everyday things, connect the AI you already have." : text, TimeSpan.FromMinutes(3),
-            help: lacksOne ? Connecting : ("Type something else", () => _ = Task.Run(() => TypeAsync())), tries: lacksOne ? TriesByItself : TriesWithAssistant));
+            help: lacksOne ? Connecting : ("Type something else", () => _ = Task.Run(() => TypeAsync())), tries: lacksOne ? TriesByItself : AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand)?.Id == "ollama" ? TriesWithOwnModel : TriesWithAssistant));
     }
 
     // Longer than a press, and shorter than anybody waits before they speak.
@@ -1444,6 +1447,7 @@ public partial class App : Application, ISettingsHost
 
     // These are used on the thread of the windows only. The settings can be closed and opened again while it goes on.
     private (Connectable What, string Text)? _connecting;
+    private CancellationTokenSource? _leave;
 
     string? ISettingsHost.NewVersion => _updates?.Waiting;
 
@@ -1453,9 +1457,12 @@ public partial class App : Application, ISettingsHost
 
     (Connectable What, string Text)? ISettingsHost.Connecting => _connecting;
 
+    void ISettingsHost.StopConnecting() => _leave?.Cancel();
+
     async void ISettingsHost.Connect(Connectable what)
     {
         if (_connecting is not null) return;
+        using var leave = _leave = new CancellationTokenSource();
         _connecting = (what, $"Connecting {what.Program}…");
         _settings?.TellConnecting();
         var wrong = await ConnectAsync(what, (text, isForUser) => Dispatcher.BeginInvoke(() =>
@@ -1464,16 +1471,16 @@ public partial class App : Application, ISettingsHost
             _connecting = (what, text);
             _settings?.TellConnecting();
             if (isForUser && _settings is null) Say(Face.Notice, text);
-        }));
-        _connecting = null;
-        if (wrong is null) Offer($"Connected to {what.Name}. Now ask for anything in your own words, or try one of these.");
+        }), leave.Token);
+        (_connecting, _leave) = (null, null);
+        if (wrong is null) Offer($"Connected to {(what.Id == "ollama" ? what.Program : what.Name)}. Now ask for anything in your own words, or try one of these.");
         else if (_settings is null) Say(Face.Trouble, wrong, Connecting);
         _settings?.TellConnected(wrong);
     }
 
     /// <param name="tell">What is going on, and whether it is for the user to do something.</param>
     /// <returns>What went wrong, or null.</returns>
-    private async Task<string?> ConnectAsync(Connectable what, Action<string, bool> tell)
+    private async Task<string?> ConnectAsync(Connectable what, Action<string, bool> tell, CancellationToken ct)
     {
         var before = _config;
         // The first there is, when nothing has been chosen. That could be the new one from now on.
@@ -1482,7 +1489,7 @@ public partial class App : Application, ISettingsHost
         var isConnected = false;
         try
         {
-            using var enough = CancellationTokenSource.CreateLinkedTokenSource(_halt.Token);
+            using var enough = CancellationTokenSource.CreateLinkedTokenSource(_halt.Token, ct);
             // A whole AI is as large as a film, and what has come of it is kept when it is broken off.
             enough.CancelAfter(what.Id == "ollama" ? TimeSpan.FromHours(6) : TimeSpan.FromMinutes(30));
             await Task.Run(() => _connector.GetAsync(what, text => tell(text, false), enough.Token));

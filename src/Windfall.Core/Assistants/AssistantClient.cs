@@ -101,7 +101,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private volatile bool _startOver;
     // It could not be started the way it was, and can be in another.
     private volatile bool _hasAnotherWay;
-    private volatile bool _seesPictures, _takesRules, _hearsMeanwhile, _hasSaidHello, _tellsPlan;
+    private volatile bool _seesPictures, _takesRules, _hearsMeanwhile, _hasSaidHello, _tellsPlan, _reads;
     private long _planAt = long.MinValue / 2;
     private volatile IReadOnlyList<PlanLimit> _plan = [];
     // Some are signed in by way of their settings, and then it has to come with those after all.
@@ -178,11 +178,16 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     }
 
     /// <summary>Gets everything ready, so that the first request does not have to wait for it.</summary>
-    public async Task PrepareAsync(CancellationToken ct = default)
+    /// <param name="isSoon">Something is about to be asked. Otherwise somebody only wants to know which models there are, and none has to be put into the computer's memory for that.</param>
+    public async Task PrepareAsync(bool isSoon = false, CancellationToken ct = default)
     {
         await OneAtATimeAsync(async () =>
         {
-            await OpenConversationAsync(ct);
+            var connection = await OpenConversationAsync(ct);
+            if (!isSoon || !_reads) return true;
+            // With the model it will be asked of, or it would read for nothing.
+            await SetThoughtAsync(connection, Thought.Quick, ct);
+            await connection.TellAsync(OwnModel.Soon, new JsonObject { ["sessionId"] = _conversation });
             return true;
         }, ct);
         // Nobody waits for this one.
@@ -457,6 +462,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         _seesPictures = Is(hello.At("agentCapabilities").At("promptCapabilities").At("image"));
         _takesRules = hello.At("agentCapabilities").At("sessionCapabilities").At("systemPrompt").At("mode").At("override") is JsonObject;
         _hearsMeanwhile = Is(hello.At("_meta").At("steering").At("supported"));
+        _reads = Is(hello.At("_meta").At("soon").At("supported"));
         _tellsPlan = hello.At("agentCapabilities").At("quota") is JsonObject;
         _hasSaidHello = true;
 

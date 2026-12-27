@@ -9,11 +9,14 @@ namespace Windfall.Core.Assistants;
 /// </summary>
 public sealed class OwnModel : IDisposable
 {
+    /// <summary>Said by Windfall when the user has begun to speak. The protocol has no such word, so it says itself that it knows it.</summary>
+    internal const string Soon = "_session/soon";
+
     /// <summary>What Windfall.Mcp.exe is told to be this, and not only the tools.</summary>
     public const string Think = "think";
 
     // Each one more is more to read before the first word, which takes a while on a computer of one's own, and one more to choose wrongly among.
-    private static readonly HashSet<string> Useful = ["desktop_get_world", "desktop_inspect", "desktop_screenshot", "desktop_act_batch", "desktop_background_browser", "desktop_overlay_guide"];
+    private static readonly HashSet<string> Useful = ["desktop_get_world", "desktop_inspect", "desktop_screenshot", "desktop_act_batch", "desktop_background_browser", "desktop_overlay_guide", "desktop_session_control", "desktop_speak"];
 
     private const string Picture = "desktop_screenshot";
     private const int MostSteps = 40, MostAlike = 3;
@@ -26,7 +29,7 @@ public sealed class OwnModel : IDisposable
     private readonly Lock _gate = new();
     private readonly List<string> _heard = [];
     private readonly CancellationTokenSource _gone = new();
-    private CancellationTokenSource? _stop;
+    private CancellationTokenSource? _stop, _warming;
 
     // Only looked at by the one request that goes on.
     private readonly List<Spoken> _said = [];
@@ -36,7 +39,7 @@ public sealed class OwnModel : IDisposable
     private ModelHere? _model;
     private Task _warm = Task.CompletedTask;
     private bool _isThorough;
-    private string _conversation = "";
+    private string _conversation = "", _rules = "";
     private int _uses, _words;
 
     /// <param name="tools">What Windfall can do, as it tells other assistants.</param>
@@ -48,7 +51,7 @@ public sealed class OwnModel : IDisposable
         {
             ["type"] = "function", ["function"] = new JsonObject { ["name"] = t.At("name")!.DeepClone(), ["description"] = t.At("description")?.DeepClone(), ["parameters"] = t.At("inputSchema")?.DeepClone() }
         })]);
-        _line = new AcpConnection(to, from) { Asked = AskedAsync, Told = (method, _) => { if (method == "session/cancel") Stop(); } };
+        _line = new AcpConnection(to, from) { Asked = AskedAsync, Told = (method, _) => { if (method == "session/cancel") Stop(); else if (method == Soon) Warm(); } };
     }
 
     /// <summary>Goes on until there is nobody to talk to.</summary>
@@ -62,7 +65,7 @@ public sealed class OwnModel : IDisposable
 
     private async Task<JsonNode?> AskedAsync(string method, JsonObject asked) => method switch
     {
-        "initialize" => JsonNode.Parse("""{"protocolVersion":1,"agentCapabilities":{"promptCapabilities":{"image":true},"sessionCapabilities":{"systemPrompt":{"mode":{"override":{}}}}},"_meta":{"steering":{"supported":true}}}"""),
+        "initialize" => JsonNode.Parse("""{"protocolVersion":1,"agentCapabilities":{"promptCapabilities":{"image":true},"sessionCapabilities":{"systemPrompt":{"mode":{"override":{}}}}},"_meta":{"steering":{"supported":true},"soon":{"supported":true}}}"""),
         "session/new" => await OpenAsync(asked),
         "session/set_config_option" => Choose(asked),
         "session/prompt" => await AnswerAsync(asked["prompt"] as JsonArray ?? []),
@@ -77,26 +80,34 @@ public sealed class OwnModel : IDisposable
         _model = _models.FirstOrDefault(m => m.Id == _model?.Id) ?? _models[0];
         _said.Clear();
         _requests.Clear();
-        _said.Add(new Spoken("system", Fitting(string.Concat((asked["systemPrompt"].At("content") as JsonArray ?? []).Select(c => c.At("text").Text())))));
+        _rules = string.Concat((asked["systemPrompt"].At("content") as JsonArray ?? []).Select(c => c.At("text").Text()));
+        _said.Add(new Spoken("system", Fitting(_rules, _model.Sees)));
         _conversation = Guid.NewGuid().ToString("n");
-        Warm();
         return new JsonObject { ["sessionId"] = _conversation, ["configOptions"] = Options() };
     }
 
     /// <summary>What is said about tools it has not got would only lead it astray.</summary>
-    internal static string Fitting(string rules) =>
-        string.Join('\n', rules.Split('\n').Where(line => !Ipc.WindfallTools.Names.Any(tool => !Useful.Contains(tool) && line.Contains(tool, StringComparison.Ordinal)))).Trim();
+    internal static string Fitting(string rules, bool sees) =>
+        string.Join('\n', rules.Split('\n').Where(line => !Ipc.WindfallTools.Names.Any(tool => !Useful.Contains(tool) && line.Contains(tool, StringComparison.Ordinal)) && (sees || !line.StartsWith($"- {Picture} ", StringComparison.Ordinal)))).Trim();
 
     /// <summary>
     /// Has it read the rules while the user is still speaking. What it has read it does not have to read again, and that is most of what a request holds: ten seconds and more on an ordinary computer.
     /// </summary>
     private void Warm()
     {
-        var (model, said, tools) = (_model!, _said.ToArray(), ToolsFor(_model!));
+        // It is in the middle of a talk, and has read all but the newest already.
+        if (_model is not { } model || _said.Count > 1 || !_warm.IsCompleted) return;
+        var (said, tools, warming) = (_said.ToArray(), ToolsFor(model), CancellationTokenSource.CreateLinkedTokenSource(_gone.Token));
+        lock (_gate) _warming = warming;
         _warm = Task.Run(async () =>
         {
-            try { await _ollama.SayAsync(model, false, [.. said, new Spoken("user", "Hello")], tools, most: 1, ct: _gone.Token); }
+            try { await _ollama.SayAsync(model, false, [.. said, new Spoken("user", "Hello")], tools, most: 1, ct: warming.Token); }
             catch (Exception ex) when (ex is AcpException or OperationCanceledException) { /* Told when something is asked. */ }
+            finally
+            {
+                lock (_gate) if (_warming == warming) _warming = null;
+                warming.Dispose();
+            }
         });
     }
 
@@ -120,8 +131,10 @@ public sealed class OwnModel : IDisposable
         if (asked["configId"].Text() == "thought") _isThorough = value == "high";
         else if (_models.FirstOrDefault(m => m.Id == value) is { } model && model != _model)
         {
+            // What the one before was reading is of no use to this one.
+            lock (_gate) _warming?.Cancel();
             _model = model;
-            Warm();
+            _said[0] = new Spoken("system", Fitting(_rules, model.Sees));
         }
         return new JsonObject { ["configOptions"] = Options() };
     }
@@ -138,23 +151,24 @@ public sealed class OwnModel : IDisposable
         try
         {
             // What it thought about something else is over and done with.
-            for (var i = 0; i < _said.Count; i++) if (_said[i].Thought is not null) _said[i] = _said[i] with { Thought = null };
+            for (var i = 0; i < _said.Count; i++) if (_said[i].Thought is not null || _said[i].Pictures.Count > 0) _said[i] = _said[i] with { Thought = null, Pictures = [] };
+            string[] pictures = [.. prompt.Where(p => p.At("type").Text() == "image").Select(p => p.At("data").Text()).OfType<string>()];
             _requests.Add(_said.Count);
-            _said.Add(new Spoken("user", Text(prompt)) { Pictures = [.. prompt.Where(p => p.At("type").Text() == "image").Select(p => p.At("data").Text()).OfType<string>()] });
+            _said.Add(new Spoken("user", Text(prompt) + (pictures.Length > 0 && !model.Sees ? "\n\n(You cannot see pictures, so none has come with this. Go by the controls.)" : "")) { Pictures = model.Sees ? pictures : [] });
             await _warm.WaitAsync(stop.Token);
             string? last = null;
             for (int step = 0, alike = 0; ; step++)
             {
                 MakeRoom(model);
                 // One that goes on and on is asked to round off, and has nothing more to do it with.
-                var isEnd = step == MostSteps || alike == MostAlike;
+                var isEnd = step >= MostSteps || alike >= MostAlike;
                 if (isEnd) _said.Add(new Spoken("user", "Stop here. Tell the user in one or two sentences, in the language they asked in, what is done and what is not."));
                 _words++;
                 var answer = await _ollama.SayAsync(model, _isThorough, _said, isEnd ? [] : ToolsFor(model), Say, ct: stop.Token);
                 _said.Add(answer);
                 if (answer.Uses.Count > 0 && !isEnd)
                 {
-                    await UseAsync(answer.Uses, stop.Token);
+                    await UseAsync(answer.Uses, model.Sees, stop.Token);
                     var now = string.Join('\n', answer.Uses.Select(u => $"{u.Name} {u.Given.ToJsonString()}"));
                     alike = now == last ? alike + 1 : 0;
                     last = now;
@@ -170,7 +184,7 @@ public sealed class OwnModel : IDisposable
         static JsonObject End(string why) => new() { ["stopReason"] = why };
     }
 
-    private async Task UseAsync(IReadOnlyList<ToolUse> uses, CancellationToken ct)
+    private async Task UseAsync(IReadOnlyList<ToolUse> uses, bool sees, CancellationToken ct)
     {
         var pictures = new List<string>();
         var done = 0;
@@ -191,7 +205,7 @@ public sealed class OwnModel : IDisposable
                 await UpdateAsync(new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = id, ["status"] = answer is null || answer["isError"]?.ToString() == "true" ? "failed" : "completed" });
             }
             // Not all of them look at what comes with a tool's answer.
-            if (pictures.Count > 0) _said.Add(new Spoken("user", "The picture:") { Pictures = pictures });
+            if (pictures.Count > 0 && sees) _said.Add(new Spoken("user", "The picture:") { Pictures = pictures });
         }
         finally
         {
@@ -208,7 +222,7 @@ public sealed class OwnModel : IDisposable
         var most = (model.Most > 0 ? Math.Min(model.Most, Ollama.Room) : Ollama.Room) * 7 / 10 - _tools.ToJsonString().Length / 4;
         if (Size() <= most) return;
         for (var i = 1; i < _said.Count - 3 && Size() > most / 2; i++)
-            if (i != _requests[^1]) _said[i] = _said[i] with { Pictures = [], Thought = null, Text = Cut(_said[i]) };
+            _said[i] = _said[i] with { Pictures = [], Thought = null, Text = i == _requests[^1] ? _said[i].Text : Cut(_said[i]) };
         // Then whole requests, from the oldest. The one that goes on is never among them.
         while (Size() > most && _requests.Count > 1)
         {
@@ -247,7 +261,11 @@ public sealed class OwnModel : IDisposable
     private void Stop()
     {
         lock (_gate)
-            try { _stop?.Cancel(); }
+            try
+            {
+                _stop?.Cancel();
+                _warming?.Cancel();
+            }
             catch (ObjectDisposedException) { /* It had just finished. */ }
     }
 

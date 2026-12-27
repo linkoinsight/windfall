@@ -52,15 +52,20 @@ public sealed class Ollama : IDisposable
     /// <summary>Where it answers. Somebody can have moved it, and "0.0.0.0" says who may ask and not where to.</summary>
     internal static Uri Address(string? told)
     {
-        var said = told?.Trim() is { Length: > 0 } own ? own : "127.0.0.1:11434";
-        if (!Uri.TryCreate(said.Contains("://", StringComparison.Ordinal) ? said : $"http://{said}", UriKind.Absolute, out var at)) return new Uri("http://127.0.0.1:11434/");
-        var isWithout = at.IsDefaultPort && !said.EndsWith($":{at.Port}", StringComparison.Ordinal);
-        return new UriBuilder(at.Scheme, at.Host is "0.0.0.0" or "[::]" ? "127.0.0.1" : at.Host, isWithout ? 11434 : at.Port).Uri;
+        // Read as Ollama reads it itself: a whole address has the port of its kind, and a name alone has Ollama's own.
+        var said = told?.Trim().TrimEnd('/') is { Length: > 0 } own ? own : "127.0.0.1";
+        var isWhole = said.Contains("://", StringComparison.Ordinal);
+        if (!Uri.TryCreate(isWhole ? said : $"http://{said}", UriKind.Absolute, out var at)) return new Uri("http://127.0.0.1:11434/");
+        return new UriBuilder(at.Scheme, at.Host is "0.0.0.0" or "[::]" ? "127.0.0.1" : at.Host, !isWhole && !said.EndsWith($":{at.Port}", StringComparison.Ordinal) ? 11434 : at.Port).Uri;
     }
+
+    private static bool IsElsewhere => !Address(Environment.GetEnvironmentVariable("OLLAMA_HOST")).IsLoopback;
 
     /// <summary>Whether anything has been fetched to it. Without a model it is of no use yet, and is offered like something that is not here.</summary>
     internal static bool HasModels(string? folder = null)
     {
+        // On a stronger computer in the house, for one. That one is asked.
+        if (folder is null && IsElsewhere) return true;
         folder ??= Environment.GetEnvironmentVariable("OLLAMA_MODELS") is { Length: > 0 } own ? own : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ollama", "models");
         try { return Directory.Exists(Path.Combine(folder, "manifests")) && Directory.EnumerateFiles(Path.Combine(folder, "manifests"), "*", SearchOption.AllDirectories).Any(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
@@ -70,7 +75,10 @@ public sealed class Ollama : IDisposable
     /// The model to begin with on this computer, and how large it is to fetch in GB. It has to have room on the graphics card, or it takes minutes for what should take seconds.
     /// From ollama.com/library on 27 December 2026: each can use tools and see. Whoever knows a better one fetches it and chooses it in the settings.
     /// </summary>
-    public static (string Model, double Size) ToBeginWith(double memoryOfCard) => memoryOfCard >= 20 ? ("qwen3.8:27b", 18) : memoryOfCard >= 7 ? ("qwen3.5:9b", 6.6) : ("qwen3.5:4b", 3.4);
+    public static (string Model, double Size) ToBeginWith(double memoryOfCard) => memoryOfCard >= 23 ? ("qwen3.8:27b", 18) : memoryOfCard >= 9 ? ("qwen3.5:9b", 6.6) : ("qwen3.5:4b", 3.4);
+
+    /// <summary>Whether even the smallest one has to do without a graphics card here.</summary>
+    public static bool IsSlowOn(double memoryOfCard) => memoryOfCard < 5;
 
     /// <summary>The memory of the largest graphics card, in GB. 0 when Windows does not tell.</summary>
     public static double MemoryOfCard()
@@ -84,7 +92,8 @@ public sealed class Ollama : IDisposable
             foreach (var name in cards?.GetSubKeyNames().Where(n => n.All(char.IsAsciiDigit)) ?? [])
             {
                 using var card = cards!.OpenSubKey(name);
-                if (card?.GetValue("HardwareInformation.qwMemorySize") is long size) most = Math.Max(most, size);
+                // A number from most drivers, and the same number as eight bytes from some.
+                most = Math.Max(most, card?.GetValue("HardwareInformation.qwMemorySize") switch { long size => size, byte[] { Length: 8 } bytes => BitConverter.ToInt64(bytes), _ => 0 });
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return 0; }
@@ -93,7 +102,7 @@ public sealed class Ollama : IDisposable
 
     private static Process? Serve(string? program)
     {
-        if (program is null || !File.Exists(program)) return null;
+        if (program is null || IsElsewhere || !File.Exists(program)) return null;
         try { return Process.Start(new ProcessStartInfo(program, "serve") { UseShellExecute = false, CreateNoWindow = true }); }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { return null; }
     }
@@ -106,7 +115,8 @@ public sealed class Ollama : IDisposable
         var all = await SendAsync(HttpMethod.Get, "api/tags", null, ct);
         var names = (all.At("models") as JsonArray ?? []).Select(m => m.At("name").Text()).OfType<string>().Take(40);
         var known = await Task.WhenAll(names.Select(n => AboutAsync(n, ct)));
-        return [.. known.OfType<ModelHere>().OrderByDescending(m => m.Sees)];
+        if (known.Length > 0 && known.All(m => m is { Most: < 0 })) throw new AcpException(-32603, "This Ollama is too old to tell what its models can do. Update it, and ask again.");
+        return [.. known.OfType<ModelHere>().Where(m => m.Most >= 0).OrderByDescending(m => m.Sees)];
     }
 
     private async Task<ModelHere?> AboutAsync(string name, CancellationToken ct)
@@ -115,6 +125,7 @@ public sealed class Ollama : IDisposable
         // One that is broken says so, and the others are as good as before.
         try { about = await SendAsync(HttpMethod.Post, "api/show", new JsonObject { ["model"] = name }, ct); }
         catch (AcpException) { return null; }
+        if (about.At("capabilities") is null) return new ModelHere(name, false, Most: -1);
         var can = (about.At("capabilities") as JsonArray ?? []).Select(c => c.Text()).ToHashSet();
         if (!can.Contains("tools")) return null;
         var most = (about.At("model_info") as JsonObject ?? []).Where(p => p.Key.EndsWith(".context_length", StringComparison.Ordinal)).Select(p => p.Value is JsonValue v && v.TryGetValue<int>(out var n) ? n : 0).FirstOrDefault();
@@ -163,7 +174,7 @@ public sealed class Ollama : IDisposable
     }
 
     /// <summary>Fetches a model from Ollama's library.</summary>
-    /// <param name="tell">How much of it is here, from 0 to 1.</param>
+    /// <param name="tell">How many GB of it are here.</param>
     public async Task FetchAsync(string model, Action<double> tell, CancellationToken ct)
     {
         await RunsAsync(ct);
@@ -171,12 +182,22 @@ public sealed class Ollama : IDisposable
         using var answer = await Reached(() => _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct));
         if (!answer.IsSuccessStatusCode) throw Wrong(await answer.Content.ReadAsStringAsync(ct));
         using var lines = new StreamReader(await answer.Content.ReadAsStreamAsync(ct), Encoding.UTF8);
-        while (await Reached(() => lines.ReadLineAsync(ct).AsTask()) is { } line)
+        // It comes in parts, one after the other.
+        var parts = new Dictionary<string, long>(StringComparer.Ordinal);
+        while (await Next() is { } line)
         {
             var part = line.Length == 0 ? null : Parsed(line);
             if (part.At("error") is not null) throw Wrong(line);
-            // The parts that come beside the model itself are small, and would make it jump from all to nothing.
-            if (Number(part.At("total")) is > 100_000_000 and var all) tell((double)Number(part.At("completed")) / all);
+            if (part.At("digest").Text() is not { } which) continue;
+            parts[which] = Number(part.At("completed"));
+            tell(parts.Values.Sum() / 1e9);
+        }
+
+        // It says something all the time while it fetches. Looking through what has come takes a slow disk minutes, and a net that is gone says nothing at all.
+        async Task<string?> Next()
+        {
+            try { return await Reached(() => lines.ReadLineAsync(ct).AsTask()).WaitAsync(TimeSpan.FromMinutes(5), ct); }
+            catch (TimeoutException) { throw new AcpException(-32603, "Nothing more came from Ollama. Check the internet connection and connect it again: it goes on from there."); }
         }
 
         static long Number(JsonNode? node) => node is JsonValue value && value.TryGetValue<long>(out var number) ? number : 0;

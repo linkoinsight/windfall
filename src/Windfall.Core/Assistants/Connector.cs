@@ -31,7 +31,8 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
         new("antigravity", "Gemini (Antigravity)", "Antigravity", "Google", "Google.AntigravityCLI", "agy", []),
         new("copilot", "GitHub Copilot", "GitHub Copilot", "GitHub", "GitHub.Copilot", "copilot", ["login"]),
         // Nobody signs in to it: the model is on the computer.
-        new("ollama", "a free AI on this PC (Ollama)", "Ollama", "Ollama", "Ollama.Ollama", "ollama", [])
+        // How much there is to fetch is said before it is chosen, and nobody has to be asked once more.
+        new("ollama", $"a free AI on this PC (Ollama, {Ollama.ToBeginWith(Ollama.MemoryOfCard()).Size + 1.5:0} GB{(Ollama.IsSlowOn(Ollama.MemoryOfCard()) ? ", slow here" : "")})", "Ollama", "Ollama", "Ollama.Ollama", "ollama", [])
     ];
 
     private readonly SemaphoreSlim _oneAtATime = new(1, 1);
@@ -77,10 +78,10 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
             tell("Starting Ollama…");
             if ((await its.ModelsAsync(ct)).Count > 0) return;
             var (model, size) = Ollama.ToBeginWith(Ollama.MemoryOfCard());
-            var isSlow = Ollama.MemoryOfCard() < 7 ? " It will be slow on this PC, which has no strong graphics card." : "";
+            var isSlow = Ollama.IsSlowOn(Ollama.MemoryOfCard()) ? " It will be slow on this PC, which has no strong graphics card." : "";
             var told = -1;
             tell($"Getting an AI of {size:0.#} GB…{isSlow}");
-            await its.FetchAsync(model, share => { if ((int)(share * 100) is var now && now != told) tell($"Getting an AI of {size:0.#} GB, {(told = now) / 100d:P0}…{isSlow}"); }, ct);
+            await its.FetchAsync(model, here => { if ((int)Math.Min(99, here * 100 / size) is var now && now != told) tell($"Getting an AI of {size:0.#} GB, {(told = now) / 100d:P0}…{isSlow}"); }, ct);
         }
         catch (AcpException ex) { throw new AssistantProblem(ex.Message, inner: ex); }
     }

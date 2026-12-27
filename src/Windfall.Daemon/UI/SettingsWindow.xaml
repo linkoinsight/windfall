@@ -95,6 +95,7 @@
             <StackPanel>
                 <DockPanel Style="{StaticResource Row}">
                     <ComboBox x:Name="Who" Style="{StaticResource Choice}" AutomationProperties.Name="AI assistant" SelectionChanged="OnWho"/>
+                    <Button x:Name="Leave" Style="{StaticResource Side}" Content="Stop" AutomationProperties.Name="Stop connecting" Visibility="Collapsed" Click="OnLeave"/>
                     <TextBlock x:Name="OnlyOne" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{DynamicResource Soft}" Visibility="Collapsed"/>
                     <StackPanel Style="{StaticResource Text}">
                         <TextBlock Text="AI assistant"/>

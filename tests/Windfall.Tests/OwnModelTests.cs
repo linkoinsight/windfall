@@ -153,8 +153,40 @@ public sealed class OwnModelTests : IDisposable
             Assert.Contains("requires more system memory", (await Assert.ThrowsAsync<AssistantProblem>(() => client.AskAsync(Ask("Hello")))).Message);
         await using (var client = Talk(Model("""{"capabilities":["completion"]}""", "")))
             Assert.Contains("can use tools", (await Assert.ThrowsAsync<AssistantProblem>(() => client.AskAsync(Ask("Hello")))).Message);
+        await using (var client = Talk(Model("""{"template":"{{ .Prompt }}"}""", "")))
+            Assert.Contains("Update it", (await Assert.ThrowsAsync<AssistantProblem>(() => client.AskAsync(Ask("Hello")))).Message);
         await using (var client = Talk(With((_, _, _) => throw new HttpRequestException("refused"))))
             Assert.Contains("Ollama does not answer", (await Assert.ThrowsAsync<AssistantProblem>(() => client.AskAsync(Ask("Hello")))).Message);
+    }
+
+    [Fact]
+    public async Task ItReadsTheRulesWhenTheUserBeginsToSpeak_AndNotForAListOfModels()
+    {
+        TaskCompletionSource begun = new(TaskCreationOptions.RunContinuationsAsynchronously), left = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var client = Talk(With(async (path, body, ct) =>
+        {
+            if (path == "/api/tags") return """{"models":[{"name":"qwen3.5:9b"}]}""";
+            if (path != "/api/chat") return path == "/api/show" ? Seeing : "{}";
+            if (body.At("options").At("num_predict") is null) return Words("Yes.");
+            begun.TrySetResult();
+            try { await Task.Delay(Timeout.Infinite, ct); }
+            catch (OperationCanceledException) { left.TrySetResult(); throw; }
+            return "";
+        }));
+        await client.PrepareAsync();
+        Assert.False(begun.Task.IsCompleted);
+        Assert.Equal(["qwen3.5:9b"], client.Models.Select(m => m.Id));
+        await client.PrepareAsync(isSoon: true);
+        await begun.Task.WaitAsync(TimeSpan.FromSeconds(20));
+
+        // Stopped while it reads, it stops reading too: that alone can take a minute on a slow computer.
+        using var stop = new CancellationTokenSource();
+        var asked = client.AskAsync(Ask("Are you there?"), stop.Token);
+        await Task.Delay(200);
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => asked);
+        await left.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal("Yes.", (await client.AskAsync(Ask("Are you there?"))).Text);
     }
 
     [Fact]
@@ -203,6 +235,8 @@ public sealed class OwnModelTests : IDisposable
     [InlineData(null, "http://127.0.0.1:11434/")]
     [InlineData("0.0.0.0", "http://127.0.0.1:11434/")]
     [InlineData("0.0.0.0:8080", "http://127.0.0.1:8080/")]
+    [InlineData("strong-pc/", "http://strong-pc:11434/")]
+    [InlineData("https://strong-pc", "https://strong-pc/")]
     [InlineData("http://strong-pc:11434", "http://strong-pc:11434/")]
     [InlineData("https://strong-pc:443", "https://strong-pc/")]
     public void OllamaIsWhereItIsSaidToBe(string? told, string expected) => Assert.Equal(expected, Ollama.Address(told).ToString());
@@ -228,7 +262,7 @@ public sealed class OwnModelTests : IDisposable
         var what = Connector.All.Single(c => c.Id == "ollama");
         await connector.GetAsync(what, told.Add, CancellationToken.None);
         Assert.True(has);
-        Assert.Contains(told, t => t.Contains("50", StringComparison.Ordinal));
+        Assert.Contains(told, t => t.Contains('%'));
         lock (_asked) _asked.Clear();
         // Whoever has one already keeps it.
         await connector.GetAsync(what, told.Add, CancellationToken.None);
@@ -237,13 +271,14 @@ public sealed class OwnModelTests : IDisposable
 
     [Theory]
     [InlineData(0, "qwen3.5:4b")]
-    [InlineData(8, "qwen3.5:9b")]
+    [InlineData(8, "qwen3.5:4b")]
+    [InlineData(12, "qwen3.5:9b")]
     [InlineData(23.9, "qwen3.8:27b")]
     public void TheModelToBeginWith_HasRoomOnTheCard(double card, string expected)
     {
         var (model, size) = Ollama.ToBeginWith(card);
         Assert.Equal(expected, model);
-        Assert.True(card < 7 || size < card);
+        Assert.True(card == 0 || size < card - 2);
     }
 
     [Fact]

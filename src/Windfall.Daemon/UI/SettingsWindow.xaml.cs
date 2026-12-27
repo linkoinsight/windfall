@@ -42,6 +42,9 @@ public interface ISettingsHost
     /// <summary>Gets an assistant that is not here yet, has the user sign in to it, and uses it from then on. The window is told how it goes, and can be closed meanwhile.</summary>
     void Connect(Connectable what);
 
+    /// <summary>Breaks off what <see cref="Connect"/> began.</summary>
+    void StopConnecting();
+
     /// <summary>What is going on while one is being connected. Null when none is.</summary>
     (Connectable What, string Text)? Connecting { get; }
 
@@ -187,7 +190,7 @@ public partial class SettingsWindow : Window
         // Nothing to choose between is nothing to ask about.
         if (_assistants.Length == 1) (Who.Visibility, OnlyOne.Visibility, OnlyOne.Text) = (Visibility.Collapsed, Visibility.Visible, _assistants[0].Name);
         var any = found.Count > 0 || isOwn;
-        WhoNote.Text = any ? SignedIn : "The AI you already have does the thinking. Everyday things work without one.";
+        WhoNote.Text = any ? HowItIsUsed : "The AI you already have does the thinking. Everyday things work without one.";
         ModelRow.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
         ShowModels(null);
         return any;
@@ -203,6 +206,7 @@ public partial class SettingsWindow : Window
         if (Who.IsEnabled) ShowAssistants();
         ++_fetch;
         Who.IsEnabled = false;
+        (Who.Visibility, Leave.Visibility) = (Visibility.Collapsed, Visibility.Visible);
         // It holds the models of the one before.
         ModelRow.Visibility = Visibility.Collapsed;
         WhoNote.Text = text;
@@ -212,10 +216,13 @@ public partial class SettingsWindow : Window
     public void TellConnected(string? wrong)
     {
         Who.IsEnabled = true;
+        (Who.Visibility, Leave.Visibility) = (Visibility.Visible, Visibility.Collapsed);
         var any = ShowAssistants();
         if (any) FetchModels(wrong);
         if (wrong is not null) WhoNote.Text = wrong;
     }
+
+    private void OnLeave(object sender, RoutedEventArgs e) => _host.StopConnecting();
 
     private void OnPhraseTyped(object sender, TextChangedEventArgs e)
     {
@@ -345,11 +352,14 @@ public partial class SettingsWindow : Window
         // One assistant's models are not another's.
         _host.Change(c => c with { Assistant = _assistants[Who.SelectedIndex].Id, AssistantModel = null }, nameof(WindfallConfig.Assistant), nameof(WindfallConfig.AssistantModel));
         ShowModels(null);
-        WhoNote.Text = SignedIn;
+        WhoNote.Text = HowItIsUsed;
         FetchModels();
     }
 
     private const string SignedIn = "Uses the account you are signed in with.";
+
+    private string HowItIsUsed => _host.Assistants.FirstOrDefault(a => _host.Config.Assistant is not { Length: > 0 } chosen || a.Id == chosen)?.Id == "ollama"
+        ? "Runs on your own computer, free. Good for small things: Claude, ChatGPT and Gemini do more." : SignedIn;
 
     /// <param name="wrong">What the user has just been told, and should have time to read.</param>
     private async void FetchModels(string? wrong = null)
