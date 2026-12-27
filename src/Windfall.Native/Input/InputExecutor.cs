@@ -50,8 +50,9 @@ public sealed partial class InputExecutor
 
     // The window whose own button was to be pressed instead of Ctrl+Enter, and when that was said. The second time the user is asked.
     private (long Window, long At) _toldOfButton;
-    // What was pressed last, or had the keyboard when Enter was pressed: a program that is started like that can take its time.
-    private (string? Name, DateTime At) _pressed;
+    // What was opened last from the desktop, a folder or the Start menu: a program can take its time before it shows itself.
+    private (string? Name, DateTime At) _opened;
+    internal Func<WindowInfo?, bool> OpensPrograms { get; init; } = StartingProgram.IsOpenedFrom;
     private readonly GivenYes _given = new(look: window => new(WindowEnumerator.ListVisibleWindows(new WindfallConfig()).Select(w => w.Handle).ToHashSet(), LiveElementReader.AllWordsIn(new nint(window))));
 
     /// <summary>The user has asked for something new, and what they said yes to before was for something else.</summary>
@@ -481,14 +482,17 @@ public sealed partial class InputExecutor
 
                 var menusBefore = OpensMenu(step) && target.Window is { Handle: > 0 } over ? Islands.MenusOf(new nint(over.Handle)) : null;
                 var openBefore = RiskPolicyEngine.StartsFromRunBox(step, target.Element, target.Context) is null ? null : WindowEnumerator.ListVisibleWindows(config);
-                if (IsClick(step.Kind) || step is { Kind: ActionKind.KeyCombo, Keys: "Enter" or "enter" })
-                    _pressed = (target.Element?.Name ?? target.Context.Focused?.Name ?? (IsClick(step.Kind) ? step.TargetName : _pressed.Name), DateTime.Now);
+                if (step.Kind is not (ActionKind.WaitMs or ActionKind.WaitUiChange)) _opened = OpensPrograms(window) ? (WhatIsOpened(step, target) ?? _opened.Name, DateTime.Now) : default;
                 var stepOutcome = await ExecuteSingleStepAsync(i, step, target, i + 1 < request.Steps.Count, isLookNext: !isRoutine && i + 1 == request.Steps.Count, outcomes.LastOrDefault(), config, ct);
                 StandBack?.Invoke();
                 if (openBefore is not null && stepOutcome.Executed)
                     stepOutcome = await WithWhatStartedAsync(stepOutcome, new nint(target.Window!.Handle), openBefore, request.Steps.Skip(i + 1).FirstOrDefault(s => s.Kind is not (ActionKind.WaitMs or ActionKind.WaitUiChange)), config, ct);
                 if (menusBefore is not null && stepOutcome.Executed) stepOutcome = await WithMenuAsync(stepOutcome, target, menusBefore, ct);
-                if (!isRoutine && stepOutcome is { Executed: true, Status: "nothing_seen" or "no_visible_change" }) stepOutcome = await WithSlowProgramAsync(stepOutcome, config, ct);
+                if (!isRoutine && _opened.Name is not null && stepOutcome.Executed && (step.Kind == ActionKind.WaitMs || stepOutcome.Status == "no_visible_change"))
+                {
+                    stepOutcome = await WithSlowProgramAsync(stepOutcome, config, ct);
+                    if (Halted() is { } whileItStarts) return whileItStarts;
+                }
                 // A hand on the mouse, or Esc twice, during the very last wait: whoever asked is told of it as after any other step.
                 if (step.Kind is ActionKind.WaitMs or ActionKind.WaitUiChange && Halted() is { } whileWaiting) return whileWaiting;
                 outcomes.Add(stepOutcome);
@@ -3089,17 +3093,32 @@ public sealed partial class InputExecutor
             : outcome with { Executed = false, Status = "window_not_seen", Detail = $"{outcome.Detail} No new window has come in front after {clock.ElapsedMilliseconds} ms, so what was to be done in it was not done. Look at the screen.", Verified = false };
     }
 
-    /// <summary>Nothing was seen to happen, but the program that was opened is on its way: then its window is waited for, so that nobody opens it once more.</summary>
+    // What is pressed, has the keyboard when Enter is pressed, or is written in the Start menu's search.
+    private static string? WhatIsOpened(ActionStep step, Target target) => step.Kind switch
+    {
+        ActionKind.TypeText or ActionKind.SetValueOrType => step.Text,
+        ActionKind.KeyCombo => target.Context.Focused is { ControlType: not "Edit" } item ? item.Name : null,
+        _ when IsClick(step.Kind) => target.Element?.Name ?? step.TargetName,
+        _ => null
+    };
+
+    /// <summary>The program that was opened is on its way: then its window is waited for, so that nobody opens it once more.</summary>
     private async Task<ActionStepOutcome> WithSlowProgramAsync(ActionStepOutcome outcome, WindfallConfig config, CancellationToken ct)
     {
-        var (name, since) = _pressed;
-        if (DateTime.Now - since > TimeSpan.FromMinutes(1) || !StartingProgram.IsOnItsWay(name, since)) return outcome;
-        for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < 20_000; await Task.Delay(200, ct))
+        var (name, since) = _opened;
+        if (DateTime.Now - since > TimeSpan.FromMinutes(1) || StartingProgram.OnItsWay(name, since) is not { } program) return outcome;
+        // Whoever else wants to do something waits fifteen seconds for its turn.
+        for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < 11_000 && !CheckInterrupted(); await Task.Delay(250, ct))
         {
-            if (CheckInterrupted()) return outcome;
-            if (StartingProgram.Shown(WindowEnumerator.ListVisibleWindows(config), since) is not null)
+            if (StartingProgram.HasWindow(WindowEnumerator.ListVisibleWindows(config), name, since))
+            {
+                _opened = default;
                 return outcome with { Status = "ok", Verified = true, Detail = $"'{name}' was slow to start. Its window came up after {(DateTime.Now - since).TotalSeconds:0} seconds." };
-            if (!StartingProgram.IsOnItsWay(name, since)) return outcome;
+            }
+            // Some hand over to another of their programs and end.
+            if (StartingProgram.IsRunning(program)) continue;
+            if (StartingProgram.OnItsWay(name, since) is not { } next) return outcome;
+            program = next;
         }
         return outcome with { Status = "still_starting", Verified = null, Detail = $"'{name}' has started and has not shown its window yet. Wait for it, and do not open it again." };
     }

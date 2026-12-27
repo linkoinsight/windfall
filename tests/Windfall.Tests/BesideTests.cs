@@ -86,6 +86,7 @@ public sealed class BesidePages : IAsyncLifetime
         ["/news"] = """
             <title>News</title><div id="a"><a href="/new">Storm hits the coast and thousands are without power</a><a href="/new">Storm hits the coast and thousands are without power, in pictures</a></div>
             <a href="/new">Delete the account</a>
+            <button onclick="p.textContent = 'Read more of it'">1,200 have read this: Snow on its way to the north</button>
             <button onclick="p.textContent = 'Read the first'">Read</button><button onclick="p.textContent = 'Read the second'">Read</button><p id="p"></p>
             <button onclick="a.innerHTML = a.innerHTML">Later news</button><button onclick="c.hidden = false">Cookies</button><div id="c" hidden style="position:fixed;inset:0;background:#fff">We use cookies</div>
             """,
@@ -704,6 +705,11 @@ public class BesideTests(BesidePages pages) : IClassFixture<BesidePages>
         var unclear = await DoAsync(new WebStep("press", 999, "Read"));
         Assert.Contains("There is no number 999", unclear.Text);
         Assert.DoesNotContain("Read the", unclear.Text);
+        // The right number, and a name with something put in front of it.
+        var snow = NumberOf(page, "1,200 have read this: Snow on its way to the north");
+        Assert.Contains("Read more of it", (await DoAsync(new WebStep("press", snow, "Snow on its way to the north"))).Text);
+        Assert.Contains($"Number {snow} is “1,200", (await DoAsync(new WebStep("press", snow, "north"))).Text);
+        Assert.Contains($"Number {snow} is “1,200", (await DoAsync(new WebStep("press", snow, "now on its way to the north"))).Text);
 
         Assert.Contains("The new tab.", (await DoAsync(new WebStep("press", story, name))).Text);
         // Opened again in the same breath, with the number it had the last time.

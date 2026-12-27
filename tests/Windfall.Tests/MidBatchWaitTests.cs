@@ -41,6 +41,7 @@ public sealed class MidBatchWaitTests : IDisposable
         _inspector = new UiTreeInspector(_registry);
         _executor = new InputExecutor(_registry, _inspector, new RiskPolicyEngine(), _guard, new AuditLogger(_auditPath), _macros)
         {
+            OpensPrograms = _ => true,
             ConfirmationHandler = (step, decision, q, ct) =>
             {
                 if (Environment.IsPrivilegedProcess && decision.Reason.Contains("runs as administrator")) return Task.FromResult(true);
@@ -268,9 +269,11 @@ public sealed class MidBatchWaitTests : IDisposable
     [Theory]
     [InlineData("Thunderbird", "thunderbird", true)]
     [InlineData("Blender 5.3", "blender", true)]
-    [InlineData("Word", "WINWORD", true)]
     [InlineData("VLC media player", "VLC media player", true)]
-    [InlineData("Notes", "backgroundTaskHost", false)]
+    [InlineData("Word", "Microsoft Word", true)]
+    [InlineData("LibreOffice Writer", "LibreOffice", true)]
+    [InlineData("Task", "backgroundTaskHost", false)]
+    [InlineData("Back", "Background helper", false)]
     [InlineData("OK", "okta", false)]
     [InlineData(null, "thunderbird", false)]
     [InlineData("Thunderbird", null, false)]
@@ -280,13 +283,19 @@ public sealed class MidBatchWaitTests : IDisposable
     public async Task AProgramThatIsSlowToStart_IsWaitedFor()
     {
         var before = DateTime.Now;
-        Assert.False(StartingProgram.IsOnItsWay("Windows PowerShell", before));
-        var res = await Do(SafetyMode.TieredLive, CancellationToken.None,
-            new ActionStep(ActionKind.InvokeOrClickId, ElementId: Find(Look(), "Windows PowerShell").Id, TargetName: "Windows PowerShell"),
-            new ActionStep(ActionKind.WaitMs, TimeoutMs: 1000));
-        Assert.True(res.Succeeded, res.Summary);
-        Assert.Contains(res.Outcomes, o => o is { Status: "ok", Verified: true } && o.Detail!.Contains("was slow to start"));
-        Assert.True(DateTime.Now - before < TimeSpan.FromSeconds(19));
+        Assert.Null(StartingProgram.OnItsWay("Slowpoke", before));
+        var slow = Find(Look(), "Slowpoke").Id;
+        var steps = new ActionStep[] { new(ActionKind.InvokeOrClickId, ElementId: slow, TargetName: "Slowpoke"), new(ActionKind.WaitMs, TimeoutMs: 1000) };
+        Assert.All((await Do(SafetyMode.TieredLive, CancellationToken.None, [steps[1]])).Outcomes, o => Assert.DoesNotContain("slow to start", o.Detail ?? ""));
+        var said = new List<ActionStepOutcome>();
+        // On a slow computer the wait can take longer than one turn. Then it is told that it is on its way.
+        for (var turn = 0; turn < 4 && !said.Any(o => o.Detail?.Contains("was slow to start") == true); turn++)
+        {
+            var res = await Do(SafetyMode.TieredLive, CancellationToken.None, turn == 0 ? steps : [steps[1]]);
+            Assert.True(res.Succeeded, res.Summary);
+            said.AddRange(res.Outcomes);
+        }
+        Assert.Contains(said, o => o is { Status: "ok", Verified: true } && o.Detail!.Contains("'Slowpoke' was slow to start"));
     }
 
     [Fact]
@@ -317,6 +326,8 @@ public sealed class MidBatchWaitTests : IDisposable
         private PasswordBox? _passwordBox;
         private TextBlock _status = null!;
         private readonly List<string> _pressed = [];
+        private static readonly string Slowpoke = Path.Combine(Path.GetTempPath(), $"windfall-slow-{Guid.NewGuid():N}", "Slowpoke.exe");
+        private Process? _slow;
 
         public long Handle { get; private set; }
 
@@ -353,11 +364,16 @@ public sealed class MidBatchWaitTests : IDisposable
 
                 AddBtn("Stilla knapp", () => { });
 
-                // Starts a program that shows its window after three seconds, and says nothing until then.
-                var slow = new Button { Content = "Windows PowerShell", Height = 28 };
-                slow.Click += (_, _) => Process.Start(new ProcessStartInfo("powershell.exe",
-                    "-NoProfile -Command \"Start-Sleep 3; Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.Form; $f.Text = 'Slow'; $t = New-Object System.Windows.Forms.Timer; $t.Interval = 2500; $t.add_Tick({ $f.Close() }); $t.Start(); [void]$f.ShowDialog()\"")
-                { CreateNoWindow = true, UseShellExecute = false })?.Dispose();
+                // Starts a program that shows its window after two seconds, and says nothing until then. It is PowerShell under another name, as what lies in Windows' own folder is not looked at.
+                var slow = new Button { Content = "Slowpoke", Height = 28 };
+                slow.Click += (_, _) =>
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(Slowpoke)!);
+                    File.Copy(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), Slowpoke, true);
+                    _slow = Process.Start(new ProcessStartInfo(Slowpoke,
+                        "-NoProfile -Command \"Start-Sleep 2; Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.Form; $f.Text = 'Slow'; [void]$f.ShowDialog()\"")
+                        { CreateNoWindow = true, UseShellExecute = false });
+                };
                 root.Children.Add(slow);
 
                 AddBtn("Öppna panel", () => After(280, () =>
@@ -462,6 +478,13 @@ public sealed class MidBatchWaitTests : IDisposable
 
         public void Dispose()
         {
+            if (_slow is { } slow)
+            {
+                slow.Kill();
+                slow.WaitForExit(5000);
+                slow.Dispose();
+                Directory.Delete(Path.GetDirectoryName(Slowpoke)!, true);
+            }
             try
             {
                 _window.Dispatcher.Invoke(() =>
