@@ -67,6 +67,9 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
 
     public bool IsBusy { get { lock (_gate) return _request is not null; } }
 
+    /// <summary>The one that is asked just now.</summary>
+    public string? NameOfAsked { get { lock (_gate) return _askedOf?.Name; } }
+
     /// <summary>Goes off when what the assistant is doing just now is stopped or replaced.</summary>
     public CancellationToken Stopping { get { lock (_gate) return _request?.Token ?? CancellationToken.None; } }
 

@@ -409,7 +409,7 @@ public sealed partial class InputExecutor
                 var yes = decision.RequiresConfirmation ? _given.For(step, targetEl, window, decision, target.Context, request.ForWork) : null;
                 if (decision.RequiresConfirmation && yes is null)
                 {
-                    var question = PlainWords.Ask(step, decision.About ?? targetEl, window, decision, QuestionLanguage?.Invoke());
+                    var question = PlainWords.Ask(step, decision.About ?? targetEl, window, decision, QuestionLanguage?.Invoke(), said: request.Said);
                     var forAll = false;
                     if (_given.CanGoForAll(step, targetEl, window, decision, target.Context, request.ForWork))
                         question = question with { All = (QuestionWords.For(QuestionLanguage?.Invoke()).Yes.All, () => forAll = true) };

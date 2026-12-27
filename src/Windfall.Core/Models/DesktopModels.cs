@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Windfall.Core.Formatting;
 
 namespace Windfall.Core.Models;
 
@@ -263,6 +264,14 @@ public sealed record ActionBatchRequest(
     /// <summary>Whether it is the work in the background that asks. Only Windfall itself says so.</summary>
     [JsonIgnore]
     public bool ForWork { get; init; }
+
+    /// <summary>What the assistant is called that asks, when it is known. Only Windfall itself says so.</summary>
+    [JsonIgnore]
+    public string? Assistant { get; init; }
+
+    /// <summary>What the assistant calls it, which says more than the name of a button: "Claude Code: “Send the letter to Anna”". It is only what it says, and nothing that has been seen.</summary>
+    [JsonIgnore]
+    public string? Said => Assistant is { Length: > 0 } who && !string.IsNullOrWhiteSpace(IntentSummary) ? $"{who}: “{PlainWords.AsWritten(PlainWords.Short(IntentSummary, 160))}”" : null;
 
     /// <summary>What to say to an assistant that has made up a kind of step, so that it can put it right at once.</summary>
     public static string? Problem(JsonNode? request)

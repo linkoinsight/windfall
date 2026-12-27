@@ -1833,6 +1833,7 @@ public partial class App : Application, ISettingsHost
                         _lesson = lesson;
                     }
 
+                    if (req.Role == nameof(AssistantRole.Talk)) breq = breq with { Assistant = _assistant.NameOfAsked };
                     var cfg = ConfigLoader.LoadEffective(breq.WorkspacePath);
                     if (forJob)
                     {
