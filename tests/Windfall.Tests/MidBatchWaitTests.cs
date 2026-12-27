@@ -264,6 +264,24 @@ public sealed class MidBatchWaitTests : IDisposable
         Assert.Contains("Stilla knapp", _window.PressedSoFar());
     }
 
+    [Fact]
+    public async Task CtrlEnter_WhereNoMessageIsWritten_PointsToTheButtonFirst_AndAsksTheSecondTime()
+    {
+        var asked = new List<string>();
+        _confirm = (_, decision, _, _) => { asked.Add(decision.Reason); return Task.FromResult(false); };
+        ActionStep[] steps = [new(ActionKind.FocusWindow, WindowHandle: _window.Handle), new(ActionKind.KeyCombo, Keys: "Ctrl+Enter")];
+
+        var first = await Do(SafetyMode.TieredLive, CancellationToken.None, steps);
+        Assert.Equal("press_the_button", first.Outcomes[^1].Status);
+        Assert.False(first.Succeeded);
+        Assert.False(first.ConfirmationDenied);
+        Assert.Empty(asked);
+
+        var second = await Do(SafetyMode.TieredLive, CancellationToken.None, steps);
+        Assert.Equal("confirmation_denied", second.Outcomes[^1].Status);
+        Assert.Single(asked);
+    }
+
     private sealed class DelayedControlWindow : IDisposable
     {
         private readonly Thread _thread;

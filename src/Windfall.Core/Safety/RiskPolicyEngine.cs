@@ -221,6 +221,14 @@ public sealed partial class RiskPolicyEngine
     private static bool TakesClick(RiskTier tier, string reason) =>
         tier >= RiskTier.Destructive || (tier == RiskTier.Elevated && !WordIsEnough.Contains(reason) && !reason.Contains(AnswersAbout, StringComparison.Ordinal));
 
+    /// <summary>
+    /// Whether it would be asked about only because Ctrl+Enter sends in many programs, where nothing says that a message is being written: in a drawing, a cell or a box of code.
+    /// The button for it says what it does, and then there is a better question to ask, or none.
+    /// </summary>
+    public static bool IsBetterPressed(RiskDecision decision, WindowInfo? window, UiElementNode? focused) =>
+        decision is { RequiresConfirmation: true, Reason: Sends } && window is { ProcessName: var process } &&
+        !MailProcesses.Contains(process) && !ChatProcesses.Contains(process) && !MessageField.IsMatch(RiskLexicon.Normalize(focused?.Name));
+
     /// <summary>Whether it is asked about because something is taken away, and not for money, a command or anything else.</summary>
     public static bool IsAboutLosing(RiskDecision decision) => decision is { Tier: RiskTier.Destructive, HardBlocked: false, Command: null } &&
         (decision.Reason == RiskLexicon.Consequence("delete") || decision.Reason.StartsWith(DeleteRemoves, StringComparison.Ordinal) || decision.Reason == DangerousKeyCombos["shift+delete"] ||

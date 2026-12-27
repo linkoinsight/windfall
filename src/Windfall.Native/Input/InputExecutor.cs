@@ -47,6 +47,8 @@ public sealed partial class InputExecutor
     /// <summary>Tells Windfall's own windows apart, so that no action can press the buttons on them.</summary>
     public Func<WindowInfo, bool>? IsOwnWindow { get; set; }
 
+    // The window whose own button was to be pressed instead of Ctrl+Enter, and when that was said. The second time the user is asked.
+    private (long Window, long At) _toldOfButton;
     private readonly GivenYes _given = new(look: window => new(WindowEnumerator.ListVisibleWindows(new WindfallConfig()).Select(w => w.Handle).ToHashSet(), LiveElementReader.AllWordsIn(new nint(window))));
 
     /// <summary>The user has asked for something new, and what they said yes to before was for something else.</summary>
@@ -407,6 +409,16 @@ public sealed partial class InputExecutor
                 }
 
                 var yes = decision.RequiresConfirmation ? _given.For(step, targetEl, window, decision, target.Context, request.ForWork) : null;
+                if (decision.RequiresConfirmation && yes is null && !isRoutine && RiskPolicyEngine.IsBetterPressed(decision, window, target.Context.Focused) &&
+                    (_toldOfButton.Window != window!.Handle || Environment.TickCount64 - _toldOfButton.At > 120_000))
+                {
+                    _toldOfButton = (window.Handle, Environment.TickCount64);
+                    const string press = "Not pressed: Ctrl+Enter sends what is written in many programs, so the user would have to be asked. Press the button that does it instead, by its name. If there is none, press the keys once more, and the user is asked.";
+                    outcomes.Add(Refusal(i, step, "press_the_button", press, targetEl?.Bounds));
+                    var there = await LookWhereItStoppedAsync(thenLook, window.Handle, beforeUi, config, ct);
+                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, press, outcomes, there.Appeared, there.Screenshot);
+                }
+
                 if (decision.RequiresConfirmation && yes is null)
                 {
                     var question = PlainWords.Ask(step, decision.About ?? targetEl, window, decision, QuestionLanguage?.Invoke(), said: request.Said);
