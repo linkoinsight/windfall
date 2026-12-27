@@ -100,6 +100,9 @@ public sealed class HowControlsAreSetTests
         using var window = new TestWindow(() => Stack(new Button { Content = "Spara" }));
         Assert.False(WindowEnumerator.HasMoreRights(new nint(window.Handle)));
         Assert.False(WindowEnumerator.HasMoreRights(nint.Zero));
+        Assert.True(WindowEnumerator.CanBePutAway(new nint(window.Handle)));
+        // The desktop has no button to be put away with, as questions have none.
+        Assert.False(WindowEnumerator.CanBePutAway(NativeMethods.FindWindow("Progman", null)));
         // Windows' own first process, which nobody else is told much about.
         if (!WindowEnumerator.IsProcessElevated((uint)Environment.ProcessId)) Assert.True(WindowEnumerator.IsProcessElevated(4));
     }

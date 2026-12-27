@@ -2772,26 +2772,30 @@ public sealed partial class InputExecutor
         if (isInFront) return InFront();
 
         var holder = HoldsTheFront(config);
+        var putAway = "";
         if (!SecureScreen.IsShown)
         {
             WindowEnumerator.SwitchTo(hWnd);
             if (await WaitUntilForegroundAsync(hWnd, 500, ct)) return InFront();
             // Task Manager, the Magnifier and what else has more rights than Windfall gives way to no other program than the taskbar, which puts all windows away.
+            // That helps only when the one in the way can be put away, and when Windfall may bring the wanted one back.
             var inTheWay = NativeMethods.GetForegroundWindow();
-            if (inTheWay != nint.Zero && WindowEnumerator.HasMoreRights(inTheWay))
+            if (inTheWay != nint.Zero && WindowEnumerator.HasMoreRights(inTheWay) && WindowEnumerator.CanBePutAway(inTheWay) && !WindowEnumerator.HasMoreRights(hWnd)
+                && WindowEnumerator.PutAllAway())
             {
-                WindowEnumerator.PutAllAway();
                 if (await WaitForAsync(() => NativeMethods.GetForegroundWindow() != inTheWay, 1500, ct))
                 {
                     await Task.Delay(150, ct);
                     WindowEnumerator.FocusWindow(hWnd);
                     if (await WaitUntilForegroundAsync(hWnd, 700, ct))
-                        return InFront() with { Detail = $"'{WindowEnumerator.GetTitleToTell(hWnd, config)}' is in front. The one that was in front lets no program by, so all other windows were put away on the taskbar." };
+                        return InFront() with { Detail = $"'{WindowEnumerator.GetTitleToTell(hWnd, config)}' is in front. The one that was in front lets no program by, so other windows were put away on the taskbar." };
                 }
+                holder = HoldsTheFront(config);
+                putAway = " Other windows were put away on the taskbar.";
             }
         }
         holder ??= "Windows did not let it come to the front.";
-        return new ActionStepOutcome(index, kind, false, false, false, "focus_failed", $"'{WindowEnumerator.GetTitleToTell(hWnd, config)}' is open, but {(holder.StartsWith("Windows", StringComparison.Ordinal) ? holder[0] : char.ToLowerInvariant(holder[0]))}{holder[1..]}", null, false);
+        return new ActionStepOutcome(index, kind, false, false, false, "focus_failed", $"'{WindowEnumerator.GetTitleToTell(hWnd, config)}' is open, but {(holder.StartsWith("Windows", StringComparison.Ordinal) ? holder[0] : char.ToLowerInvariant(holder[0]))}{holder[1..]}{putAway}", null, false);
     }
 
     /// <summary>Why nothing gets through right now: what runs as administrator takes no input from other programs, and as long as it is in front, neither does Windows.</summary>
