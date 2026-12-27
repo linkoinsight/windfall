@@ -20,8 +20,8 @@ Signing only `Windfall-Setup.exe` **after** `vpk pack` finishes has two serious 
 
 Microsoft signs what is in the Store, so there is no certificate to get and nothing for SmartScreen to warn about. The Store also keeps Windfall up to date. The installer on GitHub goes on beside it.
 
-1. Register at [storedeveloper.microsoft.com](https://storedeveloper.microsoft.com). It is free, and asks one time for an identity card and a picture of the face.
-2. Reserve the name *Windfall* in Partner Center. Under **Product identity** it tells three things that have to stand in the package in the very same way: put `Package/Identity/Name`, `Package/Identity/Publisher` and `Package/Properties/PublisherDisplayName` in the repository variables `STORE_NAME`, `STORE_PUBLISHER` and `STORE_PUBLISHER_NAME`. From then on every version gets a `Windfall.msix` (the artifact *Windfall-Store* of `release.yml`). Send that one in.
+1. Done on 27 December 2026: registered as *UseWindfall* at [storedeveloper.microsoft.com](https://storedeveloper.microsoft.com), and the name *Windfall* reserved in Partner Center. What stands there under **Product identity** has to stand in the package in the very same way, and is in `scripts/pack-store.ps1`.
+2. Every version gets a `Windfall.msix` (the artifact *Windfall-Store* of `release.yml`). Send that one in.
 3. What the form asks for, by [the Store's rules](https://learn.microsoft.com/windows/apps/publish/store-policies):
    - the description begins with what Windfall needs, an assistant such as Claude Code or Codex with a subscription (10.2.4), and says that it uses generative AI (11.16)
    - under *Properties*, that it has live generative AI. How a bad answer is told: **Report a problem** in the settings (11.16)
