@@ -1154,7 +1154,7 @@ public partial class App : Application, ISettingsHost
     {
         (_askedNow, _isNextStep) = (said, shown is not null);
         var clock = Stopwatch.StartNew();
-        var trail = _trail = Follow(PlainWords.Short(said, 60));
+        var trail = _trail = Follow(PlainWords.Short(ForTheLog(said), 60));
         var work = new Work(PlainWords.Short(said, 60), arranged?.What);
         var thought = ThoughtSwitch.For(said, _config.DefaultBrainGear);
         using var timing = _timings.BeginTask("assistant", thoughtGear: thought.ToString(), hasAi: true, initialReading: initialReading);
