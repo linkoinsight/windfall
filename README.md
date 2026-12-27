@@ -57,6 +57,7 @@ Windfall starts with Windows and keeps itself up to date: a few times a day it l
 | Be reminded, or have it done at a time | *"remind me in twenty minutes to take the bread out"*, *"every weekday at eight, tell me the weather and what the news is"* |
 | Have it remember how you like things | *"I always mean Celsius"*, *"my sister is called Anna"*, *"always write dates like 3 September in my spreadsheets"*, and *"show me what you remember"* |
 | Have what it did undone | *"undo that"*, *"undo the last job"*, *"ångra det du gjorde"*, or the *Undo* button |
+| Have it talk back | *"read your answers aloud from now on"*, or in the settings: a natural voice in 31 languages, made on your computer (145 MB, fetched once) |
 | Answer a question | *"yes"* or *"no"*, or click |
 | Stop what it is doing | *"stop"*, the Stop button, or just use your mouse or keyboard |
 | Stop everything at once | `Esc` twice. Nothing runs until you press *Resume* |
