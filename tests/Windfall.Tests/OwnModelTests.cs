@@ -268,7 +268,7 @@ public sealed class OwnModelTests : IDisposable
         lock (_asked) _asked.Clear();
         // One that hangs up in the middle has not brought all of it.
         has = false;
-        var cut = new Connector(find: c => c == "ollama" ? "ollama.exe" : null, ollama: _ => With((path, _, _) => Task.FromResult(path == "/api/tags" ? """{"models":[]}""" : """{"status":"pulling a","digest":"a","total":6600000000,"completed":3300000000}"""))));
+        var cut = new Connector(find: c => c == "ollama" ? "ollama.exe" : null, ollama: _ => With((path, _, _) => Task.FromResult(path == "/api/tags" ? """{"models":[]}""" : """{"status":"pulling a","digest":"a","total":6600000000,"completed":3300000000}""")));
         Assert.Contains("Not all of it came", (await Assert.ThrowsAsync<AssistantProblem>(() => cut.GetAsync(what, told.Add, CancellationToken.None))).Message);
         has = true;
         lock (_asked) _asked.Clear();
