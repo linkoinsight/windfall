@@ -49,7 +49,7 @@ public partial class App
     private DateTime _toldAt;
     // What they have said to it while it does what was arranged.
     private volatile string? _askedMeanwhile;
-    // Whether what is being done now has something left that takes a yes, with nobody there to give it.
+    // Whether what is being done now has something left that takes a yes, with nobody there to give it. They are asked again when they are back.
     private volatile bool _isLeft;
     // What the assistant has arranged or taken away and the user has not been shown yet. Windfall shows it itself, whatever the assistant says.
     private readonly ConcurrentQueue<(Arranged What, bool IsGone)> _justArranged = new();

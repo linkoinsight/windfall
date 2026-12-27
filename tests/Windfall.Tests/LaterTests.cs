@@ -215,6 +215,25 @@ public sealed class LaterTests : IDisposable
     }
 
     [Fact]
+    public void WhatNobodyWasThereToSayYesTo_IsGoneOnWithAndNotBegunAnew()
+    {
+        var later = Store();
+        var left = Arranged.ForWhenTheyAreBack("Write the comment in the file under that post", Now);
+        later.Keep(new Untold(Now, "Write the comment", "It is written and not sent.", left, IsBegun: true));
+        // "Do it now", an hour later and once more after that.
+        var again = later.Again(later.Again(left, Now.AddHours(1)), Now.AddHours(2));
+        Assert.Equal(0, again.Of);
+        Assert.NotEqual(0, again.Id);
+        var text = AssistantPrompt.Then(again, Now.AddHours(2), isSomeoneHere: true, "It is written and not sent.");
+        Assert.Contains("\"Write the comment in the file under that post\"", text);
+        Assert.Contains("You told them: \"It is written and not sent.\"", text);
+        Assert.Contains("do nothing twice", text);
+        Assert.DoesNotContain("the time has come", text);
+        // Nothing is left out when it had not come to say anything.
+        Assert.DoesNotContain("You told them", AssistantPrompt.Then(again, Now, isSomeoneHere: true, ""));
+    }
+
+    [Fact]
     public void OnlyTheOneThatTalksWithTheUser_CanArrangeSomething()
     {
         Assert.True(WindfallTools.IsFor(WindfallTools.Later, nameof(AssistantRole.Talk)));

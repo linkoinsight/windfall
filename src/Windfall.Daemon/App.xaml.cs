@@ -1179,6 +1179,7 @@ public partial class App : Application, ISettingsHost
     private async Task<HowItEnded> AskAssistantAsync(string said, WorldSnapshot world, string? more = null, RoutineRescue? rescue = null, TimeSpan initialReading = default, (Arranged What, string? Before)? arranged = null, string? shown = null)
     {
         (_askedNow, _isNextStep) = (said, shown is not null);
+        if (arranged is null) _isLeft = false;
         var clock = Stopwatch.StartNew();
         var trail = _trail = Follow(PlainWords.Short(ForTheLog(said), 60));
         DateTime? stopped = null;
@@ -1229,8 +1230,11 @@ public partial class App : Application, ISettingsHost
             if (arranged is { } done && asked is null) Hold(done.What, reply.Text.Length > 0 ? PlainWords.Reading(reply.Text) : _lastDone?.What ?? "It is done.", _isLeft);
             // Something else has been asked since, and that is what the screen is for now.
             if (Interlocked.CompareExchange(ref _work, null, work) != work) return HowItEnded.Answered;
+            // They had gone when it took their yes. They are told when they are back, with a button that goes on with it.
+            var isForLater = arranged is null && shown is null && _isLeft;
+            if (isForLater) Hold(Arranged.ForWhenTheyAreBack(said, DateTime.Now), PlainWords.Reading(reply.Text) is { Length: > 0 } left ? left : "This needs your yes, and you were away.", isLeft: true);
             // Nobody waits for that when there is much to look through. It can be undone all the same.
-            if (arranged is null || asked is not null) Show(name, asked ?? said, reply, rescue, await Task.WhenAny(changes, Task.Delay(400)) == changes && await changes is { Changes.Count: > 0 } it ? ("Undo", () => _ = UndoAsync(it)) : null);
+            if ((arranged is null || asked is not null) && !isForLater) Show(name, asked ?? said, reply, rescue, await Task.WhenAny(changes, Task.Delay(400)) == changes && await changes is { Changes.Count: > 0 } it ? ("Undo", () => _ = UndoAsync(it)) : null);
             else
             {
                 _visualState = RestingState;
@@ -1412,8 +1416,8 @@ public partial class App : Application, ISettingsHost
             var isYes = await answer.Task;
             // They had begun to write, and pressed the button after all. What goes on now needs the window they were in. After a no they can go on writing.
             if (Volatile.Read(ref _isTyping) == 1) { if (isYes) await GiveBackAsync(); else HoldStillAgain(); }
-            // They had gone just before it was asked, and it went out by itself. A no that is said comes sooner.
-            return isYes || (!forJob && IsArrangedAndAlone && Environment.TickCount64 - since > 50_000 && LeaveIt());
+            // They had gone before it was asked, and it went out by itself. A no that is said comes sooner.
+            return isYes || (!forJob && Volatile.Read(ref _work) is not null && !IsSomeoneHere && Environment.TickCount64 - since > 50_000 && LeaveIt());
         }
         // Nobody came before something else was asked for, or it was stopped.
         catch (OperationCanceledException) when (forJob) { return false; }

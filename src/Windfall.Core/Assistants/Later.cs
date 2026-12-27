@@ -8,12 +8,15 @@ namespace Windfall.Core.Assistants;
 /// <param name="IsWork">True for something that is to be done then, false for words they are to hear.</param>
 /// <param name="First">The first time, by the clock on their wall. What comes again is counted from it, so that neither summer time nor a short month moves it.</param>
 /// <param name="Every">How often it comes again, such as "day", "weekday" or "20 minutes". Null for once.</param>
-/// <param name="Of">The one it is once more, when it is (<see cref="LaterStore.Again"/>).</param>
+/// <param name="Of">The one it is once more, when it is (<see cref="LaterStore.Again"/>). 0 when it never was for later: they asked for it at once, and were away when it took their yes.</param>
 /// <param name="Said">What they said when they asked for it, word for word. That is what they have asked for, and <paramref name="Text"/> is how it was understood.</param>
 public sealed record Arranged(int Id, bool IsWork, string Text, DateTime First, DateTime Next, string? Every, IReadOnlyList<string> Said, DateTime AskedFor, int? Of = null)
 {
     /// <summary>What they asked for in their own words, for telling them what came of it.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public string Asked => Said is { Count: > 0 } ? Said[^1] : Text;
+
+    /// <summary>What they asked for at once and could not be ended without them, for when they are back.</summary>
+    public static Arranged ForWhenTheyAreBack(string said, DateTime now) => new(0, true, said, now, now, null, [said], now);
 
     /// <summary>When it was to be, in a few words.</summary>
     public string Was(DateTime now) => Next.ToString(Next.Date == now.Date ? "HH:mm" : "d MMM HH:mm", CultureInfo.InvariantCulture);
