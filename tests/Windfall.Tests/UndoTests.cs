@@ -604,6 +604,25 @@ public sealed class UndoTests : IDisposable
     [InlineData("Ångra", "undo")]
     public void WhatIsSaid_IsUnderstood(string said, string? meaning) => Assert.Equal(meaning, SpokenCommands.Meaning(said));
 
+    [Theory]
+    [InlineData("Undo that.", SpokenCommands.UndoThat, true)]
+    [InlineData("Under that.", SpokenCommands.UndoThat, false)]
+    [InlineData("Please under that.", SpokenCommands.UndoThat, false)]
+    [InlineData("Hm, undo that.", SpokenCommands.UndoThat, true)]
+    [InlineData("Oh no! Undo that.", SpokenCommands.UndoThat, true)]
+    [InlineData("Actually, undo the last job.", SpokenCommands.UndoLast, true)]
+    [InlineData("Nej, ångra det.", SpokenCommands.UndoThat, true)]
+    [InlineData("Hm, under that.", SpokenCommands.UndoThat, false)]
+    [InlineData("Do that.", null, false)]
+    [InlineData("Under that table there is a cat.", null, false)]
+    [InlineData("Put the title above the picture, and the date under that.", null, false)]
+    [InlineData("Write to Anna that I am late, undo that.", null, false)]
+    [InlineData("Don't undo that.", null, false)]
+    [InlineData("Ändra det.", null, false)]
+    [InlineData("Hm.", null, false)]
+    [InlineData("", null, false)]
+    public void WhatIsToBeUndone_IsUnderstood_AlsoWhenItIsHeardWrong(string said, string? what, bool isSure) => Assert.Equal((what, isSure), SpokenCommands.WhatToUndo(said));
+
     [Fact]
     public void EveryLanguage_CanAskForBoth_AndUndoAloneIsStillTheProgramsOwn()
     {

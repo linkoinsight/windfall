@@ -55,15 +55,16 @@ public partial class App
     /// <returns>False when it was not about that, and what they said means what it always does.</returns>
     private async Task<bool> UndoesAsync(string said)
     {
-        var meaning = SpokenCommands.Meaning(said);
-        if (meaning is not (SpokenCommands.UndoThat or SpokenCommands.UndoLast)) return false;
+        var (meaning, isSure) = SpokenCommands.WhatToUndo(said);
+        // What is written has not been heard wrong.
+        if (meaning is null || (!isSure && _isWritten)) return false;
         // What was stopped a moment ago is still being looked at.
         await Task.WhenAny(Task.WhenAll(_isOver, _jobIsOver), Task.Delay(4000));
         var (used, typed) = _isWritten ? _handsBefore : (_inputGuard.UsedAtMs, _inputGuard.TypedAtMs);
         var just = _justDone is { } it && it.Item2 >= Math.Max(typed, Math.Max(Volatile.Read(ref _movedOnMs), Volatile.Read(ref _dictatedMs))) ? it : null;
         // Only the assistant can put back what it did on the screen, and only as long as nobody else has done anything there.
         var isOnScreen = meaning == SpokenCommands.UndoThat && just is { Item1: null } && used <= just.Item2 && TickCount64 - just.Item2 < 120_000;
-        if (meaning == SpokenCommands.UndoThat && just?.Item1 is null && !isOnScreen) return false;
+        if (just?.Item1 is null && (!isSure || (meaning == SpokenCommands.UndoThat && !isOnScreen))) return false;
         Heard(said, goesOn: isOnScreen);
         NewRequest();
         if (isOnScreen) { await AskAssistantAsync(said, _worldModel.ForceRefreshNow()); return true; }
