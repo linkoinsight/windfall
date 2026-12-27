@@ -21,6 +21,8 @@ public partial class App
     // When they last asked for something else. From there "undo that" is about that, and Ctrl+Z as it is everywhere.
     private long _movedOnMs;
     private int _isUndoing;
+    // What the assistant is told of it with the next request.
+    private string? _undone;
     // When they had used the mouse or the keyboard, and the keyboard, before they opened the line to write to Windfall in.
     private (long Used, long Typed) _handsBefore;
 
@@ -73,7 +75,10 @@ public partial class App
     {
         // Something that was arranged for now can have begun while they thought about it.
         string? WhyNot() => PlainWords.WhyNoUndo(record, _assistant.IsBusy || _jobs.IsWorking, _safetyMode == SafetyMode.DryRun);
-        if (Interlocked.Exchange(ref _isUndoing, 1) == 1) return;
+        // Said once more while it is asked, that question gives way to the same one.
+        for (var tries = 0; Interlocked.Exchange(ref _isUndoing, 1) == 1; tries++)
+            if (tries == 20) return;
+            else await Task.Delay(50);
         try
         {
             if (record is null || WhyNot() is not null) { Say(Face.Notice, WhyNot()!); return; }
@@ -85,6 +90,7 @@ public partial class App
             Say(Face.Working, "Putting it back");
             var came = await Task.Run(() => new Undoing(record, path => UndoStore.ToRecycleBin(path, _capsule.Handle)).Run(ask.Token));
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, came.Done > 0 ? "action_executed" : "action_failed", _safetyMode.ToString(), "", "", $"Undone: {came.Done} put back, {came.Theirs} left, {came.Rest.Count} not reached", came.Done > 0, ""));
+            if (came.Done > 0) _undone = AssistantPrompt.Undone(record.Title, came is { Theirs: 0, Rest.Count: 0 } && record.Left == 0);
             if (came.Rest.Count > 0) _undo.Keep(record with { Changes = came.Rest }); else _undo.Drop(record.Folder);
             if (ask.IsCancellationRequested) return;
             if (came is { Theirs: 0, Rest.Count: 0 } && !record.IsBlind) Say(Face.Done, "Undone"); else Answer("Undo", PlainWords.Undone(came, record.IsBlind));

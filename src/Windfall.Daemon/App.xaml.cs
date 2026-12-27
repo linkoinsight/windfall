@@ -1156,6 +1156,7 @@ public partial class App : Application, ISettingsHost
         var clock = Stopwatch.StartNew();
         var trail = _trail = Follow(PlainWords.Short(ForTheLog(said), 60));
         DateTime? stopped = null;
+        if (Interlocked.Exchange(ref _undone, null) is { } undone) more = more is null ? undone : $"{more}\n\n{undone}";
         var work = new Work(PlainWords.Short(said, 60), arranged?.What);
         var thought = ThoughtSwitch.For(said, _config.DefaultBrainGear);
         using var timing = _timings.BeginTask("assistant", thoughtGear: thought.ToString(), hasAi: true, initialReading: initialReading);
