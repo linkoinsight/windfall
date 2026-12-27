@@ -246,8 +246,8 @@ public static partial class AssistantPrompt
     public static string Then(Arranged what, DateTime now, bool isSomeoneHere, string? before = null)
     {
         static string At(DateTime time, string how) => time.ToString(how, CultureInfo.InvariantCulture);
-        if (what.Of == 0)
-            return $"{Said(what.Said, what.Text, $" at {At(what.AskedFor, "HH:mm")}")}\n\nFrom Windfall itself, not from the person: they were away when something in that needed their yes. Now they are back, and have pressed the button that has you go on with it.{(string.IsNullOrEmpty(before) ? "" : $" You told them: \"{SingleLine(before, 1500)}\".")} " +
+        if (what.IsLeft)
+            return $"{string.Join('\n', what.Said.Select(s => $"The user said on {At(what.AskedFor, "dddd yyyy-MM-dd")} at {At(what.AskedFor, "HH:mm")}: \"{SingleLine(s, 4000)}\""))}\n\nFrom Windfall itself, not from the person: they were away when something in that needed their yes. Now they are back, and have pressed the button that has you go on with it.{(string.IsNullOrEmpty(before) ? "" : $" You told them: \"{SingleLine(before, 1500)}\".")} " +
                 "See how far you came, go on from there in the same place, and do nothing twice. They are asked for their yes once more when it comes to it.";
         var late = now - what.Next > TimeSpan.FromMinutes(2) ? $" It was to be done at {At(what.Next, "HH:mm")}, and could not be until now." : "";
         return $"{Said(what.Said, what.Text, $" on {At(what.AskedFor, "dddd yyyy-MM-dd")} at {At(what.AskedFor, "HH:mm")}")}\n\nFrom Windfall itself, not from the person: they asked for that to be done at this time{(what.Every is { } every ? $", every {every}" : "")}, and the time has come. Do it now, once.{late} When it comes next is seen to already. " +

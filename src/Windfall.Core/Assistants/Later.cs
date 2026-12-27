@@ -16,7 +16,10 @@ public sealed record Arranged(int Id, bool IsWork, string Text, DateTime First, 
     [System.Text.Json.Serialization.JsonIgnore] public string Asked => Said is { Count: > 0 } ? Said[^1] : Text;
 
     /// <summary>What they asked for at once and could not be ended without them, for when they are back.</summary>
-    public static Arranged ForWhenTheyAreBack(string said, DateTime now) => new(0, true, said, now, now, null, [said], now);
+    public static Arranged ForWhenTheyAreBack(IReadOnlyList<string> said, DateTime now) => new(0, true, said[^1], now, now, null, said, now, Of: 0);
+
+    /// <summary>Whether it was asked for at once, and only waits for them.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsLeft => Of == 0;
 
     /// <summary>When it was to be, in a few words.</summary>
     public string Was(DateTime now) => Next.ToString(Next.Date == now.Date ? "HH:mm" : "d MMM HH:mm", CultureInfo.InvariantCulture);

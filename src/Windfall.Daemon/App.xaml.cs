@@ -121,7 +121,12 @@ public partial class App : Application, ISettingsHost
 
     // What the assistant is working on just now. Each request has one of its own, so that one that ends late does not take away the next one's.
     /// <param name="Arranged">What it is, when it was asked for before, for now.</param>
-    private sealed record Work(string Text, Arranged? Arranged = null);
+    private sealed record Work(string Text, Arranged? Arranged = null)
+    {
+        /// <summary>Whether something in it takes a yes and nobody was there to give it. They are asked again when they are back.</summary>
+        public volatile bool IsLeft;
+    }
+
     private sealed record RoutineRescue(MacroDefinition Routine, string Name, int RecordedBeforeRescue);
     private Work? _work;
     private CancellationTokenSource? _routine;
@@ -1179,7 +1184,6 @@ public partial class App : Application, ISettingsHost
     private async Task<HowItEnded> AskAssistantAsync(string said, WorldSnapshot world, string? more = null, RoutineRescue? rescue = null, TimeSpan initialReading = default, (Arranged What, string? Before)? arranged = null, string? shown = null)
     {
         (_askedNow, _isNextStep) = (said, shown is not null);
-        if (arranged is null) _isLeft = false;
         var clock = Stopwatch.StartNew();
         var trail = _trail = Follow(PlainWords.Short(ForTheLog(said), 60));
         DateTime? stopped = null;
@@ -1226,13 +1230,13 @@ public partial class App : Application, ISettingsHost
             Remember(arranged?.What.Asked ?? said, reply.Text.Length > 0 ? reply.Text : _lastDone?.What ?? "");
             // Asked something in the middle of what was arranged, the assistant has answered that too, and they are there to hear it.
             // What is left takes a button.
-            var asked = arranged is null || _isLeft ? null : _askedMeanwhile;
-            if (arranged is { } done && asked is null) Hold(done.What, reply.Text.Length > 0 ? PlainWords.Reading(reply.Text) : _lastDone?.What ?? "It is done.", _isLeft);
+            var asked = arranged is null || work.IsLeft ? null : _askedMeanwhile;
+            if (arranged is { } done && asked is null) Hold(done.What, reply.Text.Length > 0 ? PlainWords.Reading(reply.Text) : _lastDone?.What ?? "It is done.", work.IsLeft);
             // Something else has been asked since, and that is what the screen is for now.
             if (Interlocked.CompareExchange(ref _work, null, work) != work) return HowItEnded.Answered;
             // They had gone when it took their yes. They are told when they are back, with a button that goes on with it.
-            var isForLater = arranged is null && shown is null && _isLeft;
-            if (isForLater) Hold(Arranged.ForWhenTheyAreBack(said, DateTime.Now), PlainWords.Reading(reply.Text) is { Length: > 0 } left ? left : "This needs your yes, and you were away.", isLeft: true);
+            var isForLater = work.IsLeft && arranged is null && shown is null && !_hasGuided && SaidNow() is { Count: > 0 } words && !words.Any(SecretFields.MayHold);
+            if (isForLater) Hold(Arranged.ForWhenTheyAreBack(SaidNow(), DateTime.Now), PlainWords.Reading(reply.Text) is { Length: > 0 } left ? left : "This needs your yes, and you were away.", isLeft: true);
             // Nobody waits for that when there is much to look through. It can be undone all the same.
             if ((arranged is null || asked is not null) && !isForLater) Show(name, asked ?? said, reply, rescue, await Task.WhenAny(changes, Task.Delay(400)) == changes && await changes is { Changes.Count: > 0 } it ? ("Undo", () => _ = UndoAsync(it)) : null);
             else
@@ -1391,6 +1395,7 @@ public partial class App : Application, ISettingsHost
     /// <summary>Asks on the screen and waits for the answer. What has been stopped already is not asked about.</summary>
     private async Task<bool> AskOnScreenAsync(Question question, bool forJob, CancellationToken ct, bool orLater = false)
     {
+        var asker = Volatile.Read(ref _work);
         // Known before it can be seen, so that what is said in between is not missed.
         using var job = forJob ? CancellationTokenSource.CreateLinkedTokenSource(ct, _jobs.Stopping) : null;
         if (job is not null)
@@ -1417,7 +1422,7 @@ public partial class App : Application, ISettingsHost
             // They had begun to write, and pressed the button after all. What goes on now needs the window they were in. After a no they can go on writing.
             if (Volatile.Read(ref _isTyping) == 1) { if (isYes) await GiveBackAsync(); else HoldStillAgain(); }
             // They had gone before it was asked, and it went out by itself. A no that is said comes sooner.
-            return isYes || (!forJob && Volatile.Read(ref _work) is not null && !IsSomeoneHere && Environment.TickCount64 - since > 50_000 && LeaveIt());
+            return isYes || (!forJob && asker is not null && !IsSomeoneHere && Environment.TickCount64 - since > 50_000 && LeaveIt());
         }
         // Nobody came before something else was asked for, or it was stopped.
         catch (OperationCanceledException) when (forJob) { return false; }
@@ -1427,10 +1432,14 @@ public partial class App : Application, ISettingsHost
             if (job is not null) Interlocked.CompareExchange(ref _jobAsks, null, job);
         }
 
-        bool LeaveIt() { _isLeft = true; return false; }
+        bool LeaveIt()
+        {
+            if (asker is not null) asker.IsLeft = true;
+            return false;
+        }
     }
 
-    private bool IsArrangedAndAlone => Volatile.Read(ref _work)?.Arranged is not null && !IsSomeoneHere;
+    private bool IsArrangedAndAlone => Volatile.Read(ref _work)?.Arranged is { IsLeft: false } && !IsSomeoneHere;
 
     /// <summary>Whether the user, or whoever looks after the computer, has switched the microphone off for all programs, or for Windfall when it comes from the Store and has a switch of its own.</summary>
     private static bool MicrophoneIsOff => new[] { @"HKEY_CURRENT_USER\", @"HKEY_LOCAL_MACHINE\" }

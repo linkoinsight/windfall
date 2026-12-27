@@ -218,11 +218,12 @@ public sealed class LaterTests : IDisposable
     public void WhatNobodyWasThereToSayYesTo_IsGoneOnWithAndNotBegunAnew()
     {
         var later = Store();
-        var left = Arranged.ForWhenTheyAreBack("Write the comment in the file under that post", Now);
+        var left = Arranged.ForWhenTheyAreBack(["Write the comment in the file under that post"], Now);
         later.Keep(new Untold(Now, "Write the comment", "It is written and not sent.", left, IsBegun: true));
         // "Do it now", an hour later and once more after that.
         var again = later.Again(later.Again(left, Now.AddHours(1)), Now.AddHours(2));
-        Assert.Equal(0, again.Of);
+        Assert.True(again.IsLeft);
+        Assert.False(Store().Again(left with { Of = null, Id = 7 }, Now).IsLeft);
         Assert.NotEqual(0, again.Id);
         var text = AssistantPrompt.Then(again, Now.AddHours(2), isSomeoneHere: true, "It is written and not sent.");
         Assert.Contains("\"Write the comment in the file under that post\"", text);
