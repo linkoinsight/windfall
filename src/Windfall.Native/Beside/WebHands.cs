@@ -768,9 +768,9 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
         if (!it.IsSeen) throw new Refused($"“{Short(it.Name, 60)}” cannot be seen on the page.");
         var now = it;
         var window = await WindowAsync(ct);
+        if (part.Within is not null && (await WindowAsync(part, ct)).IsPrivacyExcluded) throw new Refused("That part of the page is private, and can be neither read nor used.");
         // An address is opened without a question, so it is only told when a press here would not have asked one either.
         if (it.IsCovered) throw new Refused($"Something lies on top of “{Short(it.Name, 60)}”. Close that first{(it.Leads is { Length: < 500 } address && risk.Evaluate(step, it.Node, window, Now.Mode, Now.Config, new ActionContext(NearbyText: it.Question)) is { HardBlocked: false, RequiresConfirmation: false } ? $", or open what it leads to: {address}" : "")}.");
-        if (part.Within is not null && (await WindowAsync(part, ct)).IsPrivacyExcluded) throw new Refused("That part of the page is private, and can be neither read nor used.");
         var (node, near) = choice is null ? (it.Node, it.Question) : (it.Node with { Name = choice, ControlType = "ListItem" }, $"{it.Name} {it.Question}");
         await AllowAsync(step, node, new ActionContext(NearbyText: near), window, async () =>
         {
