@@ -44,6 +44,7 @@ Free and open source. The alternative to OpenAI's Skydive that runs on the AI su
 - **It takes on big jobs.** *"Make a presentation about our company"*, or a film, a report or a little program: with Claude Code it is done in the background, from research to finished file, while you go on with your day.
 - **It shows you how, too.** *"Show me how to add a layer in GIMP"*: a ring around the first thing to press, and when you have pressed it, one around the next. You do it yourself, and know it from then on.
 - **You say it once.** *"Always write dates like 3 September in my spreadsheets."* Windfall shows what it keeps, and does it like that from then on.
+- **It talks back, if you like.** *"Read your answers aloud from now on."* A natural voice in 31 languages, made on your own computer, with no cloud service and nothing to pay.
 - **It can work beside you.** Say *"in the background"*, and Windfall goes to the web pages in a browser of its own while you go on with what you are doing.
 - **Your mouse stays yours.** Windfall presses buttons through Windows itself and shows where with a pointer of its own.
 - **Easy on your plan.** Listening and everyday things use nothing of it, small tasks little, and a big job leaves the last fifth to you.
