@@ -49,6 +49,7 @@ Windfall starts with Windows and keeps itself up to date: a few times a day it l
 | Say it all at once | *"Hey Windfall, open Spotify"* |
 | Write with your voice | Hold `Ctrl+Space`, speak, and let go: what you said is written where the cursor is, without the "um" and "uh", and without what you took back with *"scratch that"* (in English and 11 other languages). It works offline, and without any AI plan |
 | Type instead of speaking | Press `Ctrl+Space` twice, write, and press `Enter`. No microphone is needed for it, and without one the line to write in comes up by itself |
+| Change or understand a text | Mark it, in any program, and say *"make this shorter and friendlier"*, *"translate this to German"* or *"what does this mean?"* |
 | Be shown how to do it yourself | *"show me how to change the font here"*, *"where do I turn on dark mode?"*. Ask in between when something is unclear |
 | End | *"that's all"*, *"tack, det var allt"*, *"das war alles"*, *"c'est tout"* …, `Ctrl+Space` again, or say nothing for 30 seconds |
 | Have it done again another day | *"save the routine as morning report"*, and from then on *"morning report"* |
