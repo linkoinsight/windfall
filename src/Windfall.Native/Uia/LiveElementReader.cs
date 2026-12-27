@@ -119,9 +119,6 @@ public static class LiveElementReader
         return new LiveElement(node.Name.Length > 0 ? node : node with { Name = innermost.Name }, current, top);
     });
 
-    /// <summary>Whether a control is one whole, as a canvas is. One that does not answer is not said to be.</summary>
-    public static bool HasNothingIn(AutomationElement control) => Bounded(() => TreeWalker.RawViewWalker.GetFirstChild(control) is null ? control : null, 400) is not null;
-
     /// <summary>The control in a window that is called just this and lies at this place, or null. The smallest, where there are several.</summary>
     public static LiveElement? CalledAt(nint top, string name, int x, int y) => top == nint.Zero ? null : Bounded(() =>
         AutomationElement.FromHandle(top).FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name.Trim(), PropertyConditionFlags.IgnoreCase)).Cast<AutomationElement>().Take(20)

@@ -240,7 +240,6 @@ public sealed partial class InputExecutor
         CancellationToken ct)
     {
         var batchClock = Stopwatch.StartNew();
-        _drawnOn = null;
         // Before anything is judged, so that what is judged is what is done.
         var menu = InstalledPrograms?.Invoke();
         if (request.Steps.Any(s => s.InPicture))
@@ -693,8 +692,6 @@ public sealed partial class InputExecutor
 
     private Target FindTarget(ActionStep step, WindfallConfig config, bool exactly, bool forceRefresh)
     {
-        // Anything else that is done can have opened something over it.
-        if (step.Kind != ActionKind.DrawPath) _drawnOn = null;
         if (TakesElement(step.Kind) && step.ElementId is int id)
             return ResolveNumber(step, id, config);
 
@@ -709,9 +706,7 @@ public sealed partial class InputExecutor
             if (step.Points is not { Count: >= 2 and <= 64 } pts)
                 return Target.Refuse("invalid_args", "DrawPath requires between 2 and 64 points.");
 
-            // A drawing is many strokes on one canvas. To ask its program what lies there takes many times as long as a stroke, so that is done once.
-            var canvas = _drawnOn is { } on && IsAllOn(on, pts) ? on : null;
-            var firstUnder = canvas ?? LiveElementReader.FromPoint(pts[0].X, pts[0].Y);
+            var firstUnder = LiveElementReader.FromPoint(pts[0].X, pts[0].Y);
             var firstTop = firstUnder?.TopWindow ?? LiveElementReader.RootWindowAt(pts[0].X, pts[0].Y);
             var from = WindowEnumerator.GetWindowInfo(firstTop, config) ?? WindowEnumerator.GetForegroundWindowInfo(config);
             var cache = new Dictionary<nint, WindowInfo?>();
@@ -730,9 +725,7 @@ public sealed partial class InputExecutor
             if (refusal is not null)
                 return Target.Refuse("hard_blocked", refusal, firstUnder?.Node, from);
 
-            // What has nothing in it is the same at both ends.
-            var lastUnder = canvas ?? (firstUnder is not null && IsAllOn(firstUnder, pts) && LiveElementReader.HasNothingIn(firstUnder.Handle) ? firstUnder : LiveElementReader.FromPoint(pts[^1].X, pts[^1].Y));
-            _drawnOn = ReferenceEquals(firstUnder, lastUnder) ? firstUnder : null;
+            var lastUnder = LiveElementReader.FromPoint(pts[^1].X, pts[^1].Y);
             if (lastUnder is not null && RiskPolicyEngine.IsPasswordTarget(lastUnder.Node))
                 return Target.Refuse("hard_blocked", $"Hard-blocked: '{lastUnder.Node.Name}' is a password or secret field.", lastUnder.Node, from);
 
@@ -3432,13 +3425,6 @@ public sealed partial class InputExecutor
         // One that is open is the one the user is signed in to and has their pages in, also when something else is in front. Windows names the windows from the top down.
         return WindowEnumerator.ListVisibleWindows(config).Where(w => !w.IsPrivacyExcluded).Select(w => RiskPolicyEngine.BrowserProgram(w.ProcessName)).FirstOrDefault(b => b is not null);
     }
-
-    // What a drawing is made on, from one stroke to the next in a batch.
-    private LiveElement? _drawnOn;
-
-    private static bool IsAllOn(LiveElement on, IReadOnlyList<ScreenPoint> points) =>
-        on.TopWindow != nint.Zero && points.All(p => on.Node.Bounds.Contains(p.X, p.Y)) &&
-        LiveElementReader.RootWindowAt(points[0].X, points[0].Y) == on.TopWindow && LiveElementReader.RootWindowAt(points[^1].X, points[^1].Y) == on.TopWindow;
 
     internal static string? CheckPathSafety(
         IReadOnlyList<ScreenPoint> pts,
