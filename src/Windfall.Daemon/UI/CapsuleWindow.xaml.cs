@@ -544,7 +544,7 @@ public partial class CapsuleWindow : Window
 
     private string? _ending;
 
-    private string TextNow => string.Concat(Words.Inlines.OfType<Run>().Select(r => r.Text));
+    internal string TextNow => string.Concat(Words.Inlines.OfType<Run>().Select(r => r.Text));
 
     /// <summary>Takes away an answer or a guide. Nothing happens to a question.</summary>
     public void Dismiss()
