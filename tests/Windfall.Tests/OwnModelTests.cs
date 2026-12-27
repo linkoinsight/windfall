@@ -1,5 +1,7 @@
+using System.IO;
 using System.IO.Pipes;
 using System.Net;
+using System.Net.Http;
 using System.Text;
 using System.Text.Json.Nodes;
 using Windfall.Core.Assistants;
