@@ -55,6 +55,8 @@ public static class SpokenCommands
 
     // What the small English speech model makes of "undo that" about one time in ten (ten voices, 27 December 2026).
     private const string UndoThatHeardAs = "under that";
+    // What people say first when they change their minds. The speech model often writes no comma after it.
+    private static readonly HashSet<string> SecondThoughts = new(StringComparer.Ordinal) { "actually", "hm", "hmm", "um", "uh", "oh", "ah", "no", "wait", "ok", "okay", "oops", "sorry", "well", "nej", "nä", "oj", "hoppsan", "vänta", "nein", "non", "nee", "nei" };
     // One or two letters from "undo" in their language, and something else: "ändra det" is change it.
     private static readonly HashSet<string> NotUndo = new(StringComparer.Ordinal) { "redo", "ändra" };
 
@@ -68,6 +70,7 @@ public static class SpokenCommands
         var end = transcript.TrimEnd().TrimEnd('.', '!', ',');
         var pause = end.LastIndexOfAny([',', '.', '!', ';']);
         if (pause > 0 && Letters.Words(end[..pause]).Count <= 3) return WhatToUndo(end[(pause + 1)..]);
+        if (Letters.Words(transcript) is [var first, _, _, ..] && SecondThoughts.Contains(first.Text)) return WhatToUndo(transcript[first.End..]);
         return string.Join(' ', WithoutCourtesy(Letters.Words(transcript)).Select(w => w.Text)) == UndoThatHeardAs ? (UndoThat, false) : (null, false);
     }
 

@@ -42,6 +42,8 @@ public sealed class UndoTests : IDisposable
     {
         var id = $"step{++_steps}";
         trail.Before(id, new JsonObject { ["command"] = command }.ToJsonString());
+        // Windows gives two writes within the same thousandth of a second the same time, and no assistant is that fast.
+        Thread.Sleep(20);
         does();
         trail.Saw(new StepSeen(id, true, "", IsOver: true));
     }
@@ -619,6 +621,12 @@ public sealed class UndoTests : IDisposable
     [InlineData("Write to Anna that I am late, undo that.", null, false)]
     [InlineData("Don't undo that.", null, false)]
     [InlineData("Under the last job.", SpokenCommands.UndoLast, true)]
+    [InlineData("Actually undo that.", SpokenCommands.UndoThat, true)]
+    [InlineData("Oh no wait undo that", SpokenCommands.UndoThat, true)]
+    [InlineData("Hm under that.", SpokenCommands.UndoThat, false)]
+    [InlineData("Nej ångra det", SpokenCommands.UndoThat, true)]
+    [InlineData("No under the table.", null, false)]
+    [InlineData("Actually make it blue.", null, false)]
     [InlineData("Annuler ça.", SpokenCommands.UndoThat, true)]
     [InlineData("Ångra den.", SpokenCommands.UndoThat, true)]
     [InlineData("Ändra det.", null, false)]
