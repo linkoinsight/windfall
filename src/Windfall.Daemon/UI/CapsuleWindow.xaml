@@ -78,7 +78,7 @@
 
                     <ui:LeafMark x:Name="Mark" Width="18" Height="18" VerticalAlignment="Top"/>
                     <TextBlock x:Name="Words" Grid.Column="1" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
                         <Button x:Name="Type" Style="{StaticResource Round}" Margin="0,5,6,5" VerticalAlignment="Top" Background="Transparent" Visibility="Collapsed" AutomationProperties.Name="Type instead" Click="OnType">
                             <TextBlock Text="&#xE765;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Foreground="{DynamicResource Soft}"/>
                         </Button>

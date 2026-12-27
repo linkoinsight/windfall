@@ -150,6 +150,17 @@ public sealed partial class CapsuleOnRealWindowTests
         await Task.CompletedTask;
     });
 
+    [Theory]
+    [InlineData("Press File")]
+    [InlineData("For the dark mode of this page, click the three dots in the corner")]
+    public Task TheButtonsOfAStep_StandBesideEachOther(string step) => OnScreen(async capsule =>
+    {
+        capsule.Say(Face.Guide, step, lead: "Step 1", help: ("Next", () => { }));
+        Assert.True(await Until(() => IsSeen(capsule) && Find(capsule, "Second").ActualWidth > 0));
+        System.Windows.Rect Place(string name) => Find(capsule, name).TransformToAncestor(capsule).TransformBounds(new(Find(capsule, name).RenderSize));
+        Assert.True(Place("Second").Right <= Place("Trail").Left, $"Next {Place("Second")}, close {Place("Trail")}");
+    });
+
     [Fact]
     public Task TheRing_GoesWithTheControl_AndTheStepIsOverWhenItIsGone() => OnScreen(async _ =>
     {
