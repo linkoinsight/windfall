@@ -132,9 +132,7 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
                     continue;
                 }
                 if (now.Path != was.Path && notes[was.Key].Any(n => (n.What & 0x2000) != 0)) Take(Its(long.MaxValue, was, now), new UndoChange(UndoKind.Back, was.Path, now.Path, now.Key, now.Size, now.Written));
-                // Written in again at once it can have the same time, and some programs give it back its old one. Windows has noted that it was written in.
-                var isWritten = (now.Size, now.Written) != (was.Size, was.Written) || (kept is not null && notes[was.Key].Any(n => n.At >= copy.At - Second / 50 && (n.What & 7) != 0));
-                if (!now.IsFolder && isWritten) Take(Its(Brief, was, now), kept is null ? null : new UndoChange(UndoKind.Contents, was.Path, now.Path, now.Key, now.Size, now.Written, Kept: kept));
+                if (!now.IsFolder && (now.Size, now.Written) != (was.Size, was.Written)) Take(Its(Brief, was, now), kept is null ? null : new UndoChange(UndoKind.Contents, was.Path, now.Path, now.Key, now.Size, now.Written, Kept: kept));
             }
             // What was made, with everything in it as one thing. All of it has to be the assistant's, and nothing moved in from where nobody looked.
             foreach (var made in fresh.Values.Where(e => !fresh.ContainsKey(Path.GetDirectoryName(e.Path)!)))

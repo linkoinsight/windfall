@@ -66,12 +66,15 @@ public static class SpokenCommands
     {
         if (string.IsNullOrWhiteSpace(transcript)) return (null, false);
         if (Whole(transcript) is { What: not null } all) return all;
-        // What comes first is three words at the most: with a pause after them, or some of those above.
-        var end = transcript.TrimEnd().TrimEnd('.', '!', ',');
-        var (words, pause) = (Letters.Words(end), end.LastIndexOfAny([',', '.', '!', ';']));
-        var first = words.Count(w => w.End <= pause);
-        while (first < 3 && first < words.Count - 2 && SecondThoughts.Contains(words[first].Text)) first++;
-        return first is > 0 and <= 3 ? Whole(end[words[first - 1].End..]) : (null, false);
+        // What comes first is three words at the most: with a pause after them, or all of them some of those above.
+        var (words, isSecondThought) = (Letters.Words(transcript), true);
+        for (var first = 1; first <= 3 && first < words.Count; first++)
+        {
+            var end = words[first - 1].End;
+            isSecondThought &= SecondThoughts.Contains(words[first - 1].Text);
+            if ((isSecondThought || transcript.IndexOfAny([',', '.', '!', ';'], end, words[first].Start - end) >= 0) && Whole(transcript[end..]) is { What: not null } its) return its;
+        }
+        return (null, false);
 
         static (string? What, bool IsSure) Whole(string said) => Meaning(said) is { } what and (UndoThat or UndoLast) ? (what, true) :
             string.Join(' ', WithoutCourtesy(Letters.Words(said)).Select(w => w.Text)) == UndoThatHeardAs ? (UndoThat, false) : (null, false);
