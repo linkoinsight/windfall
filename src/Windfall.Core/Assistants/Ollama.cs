@@ -115,7 +115,7 @@ public sealed class Ollama : IDisposable
         var all = await SendAsync(HttpMethod.Get, "api/tags", null, ct);
         var names = (all.At("models") as JsonArray ?? []).Select(m => m.At("name").Text()).OfType<string>().Take(40);
         var known = await Task.WhenAll(names.Select(n => AboutAsync(n, ct)));
-        if (known.Length > 0 && known.All(m => m is { Most: < 0 })) throw new AcpException(-32603, "This Ollama is too old to tell what its models can do. Update it, and ask again.");
+        if (known.OfType<ModelHere>().ToArray() is { Length: > 0 } told && told.All(m => m.Most < 0)) throw new AcpException(-32603, "This Ollama is too old to tell what its models can do. Update it, and ask again.");
         return [.. known.OfType<ModelHere>().Where(m => m.Most >= 0).OrderByDescending(m => m.Sees)];
     }
 
