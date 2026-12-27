@@ -32,7 +32,7 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
         new("copilot", "GitHub Copilot", "GitHub Copilot", "GitHub", "GitHub.Copilot", "copilot", ["login"]),
         // Nobody signs in to it: the model is on the computer.
         // How much there is to fetch is said before it is chosen, and nobody has to be asked once more.
-        new("ollama", $"a free AI on this PC (Ollama, {Ollama.ToBeginWith(Ollama.MemoryOfCard()).Size + 1.5:0} GB{(Ollama.IsSlowOn(Ollama.MemoryOfCard()) ? ", slow here" : "")})", "Ollama", "Ollama", "Ollama.Ollama", "ollama", [])
+        new("ollama", $"a free AI on this PC (Ollama, {Ollama.ToBeginWith(Ollama.MemoryOfCard()).Size + (AssistantCatalog.Find("ollama") is null ? 1.5 : 0):0} GB{(Ollama.IsSlowOn(Ollama.MemoryOfCard()) ? ", slow here" : "")})", "Ollama", "Ollama", "Ollama.Ollama", "ollama", [])
     ];
 
     private readonly SemaphoreSlim _oneAtATime = new(1, 1);

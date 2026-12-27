@@ -78,6 +78,7 @@ public sealed class OwnModel : IDisposable
         _models = await _ollama.ModelsAsync(_gone.Token);
         if (_models.Count == 0) throw new AcpException(-32603, "None of the models in Ollama can use tools. Get one that can, such as qwen3.5, and ask again.");
         _model = _models.FirstOrDefault(m => m.Id == _model?.Id) ?? _models[0];
+        lock (_gate) _warming?.Cancel();
         _said.Clear();
         _requests.Clear();
         _rules = string.Concat((asked["systemPrompt"].At("content") as JsonArray ?? []).Select(c => c.At("text").Text()));
@@ -178,7 +179,12 @@ public sealed class OwnModel : IDisposable
                 if (more is null && (answer.Uses.Count == 0 || isEnd)) return End("end_turn");
             }
         }
-        catch (OperationCanceledException) { return End("cancelled"); }
+        catch (OperationCanceledException)
+        {
+            // Or the next request would look like something more to do besides this one.
+            _said.Add(new Spoken("assistant", "(Stopped by the user. This is not to be done any more.)"));
+            return End("cancelled");
+        }
         finally { lock (_gate) _stop = null; }
 
         static JsonObject End(string why) => new() { ["stopReason"] = why };

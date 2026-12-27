@@ -41,6 +41,8 @@ public sealed class Ollama : IDisposable
     // Enough for what a request takes. Each doubling takes memory from the graphics card that the model itself needs to be quick.
     internal const int Room = 16384;
 
+    private static readonly TimeSpan LongestSilence = TimeSpan.FromMinutes(5);
+
     private readonly HttpClient _http;
     private readonly Func<Process?> _start;
 
@@ -54,12 +56,14 @@ public sealed class Ollama : IDisposable
     {
         // Read as Ollama reads it itself: a whole address has the port of its kind, and a name alone has Ollama's own.
         var said = told?.Trim().TrimEnd('/') is { Length: > 0 } own ? own : "127.0.0.1";
+        if (said[0] == ':') said = $"127.0.0.1{said}";
         var isWhole = said.Contains("://", StringComparison.Ordinal);
         if (!Uri.TryCreate(isWhole ? said : $"http://{said}", UriKind.Absolute, out var at)) return new Uri("http://127.0.0.1:11434/");
-        return new UriBuilder(at.Scheme, at.Host is "0.0.0.0" or "[::]" ? "127.0.0.1" : at.Host, !isWhole && !said.EndsWith($":{at.Port}", StringComparison.Ordinal) ? 11434 : at.Port).Uri;
+        return new UriBuilder(at.Scheme, at.Host is "0.0.0.0" or "[::]" ? "127.0.0.1" : at.Host, !isWhole && !said.EndsWith($":{at.Port}", StringComparison.Ordinal) ? 11434 : at.Port, $"{at.AbsolutePath.TrimEnd('/')}/").Uri;
     }
 
-    private static bool IsElsewhere => !Address(Environment.GetEnvironmentVariable("OLLAMA_HOST")).IsLoopback;
+    /// <summary>It runs on another computer, and is neither fetched to this one nor started here.</summary>
+    internal static bool IsElsewhere => !Address(Environment.GetEnvironmentVariable("OLLAMA_HOST")).IsLoopback;
 
     /// <summary>Whether anything has been fetched to it. Without a model it is of no use yet, and is offered like something that is not here.</summary>
     internal static bool HasModels(string? folder = null)
@@ -178,27 +182,30 @@ public sealed class Ollama : IDisposable
     public async Task FetchAsync(string model, Action<double> tell, CancellationToken ct)
     {
         await RunsAsync(ct);
-        using var request = new HttpRequestMessage(HttpMethod.Post, "api/pull") { Content = Body(new JsonObject { ["model"] = model }) };
-        using var answer = await Reached(() => _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct));
-        if (!answer.IsSuccessStatusCode) throw Wrong(await answer.Content.ReadAsStringAsync(ct));
-        using var lines = new StreamReader(await answer.Content.ReadAsStreamAsync(ct), Encoding.UTF8);
-        // It comes in parts, one after the other.
-        var parts = new Dictionary<string, long>(StringComparer.Ordinal);
-        while (await Next() is { } line)
-        {
-            var part = line.Length == 0 ? null : Parsed(line);
-            if (part.At("error") is not null) throw Wrong(line);
-            if (part.At("digest").Text() is not { } which) continue;
-            parts[which] = Number(part.At("completed"));
-            tell(parts.Values.Sum() / 1e9);
-        }
-
         // It says something all the time while it fetches. Looking through what has come takes a slow disk minutes, and a net that is gone says nothing at all.
-        async Task<string?> Next()
+        using var silence = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        silence.CancelAfter(LongestSilence);
+        try
         {
-            try { return await Reached(() => lines.ReadLineAsync(ct).AsTask()).WaitAsync(TimeSpan.FromMinutes(5), ct); }
-            catch (TimeoutException) { throw new AcpException(-32603, "Nothing more came from Ollama. Check the internet connection and connect it again: it goes on from there."); }
+            using var request = new HttpRequestMessage(HttpMethod.Post, "api/pull") { Content = Body(new JsonObject { ["model"] = model }) };
+            using var answer = await Reached(() => _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, silence.Token));
+            if (!answer.IsSuccessStatusCode) throw Wrong(await answer.Content.ReadAsStringAsync(silence.Token));
+            using var lines = new StreamReader(await answer.Content.ReadAsStreamAsync(silence.Token), Encoding.UTF8);
+            // It comes in parts, one after the other.
+            var parts = new Dictionary<string, long>(StringComparer.Ordinal);
+            while (await Reached(() => lines.ReadLineAsync(silence.Token).AsTask()) is { } line)
+            {
+                silence.CancelAfter(LongestSilence);
+                var part = line.Length == 0 ? null : Parsed(line);
+                if (part.At("error") is not null) throw Wrong(line);
+                if (part.At("status").Text() == "success") return;
+                if (part.At("digest").Text() is not { } which) continue;
+                parts[which] = Number(part.At("completed"));
+                tell(parts.Values.Sum() / 1e9);
+            }
         }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { /* The same as when it hangs up in the middle. */ }
+        throw new AcpException(-32603, "Not all of it came. Check the internet connection and connect it again: it goes on from there.");
 
         static long Number(JsonNode? node) => node is JsonValue value && value.TryGetValue<long>(out var number) ? number : 0;
     }

@@ -105,11 +105,11 @@ public static class AssistantCatalog
 
     internal static IReadOnlyList<Assistant> Installed(IReadOnlyList<string> folders) =>
         [.. All.Where(k => k.Needs is null || Find(k.Needs, folders) is not null)
-            .Select(k => (Known: k, File: k.Commands.Select(c => Find(c, folders)).FirstOrDefault(f => f is not null)))
+            .Select(k => (Known: k, File: k.Commands.Select(c => Find(c, folders)).FirstOrDefault(f => f is not null) ?? (k.IsOnlyModels && Ollama.IsElsewhere ? "" : null)))
             .Where(k => k.File is not null && (!k.Known.IsOnlyModels || Ollama.HasModels()))
             .Select(k =>
             {
-                if (k.Known.IsOnlyModels) return new Assistant(k.Known.Id, k.Known.Name, Path.Combine(AppContext.BaseDirectory, "Windfall.Mcp.exe"), k.Known.Arguments, Uses: (Ollama.PlaceVariable, k.File!));
+                if (k.Known.IsOnlyModels) return new Assistant(k.Known.Id, k.Known.Name, AssistantDesk.ToolsFile(AppContext.BaseDirectory), k.Known.Arguments, Uses: (Ollama.PlaceVariable, k.File!));
                 var own = k.Known.Needs is { } needs ? Find(needs, folders) : k.File;
                 return new Assistant(k.Known.Id, k.Known.Name, k.File!, k.Known.Arguments, own, k.Known.AskFirst,
                     k.Known.Uses is { } uses && Itself(own!, uses.Oldest) is { } program ? (uses.Name, program) : null, k.Known.Afresh?.Invoke(false), k.Known.Afresh?.Invoke(true), k.Known.Judges);

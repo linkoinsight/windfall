@@ -237,6 +237,8 @@ public sealed class OwnModelTests : IDisposable
     [InlineData("0.0.0.0:8080", "http://127.0.0.1:8080/")]
     [InlineData("strong-pc/", "http://strong-pc:11434/")]
     [InlineData("https://strong-pc", "https://strong-pc/")]
+    [InlineData("https://strong-pc/ollama", "https://strong-pc/ollama/")]
+    [InlineData(":8080", "http://127.0.0.1:8080/")]
     [InlineData("http://strong-pc:11434", "http://strong-pc:11434/")]
     [InlineData("https://strong-pc:443", "https://strong-pc/")]
     public void OllamaIsWhereItIsSaidToBe(string? told, string expected) => Assert.Equal(expected, Ollama.Address(told).ToString());
@@ -263,6 +265,12 @@ public sealed class OwnModelTests : IDisposable
         await connector.GetAsync(what, told.Add, CancellationToken.None);
         Assert.True(has);
         Assert.Contains(told, t => t.Contains('%'));
+        lock (_asked) _asked.Clear();
+        // One that hangs up in the middle has not brought all of it.
+        has = false;
+        var cut = new Connector(find: c => c == "ollama" ? "ollama.exe" : null, ollama: _ => With((path, _, _) => Task.FromResult(path == "/api/tags" ? """{"models":[]}""" : """{"status":"pulling a","digest":"a","total":6600000000,"completed":3300000000}"""))));
+        Assert.Contains("Not all of it came", (await Assert.ThrowsAsync<AssistantProblem>(() => cut.GetAsync(what, told.Add, CancellationToken.None))).Message);
+        has = true;
         lock (_asked) _asked.Clear();
         // Whoever has one already keeps it.
         await connector.GetAsync(what, told.Add, CancellationToken.None);
