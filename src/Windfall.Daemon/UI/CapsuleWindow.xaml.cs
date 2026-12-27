@@ -96,7 +96,7 @@ public partial class CapsuleWindow : Window
             if (Face == Face.Working) Draw(Face.Working, TextNow, "");
         };
         IsVisibleChanged += (_, _) => { if (IsVisible) _looking.Start(); else { _looking.Stop(); _behindIt = null; } };
-        DpiChanged += (_, _) => { if (!_placing && _grip is null) Dispatcher.BeginInvoke(PutInPlace); };
+        DpiChanged += (_, _) => { if (!_placing) Dispatcher.BeginInvoke(() => { if (_grip is null) PutInPlace(); else Cut(); }); };
         // It lasts as long as Windfall does. Somebody who closes it means what is in it.
         Closing += (_, e) =>
         {
@@ -785,10 +785,47 @@ public partial class CapsuleWindow : Window
             Surface.BeginAnimation(WidthProperty, null);
             Surface.BeginAnimation(HeightProperty, null);
             (Surface.Width, Surface.Height) = (width, height);
+            CutTo(_becomes);
             return;
         }
+        // Room for both, until it has the size it is to have.
+        CutTo(new Size(Math.Max(width, Surface.ActualWidth), Math.Max(height, Surface.ActualHeight)));
+        var (growing, end) = (Look.To(height, ms), _becomes);
+        growing.Completed += (_, _) => { if (_becomes == end) CutTo(end); };
         Surface.BeginAnimation(WidthProperty, Look.To(width, ms));
-        Surface.BeginAnimation(HeightProperty, Look.To(height, ms));
+        Surface.BeginAnimation(HeightProperty, growing);
+    }
+
+    private Size _shows;
+    private ScreenRect? _cut;
+
+    /// <summary>
+    /// Cuts the window down to what can be seen of it. The rest is as clear as glass and lets the mouse through, but whoever asks Windows what lies there is told of this
+    /// window and not of the program behind it: then nobody knows what a press in the middle of the screen would press.
+    /// </summary>
+    private void CutTo(Size shows)
+    {
+        _shows = shows;
+        Cut();
+    }
+
+    private void Cut()
+    {
+        if (_handle == 0 || _shows.IsEmpty || _shows.Width <= 0) return;
+        var part = SeenPart(new Size(Width, Height), _shows, Whole.Margin, Whole.VerticalAlignment == VerticalAlignment.Bottom, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        if (part == _cut) return;
+        var outline = NativeMethods.CreateRectRgn(part.X, part.Y, part.X + part.Width, part.Y + part.Height);
+        if (NativeMethods.SetWindowRgn(_handle, outline, true) != 0) _cut = part;
+        else NativeMethods.DeleteObject(outline);
+    }
+
+    /// <summary>The part of the window with something in it, in its own pixels: the capsule and the shadow around it.</summary>
+    internal static ScreenRect SeenPart(Size window, Size capsule, Thickness shadow, bool isLow, double scale)
+    {
+        var (width, height) = (Math.Min(window.Width, capsule.Width + shadow.Left + shadow.Right), Math.Min(window.Height, capsule.Height + shadow.Top + shadow.Bottom));
+        var (left, top) = ((window.Width - width) / 2, isLow ? window.Height - height : 0);
+        var (x, y) = ((int)Math.Floor(left * scale), (int)Math.Floor(top * scale));
+        return new ScreenRect(x, y, (int)Math.Ceiling((left + width) * scale) - x, (int)Math.Ceiling((top + height) * scale) - y);
     }
 
     /// <summary>Lets what is behind the capsule shine through it.</summary>
@@ -873,6 +910,7 @@ public partial class CapsuleWindow : Window
             }
         }
         finally { _placing = false; }
+        Cut();
     }
 
     internal static ScreenRect PlaceBounds(ScreenRect workArea, Point spot, double dipWidth, double dipHeight, double dpiScale)

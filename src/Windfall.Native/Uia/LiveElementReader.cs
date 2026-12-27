@@ -87,7 +87,14 @@ public static class LiveElementReader
     }
 
     /// <summary>The control a click at this point would press: the button itself rather than the text or picture on it.</summary>
-    public static LiveElement? FromPoint(int x, int y) => FromPoint(RootWindowAt(x, y), x, y);
+    public static LiveElement? FromPoint(int x, int y)
+    {
+        var top = RootWindowAt(x, y);
+        // The shadow around the capsule lets the mouse by, but when Windows is asked what lies there it tells of the capsule.
+        if (top != nint.Zero && NativeMethods.ChildWindowFromPointEx(NativeMethods.GetDesktopWindow(), new NativeMethods.POINT { X = x, Y = y }, NativeMethods.CWP_SKIPINVISIBLE | NativeMethods.CWP_SKIPTRANSPARENT) is var told && told != top)
+            StandAside?.Invoke(told);
+        return FromPoint(top, x, y);
+    }
 
     // Which window it is comes first: an answer that comes too late must not have Windfall's own window stand aside for nobody.
     private static LiveElement? FromPoint(nint top, int x, int y) => Bounded(() =>
@@ -106,12 +113,13 @@ public static class LiveElementReader
         var innermost = ReadNode(el);
         var current = el;
         var node = innermost;
-        for (var i = 0; i < 5 && !Pressable.Contains(node.ControlType) && !node.IsPassword; i++)
+        // Around a window there is nothing more that a press in it would press.
+        for (var i = 0; i < 5 && !Pressable.Contains(node.ControlType) && !node.IsPassword && node.ControlType != "Window"; i++)
         {
-            var parent = TreeWalker.ControlViewWalker.GetParent(current);
+            var parent = TreeWalker.ControlViewWalker.GetParent(current, UiTreeInspector.InOneCall);
             if (parent is null) break;
             current = parent;
-            node = ReadNode(current);
+            node = ToldNode(current);
         }
 
         if (!Pressable.Contains(node.ControlType) && !node.IsPassword)
@@ -207,9 +215,11 @@ public static class LiveElementReader
         return NativeMethods.GetWindowThreadProcessId(told, out _) != NativeMethods.GetWindowThreadProcessId(front, out _);
     }
 
-    public static UiElementNode ReadNode(AutomationElement element, int id = 0)
+    public static UiElementNode ReadNode(AutomationElement element, int id = 0) => ToldNode(element.GetUpdatedCache(UiTreeInspector.InOneCall), id);
+
+    /// <summary>The same, for a control that came with <see cref="UiTreeInspector.InOneCall"/>, without asking again.</summary>
+    private static UiElementNode ToldNode(AutomationElement told, int id = 0)
     {
-        var told = element.GetUpdatedCache(UiTreeInspector.InOneCall);
         var c = told.Cached;
         return new UiElementNode(
             Id: id,
@@ -225,7 +235,7 @@ public static class LiveElementReader
             Depth: 0,
             ParentId: null,
             // An item that only opens the menu next to it does nothing more, whatever it is called ("Send to").
-            Capabilities: c.ControlType == ControlType.MenuItem && OpensMenu(element) ? UiaCapabilities.ExpandCollapse
+            Capabilities: c.ControlType == ControlType.MenuItem && OpensMenu(told) ? UiaCapabilities.ExpandCollapse
                 : (c.ControlType == ControlType.Button || c.ControlType == ControlType.CheckBox) && told.GetCachedPropertyValue(AutomationElement.IsTogglePatternAvailableProperty) is true ? UiaCapabilities.Toggle
                 : UiaCapabilities.None,
             State: UiTreeInspector.StateOf(told));
