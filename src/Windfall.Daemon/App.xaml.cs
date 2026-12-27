@@ -248,7 +248,7 @@ public partial class App : Application, ISettingsHost
         _capsule.Say(Face.Rest);
         // The voice takes a while to fetch the first time. Nobody has to wait for it to see what this is.
         if (!_config.Introduced && !_switchedOff && _config.EnableWakeWord && !_voice.Model().IsHere)
-            Offer($"Windfall is here. Speech is being downloaded, just this once. Meanwhile, press {TalkKeysText} twice and type what you want done, or try one of these.");
+            Offer("Try Windfall. Press one of these and watch. Speech is being downloaded, just this once.");
         Dispatcher.BeginInvoke(GetTypingReady, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         GoOnWithJob();
         _updates = new Updates(() => _config.KeepUpToDate);
@@ -602,13 +602,14 @@ public partial class App : Application, ISettingsHost
     {
         // Whoever pressed one of the things to try while the speech was fetched is busy with that. Then this waits for the next time Windfall starts.
         if (_capsule.Face is not (Face.Rest or Face.Notice or Face.Listening)) return;
-        Offer(inWriting ? $"Windfall is ready. No microphone was found, so press {TalkKeysText} and type what you want done, or try one of these."
-            : $"Windfall can hear you. {(_config.EnableWakeWord ? $"Say “{_config.WakePhrase}”, or press {TalkKeysText}" : $"Press {TalkKeysText} and say what you want done")}. Press twice to type it instead, and hold to write with your voice.");
+        Offer(inWriting ? $"Try Windfall. Press one of these and watch. No microphone was found, so for everything else press {TalkKeysText} and type it."
+            : $"Try Windfall. Press one of these and watch, or {(_config.EnableWakeWord ? $"say “{_config.WakePhrase}”" : $"press {TalkKeysText}")} and say what you want done.");
         Change(c => c with { Introduced = true }, nameof(WindfallConfig.Introduced));
     });
 
     // Seen in seconds, and nothing that anybody would want undone.
-    private static readonly string[] TriesByItself = ["Search YouTube for calm piano music", "Open Paint"], TriesWithAssistant = ["Draw an orange cat in Paint", "Play some calm piano music on YouTube", "Show me how to turn on dark mode"];
+    private static readonly string[] TriesByItself = ["Search YouTube for calm piano music", "Open Paint"];
+    private static string[] TriesWithAssistant => ["Draw an orange cat in Paint", "Make a small Snake game that I can play", $"Show me how to turn on {(Look.IsDark ? "light" : "dark")} mode"];
 
     /// <summary>For somebody who is new here: a few things that are done when they are pressed, so that nobody has to think of something first.</summary>
     /// <param name="text">What it is, a full stop, and what to do.</param>

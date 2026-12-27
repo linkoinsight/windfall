@@ -189,7 +189,9 @@ public partial class OverlayWindow : Window
             var (x, y) = (dip.X - 5, dip.Y - 5);
             var (w, h) = (Math.Max(18, dip.Width) + 10, Math.Max(18, dip.Height) + 10);
 
-            Shape frame = step.Kind == OverlayAnnotationKind.Ring ? new Ellipse() : new Rectangle { RadiusX = 8, RadiusY = 8 };
+            // Round something wide, an ellipse would go through its corners.
+            var bend = step.Kind == OverlayAnnotationKind.Ring ? Math.Min(h / 2, 16) : 8;
+            Shape frame = step.Kind == OverlayAnnotationKind.Ring && w < h * 1.6 ? new Ellipse() : new Rectangle { RadiusX = bend, RadiusY = bend };
             (frame.Width, frame.Height, frame.StrokeThickness, frame.Opacity) = (w, h, now ? 2.5 : 1.5, now ? 1 : 0.35);
             frame.SetResourceReference(Shape.StrokeProperty, "Leaf");
             Put(frame, x, y);
