@@ -67,8 +67,8 @@ public partial class App : Application, ISettingsHost
     private WindfallPipeServer _pipeServer = null!;
     private WebBeside _beside = null!;
     private volatile WebView? _seen;
-    private int _isSeenNew, _besideNow, _isHearingBetter;
-    private CancellationTokenSource? _voiceComing;
+    private int _isSeenNew, _besideNow, _isHearingBetter, _isVoiceComing;
+    private long _voiceAgainMs;
     private double? _voiceCame;
     // The assistant has read something aloud, which what it says of that would cut short.
     private volatile bool _hasRead;
@@ -193,7 +193,7 @@ public partial class App : Application, ISettingsHost
         };
 
         _tts = new LocalTtsEngine { Enabled = _config.EnableLocalTts };
-        if (_config.EnableLocalTts) _ = Task.Run(() => HaveVoiceAsync(isAwaited: false));
+        if (_config.EnableLocalTts) HaveVoice(isAsked: false);
         _apps = new InstalledApps();
         _executor.InstalledPrograms = () => (_apps.Current, _apps.All);
         _voice = new VoiceSessionController(_tts, new WakePhrase(_config.WakePhrase, _config.WakeHeardAs), _config.EnableWakeWord)
@@ -588,7 +588,7 @@ public partial class App : Application, ISettingsHost
     {
         if (text.Length == 0 || Volatile.Read(ref _work) is not { } work) return;
         // Nothing else can be heard while it is read aloud, not even "stop", so a long one is only shown.
-        if (aloud && _tts.Enabled && text.Length <= 160 && _visualState != AgentVisualState.AwaitingConfirmation) _tts.SpeakAsync(text);
+        if (aloud && _tts.Enabled && !_hasRead && text.Length <= 160 && _visualState != AgentVisualState.AwaitingConfirmation) _tts.SpeakAsync(text);
         Dispatcher.BeginInvoke(() => _capsule.Remark(text, work.Text));
     }
 
@@ -955,6 +955,7 @@ public partial class App : Application, ISettingsHost
         if (said == Said.Heard)
         {
             _askedMeanwhile = evt.Transcript;
+            _hasRead = false;
             // Seen at once, since the answer has to wait for the step it is on.
             Remark($"“{PlainWords.Short(evt.Transcript, 90)}”");
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "assistant_told", _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "", ForTheLog(evt.Transcript), true, $"{clock.ElapsedMilliseconds}ms"));
@@ -1194,6 +1195,7 @@ public partial class App : Application, ISettingsHost
             _visualState = AgentVisualState.Thinking;
             _lastDone = null;
             _saidNo = _hasGuided = _hasRead = false;
+            if (_tts.Enabled) HaveVoice(isAsked: false);
             _tts.GetReady();
             Volatile.Write(ref _work, work);
             Say(Face.Working, work.Text);
@@ -1659,31 +1661,30 @@ public partial class App : Application, ISettingsHost
         await _voice.ChangeModelAsync();
     }
 
-    /// <summary>Fetches the voice that is read aloud in, once.</summary>
-    /// <param name="isAwaited">They have just asked to hear something, and hear it when the voice is here. Otherwise the one that comes with Windows reads meanwhile.</param>
-    private async Task HaveVoiceAsync(bool isAwaited)
+    /// <summary>Fetches the voice that is read aloud in, once. What there is to read waits for it, and is read by the one that comes with Windows when it cannot be fetched.</summary>
+    /// <param name="isAsked">They have just asked to hear something.</param>
+    private void HaveVoice(bool isAsked)
     {
-        if (SpeechModel.Voice.IsHere) return;
-        if (isAwaited) _tts.Waits = true;
-        var coming = new CancellationTokenSource();
-        if (Interlocked.CompareExchange(ref _voiceComing, coming, null) is not null) return;
-        void Tell(double? share) { _voiceCame = share; Dispatcher.BeginInvoke(() => _settings?.TellAloud()); }
-        try { await SpeechModel.Voice.FetchAsync(new Progress<double>(share => { if (_voiceComing == coming && share - (_voiceCame ?? -1) >= 0.01) Tell(share); }), coming.Token); }
-        catch (OperationCanceledException) { /* They have switched it off again. */ }
-        catch (Exception ex) when (ex is HttpRequestException or TimeoutException or IOException or UnauthorizedAccessException or InvalidDataException)
+        if (SpeechModel.Voice.IsHere || (!isAsked && Environment.TickCount64 < Volatile.Read(ref _voiceAgainMs)) || Interlocked.Exchange(ref _isVoiceComing, 1) == 1) return;
+        _tts.Waits = true;
+        _ = Task.Run(async () =>
         {
-            // It is tried again the next time.
-            if (isAwaited) Say(Face.Trouble, "The voice could not be fetched, so Windows' own reads for now.");
-        }
-        finally
-        {
-            // Unless it was switched off and on again, and is being fetched anew.
-            if (Interlocked.CompareExchange(ref _voiceComing, null, coming) is not { } other || other == coming)
+            var shown = -1;
+            void Tell(double? share) { _voiceCame = share; Dispatcher.BeginInvoke(() => _settings?.TellAloud()); }
+            try { await SpeechModel.Voice.FetchAsync(new Telling(share => { if ((int)(share * 100) is var percent && percent != shown) { shown = percent; Tell(share); } }), CancellationToken.None); }
+            catch (Exception ex) when (ex is HttpRequestException or TimeoutException or IOException or UnauthorizedAccessException or InvalidDataException)
             {
-                Tell(null);
-                _tts.Waits = false;
+                // Where it is not let through, answers are not to wait for it each time.
+                Volatile.Write(ref _voiceAgainMs, Environment.TickCount64 + 3_600_000);
+                if (isAsked) Say(Face.Trouble, "The voice could not be fetched, so Windows' own reads for now.");
             }
-        }
+            finally
+            {
+                _tts.Waits = false;
+                Tell(null);
+                _isVoiceComing = 0;
+            }
+        });
     }
 
     int ISettingsHost.VoiceToFetch => SpeechModel.Voice.MegabytesToFetch;
@@ -1711,10 +1712,9 @@ public partial class App : Application, ISettingsHost
             _tts.Stop();
             if (_config.EnableLocalTts)
             {
-                _ = HaveVoiceAsync(isAwaited: true);
+                HaveVoice(isAsked: true);
                 _tts.SpeakAsync("This is how I sound.");
             }
-            else TakeBack(ref _voiceComing);
             Dispatcher.BeginInvoke(() => _settings?.TellAloud());
         }
         if (before.Hotkey != _config.Hotkey && !_shortcutPaused)
@@ -2000,11 +2000,12 @@ public partial class App : Application, ISettingsHost
                 {
                     var text = req.Params?["text"]?.GetValue<string>() ?? "";
                     var userRequestedAloud = req.Params?["userRequestedAloud"]?.GetValue<bool>() ?? false;
-                    var toFetch = SpeechModel.Voice.MegabytesToFetch is > 0 and var size ? $"The voice is being fetched, once: {size} MB. What there is to read is read when it is here." : null;
+                    var toFetch = SpeechModel.Voice.MegabytesToFetch is > 0 and var size ? $"The voice for it, {size} MB, is fetched first, this once. What there is to read is read when it is here, and your answer too, so do not write it as something yet to come." : null;
                     if (req.Params?["always"]?.GetValue<bool>() is { } always)
                     {
                         if (req.Role != nameof(AssistantRole.Talk) || !_assistant.IsBusy || _assistant.Stopping.IsCancellationRequested) return new IpcResponse(req.Id, false, null, "Only the assistant that talks with the user can do that.");
                         Change(c => c with { EnableLocalTts = always }, nameof(WindfallConfig.EnableLocalTts));
+                        if (always) HaveVoice(isAsked: true);
                         // What the assistant says next is heard instead, in the language they speak.
                         _tts.Stop();
                         return new IpcResponse(req.Id, true, new JsonObject { ["always"] = always, ["note"] = always ? toFetch : null });
@@ -2020,10 +2021,12 @@ public partial class App : Application, ISettingsHost
                         });
                     }
 
-                    _ = HaveVoiceAsync(isAwaited: true);
-                    _tts.SpeakAsync(PlainWords.Reading(text), evenIfOff: true);
-                    _hasRead = text.Length > 0;
-                    return new IpcResponse(req.Id, true, new JsonObject { ["spoken"] = text.Length > 0, ["note"] = toFetch });
+                    var aloud = PlainWords.Reading(text);
+                    if (aloud.Length == 0) return new IpcResponse(req.Id, true, new JsonObject { ["spoken"] = false });
+                    HaveVoice(isAsked: true);
+                    _tts.SpeakAsync(aloud, evenIfOff: true);
+                    if (req.Role == nameof(AssistantRole.Talk)) _hasRead = true;
+                    return new IpcResponse(req.Id, true, new JsonObject { ["spoken"] = true, ["note"] = toFetch });
                 }
 
                 case IpcMethods.VoiceToggle:

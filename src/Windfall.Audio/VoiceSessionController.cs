@@ -234,12 +234,6 @@ public sealed class VoiceSessionController : IDisposable
         });
     }
 
-    // Told at once. Progress<T> tells later, which can be after it was given up.
-    private sealed class Telling(Action<double> tell) : IProgress<double>
-    {
-        public void Report(double value) => tell(value);
-    }
-
     private void TellTrouble(Exception ex) =>
         Trouble?.Invoke(ex is HttpRequestException or TimeoutException ? "Voice could not be fetched. Check the internet connection and try again." : $"Voice could not start: {ex.Message}");
 

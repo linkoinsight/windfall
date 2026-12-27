@@ -54,14 +54,17 @@ public sealed class LocalTtsEngine : IDisposable
         if (Enabled && !_disposed && NaturalVoice.CanSay("")) _natural.GetReady();
     }
 
-    /// <summary>True while the natural voice is on its way to somebody who has just asked to hear one. The last thing there was to read is read when it has come, or cannot.</summary>
+    /// <summary>True while the natural voice is on its way. The last thing there was to read is read when it has come, or cannot.</summary>
     public bool Waits
     {
         set
         {
-            string? unsaid;
-            lock (_gate) (unsaid, _unsaid, _waits) = (_unsaid, null, value);
-            if (unsaid is not null) SpeakAsync(unsaid, evenIfOff: true);
+            lock (_gate)
+            {
+                _waits = value;
+                if (!value && _unsaid is { } text) Say(text);
+                _unsaid = null;
+            }
         }
     }
 
@@ -73,23 +76,24 @@ public sealed class LocalTtsEngine : IDisposable
 
         lock (_gate)
         {
-            if (_disposed) return;
-            if (_waits)
-            {
-                _unsaid = text;
-                return;
-            }
-            _synth.SpeakAsyncCancelAll();
-            _isSpeaking = false;
-            if (NaturalVoice.CanSay(text))
-            {
-                _natural.Say(text);
-                return;
-            }
-            _natural.Stop();
-            _isSpeaking = true;
-            _synth.SpeakAsync(text.Trim());
+            if (_waits) _unsaid = text;
+            else Say(text);
         }
+    }
+
+    private void Say(string text)
+    {
+        if (_disposed) return;
+        _synth.SpeakAsyncCancelAll();
+        _isSpeaking = false;
+        if (NaturalVoice.CanSay(text))
+        {
+            _natural.Say(text);
+            return;
+        }
+        _natural.Stop();
+        _isSpeaking = true;
+        _synth.SpeakAsync(text.Trim());
     }
 
     public void Stop()

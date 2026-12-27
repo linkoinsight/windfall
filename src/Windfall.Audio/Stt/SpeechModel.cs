@@ -286,3 +286,9 @@ public sealed class SpeechModel
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Still in use by an older Windfall; gone the next time. */ }
     }
 }
+
+/// <summary>Told at once. Progress&lt;T&gt; tells later, which can be after it was given up.</summary>
+public sealed class Telling(Action<double> tell) : IProgress<double>
+{
+    public void Report(double value) => tell(value);
+}
