@@ -6,6 +6,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using Windfall.Core.Assistants;
@@ -17,6 +18,7 @@ using Windfall.Core.Safety;
 using Windfall.Native.Hooks;
 using Windfall.Native.Input;
 using Windfall.Native.Uia;
+using Windfall.Native.Win32;
 using Xunit;
 
 namespace Windfall.Tests;
@@ -57,6 +59,128 @@ public sealed class HowControlsAreSetTests
             Assert.Equal("'Ljud' is now on.", Assert.Single(result.Outcomes).Detail);
             Assert.True(result.Outcomes[0].Verified);
             Assert.True(window.Read(c => ((CheckBox)((StackPanel)c).Children[0]).IsChecked));
+        }
+        finally { File.Delete(audit); }
+    }
+
+    /// <summary>The arrows of the number pad and those beside it have one name in Windows. With Num Lock on, Shift is let go of for the first, and nothing was selected.</summary>
+    [Fact]
+    public async Task ShiftAndAnArrow_Select_AlsoWithNumLockOn()
+    {
+        const ushort numLock = 0x90;
+        using var window = new TestWindow(() => Stack(new TextBox { Text = "one two", Width = 200 }));
+        WindowEnumerator.FocusWindow(new nint(window.Handle));
+        await Task.Delay(250);
+        // On a screen nobody sees no window comes to the front.
+        if (NativeMethods.GetForegroundWindow().ToInt64() != window.Handle) return;
+        window.Read(c => { var box = (TextBox)((StackPanel)c).Children[0]; box.Focus(); box.CaretIndex = box.Text.Length; return true; });
+        var (executor, _, audit) = Hands();
+        Task<ActionBatchResult> Press(string keys) => executor.ExecuteBatchAsync(new ActionBatchRequest([new ActionStep(ActionKind.KeyCombo, Keys: keys, WindowHandle: window.Handle)]), SafetyMode.TieredLive, new WindfallConfig());
+        var wasOn = KeyWriter.IsOn(numLock);
+        try
+        {
+            if (!wasOn) await Press("NumLock");
+            Assert.True(KeyWriter.IsOn(numLock));
+            Assert.True((await Press("Shift+Left")).Succeeded);
+            Assert.Equal("o", window.Read(c => ((TextBox)((StackPanel)c).Children[0]).SelectedText));
+            Assert.True((await Press("Shift+Home")).Succeeded);
+            Assert.Equal("one two", window.Read(c => ((TextBox)((StackPanel)c).Children[0]).SelectedText));
+        }
+        finally
+        {
+            if (KeyWriter.IsOn(numLock) != wasOn) await Press("NumLock");
+            File.Delete(audit);
+        }
+    }
+
+    /// <summary>Only for a window that lets no other in front of it are all the others put away. One of the user's own programs is never that.</summary>
+    [Fact]
+    public void AnOrdinaryWindow_HasNoMoreRightsThanWindfall()
+    {
+        using var window = new TestWindow(() => Stack(new Button { Content = "Spara" }));
+        Assert.False(WindowEnumerator.HasMoreRights(new nint(window.Handle)));
+        Assert.False(WindowEnumerator.HasMoreRights(nint.Zero));
+        // Windows' own first process, which nobody else is told much about.
+        if (!WindowEnumerator.IsProcessElevated((uint)Environment.ProcessId)) Assert.True(WindowEnumerator.IsProcessElevated(4));
+    }
+
+    /// <summary>The hours in the timer of Windows' own clock. They were not told about at all, so nobody knew that there was anything to write in.</summary>
+    [Fact]
+    public void AFieldOfItsOwnKind_IsToldAbout()
+    {
+        using var window = new TestWindow(() => Stack(new Wheel("Hours", "12", isField: true), new Wheel("Mere decoration", "1", isField: false), new Dial("Volume")));
+        var told = UiTreeFormatter.ToCompactText(new UiTreeInspector(new ElementRegistry()).InspectWindow(window.Handle, new WindfallConfig()));
+
+        Assert.Contains("Custom", Row(told, "Hours"), StringComparison.Ordinal);
+        Assert.Contains("12", Row(told, "Hours"), StringComparison.Ordinal);
+        Assert.DoesNotContain("Mere decoration", told, StringComparison.Ordinal);
+        Assert.Contains("30 (0 to 80)", Row(told, "Volume"), StringComparison.Ordinal);
+    }
+
+    private sealed class Dial : Control
+    {
+        private readonly string _name;
+        public Dial(string name) => (_name, Focusable, Width, Height) = (name, true, 60, 40);
+        protected override AutomationPeer OnCreateAutomationPeer() => new Told(this);
+
+        private sealed class Told(Dial owner) : FrameworkElementAutomationPeer(owner), IRangeValueProvider
+        {
+            public bool IsReadOnly => false;
+            public double Value => 30;
+            public double Minimum => 0;
+            public double Maximum => 80;
+            public double SmallChange => 1;
+            public double LargeChange => 10;
+            public void SetValue(double value) { }
+            protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Custom;
+            protected override string GetNameCore() => owner._name;
+            public override object? GetPattern(PatternInterface pattern) => pattern == PatternInterface.RangeValue ? this : base.GetPattern(pattern);
+        }
+    }
+
+    private sealed class Wheel : Control
+    {
+        private readonly string _name, _value;
+        public Wheel(string name, string value, bool isField) => (_name, _value, Focusable, Width, Height) = (name, value, isField, 60, 40);
+        protected override AutomationPeer OnCreateAutomationPeer() => new Told(this);
+
+        private sealed class Told(Wheel owner) : FrameworkElementAutomationPeer(owner), IValueProvider
+        {
+            public bool IsReadOnly => false;
+            public string Value => owner._value;
+            public void SetValue(string value) { }
+            protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Custom;
+            protected override string GetNameCore() => owner._name;
+            public override object? GetPattern(PatternInterface pattern) => pattern == PatternInterface.Value ? this : base.GetPattern(pattern);
+        }
+    }
+
+    /// <summary>The hours of a timer, or a name that is being changed while another program has the clipboard. In a list, where a letter can be a command, no key is pressed for it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WhereNothingCanBePasted_TextIsTypedWithKeys_ButOnlyInAField(bool isReadOnly)
+    {
+        var pressed = 0;
+        using var window = new TestWindow(() =>
+        {
+            var box = new TextBox { Width = 200, IsReadOnly = isReadOnly, IsReadOnlyCaretVisible = true };
+            AutomationProperties.SetName(box, "Hours");
+            CommandManager.AddPreviewExecutedHandler(box, (_, e) => e.Handled = e.Command == ApplicationCommands.Paste);
+            box.PreviewKeyDown += (_, e) => { if (e.Key is Key.D1 or Key.D2) pressed++; };
+            return Stack(box);
+        });
+        WindowEnumerator.FocusWindow(new nint(window.Handle));
+        await Task.Delay(250);
+        if (NativeMethods.GetForegroundWindow().ToInt64() != window.Handle) return;
+        window.Read(c => ((TextBox)((StackPanel)c).Children[0]).Focus());
+        var (executor, _, audit) = Hands();
+        try
+        {
+            var result = await executor.ExecuteBatchAsync(new ActionBatchRequest([new ActionStep(ActionKind.TypeText, Text: "12", WindowHandle: window.Handle)]), SafetyMode.TieredLive, new WindfallConfig());
+            Assert.Equal(isReadOnly ? "" : "12", window.Read(c => ((TextBox)((StackPanel)c).Children[0]).Text));
+            Assert.Equal(isReadOnly ? 0 : 2, pressed);
+            Assert.Equal(isReadOnly ? "text_not_seen" : "ok", Assert.Single(result.Outcomes).Status);
         }
         finally { File.Delete(audit); }
     }

@@ -42,6 +42,42 @@ public sealed class KeyWriterTests
         Assert.Null(KeyWriter.KeyFor(ch, Layout, false));
     }
 
+    /// <summary>A program that listens to the keyboard itself, as a game does, learns nothing from a key that comes without its place on the keyboard.</summary>
+    [Theory]
+    [InlineData("a", false)]
+    [InlineData("enter", false)]
+    [InlineData("shift", false)]
+    [InlineData("ctrl", false)]
+    [InlineData("f5", false)]
+    [InlineData("+", false)]
+    [InlineData("numlock", true)]
+    [InlineData("left", true)]
+    [InlineData("up", true)]
+    [InlineData("home", true)]
+    [InlineData("pagedown", true)]
+    [InlineData("insert", true)]
+    [InlineData("delete", true)]
+    [InlineData("win", true)]
+    [InlineData("apps", true)]
+    [InlineData("printscreen", true)]
+    [InlineData("volumeup", true)]
+    public void EveryKey_ComesWithItsPlaceOnTheKeyboard(string name, bool isMarked)
+    {
+        var (scan, marked) = KeyWriter.AsPressed(InputExecutor.ParseVirtualKey(name), Layout);
+        Assert.InRange(scan, 1, 0x7F);
+        Assert.Equal(isMarked, marked);
+    }
+
+    [Fact]
+    public void WithTheButtonsOfTheMouseTurnedRound_TheOtherOneIsPressed()
+    {
+        Assert.Equal(NativeMethods.MOUSEEVENTF_LEFTDOWN, InputExecutor.OnTheMouse(NativeMethods.MOUSEEVENTF_LEFTDOWN, false));
+        Assert.Equal(NativeMethods.MOUSEEVENTF_RIGHTDOWN, InputExecutor.OnTheMouse(NativeMethods.MOUSEEVENTF_LEFTDOWN, true));
+        Assert.Equal(NativeMethods.MOUSEEVENTF_RIGHTUP, InputExecutor.OnTheMouse(NativeMethods.MOUSEEVENTF_LEFTUP, true));
+        Assert.Equal(NativeMethods.MOUSEEVENTF_LEFTDOWN, InputExecutor.OnTheMouse(NativeMethods.MOUSEEVENTF_RIGHTDOWN, true));
+        Assert.Equal(NativeMethods.MOUSEEVENTF_LEFTUP, InputExecutor.OnTheMouse(NativeMethods.MOUSEEVENTF_RIGHTUP, true));
+    }
+
     [Fact]
     public void WithoutAKeyboard_NothingHasAKey() => Assert.Null(KeyWriter.KeyFor('a', nint.Zero, false));
 

@@ -2518,6 +2518,10 @@ public sealed partial class InputExecutor
             return stands == before || (isStarting && seen.Length > 0 && !ShowsSomeOf(stands, text)) ? false : null;
         }
 
+        // Pasted text is not taken by the hours of a timer, nor by a name that is being changed while another program looks at the clipboard. With keys it is. Only a
+        // short one that nothing at all came of, and only in a field for text: in a list of mails every letter is a command. A browser takes what is pasted, only sometimes late.
+        var canUseKeys = text.Length is > 1 and <= 60 && text.IndexOfAny(['\n', '\r', '\t']) < 0 && field is not null && look?.Frame is not null && LiveElementReader.MayTakeText(field.Node) && AcceptsText(field) && !IsInWebPage(field);
+
         // One that has only just opened takes in what was typed when it is ready. Where something has happened, all of it is over and the text still is not there, it will not come.
         async Task<bool> SettledAsync()
         {
@@ -2539,7 +2543,7 @@ public sealed partial class InputExecutor
                     nextLook = at + 60;
                     if ((spare = ScreenWait.Look.Now(spare)).DiffersFrom(look!)) moved = at;
                 }
-                return moved is { } since && at - since > 700;
+                return moved is { } since ? at - since > 700 : canUseKeys && at > 1500 && IsAnswering(front);
             }, 3500, ct) && Arrived() == true;
         }
 
@@ -2549,6 +2553,15 @@ public sealed partial class InputExecutor
             return CheckInterrupted() ? InterruptedOutcome(index, step.Kind) : InputBlocked(index, step.Kind);
 
         if (readable) await (settled ?? SettledAsync());
+        if (settled is not null && canUseKeys && Arrived() == false && !CheckInterrupted() && InFrontOfTarget(target, config) is null && IsAnswering(front) &&
+            LiveElementReader.Focused() is { } still && LiveElementReader.IsSameOrInside(still.Handle, field!.Handle) && !RiskPolicyEngine.IsPasswordTarget(still.Node) && !ScreenWait.Look.Now().DiffersFrom(look!))
+        {
+            canUseKeys = false;
+            if (!await SendUnicodeTextAsync(text, null, CheckInterrupted, ct)) return CheckInterrupted() ? InterruptedOutcome(index, step.Kind) : InputBlocked(index, step.Kind);
+            // What was pasted can have come after all, only late.
+            if (await SettledAsync() && !Squeeze(before!).Contains(seen, StringComparison.Ordinal) && Squeeze(stands!).Contains(seen + seen, StringComparison.Ordinal))
+                return new ActionStepOutcome(index, step.Kind, false, false, false, "text_differs", "The text stands there twice: the program was slow to take it in. Clear the field and write it again.", targetEl?.Bounds, false);
+        }
         var where = field is { Node.Name.Length: > 0 } ? $"'{field.Node.Name}'" : $"'{target.Window?.Title}'";
         var arrived = Arrived();
         if (arrived == null && readable && Held() is int took)
@@ -2706,6 +2719,15 @@ public sealed partial class InputExecutor
         return await WaitForAsync(HasKeyboard, 400, ct) ? null : $"Nothing typed: the cursor did not land in '{Label(el)}'.{SeenInstead(el, x, y)}";
     }
 
+    private static bool IsInWebPage(LiveElement el)
+    {
+        try { return el.Handle.Current.FrameworkId is "Chrome" or "Gecko"; }
+        catch (Exception ex) when (ex is ElementNotAvailableException or COMException or InvalidOperationException) { return true; }
+    }
+
+    private static bool IsAnswering(nint window) =>
+        window != nint.Zero && NativeMethods.SendMessageTimeout(window, 0, nint.Zero, nint.Zero, NativeMethods.SMTO_ABORTIFHUNG, 100, out _) != nint.Zero;
+
     private static bool AcceptsText(LiveElement el)
     {
         try
@@ -2749,12 +2771,26 @@ public sealed partial class InputExecutor
         }
         if (isInFront) return InFront();
 
-        if (HoldsTheFront(config) is not { } holder)
+        var holder = HoldsTheFront(config);
+        if (!SecureScreen.IsShown)
         {
             WindowEnumerator.SwitchTo(hWnd);
             if (await WaitUntilForegroundAsync(hWnd, 500, ct)) return InFront();
-            holder = "Windows did not let it come to the front.";
+            // Task Manager, the Magnifier and what else has more rights than Windfall gives way to no other program than the taskbar, which puts all windows away.
+            var inTheWay = NativeMethods.GetForegroundWindow();
+            if (inTheWay != nint.Zero && WindowEnumerator.HasMoreRights(inTheWay))
+            {
+                await Task.Run(WindowEnumerator.ShowDesktop, ct);
+                if (await WaitForAsync(() => NativeMethods.GetForegroundWindow() != inTheWay, 1500, ct))
+                {
+                    await Task.Delay(150, ct);
+                    WindowEnumerator.FocusWindow(hWnd);
+                    if (await WaitUntilForegroundAsync(hWnd, 700, ct))
+                        return InFront() with { Detail = $"'{WindowEnumerator.GetTitleToTell(hWnd, config)}' is in front. The one that was in front lets no program by, so all other windows were put away on the taskbar." };
+                }
+            }
         }
+        holder ??= "Windows did not let it come to the front.";
         return new ActionStepOutcome(index, kind, false, false, false, "focus_failed", $"'{WindowEnumerator.GetTitleToTell(hWnd, config)}' is open, but {(holder.StartsWith("Windows", StringComparison.Ordinal) ? holder[0] : char.ToLowerInvariant(holder[0]))}{holder[1..]}", null, false);
     }
 
@@ -2937,7 +2973,9 @@ public sealed partial class InputExecutor
         // was already running may show a window it had open before.
         var maxWait = Math.Clamp(step.TimeoutMs ?? (hasFollowUp ? 6000 : 1400), 150, 10000);
         var opened = false;
-        await WaitForAsync(() => CheckInterrupted() || SecureScreen.IsShown || starting is { IsCompletedSuccessfully: true, Result: not null } || (opened = HasOpened()), maxWait, ct);
+        var nextLook = 700L;
+        nint behind = 0, seenBehind = 0;
+        await WaitForAsync(() => CheckInterrupted() || SecureScreen.IsShown || starting is { IsCompletedSuccessfully: true, Result: not null } || (opened = HasOpened()) || (behind = OpenedBehind()) != nint.Zero, maxWait, ct);
         if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
         if (starting.IsCompleted && await starting is { } failed)
             return new ActionStepOutcome(index, step.Kind, false, false, false, "launch_failed", $"Could not start {called}: {failed}");
@@ -2956,6 +2994,27 @@ public sealed partial class InputExecutor
             // One that only has a single window may show the one that was in front all the time.
             return (fg != previous || sw.ElapsedMilliseconds >= SamePageMs) &&
                 (BelongsTo(fg, step.AppOrTitle) || (step.TargetName is { Length: > 2 } name && WholeWords(WindowEnumerator.GetWindowTitle(fg), name)));
+        }
+
+        // It is there, and Windows does not let it come forward by itself.
+        nint OpenedBehind()
+        {
+            if (!starting.IsCompleted || sw.ElapsedMilliseconds < nextLook) return nint.Zero;
+            var isSecond = nextLook > 700;
+            nextLook = sw.ElapsedMilliseconds + 400;
+            var file = Path.IsPathRooted(step.AppOrTitle) && !step.AppOrTitle.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? Path.GetFileNameWithoutExtension(step.AppOrTitle) : "";
+            var its = WindowEnumerator.ListVisibleWindows(config).FirstOrDefault(w => !known.Contains(w.Handle) && w is { IsForeground: false, IsMinimized: false, IsPrivacyExcluded: false, Title.Length: > 0 } &&
+                (BelongsTo(new nint(w.Handle), step.AppOrTitle) || (file.Length > 2 && WholeWords(w.Title, file))));
+            // One that has just been made comes in front a moment later as a rule.
+            var was = seenBehind;
+            seenBehind = its is null ? nint.Zero : new nint(its.Handle);
+            return isSecond && seenBehind != nint.Zero && was == seenBehind ? seenBehind : nint.Zero;
+        }
+
+        if (!opened && behind != nint.Zero && await FocusAndCheckAsync(index, step.Kind, behind, "launched_new", config, ct) is { Executed: true } brought)
+        {
+            _started = (behind.ToInt64(), Environment.TickCount64);
+            return brought;
         }
 
         if (opened)
@@ -3121,25 +3180,29 @@ public sealed partial class InputExecutor
         var count = doubleClick ? 2 : 1;
         for (var i = 0; i < count; i++)
         {
-            var inputs = new[]
-            {
-                new NativeMethods.INPUT { Type = NativeMethods.INPUT_MOUSE, U = new NativeMethods.InputUnion { mi = new NativeMethods.MOUSEINPUT { dwFlags = down } } },
-                new NativeMethods.INPUT { Type = NativeMethods.INPUT_MOUSE, U = new NativeMethods.InputUnion { mi = new NativeMethods.MOUSEINPUT { dwFlags = up } } }
-            };
-            if (!Send(inputs)) return false;
+            if (!Send([MakeButton(down), MakeButton(up)])) return false;
             if (doubleClick && i == 0) Thread.Sleep(35);
         }
         return true;
     }
 
-    private static bool SendMouseButton(uint flag)
+    private static bool SendMouseButton(uint flag) => Send([MakeButton(flag)]);
+
+    private static NativeMethods.INPUT MakeButton(uint flag) => new()
     {
-        var inputs = new[]
-        {
-            new NativeMethods.INPUT { Type = NativeMethods.INPUT_MOUSE, U = new NativeMethods.InputUnion { mi = new NativeMethods.MOUSEINPUT { dwFlags = flag } } }
-        };
-        return Send(inputs);
-    }
+        Type = NativeMethods.INPUT_MOUSE,
+        U = new NativeMethods.InputUnion { mi = new NativeMethods.MOUSEINPUT { dwFlags = OnTheMouse(flag, NativeMethods.GetSystemMetrics(NativeMethods.SM_SWAPBUTTON) != 0) } }
+    };
+
+    /// <summary>What is sent is a press on the mouse itself. Whoever has the mouse in the left hand has often had Windows change its buttons round, and then the right one is what others call left.</summary>
+    internal static uint OnTheMouse(uint flag, bool isTurnedRound) => !isTurnedRound ? flag : flag switch
+    {
+        NativeMethods.MOUSEEVENTF_LEFTDOWN => NativeMethods.MOUSEEVENTF_RIGHTDOWN,
+        NativeMethods.MOUSEEVENTF_LEFTUP => NativeMethods.MOUSEEVENTF_RIGHTUP,
+        NativeMethods.MOUSEEVENTF_RIGHTDOWN => NativeMethods.MOUSEEVENTF_LEFTDOWN,
+        NativeMethods.MOUSEEVENTF_RIGHTUP => NativeMethods.MOUSEEVENTF_LEFTUP,
+        _ => flag
+    };
 
     private static bool SendMouseWheel(int delta)
     {
@@ -3189,7 +3252,7 @@ public sealed partial class InputExecutor
             }
             if (ch == '\t')
             {
-                var tab = new[] { MakeKey(NativeMethods.VK_TAB, false), MakeKey(NativeMethods.VK_TAB, true) };
+                var tab = new[] { MakeKey(NativeMethods.VK_TAB, false, layout), MakeKey(NativeMethods.VK_TAB, true, layout) };
                 if (!Send(tab)) return false;
                 await Task.Delay(5, ct);
                 continue;
@@ -3197,8 +3260,8 @@ public sealed partial class InputExecutor
 
             if (KeyWriter.KeyFor(ch, layout, capsLock) is { } key)
             {
-                var (down, up) = (MakeKey(key.Vk, false, key.Scan), MakeKey(key.Vk, true, key.Scan));
-                if (!Send(key.Shift ? [MakeKey(NativeMethods.VK_SHIFT, false), down, up, MakeKey(NativeMethods.VK_SHIFT, true)] : [down, up])) return false;
+                var (down, up) = (MakeKey(key.Vk, false, layout), MakeKey(key.Vk, true, layout));
+                if (!Send(key.Shift ? [MakeKey(NativeMethods.VK_SHIFT, false, layout), down, up, MakeKey(NativeMethods.VK_SHIFT, true, layout)] : [down, up])) return false;
                 Thread.Sleep(4);
                 continue;
             }
@@ -3257,10 +3320,9 @@ public sealed partial class InputExecutor
         var vks = tokens.Select(ParseVirtualKey).Where(vk => vk != 0).OrderBy(vk => IsModifier(vk) ? 0 : 1).ToArray();
         if (vks.Length == 0) return false;
 
-        var inputs = new List<NativeMethods.INPUT>(vks.Length * 2);
-        foreach (var vk in vks) inputs.Add(MakeKey(vk, false));
-        for (var i = vks.Length - 1; i >= 0; i--) inputs.Add(MakeKey(vks[i], true));
-        return Send([.. inputs]);
+        // Some windows do not say. Then it is the one Windfall itself was started with.
+        var layout = NativeMethods.GetKeyboardLayout(NativeMethods.GetWindowThreadProcessId(NativeMethods.GetForegroundWindow(), out _)) is not 0 and var its ? its : NativeMethods.GetKeyboardLayout(0);
+        return Send([.. vks.Select(vk => MakeKey(vk, false, layout)), .. vks.Reverse().Select(vk => MakeKey(vk, true, layout))]);
     }
 
     private static bool IsModifier(ushort vk) =>
@@ -3275,19 +3337,23 @@ public sealed partial class InputExecutor
         }
     };
 
-    private static NativeMethods.INPUT MakeKey(ushort vk, bool keyUp, ushort scan = 0) => new()
+    private static NativeMethods.INPUT MakeKey(ushort vk, bool keyUp, nint layout)
     {
-        Type = NativeMethods.INPUT_KEYBOARD,
-        U = new NativeMethods.InputUnion
+        var (scan, marked) = KeyWriter.AsPressed(vk, layout);
+        return new()
         {
-            ki = new NativeMethods.KEYBDINPUT
+            Type = NativeMethods.INPUT_KEYBOARD,
+            U = new NativeMethods.InputUnion
             {
-                wVk = vk,
-                wScan = scan,
-                dwFlags = keyUp ? NativeMethods.KEYEVENTF_KEYUP : 0
+                ki = new NativeMethods.KEYBDINPUT
+                {
+                    wVk = vk,
+                    wScan = scan,
+                    dwFlags = (keyUp ? NativeMethods.KEYEVENTF_KEYUP : 0) | (marked ? NativeMethods.KEYEVENTF_EXTENDEDKEY : 0)
+                }
             }
-        }
-    };
+        };
+    }
 
     public static ushort ParseVirtualKey(string token)
     {

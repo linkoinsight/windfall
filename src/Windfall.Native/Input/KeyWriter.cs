@@ -42,11 +42,25 @@ internal static class KeyWriter
         }
     }
 
-    public static bool CapsLockIsOn()
+    /// <summary>
+    /// What a keyboard sends along with a key. Programs that listen to the keyboard itself, such as games and other computers seen in a window, go by this
+    /// and not by which key Windows says it is. The arrows and the keys above them are marked: without the mark they are the ones on the number pad,
+    /// and with Num Lock on, Windows lets go of Shift for those, so that nothing is selected.
+    /// </summary>
+    public static (ushort Scan, bool Marked) AsPressed(ushort vk, nint layout) =>
+        (vk == printScreen ? (ushort)0x37 : (ushort)(NativeMethods.MapVirtualKeyEx(vk, NativeMethods.MAPVK_VK_TO_VSC, layout) & 0xFF),
+            vk is >= NativeMethods.VK_PRIOR and <= NativeMethods.VK_DOWN or NativeMethods.VK_INSERT or NativeMethods.VK_DELETE or printScreen or numLock
+                or >= NativeMethods.VK_LWIN and <= menuKey or >= firstMediaKey and <= lastMediaKey);
+
+    private const ushort printScreen = 0x2C, numLock = 0x90, menuKey = 0x5D, firstMediaKey = 0xA6, lastMediaKey = 0xB7;
+
+    public static bool CapsLockIsOn() => IsOn(NativeMethods.VK_CAPITAL);
+
+    internal static bool IsOn(ushort lockKey)
     {
         // A thread is told about the keyboard when it first asks. One that has asked before and reads no messages would get an old answer.
         var on = false;
-        var asks = new Thread(() => on = (NativeMethods.GetKeyState(NativeMethods.VK_CAPITAL) & 1) != 0) { IsBackground = true };
+        var asks = new Thread(() => on = (NativeMethods.GetKeyState(lockKey) & 1) != 0) { IsBackground = true };
         asks.Start();
         asks.Join();
         return on;

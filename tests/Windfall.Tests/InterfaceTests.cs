@@ -189,6 +189,31 @@ public sealed partial class CapsuleOnRealWindowTests
 
     private static bool IsSeen(CapsuleWindow capsule) => capsule.IsVisible && ((UIElement)capsule.FindName("Whole")).Opacity > 0.9;
 
+    /// <summary>Somebody who has just installed it sees at once what it does, by pressing one of three things.</summary>
+    [Fact]
+    public Task WhoeverIsNew_HasThingsToTry_ThatAreDoneWhenPressed() => OnScreen(async capsule =>
+    {
+        var (tried, own) = (new List<string>(), 0);
+        capsule.Tried += tried.Add;
+        void Offer() => capsule.Say(Face.Notice, "Windfall is here. Try one of these.", TimeSpan.FromMinutes(3), help: ("Type something else", () => own++), tries: ["Draw a cat in Paint", "Open Paint"]);
+        Offer();
+        Assert.True(await Until(() => capsule.IsVisible && capsule.IsOffering));
+        var body = (System.Windows.Controls.StackPanel)capsule.FindName("Body");
+        Assert.Equal(["Draw a cat in Paint", "Open Paint"], body.Children.OfType<System.Windows.Controls.Button>().Select(b => b.Content));
+        Click(body.Children.OfType<System.Windows.Controls.Button>().First());
+        Assert.Equal(["Draw a cat in Paint"], tried);
+        Assert.False(capsule.IsOffering);
+
+        Offer();
+        Click(Find(capsule, "Second"));
+        Assert.Equal(1, own);
+        Assert.Single(tried);
+        // What is said next has nothing left of it.
+        capsule.Say(Face.Notice, "No microphone found. Press the keys.", help: ("Help", () => { }));
+        Assert.False(capsule.IsOffering);
+        Assert.Empty(body.Children.OfType<System.Windows.Controls.Button>());
+    });
+
     [Fact]
     public Task AQuestion_CannotBeAnsweredBeforeItHasBeenSeen() => OnScreen(async capsule =>
     {

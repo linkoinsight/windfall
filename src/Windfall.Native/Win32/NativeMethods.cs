@@ -12,6 +12,7 @@ public static class NativeMethods
     public const int SM_XVIRTUALSCREEN = 76;
     public const int SM_YVIRTUALSCREEN = 77;
     public const int SM_CXVIRTUALSCREEN = 78;
+    public const int SM_SWAPBUTTON = 23;
     public const int SM_CYVIRTUALSCREEN = 79;
 
     // DWM attributes
@@ -234,6 +235,10 @@ public static class NativeMethods
         public uint time;
         public nuint dwExtraInfo;
     }
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetTokenInformation(nint tokenHandle, int tokenInformationClass, byte[] tokenInformation, int tokenInformationLength, out int returnLength);
 
     [StructLayout(LayoutKind.Sequential)]
     public struct TOKEN_ELEVATION

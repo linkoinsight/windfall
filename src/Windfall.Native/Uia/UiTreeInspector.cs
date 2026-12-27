@@ -48,7 +48,7 @@ public sealed class UiTreeInspector
             AutomationElement.ControlTypeProperty, AutomationElement.LocalizedControlTypeProperty, AutomationElement.ClassNameProperty, AutomationElement.NameProperty, AutomationElement.AutomationIdProperty, AutomationElement.IsEnabledProperty,
             AutomationElement.IsKeyboardFocusableProperty, AutomationElement.IsPasswordProperty, AutomationElement.IsInvokePatternAvailableProperty,
             AutomationElement.IsValuePatternAvailableProperty, AutomationElement.IsSelectionItemPatternAvailableProperty, AutomationElement.IsTogglePatternAvailableProperty,
-            AutomationElement.IsExpandCollapsePatternAvailableProperty, AutomationElement.IsRangeValuePatternAvailableProperty, AutomationElement.IsScrollItemPatternAvailableProperty,
+            AutomationElement.IsExpandCollapsePatternAvailableProperty, AutomationElement.IsRangeValuePatternAvailableProperty, AutomationElement.IsScrollItemPatternAvailableProperty, AutomationElement.IsGridItemPatternAvailableProperty,
             TogglePattern.ToggleStateProperty, SelectionItemPattern.IsSelectedProperty, ExpandCollapsePattern.ExpandCollapseStateProperty,
             RangeValuePattern.ValueProperty, RangeValuePattern.MinimumProperty, RangeValuePattern.MaximumProperty
         }) all.Add(property);
@@ -741,7 +741,7 @@ public sealed class UiTreeInspector
             var isPassword = told.IsPassword;
             isPage = typeName == "Document" && automationId == "RootWebArea";
 
-            if (ShouldInclude(typeName, name, automationId, bounds, isFocusable, isPassword, depth, includeNonInteractiveText))
+            if (ShouldInclude(typeName, name, automationId, bounds, isFocusable, isPassword, depth, includeNonInteractiveText) || (depth > 0 && bounds is { Width: > 1, Height: > 1 } && IsFieldOfItsOwnKind(element, typeName, name, isFocusable)))
             {
                 var caps = isPassword ? UiaCapabilities.None : CapabilitiesOf(element);
                 string? value = null;
@@ -751,12 +751,12 @@ public sealed class UiTreeInspector
                     value = "[REDACTED_PASSWORD]";
                 }
                 // Where a link leads costs a question for every link in a page, and more words than all the rest of it. What it is called says enough.
-                else if ((typeName != "Hyperlink" || name.Length == 0) && (caps.HasFlag(UiaCapabilities.Value) || typeName is "Edit" or "Slider" or "Spinner"))
+                else if ((typeName != "Hyperlink" || name.Length == 0) && (caps.HasFlag(UiaCapabilities.Value) || typeName is "Edit" or "Slider" or "Spinner" or "Custom"))
                 {
                     value = TryReadValueSafe(element, typeName, caps.HasFlag(UiaCapabilities.Value));
                     // What it can be set to is what whoever sets it needs to know.
                     if (typeName == "Slider" && OldControls.SliderOf(new nint(element.Cached.NativeWindowHandle)) is { } old) value = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{old.At} ({old.From} to {old.To})");
-                    else if (typeName is "Slider" or "Spinner" && RangeOf(element) is { } range) value = value is null || range.StartsWith(value + " ", StringComparison.Ordinal) ? range : $"{value}, {range}";
+                    else if (typeName is "Slider" or "Spinner" or "Custom" && RangeOf(element) is { } range) value = value is null || range.StartsWith(value + " ", StringComparison.Ordinal) ? range : $"{value}, {range}";
                 }
 
                 var id = reading.NextId++;
@@ -1147,6 +1147,11 @@ public sealed class UiTreeInspector
 
         return false;
     }
+
+    /// <summary>The hours of a timer: no kind of control that Windows has a name for, and yet something to go to and write in. The cells of a table are left out, for there can be thousands.</summary>
+    private static bool IsFieldOfItsOwnKind(AutomationElement told, string typeName, string name, bool isFocusable) =>
+        typeName == "Custom" && isFocusable && name.Length > 0 && told.GetCachedPropertyValue(AutomationElement.IsSelectionItemPatternAvailableProperty) is not true && told.GetCachedPropertyValue(AutomationElement.IsGridItemPatternAvailableProperty) is not true &&
+        (told.GetCachedPropertyValue(AutomationElement.IsValuePatternAvailableProperty) is true || told.GetCachedPropertyValue(AutomationElement.IsRangeValuePatternAvailableProperty) is true);
 
     private static readonly CacheRequest ItsValue = ValueOnly();
 

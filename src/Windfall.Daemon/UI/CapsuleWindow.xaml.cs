@@ -45,6 +45,7 @@ public partial class CapsuleWindow : Window
     private string _remark = "", _remarkOn = "";
     private readonly DispatcherTimer _remarked = new();
     private (string Label, Action Do)? _help;
+    private IReadOnlyList<string>? _tries;
     private (string Label, Action Do)? _all;
     private string _yes = "";
     private string _cancel = "Cancel";
@@ -197,6 +198,12 @@ public partial class CapsuleWindow : Window
     public event Action? LeafClicked;
     /// <summary>They would rather write than speak, or answer in writing what is on the screen.</summary>
     public event Action? TypeClicked;
+
+    /// <summary>One of the things that were offered to try, as it would have been said.</summary>
+    public event Action<string>? Tried;
+
+    /// <summary>Whether somebody who is new here has something to choose from just now. It is not covered by what can wait.</summary>
+    public bool IsOffering => Face == Face.Notice && _tries is not null;
     /// <summary>It takes up more or less room than it did.</summary>
     public event Action? Sized;
     /// <summary>They closed it, and what it showed.</summary>
@@ -209,13 +216,14 @@ public partial class CapsuleWindow : Window
 
     /// <param name="lead">Comes before the text and matters less, such as how far one has come.</param>
     /// <param name="help">A button that takes care of the trouble, or takes back what was done.</param>
-    public void Say(Face face, string text = "", TimeSpan? stay = null, string lead = "", (string Label, Action Do)? help = null)
+    /// <param name="tries">What to begin with, for somebody who is new here. Each is done when it is pressed.</param>
+    public void Say(Face face, string text = "", TimeSpan? stay = null, string lead = "", (string Label, Action Do)? help = null, IReadOnlyList<string>? tries = null)
     {
         if (_question is not null) { _behind = (face, text); return; }
         if (face != Face.Stopped && IsStopped?.Invoke() == true) return;
         // An answer stays until it has been read, or until there is something new to say.
         if (Face is Face.Answer or Face.Guide && _later.IsEnabled && help is null && face is Face.Rest or Face.Listening or Face.Done) return;
-        _help = help;
+        (_help, _tries) = (help, tries);
         // Trouble that can be helped, and what can be taken back, is a card: what it is, and below it what can be done.
         var end = help is null ? -1 : text.IndexOf(". ", StringComparison.Ordinal);
         // The work is over, or something is said that matters more.
@@ -692,7 +700,11 @@ public partial class CapsuleWindow : Window
         Body.Children.Clear();
         // An answer is what the user is here for. Beside a question or a title, the rest is only for those who want to know more.
         var colour = Face == Face.Answer ? "Ink" : "Soft";
-        foreach (var paragraph in body.ReplaceLineEndings("\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries)) Add(paragraph, colour);
+        foreach (var paragraph in body.ReplaceLineEndings("\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries))
+        {
+            Add(paragraph, colour);
+            if (Body.Children.Count == 1 && IsOffering) AddTries();
+        }
         if (Face == Face.Question && _code is { Length: > 0 } code)
         {
             var exact = new TextBlock { Text = code, TextWrapping = TextWrapping.Wrap, FontFamily = new System.Windows.Media.FontFamily("Cascadia Mono, Consolas"), FontSize = 12.5, LineHeight = 18 };
@@ -710,6 +722,16 @@ public partial class CapsuleWindow : Window
             Body.Children.Add(line);
         }
         if (ending is not null) Add(ending, "Soft");
+
+        void AddTries()
+        {
+            foreach (var words in _tries!)
+            {
+                var one = new System.Windows.Controls.Button { Content = words, Style = (Style)FindResource("Try"), Margin = new Thickness(0, words == _tries[0] ? 12 : 6, 0, words == _tries[^1] ? 4 : 0) };
+                one.Click += (_, _) => { Dismiss(); Tried?.Invoke(words); };
+                Body.Children.Add(one);
+            }
+        }
 
         void Add(string text, string colour)
         {

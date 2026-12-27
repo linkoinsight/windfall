@@ -300,6 +300,18 @@ public static class WindowEnumerator
     /// <summary>The uppermost of the windows that are open, whichever has the keyboard. Windfall's own are not counted.</summary>
     public static nint Topmost() => new(ListVisibleWindows(new WindfallConfig()).FirstOrDefault(w => !w.IsMinimized)?.Handle ?? 0);
 
+    /// <summary>Asks the taskbar for the desktop, as Win+D does. It is the one program that everything gives way to, also what runs with more rights than Windfall.</summary>
+    public static void ShowDesktop()
+    {
+        try
+        {
+            if (Type.GetTypeFromProgID("Shell.Application") is not { } shell || Activator.CreateInstance(shell) is not { } windows) return;
+            shell.InvokeMember("ToggleDesktop", System.Reflection.BindingFlags.InvokeMethod, null, windows, null);
+            Marshal.ReleaseComObject(windows);
+        }
+        catch (Exception ex) when (ex is COMException or System.Reflection.TargetInvocationException or InvalidCastException) { /* Explorer is not running, or does not answer. */ }
+    }
+
     /// <summary>Goes to a window as Alt+Tab does, for when Windows would not put it in front. It is neither made smaller nor put away: some programs do not come back from that.</summary>
     public static void SwitchTo(nint hWnd)
     {
@@ -490,6 +502,33 @@ public static class WindowEnumerator
         {
             return "unknown";
         }
+    }
+
+    /// <summary>Whether a window's program has more rights than Windfall: what runs as administrator, and Windows' own aids such as the Magnifier, which do not say that they do.</summary>
+    public static bool HasMoreRights(nint hWnd)
+    {
+        NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
+        return pid != 0 && LevelOf(pid) is { } its && its > Own.Value;
+    }
+
+    private static readonly Lazy<int> Own = new(() => LevelOf((uint)Environment.ProcessId) ?? 0x2000);
+
+    /// <returns>The highest there is for one that does not let itself be asked, and none for one that is gone.</returns>
+    private static int? LevelOf(uint pid)
+    {
+        const int integrity = 25, denied = 5;
+        static int? Refused() => Marshal.GetLastWin32Error() == denied ? int.MaxValue : null;
+        var process = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (process == nint.Zero) return Refused();
+        try
+        {
+            if (!NativeMethods.OpenProcessToken(process, NativeMethods.TOKEN_QUERY, out var token)) return Refused();
+            // The level is the last number of the name that Windows gives it.
+            var told = new byte[96];
+            try { return NativeMethods.GetTokenInformation(token, integrity, told, told.Length, out var length) && length >= 4 ? BitConverter.ToInt32(told, length - 4) : null; }
+            finally { NativeMethods.CloseHandle(token); }
+        }
+        finally { NativeMethods.CloseHandle(process); }
     }
 
     public static bool IsProcessElevated(uint pid)
