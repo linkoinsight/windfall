@@ -94,7 +94,7 @@ public partial class App
         else if (!isFree) return;
         else if (IsSomeoneAtIt && !_justArranged.IsEmpty) ShowArranged(null);
         // Whoever waits for what they have just begun touches nothing, and gets to see it at once. If they had gone after all, it is shown once more when they come.
-        else if (_card is null && _later.Untold is { Count: > 0 } untold && (IsSomeoneAtIt || (untold[^1].At > _toldAt && (IsSomeoneHere || untold[^1].Rest is { IsLeft: true })))) Tell(untold);
+        else if (_card is null && _later.Untold is { Count: > 0 } untold && (IsSomeoneAtIt || (untold[^1].At > _toldAt && IsSomeoneHere))) Tell(untold);
         else if (!_voice.IsSessionActive && _doing is null or { IsCompleted: true } && due.FirstOrDefault(a => a.IsWork) is { } work) BeginArranged(work, now);
     }
 
@@ -216,7 +216,7 @@ public partial class App
         string? Given(string name) => req.Params?[name] is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
         var now = DateTime.Now;
         // What was arranged before is being done, and the user has said nothing since.
-        var byItself = Volatile.Read(ref _work)?.Arranged is { } before && SaidNow().SequenceEqual(before.Said) ? before : null;
+        var byItself = Volatile.Read(ref _work)?.Arranged is { IsLeft: false } before && SaidNow().SequenceEqual(before.Said) ? before : null;
         switch (Given("action"))
         {
             case "set":

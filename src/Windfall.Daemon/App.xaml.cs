@@ -127,6 +127,9 @@ public partial class App : Application, ISettingsHost
         public volatile bool IsLeft;
     }
 
+    // The request a step belongs to, when it is one of the assistant's that talks with the user. A program of its own that asks for something at the same time has none.
+    private readonly AsyncLocal<Work?> _stepOf = new();
+
     private sealed record RoutineRescue(MacroDefinition Routine, string Name, int RecordedBeforeRescue);
     private Work? _work;
     private CancellationTokenSource? _routine;
@@ -1234,11 +1237,11 @@ public partial class App : Application, ISettingsHost
             if (arranged is { } done && asked is null) Hold(done.What, reply.Text.Length > 0 ? PlainWords.Reading(reply.Text) : _lastDone?.What ?? "It is done.", work.IsLeft);
             // Something else has been asked since, and that is what the screen is for now.
             if (Interlocked.CompareExchange(ref _work, null, work) != work) return HowItEnded.Answered;
-            // They had gone when it took their yes. They are told when they are back, with a button that goes on with it.
-            var isForLater = work.IsLeft && arranged is null && shown is null && !_hasGuided && SaidNow() is { Count: > 0 } words && !words.Any(SecretFields.MayHold);
-            if (isForLater) Hold(Arranged.ForWhenTheyAreBack(SaidNow(), DateTime.Now), PlainWords.Reading(reply.Text) is { Length: > 0 } left ? left : "This needs your yes, and you were away.", isLeft: true);
+            // They had gone when it took their yes. It is told like any other answer, and once more when they are back, with a button that goes on with it.
+            if (work.IsLeft && arranged is null && shown is null && !_hasGuided && SaidNow() is { Count: > 0 } words && !words.Any(SecretFields.MayHold))
+                Hold(Arranged.ForWhenTheyAreBack(words, DateTime.Now), PlainWords.Reading(reply.Text) is { Length: > 0 } left ? left : "This needs your yes, and you were away.", isLeft: true);
             // Nobody waits for that when there is much to look through. It can be undone all the same.
-            if ((arranged is null || asked is not null) && !isForLater) Show(name, asked ?? said, reply, rescue, await Task.WhenAny(changes, Task.Delay(400)) == changes && await changes is { Changes.Count: > 0 } it ? ("Undo", () => _ = UndoAsync(it)) : null);
+            if (arranged is null || asked is not null) Show(name, asked ?? said, reply, rescue, await Task.WhenAny(changes, Task.Delay(400)) == changes && await changes is { Changes.Count: > 0 } it ? ("Undo", () => _ = UndoAsync(it)) : null);
             else
             {
                 _visualState = RestingState;
@@ -1361,6 +1364,7 @@ public partial class App : Application, ISettingsHost
         }
 
         if (step.Kind == "think") return true;
+        _stepOf.Value = forJob ? null : Volatile.Read(ref _work);
         if (_safetyMode == SafetyMode.DryRun)
         {
             _saidNo |= !forJob;
@@ -1395,7 +1399,7 @@ public partial class App : Application, ISettingsHost
     /// <summary>Asks on the screen and waits for the answer. What has been stopped already is not asked about.</summary>
     private async Task<bool> AskOnScreenAsync(Question question, bool forJob, CancellationToken ct, bool orLater = false)
     {
-        var asker = Volatile.Read(ref _work);
+        var asker = _stepOf.Value;
         // Known before it can be seen, so that what is said in between is not missed.
         using var job = forJob ? CancellationTokenSource.CreateLinkedTokenSource(ct, _jobs.Stopping) : null;
         if (job is not null)
@@ -1410,7 +1414,7 @@ public partial class App : Application, ISettingsHost
             // The work in the background can wait for somebody to come, and gives way to what the user asks for then.
             if (forJob && !await SomeoneAsync(orLater ? question.Text : null, ct)) return false;
             // What was arranged for a time when nobody is there does the rest and leaves this for them, for nothing else could be done until they come.
-            if (!forJob && IsArrangedAndAlone) return LeaveIt();
+            if (asker is { Arranged.IsLeft: false } && !IsSomeoneHere) return LeaveIt();
             var answer = await Dispatcher.InvokeAsync(() => ct.IsCancellationRequested || _inputGuard.IsEmergencyStopped
                 ? (Asked: false, Task: Task.FromResult(false))
                 : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page, question.Cancel, question.CancelIn, SayYes, question.All)));
@@ -1422,7 +1426,7 @@ public partial class App : Application, ISettingsHost
             // They had begun to write, and pressed the button after all. What goes on now needs the window they were in. After a no they can go on writing.
             if (Volatile.Read(ref _isTyping) == 1) { if (isYes) await GiveBackAsync(); else HoldStillAgain(); }
             // They had gone before it was asked, and it went out by itself. A no that is said comes sooner.
-            return isYes || (!forJob && asker is not null && !IsSomeoneHere && Environment.TickCount64 - since > 50_000 && LeaveIt());
+            return isYes || (asker is not null && !IsSomeoneHere && Environment.TickCount64 - since > 50_000 && LeaveIt());
         }
         // Nobody came before something else was asked for, or it was stopped.
         catch (OperationCanceledException) when (forJob) { return false; }
@@ -1434,12 +1438,10 @@ public partial class App : Application, ISettingsHost
 
         bool LeaveIt()
         {
-            if (asker is not null) asker.IsLeft = true;
+            asker!.IsLeft = true;
             return false;
         }
     }
-
-    private bool IsArrangedAndAlone => Volatile.Read(ref _work)?.Arranged is { IsLeft: false } && !IsSomeoneHere;
 
     /// <summary>Whether the user, or whoever looks after the computer, has switched the microphone off for all programs, or for Windfall when it comes from the Store and has a switch of its own.</summary>
     private static bool MicrophoneIsOff => new[] { @"HKEY_CURRENT_USER\", @"HKEY_LOCAL_MACHINE\" }
@@ -1854,6 +1856,7 @@ public partial class App : Application, ISettingsHost
         _lastUsed = Environment.TickCount64;
         // Work in the background is no part of what the user has asked for just now, and neither is the time it takes.
         var forJob = req.Role == nameof(AssistantRole.Work);
+        _stepOf.Value = req.Role == nameof(AssistantRole.Talk) ? Volatile.Read(ref _work) : null;
         if (forJob && await MayNotAsync(req.Method, ct) is { } mayNot) return new IpcResponse(req.Id, false, null, mayNot);
         using var ipcTiming = forJob ? null : _timings.TrackIpc(req.Method);
         using var inUse = req.Method is IpcMethods.ActBatch or IpcMethods.Inspect or IpcMethods.Screenshot or IpcMethods.MacroRun ? _worldModel.InUse() : null;
