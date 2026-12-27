@@ -83,6 +83,11 @@ public sealed class BesidePages : IAsyncLifetime
             <title>Covered</title><iframe src="/part-pay" width="400" height="200" style="position:absolute;left:0;top:0"></iframe>
             <button style="position:absolute;left:0;top:0;width:400px;height:60px" onclick="document.title = 'Wrong one pressed'">On top</button>
             """,
+        ["/news"] = """
+            <title>News</title><div id="a"><a href="/new">Storm hits the coast and thousands are without power</a></div>
+            <button onclick="p.textContent = 'Read the first'">Read</button><button onclick="p.textContent = 'Read the second'">Read</button><p id="p"></p>
+            <button onclick="a.innerHTML = a.innerHTML">Later news</button><button onclick="c.hidden = false">Cookies</button><div id="c" hidden style="position:fixed;inset:0;background:#fff">We use cookies</div>
+            """,
         ["/again"] = "<title>Again</title><p>Here we go.</p><script>setTimeout(() => location.reload(), 250)</script>",
         ["/files"] = """<title>Files</title><a href="/report.pdf">The report</a> <a href="/setup.exe">The program</a>""",
         ["/leaves"] = "<title>Leaves</title><p>Nothing to see.</p><script>setTimeout(() => location.href = '/setup.exe', 100)</script>",
@@ -684,6 +689,30 @@ public class BesideTests(BesidePages pages) : IClassFixture<BesidePages>
         var pressed = await DoAsync(new WebStep("press", NumberOf(covered, "Show more")));
         Assert.False(pressed.Succeeded);
         Assert.DoesNotContain("Wrong one pressed", pressed.Text);
+    }
+
+    [Fact]
+    public async Task OnAPageThatHasChanged_ItIsFoundByWhatItIsCalled()
+    {
+        if (!WebBeside.IsPossible) return;
+        var page = await OpenAsync("/news");
+        var (story, name) = (NumberOf(page, "Storm hits the coast and thousands are without power"), "Storm hits the coast and thousands…");
+        await DoAsync(new WebStep("press", NumberOf(page, "Later news")));
+        Assert.Contains("is no longer there", (await DoAsync(new WebStep("press", story))).Text);
+        // Two are called that, and it cannot be told which one is meant.
+        var unclear = await DoAsync(new WebStep("press", 999, "Read"));
+        Assert.Contains("There is no number 999", unclear.Text);
+        Assert.DoesNotContain("Read the", unclear.Text);
+
+        Assert.Contains("The new tab.", (await DoAsync(new WebStep("press", story, name))).Text);
+        // Opened again in the same breath, with the number it had the last time.
+        Assert.Contains("The new tab.", (await DoAsync(new WebStep("open", Url: pages.Site + "/news"), new WebStep("press", story, name))).Text);
+
+        page = await OpenAsync("/news");
+        await DoAsync(new WebStep("press", NumberOf(page, "Cookies")));
+        var covered = await DoAsync(new WebStep("press", NumberOf(page, "Storm hits the coast and thousands are without power")));
+        Assert.False(covered.Succeeded);
+        Assert.Contains($"Close that first, or open what it leads to: {pages.Site}/new.", covered.Text);
     }
 
     [Fact]

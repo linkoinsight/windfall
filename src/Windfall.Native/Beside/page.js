@@ -202,6 +202,14 @@
   // The button that Enter presses. In a field of several lines it makes a new line instead.
   const sends = e => { const button = isField(e) && e.tagName !== 'TEXTAREA' && !e.isContentEditable ? sender(e.form) : null; return button ? about(button) : null; };
 
+  // The one that is called that, when there is only one. Several links to the same place are as good as one. A name that was cut off is long enough to tell.
+  W.called = name => {
+    const said = line(name).toLowerCase(), start = said.replace(/…$/, '');
+    const isIt = now => now === said || start.length >= 20 && now.startsWith(start);
+    const all = [...document.querySelectorAll(usable)].filter(e => isShown(e) && !isHolder(e) && isIt(nameOf(e).toLowerCase()));
+    return all.length > 0 && (all.length === 1 || all[0].href && all.every(e => e.href === all[0].href)) ? numberOf(all[0]) : 0;
+  };
+
   // Before something is done to it: brings it into view and says what it is now.
   W.look = n => {
     const e = find(n);
@@ -215,7 +223,7 @@
     const box = seen.getBoundingClientRect();
     // In a part of its own it can be in view there, and out of view on the page around it.
     if (self !== top || box.top < 0 || box.left < 0 || box.bottom > innerHeight || box.right > innerWidth) seen.scrollIntoView(into);
-    return { ...about(e), ...place(seen), isCovered: isCovered(seen), sends: sends(e) };
+    return { ...about(e), ...place(seen), isCovered: isCovered(seen), sends: sends(e), leads: e.tagName === 'A' && /^https?:/.test(e.href) && e.href.length < 500 ? e.href : null };
   };
 
   // Where the pointer has come to. In a part of its own it has to have been felt there.
