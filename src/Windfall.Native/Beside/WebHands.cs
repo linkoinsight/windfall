@@ -500,10 +500,10 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
         var it = isKnown ? await LookAsync(known.Part, known.Number, ct) : null;
         var name = step.Name ?? "";
         // A page with news on it has changed since it was read, and one that has been opened again has other numbers. What it is called tells which one is meant.
-        if (name.Length > 0 && (it is null || !IsCalled(it.Name, name)) && await CalledAsync(name, ct) is { } found) (known.Part, known.Number, it) = found;
+        if (name.Length > 0 && (it is null || !IsCalled(it.Name, name)) && await CalledAsync(name, ct) is { } found) ((known.Part, known.Number, it), name) = (found, "");
         else if (!isKnown) throw new Refused($"There is no number {id}. Take the numbers from the latest description of the page.");
         if (it is null) throw new Refused($"Number {id} is no longer there: the page has changed.");
-        if (name.Length > 0 && !IsCalled(it.Name, name) && !Holds(it.Name, name)) throw new Refused($"Number {id} is “{Short(it.Name, 60)}”, not “{Short(name, 60)}”.");
+        if (name.Length > 0 && !IsCalled(it.Name, name)) throw new Refused($"Number {id} is “{Short(it.Name, 60)}”, not “{Short(name, 60)}”.");
         if (it.IsSecret) throw new Refused("That is a password or another secret, and only the user fills those in. Use sign_in when it is about signing in.");
         if (it.Role == "file") throw new Refused("Files cannot be uploaded in the background. The user can do it in their own browser.");
         if (it.IsOff) throw new Refused($"“{Short(it.Name, 60)}” cannot be used right now.");
@@ -941,14 +941,6 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
     {
         var (a, b) = (Short(name, 4000).TrimEnd('…').Trim(), Short(said, 4000).TrimEnd('…').Trim());
         return a.Equals(b, StringComparison.OrdinalIgnoreCase) || (Math.Min(a.Length, b.Length) >= 3 && (a.StartsWith(b, StringComparison.OrdinalIgnoreCase) || b.StartsWith(a, StringComparison.OrdinalIgnoreCase)));
-    }
-
-    /// <summary>Whether the name has something in front of what was said, as a shop's "In 100+ people's carts" has. Short words could belong to anything.</summary>
-    private static bool Holds(string name, string said)
-    {
-        var (a, b) = (Short(name, 4000), Short(said, 4000).TrimEnd('…').Trim());
-        var at = b.Length >= 12 && b.Contains(' ') ? a.IndexOf(b, StringComparison.OrdinalIgnoreCase) : -1;
-        return at > 0 && !char.IsLetterOrDigit(a[at - 1]);
     }
 
     /// <summary>Whether two texts are the same, or one a part of the other.</summary>

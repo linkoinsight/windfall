@@ -299,6 +299,18 @@ public sealed class MidBatchWaitTests : IDisposable
     }
 
     [Fact]
+    public async Task WhatWasToBeWrittenInASlowProgram_IsNotWrittenElsewhere()
+    {
+        _executor.SlowProgramMs = 200;
+        var slow = Find(Look(), "Slowpoke").Id;
+        var res = await Do(SafetyMode.TieredLive, CancellationToken.None, new(ActionKind.InvokeOrClickId, ElementId: slow, TargetName: "Slowpoke"), new(ActionKind.WaitMs, TimeoutMs: 100), new(ActionKind.TypeText, Text: "hi"));
+        Assert.False(res.Succeeded);
+        Assert.Equal("still_starting", res.Outcomes[^1].Status);
+        Assert.DoesNotContain(res.Outcomes, o => o.Kind == ActionKind.TypeText);
+        Assert.Contains("do not open it again. The steps after it were not done.", res.Summary);
+    }
+
+    [Fact]
     public async Task CtrlEnter_WhereNoMessageIsWritten_PointsToTheButtonFirst_AndAsksTheSecondTime()
     {
         var asked = new List<string>();
@@ -364,14 +376,14 @@ public sealed class MidBatchWaitTests : IDisposable
 
                 AddBtn("Stilla knapp", () => { });
 
-                // Starts a program that shows its window after two seconds, and says nothing until then. It is PowerShell under another name, as what lies in Windows' own folder is not looked at.
+                // Starts a program that shows its window after four seconds, and says nothing until then. It is PowerShell under another name, as what lies in Windows' own folder is not looked at.
                 var slow = new Button { Content = "Slowpoke", Height = 28 };
                 slow.Click += (_, _) =>
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(Slowpoke)!);
                     File.Copy(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), Slowpoke, true);
                     _slow = Process.Start(new ProcessStartInfo(Slowpoke,
-                        "-NoProfile -Command \"Start-Sleep 2; Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.Form; $f.Text = 'Slow'; [void]$f.ShowDialog()\"")
+                        "-NoProfile -Command \"Start-Sleep 4; Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.Form; $f.Text = 'Slow'; [void]$f.ShowDialog()\"")
                         { CreateNoWindow = true, UseShellExecute = false });
                 };
                 root.Children.Add(slow);

@@ -53,6 +53,9 @@ public sealed partial class InputExecutor
     // What was opened last from the desktop, a folder or the Start menu: a program can take its time before it shows itself.
     private (string? Name, DateTime At) _opened;
     internal Func<WindowInfo?, bool> OpensPrograms { get; init; } = StartingProgram.IsOpenedFrom;
+
+    /// <summary>How long one turn waits for programs that are slow to start. Whoever else wants to do something waits fifteen seconds for its turn.</summary>
+    internal long SlowProgramMs { get; set; } = 11_000;
     private readonly GivenYes _given = new(look: window => new(WindowEnumerator.ListVisibleWindows(new WindfallConfig()).Select(w => w.Handle).ToHashSet(), LiveElementReader.AllWordsIn(new nint(window))));
 
     /// <summary>The user has asked for something new, and what they said yes to before was for something else.</summary>
@@ -267,6 +270,7 @@ public sealed partial class InputExecutor
 
         var effectiveMode = request.DryRunOverride == true ? SafetyMode.DryRun : activeMode;
         var outcomes = new List<ActionStepOutcome>(request.Steps.Count);
+        var slowLeftMs = SlowProgramMs;
         var executedStepsForRecorder = new List<ActionStep>();
         var expectedWindow = request.ExpectedWindow is > 0 ? new nint(request.ExpectedWindow.Value) : nint.Zero;
 
@@ -490,7 +494,9 @@ public sealed partial class InputExecutor
                 if (menusBefore is not null && stepOutcome.Executed) stepOutcome = await WithMenuAsync(stepOutcome, target, menusBefore, ct);
                 if (!isRoutine && _opened.Name is not null && stepOutcome.Executed && (step.Kind == ActionKind.WaitMs || stepOutcome.Status == "no_visible_change"))
                 {
-                    stepOutcome = await WithSlowProgramAsync(stepOutcome, config, ct);
+                    var clock = Stopwatch.StartNew();
+                    stepOutcome = await WithSlowProgramAsync(stepOutcome, slowLeftMs, config, ct);
+                    slowLeftMs -= clock.ElapsedMilliseconds;
                     if (Halted() is { } whileItStarts) return whileItStarts;
                 }
                 // A hand on the mouse, or Esc twice, during the very last wait: whoever asked is told of it as after any other step.
@@ -529,7 +535,7 @@ public sealed partial class InputExecutor
                 }
 
                 // What follows was planned for the screen this click was meant to bring up.
-                if (stepOutcome.Verified == false && IsClick(step.Kind) && i + 1 < request.Steps.Count && GoesWhereverThingsAre(request.Steps[i + 1]))
+                if ((stepOutcome.Status == "still_starting" || (stepOutcome.Verified == false && IsClick(step.Kind))) && i + 1 < request.Steps.Count && GoesWhereverThingsAre(request.Steps[i + 1]))
                 {
                     var stopped = $"{stepOutcome.Detail} The steps after it were not done.";
                     var stoppedLook = !isRoutine && effectiveMode != SafetyMode.DryRun
@@ -3103,12 +3109,11 @@ public sealed partial class InputExecutor
     };
 
     /// <summary>The program that was opened is on its way: then its window is waited for, so that nobody opens it once more.</summary>
-    private async Task<ActionStepOutcome> WithSlowProgramAsync(ActionStepOutcome outcome, WindfallConfig config, CancellationToken ct)
+    private async Task<ActionStepOutcome> WithSlowProgramAsync(ActionStepOutcome outcome, long mostMs, WindfallConfig config, CancellationToken ct)
     {
         var (name, since) = _opened;
         if (DateTime.Now - since > TimeSpan.FromMinutes(1) || StartingProgram.OnItsWay(name, since) is not { } program) return outcome;
-        // Whoever else wants to do something waits fifteen seconds for its turn.
-        for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < 11_000 && !CheckInterrupted(); await Task.Delay(250, ct))
+        for (var clock = Stopwatch.StartNew(); ; await Task.Delay(250, ct))
         {
             if (StartingProgram.HasWindow(WindowEnumerator.ListVisibleWindows(config), name, since))
             {
@@ -3116,9 +3121,12 @@ public sealed partial class InputExecutor
                 return outcome with { Status = "ok", Verified = true, Detail = $"'{name}' was slow to start. Its window came up after {(DateTime.Now - since).TotalSeconds:0} seconds." };
             }
             // Some hand over to another of their programs and end.
-            if (StartingProgram.IsRunning(program)) continue;
-            if (StartingProgram.OnItsWay(name, since) is not { } next) return outcome;
-            program = next;
+            if (!StartingProgram.IsRunning(program))
+            {
+                if (StartingProgram.OnItsWay(name, since) is not { } next) return outcome;
+                program = next;
+            }
+            if (clock.ElapsedMilliseconds >= mostMs || CheckInterrupted()) break;
         }
         return outcome with { Status = "still_starting", Verified = null, Detail = $"'{name}' has started and has not shown its window yet. Wait for it, and do not open it again." };
     }
