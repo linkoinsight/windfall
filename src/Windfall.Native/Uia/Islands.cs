@@ -179,9 +179,30 @@ internal static class Islands
     public static AutomationElement? At(nint window, int x, int y, bool askWindow)
     {
         var clock = Stopwatch.StartNew();
-        foreach (var part in askWindow ? [.. In(window), window] : In(window))
+        // A toolbar is a part of its own in many programs. Whoever presses beside it need not wait for all of its buttons to be asked where they are.
+        var parts = In(window).Where(part => ReachesTo(part, x, y));
+        foreach (var part in askWindow ? parts.Append(window) : parts)
             if (Read(part) is { } root && Innermost(root, x, y, clock) is { } there) return there;
         return null;
+    }
+
+    /// <summary>Whether a part lies at a place. One that is hidden or has no size to speak of lies where the window around it does, and one that nobody can place may.</summary>
+    internal static bool ReachesTo(nint part, int x, int y)
+    {
+        foreach (var it in new[] { part, NativeMethods.GetAncestor(part, NativeMethods.GA_PARENT) })
+            if (it != nint.Zero && NativeMethods.IsWindowVisible(it) && NativeMethods.GetWindowRect(it, out var its) && its.Right - its.Left > 1 && its.Bottom - its.Top > 1)
+                return x >= its.Left && x < its.Right && y >= its.Top && y < its.Bottom;
+        return true;
+    }
+
+    // Asked for together: each question on its own is a trip to the other program and back.
+    private static readonly CacheRequest WhereAndWhat = Together();
+
+    private static CacheRequest Together()
+    {
+        var all = new CacheRequest();
+        foreach (var property in new[] { AutomationElement.IsOffscreenProperty, AutomationElement.BoundingRectangleProperty, AutomationElement.ControlTypeProperty, AutomationElement.NameProperty }) all.Add(property);
+        return all;
     }
 
     public static AutomationElement? Read(nint part)
@@ -199,10 +220,10 @@ internal static class Islands
         try
         {
             // What comes last mostly lies on top.
-            for (var child = TreeWalker.ControlViewWalker.GetLastChild(around); child is not null; child = TreeWalker.ControlViewWalker.GetPreviousSibling(child))
+            for (var child = TreeWalker.ControlViewWalker.GetLastChild(around, WhereAndWhat); child is not null; child = TreeWalker.ControlViewWalker.GetPreviousSibling(child, WhereAndWhat))
             {
                 if (clock.ElapsedMilliseconds > LongestMs) break;
-                var what = child.Current;
+                var what = child.Cached;
                 if (what.IsOffscreen || what.BoundingRectangle is not { IsEmpty: false } at || !at.Contains(x, y)) continue;
                 var found = Innermost(child, x, y, clock, depth + 1) ?? child;
                 if (Tells(found)) return found;
@@ -214,5 +235,5 @@ internal static class Islands
     }
 
     private static bool Tells(AutomationElement control) =>
-        LiveElementReader.IsPressable(UiTreeInspector.NormalizeControlType(control.Current.ControlType)) || !string.IsNullOrWhiteSpace(control.Current.Name);
+        LiveElementReader.IsPressable(UiTreeInspector.NormalizeControlType(control.Cached.ControlType)) || !string.IsNullOrWhiteSpace(control.Cached.Name);
 }

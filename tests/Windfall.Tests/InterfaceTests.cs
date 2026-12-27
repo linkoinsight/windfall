@@ -214,6 +214,51 @@ public sealed partial class CapsuleOnRealWindowTests
         Assert.Empty(body.Children.OfType<System.Windows.Controls.Button>());
     });
 
+    /// <summary>The window has room for the largest card there is. All of that but the card itself is glass, and must not hide from Windfall what lies behind it.</summary>
+    [Fact]
+    public Task TheGlassAroundTheCapsule_IsNotToldOf() => OnScreen(async capsule =>
+    {
+        bool IsItsOwn(int x, int y) => capsule.SeenOnScreen is { } seen && seen.Contains(x, y);
+        capsule.Say(Face.Working, "Drawing a cat");
+        Assert.True(await Until(() => IsSeen(capsule)));
+        var own = new System.Windows.Interop.WindowInteropHelper(capsule).Handle;
+        Assert.True(NativeMethods.GetWindowRect(own, out var all));
+        var (middle, height) = ((all.Left + all.Right) / 2, all.Bottom - all.Top);
+        Assert.True(IsItsOwn(middle, all.Top + height / 25));
+        Assert.True(await Until(() => !IsItsOwn(middle, all.Top + height / 2)));
+        Assert.Equal(own, LiveElementReader.RootWindowAt(middle, all.Top + height / 25));
+
+        // In the shadow the mouse gets by it, and so does the question. After that its buttons can be pressed again.
+        var shadow = capsule.SeenOnScreen!.Value.Bottom - 6;
+        Assert.NotEqual(own, LiveElementReader.RootWindowAt(middle, shadow));
+        Assert.False(capsule.StandAsideAt(middle, all.Top + height / 2));
+        Assert.True(capsule.StandAsideAt(middle, shadow));
+        Assert.NotEqual(own, LiveElementReader.RootWindowAt(middle, all.Top + height / 25));
+        capsule.StandBack();
+        Assert.Equal(own, LiveElementReader.RootWindowAt(middle, all.Top + height / 25));
+
+        // A large card is there as a whole, also while it is still growing.
+        capsule.Answer("What can you do?", string.Join("\n\n", Enumerable.Repeat("Something that takes a line of its own.", 9)), TimeSpan.Zero);
+        Assert.True(await Until(() => IsItsOwn(middle, all.Top + height / 4)));
+        capsule.Say(Face.Working, "Drawing a cat");
+        Assert.True(await Until(() => !IsItsOwn(middle, all.Top + height / 4)));
+    });
+
+    [Fact]
+    public Task WhatGoesOnForEver_StopsWhenNobodySeesIt() => OnScreen(async capsule =>
+    {
+        var mark = (LeafMark)capsule.FindName("Mark");
+        capsule.Say(Face.Working, "Drawing a cat");
+        Assert.True(await Until(() => IsSeen(capsule)));
+        Assert.Equal(Look.Moves, mark.IsMoving);
+        capsule.Say(Face.Rest);
+        Assert.True(await Until(() => !capsule.IsVisible));
+        Assert.False(mark.IsMoving);
+        capsule.Say(Face.Listening);
+        Assert.True(await Until(() => IsSeen(capsule)));
+        Assert.Equal(Look.Moves, mark.IsMoving);
+    });
+
     [Fact]
     public Task AQuestion_CannotBeAnsweredBeforeItHasBeenSeen() => OnScreen(async capsule =>
     {

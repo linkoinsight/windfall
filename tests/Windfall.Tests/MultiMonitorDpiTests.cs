@@ -119,6 +119,18 @@ public sealed class MultiMonitorDpiTests
         Assert.Equal(workTop.Bottom - 80, onTopBottom.Y);
     }
 
+    [Theory]
+    [InlineData(1.0, false, 112, 0, 296, 92)]
+    [InlineData(1.0, true, 112, 548, 296, 92)]
+    [InlineData(1.5, false, 168, 0, 444, 138)]
+    [InlineData(1.25, true, 140, 685, 370, 115)]
+    public void OnlyTheCapsuleAndItsShadow_ArePartOfItsWindow(double scale, bool isLow, int x, int y, int width, int height) =>
+        Assert.Equal(new ScreenRect(x, y, width, height), CapsuleWindow.SeenPart(new System.Windows.Size(520, 640), new System.Windows.Size(220, 38), new System.Windows.Thickness(38, 10, 38, 44), isLow, scale));
+
+    [Fact]
+    public void ACardAsLargeAsTheWindow_IsAllOfIt() =>
+        Assert.Equal(new ScreenRect(0, 0, 520, 640), CapsuleWindow.SeenPart(new System.Windows.Size(520, 640), new System.Windows.Size(460, 700), new System.Windows.Thickness(38, 10, 38, 44), false, 1));
+
     [Fact]
     public void PrivacyShieldAndSetOfMark_WorkOnNegativeCoordinateMultiMonitorCaptures()
     {

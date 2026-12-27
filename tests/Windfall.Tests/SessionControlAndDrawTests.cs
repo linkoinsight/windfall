@@ -100,7 +100,7 @@ public sealed class SessionControlAndDrawTests
         var own = new WindowInfo(4, "Windfall", "Windfall", 40, new ScreenRect(180, 0, 140, 500), false, false, false, false);
 
         ScreenPoint[] line = [new(100, 200), new(400, 200)];
-        Assert.True(InputExecutor.InterpolatePath(line).Count() > 2);
+        Assert.True(Stroke.Through(line).Count() > 2);
 
         // Endpoints are both inside Paint (safe), interior crosses a protected window.
         Assert.NotNull(InputExecutor.CheckPathSafety(line, (x, y) => x is >= 180 and <= 320 ? vault : canvas, _ => false));
@@ -109,6 +109,42 @@ public sealed class SessionControlAndDrawTests
 
         // Unobstructed canvas stroke is allowed.
         Assert.Null(InputExecutor.CheckPathSafety(line, (_, _) => canvas, _ => false));
+    }
+
+    /// <summary>A few points along a curve are drawn as the curve, and what has corners keeps them.</summary>
+    [Fact]
+    public void AStroke_IsRoundWhereItTurnsGently_AndHasCornersWhereItDoesNot()
+    {
+        ScreenPoint[] Circle(int points) => [.. Enumerable.Range(0, points + 1).Select(i => new ScreenPoint(500 + (int)Math.Round(100 * Math.Cos(2 * Math.PI * i / points)), 400 + (int)Math.Round(100 * Math.Sin(2 * Math.PI * i / points))))];
+        double Out(ScreenPoint p) => Math.Abs(Math.Sqrt(Math.Pow(p.X - 500, 2) + Math.Pow(p.Y - 400, 2)) - 100);
+        double From(ScreenPoint p, ScreenPoint a, ScreenPoint b)
+        {
+            double dx = b.X - a.X, dy = b.Y - a.Y, t = Math.Clamp(((p.X - a.X) * dx + (p.Y - a.Y) * dy) / (dx * dx + dy * dy), 0, 1);
+            return Math.Sqrt(Math.Pow(p.X - a.X - t * dx, 2) + Math.Pow(p.Y - a.Y - t * dy, 2));
+        }
+        bool IsStraight(params ScreenPoint[] shape) => Stroke.Through(shape).All(p => Enumerable.Range(1, shape.Length - 1).Any(i => shape[i - 1] != shape[i] && From(p, shape[i - 1], shape[i]) <= 1));
+
+        Assert.All([8, 12, 24], n => Assert.True(Stroke.Through(Circle(n)).Max(Out) < 2.5, $"{n}: {Stroke.Through(Circle(n)).Max(Out):0.0}"));
+        // Half of one, which has ends, and three points of a smile.
+        Assert.True(Stroke.Through(Circle(12)[..7]).Max(Out) < 2.5);
+        Assert.Contains(Stroke.Through([new(400, 300), new(450, 320), new(500, 300)]), p => p is { X: > 415 and < 435, Y: > 312 });
+
+        Assert.True(IsStraight(new(100, 100), new(700, 130)));
+        Assert.True(IsStraight(new(400, 300), new(450, 200), new(500, 300)));
+        Assert.True(IsStraight(new(100, 100), new(300, 100), new(300, 200), new(100, 200), new(100, 100)));
+        // A house: its roof turns 45 degrees from the wall.
+        Assert.True(IsStraight(new(100, 400), new(100, 300), new(200, 200), new(300, 300), new(300, 400), new(100, 400)));
+        // A box with its corners cut off is one with round corners, and its sides are straight all the same.
+        Assert.All(Stroke.Through([new(120, 100), new(280, 100), new(300, 120), new(300, 280), new(280, 300), new(120, 300), new(100, 280), new(100, 120), new(120, 100)]),
+            p => Assert.True(p.X is >= 98 and <= 302 && p.Y is >= 98 and <= 302, p.ToString()));
+        // An octagon that is meant to be one says every point twice.
+        Assert.True(IsStraight([.. Circle(8).SelectMany(p => new[] { p, p })]));
+
+        ScreenPoint[] any = [new(10, 10), new(60, 20), new(90, 60), new(70, 120), new(10, 130)];
+        var way = Stroke.Through(any).ToList();
+        Assert.Equal((any[0], any[^1]), (way[0], way[^1]));
+        Assert.All(any, p => Assert.Contains(p, way));
+        Assert.Empty(Stroke.Through([]));
     }
 
     [Fact]

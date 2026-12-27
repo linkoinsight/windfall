@@ -288,6 +288,8 @@ public partial class App : Application, ISettingsHost
         _executor.VirtualCursorHandler = (target, _, _) => Dispatcher.BeginInvoke(() => _pointer.PointAt(target));
         _executor.IsOwnWindow = w => w.ProcessId == Environment.ProcessId;
         LiveElementReader.StandAside = _capsule.StandAside;
+        LiveElementReader.StandAsideAt = _capsule.StandAsideAt;
+        LiveElementReader.StandBack = _capsule.StandBack;
         _inputGuard.TakesPress = _capsule.TakesPress;
         _inputGuard.PressTaken += _capsule.Press;
         _executor.StandBack = _capsule.StandBack;
@@ -606,7 +608,7 @@ public partial class App : Application, ISettingsHost
     });
 
     // Seen in seconds, and nothing that anybody would want undone.
-    private static readonly string[] TriesByItself = ["Search YouTube for calm piano music", "Open Paint"], TriesWithAssistant = ["Draw a cat in Paint", "Play some calm piano music on YouTube", "Show me how to turn on dark mode"];
+    private static readonly string[] TriesByItself = ["Search YouTube for calm piano music", "Open Paint"], TriesWithAssistant = ["Draw an orange cat in Paint", "Play some calm piano music on YouTube", "Show me how to turn on dark mode"];
 
     /// <summary>For somebody who is new here: a few things that are done when they are pressed, so that nobody has to think of something first.</summary>
     /// <param name="text">What it is, a full stop, and what to do.</param>

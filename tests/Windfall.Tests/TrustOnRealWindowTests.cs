@@ -78,6 +78,10 @@ public sealed class TrustOnRealWindowTests : IDisposable
         var button = _window.Get(w => w.Save.PointToScreen(new Point(w.Save.ActualWidth / 2, w.Save.ActualHeight / 2)));
         var found = Islands.At(new nint(_window.Handle), (int)button.X, (int)button.Y, askWindow: true);
         Assert.Equal("Spara", found?.Current.Name);
+        // A part is only asked about what lies where it does, and one that nobody can place is asked all the same.
+        Assert.True(Islands.ReachesTo(new nint(_window.Handle), (int)button.X, (int)button.Y));
+        Assert.False(Islands.ReachesTo(new nint(_window.Handle), (int)button.X, -5000));
+        Assert.True(Islands.ReachesTo(new nint(1), 5, 5));
         Assert.Null(Islands.Read(new nint(1)));
     }
 

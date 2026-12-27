@@ -2070,7 +2070,9 @@ public sealed partial class InputExecutor
                 {
                     await Task.Delay(16, ct);
                     var stepIndex = 0;
-                    foreach (var pt in InterpolatePath(pts).Skip(1))
+                    // A program that is busy drawing only sees where the pen is when it next looks. It has to see the places that were asked for, or a corner is cut off.
+                    var asked = pts.ToHashSet();
+                    foreach (var pt in Stroke.Through(pts).Skip(1))
                     {
                         if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
                         var midWin = LiveElementReader.RootWindowAt(pt.X, pt.Y);
@@ -2083,10 +2085,9 @@ public sealed partial class InputExecutor
                         }
                         if (!MoveMouseAbsolute(pt.X, pt.Y))
                             return InputBlocked(index, step.Kind);
-                        if (++stepIndex % 2 == 0)
-                            await Task.Delay(1, ct);
+                        if (asked.Contains(pt)) await Task.Delay(24, ct);
+                        else if (++stepIndex % 2 == 0) await Task.Delay(1, ct);
                     }
-                    await Task.Delay(16, ct);
                 }
                 finally
                 {
@@ -2772,26 +2773,30 @@ public sealed partial class InputExecutor
         if (isInFront) return InFront();
 
         var holder = HoldsTheFront(config);
+        var putAway = "";
         if (!SecureScreen.IsShown)
         {
             WindowEnumerator.SwitchTo(hWnd);
             if (await WaitUntilForegroundAsync(hWnd, 500, ct)) return InFront();
             // Task Manager, the Magnifier and what else has more rights than Windfall gives way to no other program than the taskbar, which puts all windows away.
+            // That helps only when the one in the way can be put away, and when Windfall may bring the wanted one back.
             var inTheWay = NativeMethods.GetForegroundWindow();
-            if (inTheWay != nint.Zero && WindowEnumerator.HasMoreRights(inTheWay))
+            if (inTheWay != nint.Zero && WindowEnumerator.HasMoreRights(inTheWay) && WindowEnumerator.CanBePutAway(inTheWay) && !WindowEnumerator.HasMoreRights(hWnd)
+                && WindowEnumerator.PutAllAway())
             {
-                await Task.Run(WindowEnumerator.ShowDesktop, ct);
                 if (await WaitForAsync(() => NativeMethods.GetForegroundWindow() != inTheWay, 1500, ct))
                 {
                     await Task.Delay(150, ct);
                     WindowEnumerator.FocusWindow(hWnd);
                     if (await WaitUntilForegroundAsync(hWnd, 700, ct))
-                        return InFront() with { Detail = $"'{WindowEnumerator.GetTitleToTell(hWnd, config)}' is in front. The one that was in front lets no program by, so all other windows were put away on the taskbar." };
+                        return InFront() with { Detail = $"'{WindowEnumerator.GetTitleToTell(hWnd, config)}' is in front. The one that was in front lets no program by, so other windows were put away on the taskbar." };
                 }
+                holder = HoldsTheFront(config);
+                putAway = " Other windows were put away on the taskbar.";
             }
         }
         holder ??= "Windows did not let it come to the front.";
-        return new ActionStepOutcome(index, kind, false, false, false, "focus_failed", $"'{WindowEnumerator.GetTitleToTell(hWnd, config)}' is open, but {(holder.StartsWith("Windows", StringComparison.Ordinal) ? holder[0] : char.ToLowerInvariant(holder[0]))}{holder[1..]}", null, false);
+        return new ActionStepOutcome(index, kind, false, false, false, "focus_failed", $"'{WindowEnumerator.GetTitleToTell(hWnd, config)}' is open, but {(holder.StartsWith("Windows", StringComparison.Ordinal) ? holder[0] : char.ToLowerInvariant(holder[0]))}{holder[1..]}{putAway}", null, false);
     }
 
     /// <summary>Why nothing gets through right now: what runs as administrator takes no input from other programs, and as long as it is in front, neither does Windows.</summary>
@@ -3422,25 +3427,6 @@ public sealed partial class InputExecutor
         return WindowEnumerator.ListVisibleWindows(config).Where(w => !w.IsPrivacyExcluded).Select(w => RiskPolicyEngine.BrowserProgram(w.ProcessName)).FirstOrDefault(b => b is not null);
     }
 
-    internal static IEnumerable<ScreenPoint> InterpolatePath(IReadOnlyList<ScreenPoint> pts)
-    {
-        if (pts.Count == 0) yield break;
-        yield return pts[0];
-        for (var p = 1; p < pts.Count; p++)
-        {
-            var fromPt = pts[p - 1];
-            var toPt = pts[p];
-            var dist = Math.Sqrt(Math.Pow(toPt.X - fromPt.X, 2) + Math.Pow(toPt.Y - fromPt.Y, 2));
-            var subSteps = Math.Clamp((int)Math.Ceiling(dist / 12.0), 1, 8);
-            for (var s = 1; s <= subSteps; s++)
-            {
-                var ix = fromPt.X + (int)Math.Round((toPt.X - fromPt.X) * (s / (double)subSteps));
-                var iy = fromPt.Y + (int)Math.Round((toPt.Y - fromPt.Y) * (s / (double)subSteps));
-                yield return new ScreenPoint(ix, iy);
-            }
-        }
-    }
-
     internal static string? CheckPathSafety(
         IReadOnlyList<ScreenPoint> pts,
         Func<int, int, WindowInfo?> windowAt,
@@ -3448,7 +3434,7 @@ public sealed partial class InputExecutor
         bool blockElevated = true)
     {
         var checkedHandles = new HashSet<long>();
-        foreach (var p in InterpolatePath(pts))
+        foreach (var p in Stroke.Through(pts))
         {
             var win = windowAt(p.X, p.Y);
             if (win is null || !checkedHandles.Add(win.Handle)) continue;

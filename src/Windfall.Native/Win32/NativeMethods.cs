@@ -364,6 +364,17 @@ public static class NativeMethods
     [DllImport("user32.dll")]
     public static extern nint WindowFromPoint(POINT point);
 
+    [DllImport("gdi32.dll")]
+    public static extern nint CreateRectRgn(int left, int top, int right, int bottom);
+
+    /// <summary>Gives a window another outline. When it succeeds, the outline belongs to Windows and is not to be deleted.</summary>
+    [DllImport("user32.dll")]
+    public static extern int SetWindowRgn(nint hWnd, nint outline, bool redraw);
+
+    /// <summary>The outline of a window, counted from its own corner. 0 when it has none but its size.</summary>
+    [DllImport("user32.dll")]
+    public static extern int GetWindowRgnBox(nint hWnd, out RECT box);
+
     [DllImport("user32.dll")]
     public static extern nint GetDesktopWindow();
 
@@ -413,6 +424,9 @@ public static class NativeMethods
     public static extern bool SetForegroundWindow(nint hWnd);
 
     public const uint WM_CLOSE = 0x0010;
+
+    [DllImport("user32.dll", EntryPoint = "FindWindowW", CharSet = CharSet.Unicode)]
+    public static extern nint FindWindow(string className, string? title);
 
     [DllImport("user32.dll", EntryPoint = "PostMessageW")]
     public static extern bool PostMessage(nint hWnd, uint msg, nint wParam, nint lParam);

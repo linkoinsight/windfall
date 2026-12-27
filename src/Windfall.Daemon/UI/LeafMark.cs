@@ -66,6 +66,7 @@ public sealed class LeafMark : Viewbox
         foreach (var part in new UIElement[] { _track, _ring, _leaf, _bars, _check, _cross, _plate, _glyph, _block }) whole.Children.Add(part);
         Child = whole;
         Show(Sign.Leaf);
+        IsVisibleChanged += (_, _) => Move();
     }
 
     private static Path Stroke(string shape, double width) => new()
@@ -99,9 +100,24 @@ public sealed class LeafMark : Viewbox
         foreach (var part in new[] { Shape.FillProperty, Shape.StrokeProperty }) _plate.SetResourceReference(part, sign == Sign.Careful ? "Amber" : "Wrong");
         _glyph.SetResourceReference(Shape.StrokeProperty, sign == Sign.Careful ? "OnAmber" : "Surface");
 
-        _turn.BeginAnimation(RotateTransform.AngleProperty, sign == Sign.Working && Look.Moves
-            ? new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(900)) { RepeatBehavior = RepeatBehavior.Forever } : null);
-        Wait(sign == Sign.Listening);
+        Move();
+    }
+
+    /// <summary>What goes on for ever goes on only as long as it is seen: everything would be drawn anew sixty times a second for it, also when the capsule has gone.</summary>
+    private void Move()
+    {
+        _turn.BeginAnimation(RotateTransform.AngleProperty, _sign == Sign.Working && IsVisible && Look.Moves ? Calmly(new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(900))) : null);
+        Wait(_sign == Sign.Listening);
+    }
+
+    /// <summary>True while something in it moves that does not end by itself.</summary>
+    internal bool IsMoving => _turn.HasAnimatedProperties || ((Rectangle)_bars.Children[0]).HasAnimatedProperties;
+
+    private static DoubleAnimation Calmly(DoubleAnimation moving)
+    {
+        moving.RepeatBehavior = RepeatBehavior.Forever;
+        Timeline.SetDesiredFrameRate(moving, 30);
+        return moving;
     }
 
     private void ApplyAccent()
@@ -136,7 +152,7 @@ public sealed class LeafMark : Viewbox
     {
         _waits = waits;
         for (var i = 0; i < 3; i++)
-            ((Rectangle)_bars.Children[i]).BeginAnimation(HeightProperty, !waits || !Look.Moves ? null
-                : new DoubleAnimation(Quiet[i] - 2, Quiet[i] + 3, TimeSpan.FromMilliseconds(620 + i * 130)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } });
+            ((Rectangle)_bars.Children[i]).BeginAnimation(HeightProperty, !waits || !IsVisible || !Look.Moves ? null
+                : Calmly(new DoubleAnimation(Quiet[i] - 2, Quiet[i] + 3, TimeSpan.FromMilliseconds(620 + i * 130)) { AutoReverse = true, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } }));
     }
 }
