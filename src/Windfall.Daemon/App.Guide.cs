@@ -124,8 +124,14 @@ public partial class App
     private void GuideEnded(bool isDone, OverlayGuideRequest guide)
     {
         if (_visualState == AgentVisualState.GuideMode) _visualState = RestingState;
-        if (_capsule.Face == Face.Guide) _capsule.Dismiss();
         var lesson = _lesson;
+        // "Click here and choose Dark" is half done by the click, so the words are there for a little longer than the ring.
+        if (isDone && lesson is null && guide is { MoreToCome: false, Annotations.Count: 1 })
+        {
+            if (_capsule.Face == Face.Guide) _capsule.Say(Face.Guide, _capsule.TextNow, stay: TimeSpan.FromSeconds(8));
+            return;
+        }
+        if (_capsule.Face == Face.Guide) _capsule.Dismiss();
         if (isDone && guide.MoreToCome && lesson is { Steps: < MostSteps })
         {
             _ = Task.Run(() => GoOnShowingAsync(lesson, guide.Annotations[^1].Label));

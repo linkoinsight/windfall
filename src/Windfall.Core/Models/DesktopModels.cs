@@ -343,7 +343,6 @@ public sealed record OverlayAnnotation(
     ScreenRect Bounds = default,
     string? Label = null,
     string ColorHex = "#38BDF8",
-    int DurationMs = 12000,
     int? StepNumber = null,
     int? ElementId = null,
     bool InPicture = false,

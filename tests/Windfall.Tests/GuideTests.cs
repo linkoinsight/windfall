@@ -131,9 +131,18 @@ public sealed partial class CapsuleOnRealWindowTests
             told[^1].Item3!();
             Assert.Equal((true, true), ended[^1]);
 
-            // Only pointed out, there is nothing to go on to, and a press takes nothing away.
+            // Only pointed out, there is nothing to go on to. It is there until they press it.
             overlay.Guide(new([Step("Here it is")]));
+            Assert.Equal("", told[^1].Item1);
             Assert.Null(told[^1].Item3);
+            overlay.NotifyPhysicalClick(900, 900);
+            Assert.True(overlay.IsGuiding);
+            overlay.NotifyPhysicalClick(240, 215);
+            Assert.False(overlay.IsGuiding);
+            Assert.Equal((true, false), ended[^1]);
+
+            // Two places that are shown at once are both there until they are taken away.
+            overlay.Guide(new([Step("Here"), Step("And here", x: 600)], AutoAdvanceSteps: false));
             overlay.NotifyPhysicalClick(240, 215);
             Assert.True(overlay.IsGuiding);
             overlay.Clear();
@@ -148,6 +157,17 @@ public sealed partial class CapsuleOnRealWindowTests
         }
         finally { overlay.Close(); }
         await Task.CompletedTask;
+    });
+
+    [Theory]
+    [InlineData("Press File")]
+    [InlineData("For the dark mode of this page, click the three dots in the corner")]
+    public Task TheButtonsOfAStep_StandBesideEachOther(string step) => OnScreen(async capsule =>
+    {
+        capsule.Say(Face.Guide, step, lead: "Step 1", help: ("Next", () => { }));
+        Assert.True(await Until(() => IsSeen(capsule) && Find(capsule, "Second").ActualWidth > 0));
+        System.Windows.Rect Place(string name) => Find(capsule, name).TransformToAncestor(capsule).TransformBounds(new(Find(capsule, name).RenderSize));
+        Assert.True(Place("Second").Right <= Place("Trail").Left, $"Next {Place("Second")}, close {Place("Trail")}");
     });
 
     [Fact]

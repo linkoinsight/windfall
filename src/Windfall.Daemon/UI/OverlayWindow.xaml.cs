@@ -24,7 +24,8 @@ public partial class OverlayWindow : Window
     private OverlayGuideRequest? _guide;
     private OverlayAnnotation[] _steps = [];
     private ScreenRect _screen;
-    private bool _goesOn, _isReading, _isHidden;
+    // Of several things pointed out at once, none is more done than the others.
+    private bool _goesOn, _endsWhenDone, _isReading, _isHidden;
     private int _current;
     private long _shownAt;
     private IReadOnlyList<GuidedControl?> _seen = [];
@@ -69,17 +70,18 @@ public partial class OverlayWindow : Window
         _seen = seen ?? [];
         _current = 0;
         _goesOn = request.MoreToCome || (request.AutoAdvanceSteps && _steps.Length > 1);
+        _endsWhenDone = _goesOn || _steps.Length == 1;
         if (!IsVisible) Show();
         CoverTheScreen();
         Begin();
-        _clear.Interval = TimeSpan.FromMilliseconds(request.MoreToCome ? ForLearningMs : _steps.Max(a => Math.Clamp(a.DurationMs, 4000, ForSeeingMs)));
+        _clear.Interval = TimeSpan.FromMilliseconds(request.MoreToCome ? ForLearningMs : ForSeeingMs);
         Restart();
         _watch.Start();
     }
 
     public void NotifyPhysicalClick(int x, int y)
     {
-        if (!_goesOn || _current >= _steps.Length || _isHidden) return;
+        if (!_endsWhenDone || _current >= _steps.Length || _isHidden) return;
         var b = _steps[_current].Bounds;
         if (!new ScreenRect(b.X - 24, b.Y - 24, b.Width + 48, b.Height + 48).Contains(x, y)) return;
         // Of several steps the next one can be to press what is beside the field.
@@ -131,7 +133,7 @@ public partial class OverlayWindow : Window
 
         _now = now;
         var what = step.Look(now, Environment.TickCount64, UsedAt is not { } used || used() > _shownAt);
-        if (what == GuidedStep.Now.Done && _goesOn) { GoOn(); return; }
+        if (what == GuidedStep.Now.Done && _endsWhenDone) { GoOn(); return; }
         var isHidden = what != GuidedStep.Now.Shown;
         var hasMoved = !isHidden && now.Bounds != _steps[_current].Bounds;
         if (hasMoved) _steps[_current] = _steps[_current] with { Bounds = now.Bounds };
