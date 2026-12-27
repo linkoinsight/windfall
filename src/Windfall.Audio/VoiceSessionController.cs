@@ -247,6 +247,7 @@ public sealed class VoiceSessionController : IDisposable
         try { isReady = await ReadyAsync().WaitAsync(ct) && StartMic(); }
         catch (OperationCanceledException) { /* The time is up. */ }
         if (!isReady) { _hearOnce = null; return null; }
+        ForgetSound();
         if (_listener is { } listener) (listener.HearsWakePhrase, listener.OnlyWakePhrase) = (true, false);
         await using var _ = ct.Register(() => next.TrySetResult(null));
         try { return await next.Task; }
@@ -268,6 +269,8 @@ public sealed class VoiceSessionController : IDisposable
     public async Task StartSessionAsync()
     {
         if (_sessionActive) return;
+        // What was said before they asked to be listened to was for somebody else.
+        ForgetSound();
         _starting = true;
 
         // When the model is already on disk but was unloaded to free ~700 MB RAM, open the microphone at once and buffer speech
