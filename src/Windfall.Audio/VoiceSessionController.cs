@@ -625,9 +625,9 @@ public sealed class VoiceSessionController : IDisposable
                 if (_isHeldOver) continue;
                 if (_listener is { } listener)
                 {
-                    listener.Add(piece, _tts.Enabled && _tts.IsSpeaking);
+                    listener.Add(piece, _tts.IsSpeaking);
                 }
-                else if (_pendingAudio is { } buffered && !(_tts.Enabled && _tts.IsSpeaking))
+                else if (_pendingAudio is { } buffered && !_tts.IsSpeaking)
                 {
                     if (buffered.Count < MaxBufferedChunks)
                         buffered.Add(piece);

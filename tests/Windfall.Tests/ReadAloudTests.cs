@@ -12,6 +12,9 @@ public class ReadAloudTests
     // Not after "p.m.", and a list does not run together.
     [InlineData("It leaves at 3 p.m. and takes two hours.", "It leaves at 3 p.m. and takes two hours.")]
     [InlineData("I made four folders:\n\n• Invoices\n• Drafts\n• Photos (4)", "I made four folders: Invoices. Drafts. Photos (4).")]
+    [InlineData("Three files were moved:\r\n• Rome\r\n• Paris", "Three files were moved: Rome. Paris.")]
+    // Japanese has no spaces between its sentences.
+    [InlineData("新しいファイルをドキュメントのフォルダーに保存しました。いつでも開くことができますので、必要なときに声をかけてください。次へ進みます。", "新しいファイルをドキュメントのフォルダーに保存しました。 いつでも開くことができますので、必要なときに声をかけてください。", "次へ進みます。")]
     [InlineData("Klart", "Klart.")]
     [InlineData("🎉 …\n\n")]
     public void IsSaidASentenceAtATime(string text, params string[] pieces) => Assert.Equal(pieces, NaturalVoice.Pieces(text));

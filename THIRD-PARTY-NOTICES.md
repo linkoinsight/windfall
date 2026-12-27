@@ -13,4 +13,4 @@ Windfall uses the following work by others.
 | ONNX Runtime | Microsoft | MIT | [microsoft/onnxruntime](https://github.com/microsoft/onnxruntime) |
 | .NET and its Windows parts, which the installer brings along | Microsoft and contributors | MIT | [dotnet/runtime](https://github.com/dotnet/runtime), [dotnet/wpf](https://github.com/dotnet/wpf), [dotnet/winforms](https://github.com/dotnet/winforms) |
 | Velopack, which installs and updates | Caelan Sayler and contributors | MIT | [velopack/velopack](https://github.com/velopack/velopack) |
-| NAudio, which reads the microphone | Mark Heath and contributors | MIT | [naudio/NAudio](https://github.com/naudio/NAudio) |
+| NAudio, which reads the microphone and plays the voice | Mark Heath and contributors | MIT | [naudio/NAudio](https://github.com/naudio/NAudio) |

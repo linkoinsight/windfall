@@ -16,7 +16,7 @@ internal sealed partial class NaturalVoice : IDisposable
     private readonly Timer _rests;
     private OfflineTts? _tts;
     private CancellationTokenSource? _saying;
-    private volatile bool _isHeard;
+    private volatile bool _isHeard, _disposed;
 
     public NaturalVoice() => _rests = new Timer(_ => { lock (_using) Close(); });
 
@@ -29,7 +29,7 @@ internal sealed partial class NaturalVoice : IDisposable
     internal static bool HasLearned(string text) => !OtherLetters().IsMatch(text) || Kana().IsMatch(text);
 
     /// <summary>So that the first answer does not have to wait for it.</summary>
-    public void GetReady() => Task.Run(() => { lock (_using) Open(); });
+    public void GetReady() => Task.Run(() => { lock (_using) if (!_disposed) Open(); });
 
     /// <summary>Says this in place of what it was saying.</summary>
     public void Say(string text)
@@ -43,7 +43,7 @@ internal sealed partial class NaturalVoice : IDisposable
 
     private void Say(string text, CancellationToken ct)
     {
-        if (ct.IsCancellationRequested) return;
+        if (_disposed || ct.IsCancellationRequested) return;
         try
         {
             var tts = Open();
@@ -52,32 +52,48 @@ internal sealed partial class NaturalVoice : IDisposable
             var sound = new BufferedWaveProvider(WaveFormat.CreateIeeeFloatWaveFormat(tts.SampleRate, 1)) { BufferDuration = TimeSpan.FromSeconds(60) };
             using var player = new WaveOutEvent();
             player.Init(sound);
-            using var stops = ct.Register(player.Stop);
+            using var stops = ct.Register(() => Quiet(player));
+            // It also ends when the headphones are pulled out, and then what is left of the sound stays where it is.
+            bool GoesOn() => !ct.IsCancellationRequested && player.PlaybackState == PlaybackState.Playing;
+            var isBegun = false;
             // The first words are heard while the rest is being made, which takes a fifth of the time it takes to say it.
             foreach (var piece in Pieces(text))
             {
+                if (ct.IsCancellationRequested) return;
                 var made = tts.GenerateWithConfig(piece, how, null!);
                 var bytes = MemoryMarshal.AsBytes(made.Samples.AsSpan()).ToArray();
                 made.Dispose();
-                while (sound.BufferedBytes > 0 && sound.BufferedBytes + bytes.Length > sound.BufferLength) if (ct.WaitHandle.WaitOne(50)) return;
-                if (ct.IsCancellationRequested) return;
+                for (; sound.BufferedBytes > 0 && sound.BufferedBytes + bytes.Length > sound.BufferLength; Thread.Sleep(50)) if (!GoesOn()) return;
                 sound.AddSamples(bytes, 0, Math.Min(bytes.Length, sound.BufferLength));
-                _isHeard = true;
-                player.Play();
+                if (isBegun && !GoesOn()) return;
+                if (isBegun) continue;
+                // Whoever has stopped it meanwhile is not to hear it begin.
+                lock (player)
+                {
+                    if (ct.IsCancellationRequested) return;
+                    isBegun = _isHeard = true;
+                    player.Play();
+                }
             }
-            while (sound.BufferedBytes > 0) if (ct.WaitHandle.WaitOne(50)) return;
+            for (; sound.BufferedBytes > 0; Thread.Sleep(50)) if (!GoesOn()) return;
             // What the sound card has been given already.
-            ct.WaitHandle.WaitOne(player.DesiredLatency);
+            if (isBegun) Thread.Sleep(player.DesiredLatency);
         }
         catch (Exception ex) when (ex is NAudio.MmException or InvalidOperationException) { /* Nothing to hear it with. It is always shown too. */ }
         finally { _isHeard = false; }
+    }
+
+    private static void Quiet(WaveOutEvent player)
+    {
+        try { lock (player) player.Stop(); }
+        catch (Exception ex) when (ex is NAudio.MmException or InvalidOperationException) { /* What it was played on is gone. */ }
     }
 
     /// <summary>A sentence at a time, and very short ones together with the next, which sounds better.</summary>
     internal static IEnumerable<string> Pieces(string text)
     {
         var piece = "";
-        foreach (var part in Sentences().Split(text))
+        foreach (var part in Sentences().Split(text.ReplaceLineEndings("\n")))
         {
             var sentence = part.Trim('•', ' ', '\t');
             if (!sentence.Any(char.IsLetterOrDigit)) continue;
@@ -116,13 +132,17 @@ internal sealed partial class NaturalVoice : IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
         Stop();
         _rests.Dispose();
-        lock (_using) Close();
+        // In the middle of a sentence it cannot be closed, and nobody is to wait for that when Windfall ends.
+        if (!Monitor.TryEnter(_using, TimeSpan.FromSeconds(1))) return;
+        try { Close(); }
+        finally { Monitor.Exit(_using); }
     }
 
     // Not at "3 p.m. and".
-    [GeneratedRegex(@"(?<=[.!?…。！？])\s+(?!\p{Ll})|\n+")]
+    [GeneratedRegex(@"(?<=[.!?…؟।])(?>\s+)(?!\p{Ll})|(?<=[。！？])|\n+")]
     private static partial Regex Sentences();
 
     [GeneratedRegex(@"[\p{L}-[A-Za-z\u00AA-\u052F\u0600-\u06FF\u0900-\u097F\u1E00-\u1FFF\u3040-\u30FF\uAC00-\uD7A3]]")]

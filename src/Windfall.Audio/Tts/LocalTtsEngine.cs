@@ -12,7 +12,9 @@ public sealed class LocalTtsEngine : IDisposable
     private readonly NaturalVoice _natural = new();
     private readonly object _gate = new();
     private volatile bool _isSpeaking;
-    private bool _disposed;
+    private volatile bool _disposed;
+    private bool _waits;
+    private string? _unsaid;
 
     public bool IsSpeaking => _isSpeaking || _natural.IsHeard;
     public bool Enabled { get; set; } = true;
@@ -52,14 +54,33 @@ public sealed class LocalTtsEngine : IDisposable
         if (Enabled && !_disposed && NaturalVoice.CanSay("")) _natural.GetReady();
     }
 
-    public void SpeakAsync(string text)
+    /// <summary>True while the natural voice is on its way to somebody who has just asked to hear one. The last thing there was to read is read when it has come, or cannot.</summary>
+    public bool Waits
     {
-        if (!Enabled || _disposed || string.IsNullOrWhiteSpace(text))
+        set
+        {
+            string? unsaid;
+            lock (_gate) (unsaid, _unsaid, _waits) = (_unsaid, null, value);
+            if (unsaid is not null) SpeakAsync(unsaid, evenIfOff: true);
+        }
+    }
+
+    /// <param name="evenIfOff">They have asked to hear this.</param>
+    public void SpeakAsync(string text, bool evenIfOff = false)
+    {
+        if (!(Enabled || evenIfOff) || string.IsNullOrWhiteSpace(text))
             return;
 
         lock (_gate)
         {
+            if (_disposed) return;
+            if (_waits)
+            {
+                _unsaid = text;
+                return;
+            }
             _synth.SpeakAsyncCancelAll();
+            _isSpeaking = false;
             if (NaturalVoice.CanSay(text))
             {
                 _natural.Say(text);
@@ -73,9 +94,10 @@ public sealed class LocalTtsEngine : IDisposable
 
     public void Stop()
     {
-        if (_disposed) return;
         lock (_gate)
         {
+            if (_disposed) return;
+            _unsaid = null;
             _natural.Stop();
             _synth.SpeakAsyncCancelAll();
             _isSpeaking = false;
@@ -85,7 +107,8 @@ public sealed class LocalTtsEngine : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
-        _disposed = true;
+        Stop();
+        lock (_gate) _disposed = true;
         _natural.Dispose();
         _synth.Dispose();
     }
