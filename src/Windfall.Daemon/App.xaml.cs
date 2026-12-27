@@ -609,7 +609,7 @@ public partial class App : Application, ISettingsHost
 
     // Seen in seconds, and nothing that anybody would want undone.
     private static readonly string[] TriesByItself = ["Search YouTube for calm piano music", "Open Paint"];
-    private static string[] TriesWithAssistant => ["Draw an orange cat in Paint", "Make a small Snake game that I can play", $"Show me how to turn on {(Look.IsDark ? "light" : "dark")} mode"];
+    private static string[] TriesWithAssistant => ["Draw an orange cat in Paint", "Make a quick Snake game I can play", $"Show me how to turn on {(Look.IsDark ? "light" : "dark")} mode"];
 
     /// <summary>For somebody who is new here: a few things that are done when they are pressed, so that nobody has to think of something first.</summary>
     /// <param name="text">What it is, a full stop, and what to do.</param>
