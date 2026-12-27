@@ -54,7 +54,9 @@ public static class SpokenCommands
     public static IEnumerable<string> Languages => All.Keys;
 
     // What the small English speech model makes of "undo that" about one time in ten (ten voices, 27 December 2026).
-    private static readonly HashSet<string> UndoHeardAs = new(StringComparer.Ordinal) { "under that", "under it", "under this", "under the last job", "under" };
+    private const string UndoThatHeardAs = "under that";
+    // One or two letters from "undo" in their language, and something else: "ändra det" is change it.
+    private static readonly HashSet<string> NotUndo = new(StringComparer.Ordinal) { "redo", "ändra" };
 
     /// <summary>Whether they want something undone, and what. "Hm, undo that" and "Nej, ångra det" are taken for it too.</summary>
     /// <returns>Not sure where the words may have been heard wrong: then it is only meant when there is something to undo.</returns>
@@ -66,7 +68,7 @@ public static class SpokenCommands
         var end = transcript.TrimEnd().TrimEnd('.', '!', ',');
         var pause = end.LastIndexOfAny([',', '.', '!', ';']);
         if (pause > 0 && Letters.Words(end[..pause]).Count <= 3) return WhatToUndo(end[(pause + 1)..]);
-        return UndoHeardAs.Contains(string.Join(' ', WithoutCourtesy(Letters.Words(transcript)).Select(w => w.Text))) ? (UndoThat, false) : (null, false);
+        return string.Join(' ', WithoutCourtesy(Letters.Words(transcript)).Select(w => w.Text)) == UndoThatHeardAs ? (UndoThat, false) : (null, false);
     }
 
     /// <summary>What a whole sentence means, such as "stop" for "avbryt", or null when it is none of the everyday ones.</summary>
@@ -87,10 +89,11 @@ public static class SpokenCommands
         if (Only(Folded[folded]) is { } sameLetters) return sameLetters;
         if (strict || folded.Length < 8) return null;
 
-        // A letter or two heard wrong in a longer phrase, as long as no other phrase is nearly as close. Not for "undo that": "ändra det", change it, is one letter from "ångra det".
+        // A letter or two heard wrong in a longer phrase, as long as no other phrase is nearly as close.
         var most = folded.Length / 8;
         if (most > 2) most = 2;
-        var near = Sentences.Where(s => s.Meaning != UndoThat).Select(s => (s.Meaning, Distance: Letters.Distance(folded, s.Folded, most + 1))).Where(s => s.Distance <= most + 1).ToArray();
+        var isNoUndo = NotUndo.Contains(said.Split(' ')[0]);
+        var near = Sentences.Where(s => !isNoUndo || s.Meaning is not (UndoThat or UndoLast)).Select(s => (s.Meaning, Distance: Letters.Distance(folded, s.Folded, most + 1))).Where(s => s.Distance <= most + 1).ToArray();
         if (near.Length == 0) return null;
         var best = near.Min(s => s.Distance);
         return best <= most ? Only(near.Where(s => s.Distance <= best + 1).Select(s => s.Meaning)) : null;
