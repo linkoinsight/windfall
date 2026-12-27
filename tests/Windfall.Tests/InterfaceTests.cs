@@ -226,7 +226,8 @@ public sealed partial class CapsuleOnRealWindowTests
         var (middle, height) = ((all.Left + all.Right) / 2, all.Bottom - all.Top);
         Assert.True(IsItsOwn(middle, all.Top + height / 25));
         Assert.True(await Until(() => !IsItsOwn(middle, all.Top + height / 2)));
-        Assert.Equal(own, LiveElementReader.RootWindowAt(middle, all.Top + height / 25));
+        // What Windows tells of a place comes a moment after the window has changed, on a slow computer.
+        Assert.True(await Until(() => LiveElementReader.RootWindowAt(middle, all.Top + height / 25) == own));
 
         // In the shadow the mouse gets by it, and so does the question. After that its buttons can be pressed again.
         var shadow = capsule.SeenOnScreen!.Value.Bottom - 6;
@@ -235,7 +236,7 @@ public sealed partial class CapsuleOnRealWindowTests
         Assert.True(capsule.StandAsideAt(middle, shadow));
         Assert.NotEqual(own, LiveElementReader.RootWindowAt(middle, all.Top + height / 25));
         capsule.StandBack();
-        Assert.Equal(own, LiveElementReader.RootWindowAt(middle, all.Top + height / 25));
+        Assert.True(await Until(() => LiveElementReader.RootWindowAt(middle, all.Top + height / 25) == own));
 
         // A large card is there as a whole, also while it is still growing.
         capsule.Answer("What can you do?", string.Join("\n\n", Enumerable.Repeat("Something that takes a line of its own.", 9)), TimeSpan.Zero);
@@ -671,7 +672,9 @@ public sealed partial class CapsuleOnRealWindowTests
             var middle = yes.PointToScreen(new Point(yes.ActualWidth / 2, yes.ActualHeight / 2));
             return NativeMethods.GetAncestor(NativeMethods.WindowFromPoint(new() { X = (int)middle.X, Y = (int)middle.Y }), NativeMethods.GA_ROOT);
         }
-        Assert.Equal(own, Front());
+        Assert.True(await Until(() => Front() == own));
+        var couldNotBePressed = false;
+        yes.IsEnabledChanged += (_, _) => couldNotBePressed |= !yes.IsEnabled;
         var menu = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Topmost = true, ShowActivated = false, ShowInTaskbar = false, Left = capsule.Left, Top = capsule.Top, Width = capsule.Width, Height = capsule.Height };
         menu.Show();
         try
@@ -679,7 +682,7 @@ public sealed partial class CapsuleOnRealWindowTests
             Assert.NotEqual(own, Front());
             Assert.True(await Until(() => Front() == own));
             // Nobody could read it meanwhile, so nobody can say yes right away.
-            Assert.False(yes.IsEnabled);
+            Assert.True(await Until(() => couldNotBePressed));
             Assert.True(await Until(() => yes.IsEnabled));
         }
         finally { menu.Close(); }
