@@ -20,7 +20,7 @@
                         <Grid x:Name="All">
                             <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
                                     CornerRadius="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Padding="{TemplateBinding Padding}">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
                             </Border>
                             <Border x:Name="Over" Background="{TemplateBinding Foreground}" Opacity="0" CornerRadius="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"/>
                         </Grid>
@@ -40,6 +40,14 @@
         <Style x:Key="Word" TargetType="Button" BasedOn="{StaticResource Quiet}">
             <Setter Property="Padding" Value="13,0,13,1"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="Try" TargetType="Button" BasedOn="{StaticResource Quiet}">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Padding" Value="12,0,12,1"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Trim}"/>
+            <Setter Property="Tag"><Setter.Value><CornerRadius>8</CornerRadius></Setter.Value></Setter>
         </Style>
     </Window.Resources>
 

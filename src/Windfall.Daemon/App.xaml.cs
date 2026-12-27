@@ -246,6 +246,9 @@ public partial class App : Application, ISettingsHost
         else if (_config.EnableWakeWord) _ = Task.Run(() => _voice.SetWakeWordEnabledAsync(true));
         else if (!_config.Introduced) Introduce();
         _capsule.Say(Face.Rest);
+        // The voice takes a while to fetch the first time. Nobody has to wait for it to see what this is.
+        if (!_config.Introduced && !_switchedOff && _config.EnableWakeWord && !_voice.Model().IsHere)
+            Offer($"Windfall is here. Speech is being downloaded, just this once. Meanwhile, press {TalkKeysText} twice and type what you want done, or try one of these.");
         Dispatcher.BeginInvoke(GetTypingReady, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         GoOnWithJob();
         _updates = new Updates(() => _config.KeepUpToDate);
@@ -373,7 +376,7 @@ public partial class App : Application, ISettingsHost
             // Somebody who types meanwhile wants to read the answer.
             if (done is { } share) Dispatcher.BeginInvoke(() =>
             {
-                if (_capsule.Face is Face.Rest or Face.Notice or Face.Listening) _capsule.Say(Face.Notice, $"Getting the voice ready, {share:P0}. Only needed once. Press {TypeKeysText} to type meanwhile");
+                if (_capsule.Face is Face.Rest or Face.Notice or Face.Listening && !_capsule.IsOffering) _capsule.Say(Face.Notice, $"Getting the voice ready, {share:P0}. Only needed once. Press {TypeKeysText} to type meanwhile");
             });
             else if (_someoneWaits) Say(Face.Notice, "One moment…");
         };
@@ -431,6 +434,7 @@ public partial class App : Application, ISettingsHost
         _capsule.ResumeClicked += Resume;
         _capsule.LeafClicked += () => _ = Task.Run(ToggleListeningAsync);
         _capsule.TypeClicked += () => _ = Task.Run(() => TypeAsync());
+        _capsule.Tried += words => _ = Task.Run(() => SentAsync(words));
         _capsule.TypeHint = $"Type instead ({TypeKeysText})";
         _capsule.Sized += () => _typing?.MakeRoom(_capsule.Taken);
         // An answer to a question they had about a step leaves the step where it is.
@@ -594,11 +598,22 @@ public partial class App : Application, ISettingsHost
     /// <param name="inWriting">Whether there is no microphone to speak into.</param>
     private void Introduce(bool inWriting = false)
     {
-        var how = inWriting ? $"No microphone was found. Press {TalkKeysText} and type what you want done" : $"{(_config.EnableWakeWord ? $"Say “{_config.WakePhrase}”, or press {TalkKeysText}" : $"Press {TalkKeysText} and say what you want done")}. Press twice to type it instead, and hold to write with your voice";
+        Offer(inWriting ? $"Windfall is ready. No microphone was found, so press {TalkKeysText} and type what you want done, or try one of these."
+            : $"Windfall can hear you. {(_config.EnableWakeWord ? $"Say “{_config.WakePhrase}”, or press {TalkKeysText}" : $"Press {TalkKeysText} and say what you want done")}. Press twice to type it instead, and hold to write with your voice.");
+        Change(c => c with { Introduced = true }, nameof(WindfallConfig.Introduced));
+    }
+
+    // Seen in seconds, and nothing that anybody would want undone.
+    private static readonly string[] TriesByItself = ["Search YouTube for calm piano music", "Open Paint"], TriesWithAssistant = ["Draw a cat in Paint", "Play some calm piano music on YouTube", "Show me how to turn on dark mode"];
+
+    /// <summary>For somebody who is new here: a few things that are done when they are pressed, so that nobody has to think of something first.</summary>
+    /// <param name="text">What it is, a full stop, and what to do.</param>
+    private void Offer(string text)
+    {
         // Nobody should have to ask for something first to learn that it takes one.
         var lacksOne = AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is null;
-        Dispatcher.BeginInvoke(() => _capsule.Say(Face.Notice, lacksOne ? $"{how}. For more than everyday things, connect the AI you already have." : how, TimeSpan.FromSeconds(lacksOne ? 25 : 12), help: lacksOne ? Connecting : null));
-        Change(c => c with { Introduced = true }, nameof(WindfallConfig.Introduced));
+        Dispatcher.BeginInvoke(() => _capsule.Say(Face.Notice, lacksOne ? $"{text}\n\nFor more than everyday things, connect the AI you already have." : text, TimeSpan.FromMinutes(3),
+            help: lacksOne ? Connecting : ("Type something else", () => _ = Task.Run(() => TypeAsync())), tries: lacksOne ? TriesByItself : TriesWithAssistant));
     }
 
     // Longer than a press, and shorter than anybody waits before they speak.
@@ -1438,7 +1453,7 @@ public partial class App : Application, ISettingsHost
             if (isForUser && _settings is null) Say(Face.Notice, text);
         }));
         _connecting = null;
-        if (wrong is null) Say(Face.Done, $"Connected to {what.Name}");
+        if (wrong is null) Offer($"Connected to {what.Name}. Now ask for anything in your own words, or try one of these.");
         else if (_settings is null) Say(Face.Trouble, wrong, Connecting);
         _settings?.TellConnected(wrong);
     }
