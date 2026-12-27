@@ -110,7 +110,7 @@ public static partial class PlainWords
         : record is null ? "There is nothing left to undo" : record.Changes.Count > 0 ? null : record.Left == 0 ? "Windows could not tell what was changed there, so nothing is undone" : "Files were changed, but it may have been you, or there is no copy of them. They are left as they are";
 
     /// <summary>What came of that, when it was not all of it.</summary>
-    public static string Undone(UndoOutcome came) => $"Put back: {came.Done}." + (came.Theirs == 0 ? "" : $" Left as they are, for they have been changed since: {came.Theirs}.") +
+    public static string Undone(UndoOutcome came, bool isBlind = false) => $"Put back: {came.Done}." + (isBlind ? " One of the folders could not be followed, so look there yourself." : "") + (came.Theirs == 0 ? "" : $" Left as they are, for they have been changed since: {came.Theirs}.") +
         (came.Rest.Count == 0 ? "" : $" Not reached: {came.Rest.Count}. A program may have them open: close it and say “undo the last job”.");
 
     /// <summary>Asks to open Windfall's own browser so the user can sign in to a site once.</summary>

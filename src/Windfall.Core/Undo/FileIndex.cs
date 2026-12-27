@@ -23,7 +23,7 @@ internal static class FileIndex
         FileEntry[] all = [.. new FileSystemEnumerable<string>(folder, (ref FileSystemEntry e) => e.ToFullPath(), new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 })
         {
             ShouldRecursePredicate = (ref FileSystemEntry e) => (e.Attributes & FileAttributes.ReparsePoint) == 0 || e.ToFileSystemInfo().LinkTarget is null
-        }.TakeWhile(_ => ++seen < most && clock.ElapsedMilliseconds < ms).AsParallel().Select(At).OfType<FileEntry>()];
+        }.TakeWhile(_ => ++seen < most && clock.ElapsedMilliseconds < ms).AsParallel().Select(path => clock.ElapsedMilliseconds < ms ? At(path) : null).OfType<FileEntry>()];
         return seen < most && clock.ElapsedMilliseconds < ms ? all : null;
     }
 

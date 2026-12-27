@@ -220,6 +220,8 @@ public sealed class UndoTests : IDisposable
     [InlineData(@"cd ~/Documents; ls", "Documents")]
     [InlineData("dir \"C:\\Users\\h\\Documents\\\" /s", "Documents")]
     [InlineData(@"del Documents\*.pdf", "Documents")]
+    [InlineData(@"rm ~/Documents/list*.pdf; ls", "Documents")]
+    [InlineData("mv x.pdf ~/Documents/sub/; ls", "sub")]
     [InlineData(@"for f in ('Documents', 'sub'): print(f)", "Documents sub")]
     [InlineData("mv ~/Documents/sub ~/Documents/ && ls", "Documents sub")]
     public void AFolderIsNamed_WhereAPathEndsWithIt_AndNotWhereItGoesOn(string command, string named)
@@ -261,7 +263,7 @@ public sealed class UndoTests : IDisposable
         OnDesktop("a.txt", "a");
         foreach (var isThenOnly in new[] { false, true })
         {
-            // Too much already, or only when it is looked at again.
+            // Too much already, or only when it is looked at again: then what is gone from it may have been moved, or may not, and nothing is done at all.
             var trail = new UndoTrail("x", _store.NewFolder(), [_desktop, _documents]) { Limit = (isThenOnly ? 9 : 8, 60_000) };
             Step(trail, "python fix.py ~/Desktop ~/Documents", () =>
             {
@@ -270,7 +272,7 @@ public sealed class UndoTests : IDisposable
                 Put(Path.Combine(_documents, $"ny {isThenOnly}.txt"), "new");
             });
             var record = trail.End();
-            Assert.Equal(("Contents:1 left:0", true), (Kinds(record), record.IsBlind));
+            Assert.Equal((isThenOnly ? "left:0" : "Contents:1 left:0", true), (Kinds(record), record.IsBlind));
             File.Delete(Path.Combine(_documents, $"ny {isThenOnly}.txt"));
         }
         // The same goes for one that takes too long.
@@ -303,6 +305,39 @@ public sealed class UndoTests : IDisposable
         goOn.Set();
         await keeping;
         Assert.Equal("New:1 left:0", Kinds(trail.End()));
+    }
+
+    [Fact]
+    public void AStepThatTakesLong_PutsBackWhatItMovedAndDeleted_ButMayNotHaveMadeWhatIsNew()
+    {
+        foreach (var name in new[] { "a.jpg", "b.jpg", "c.jpg" }) OnDesktop(name, "a");
+        var trail = new UndoTrail("Sort my photos", _store.NewFolder(), [_desktop, _documents]) { Brief = 0 };
+        Step(trail, $"cd '{_desktop}' && for f in *.jpg; do slowly \"$f\"; done", () =>
+        {
+            File.Move(D("a.jpg"), Path.Combine(_documents, "a.jpg"));
+            File.Delete(D("b.jpg"));
+            OnDesktop("c.jpg", "written in");
+            OnDesktop("Min.txt", "by whom?");
+        });
+        var record = trail.End();
+        Assert.Equal("Back:1 Gone:1 left:2", Kinds(record));
+        Assert.Equal((2, 0, 0), Undo(record));
+        Assert.Equal("a a written in by whom?", string.Join(' ', new[] { "a.jpg", "b.jpg", "c.jpg", "Min.txt" }.Select(n => File.ReadAllText(D(n)))));
+    }
+
+    [Fact]
+    public void WhatCannotBeFollowed_IsOnlyToldOf_WhenItWasInTheWork()
+    {
+        OnDesktop("a.txt", "a");
+        for (var i = 0; i < 8; i++) Put(Path.Combine(_documents, $"{i}.txt"), "a");
+        foreach (var (command, isTold) in new[] { ("rm ~/Desktop/a.txt", false), ("mv ~/Desktop/a.txt ~/Documents", true) })
+        {
+            OnDesktop("a.txt", "a");
+            var trail = new UndoTrail("x", _store.NewFolder(), [_desktop, _documents]) { Limit = (8, 60_000) };
+            Step(trail, command, () => File.Delete(D("a.txt")));
+            Assert.Equal(("Gone:1 left:0", isTold), trail.End() is var record ? (Kinds(record), record.IsBlind) : default);
+        }
+        Assert.Equal("Put back: 1. One of the folders could not be followed, so look there yourself.", PlainWords.Undone(new UndoOutcome(1, 0, []), isBlind: true));
     }
 
     [Fact]

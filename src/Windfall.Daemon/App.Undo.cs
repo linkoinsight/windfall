@@ -31,15 +31,16 @@ public partial class App
     {
         if (step is not null) _jobTrail?.Saw(step);
         else if (job.IsWorking) _jobTrail = Follow(job.Title, job.Folder);
-        else if (_jobTrail is { } trail) (_jobIsOver, _jobTrail) = (EndAsync(trail, acted: false, job.State == JobState.Stopped), null);
+        else if (_jobTrail is { } trail) (_jobIsOver, _jobTrail) = (EndAsync(trail, acted: false, job.State == JobState.Stopped ? DateTime.UtcNow : null), null);
     }
 
     /// <summary>Finds out what has changed, and remembers how to undo it.</summary>
-    private async Task<UndoRecord?> EndAsync(UndoTrail trail, bool acted, bool isStopped = false)
+    /// <param name="stopped">When it was stopped. What happens after that is not its doing any more.</param>
+    private async Task<UndoRecord?> EndAsync(UndoTrail trail, bool acted, DateTime? stopped = null)
     {
-        var (now, over, record) = (TickCount64, DateTime.UtcNow, (UndoRecord?)null);
+        var (now, over, record) = (TickCount64, stopped ?? DateTime.UtcNow, (UndoRecord?)null);
         // What was stopped takes a moment to end.
-        if (isStopped) await Task.Delay(1500);
+        if (stopped is not null) await Task.Delay(1500);
         try { record = await Task.Run(() => trail.End(over)); }
         // Whatever goes wrong here, the answer they wait for is shown.
         catch (Exception ex) { _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "undo_unknown", _safetyMode.ToString(), "", "", "", false, ex.GetType().Name)); }
@@ -86,7 +87,7 @@ public partial class App
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, came.Done > 0 ? "action_executed" : "action_failed", _safetyMode.ToString(), "", "", $"Undone: {came.Done} put back, {came.Theirs} left, {came.Rest.Count} not reached", came.Done > 0, ""));
             if (came.Rest.Count > 0) _undo.Keep(record with { Changes = came.Rest }); else _undo.Drop(record.Folder);
             if (ask.IsCancellationRequested) return;
-            if (came is { Theirs: 0, Rest.Count: 0 }) Say(Face.Done, "Undone"); else Answer("Undo", PlainWords.Undone(came));
+            if (came is { Theirs: 0, Rest.Count: 0 } && !record.IsBlind) Say(Face.Done, "Undone"); else Answer("Undo", PlainWords.Undone(came, record.IsBlind));
         }
         finally { Volatile.Write(ref _isUndoing, 0); }
     }

@@ -1155,6 +1155,7 @@ public partial class App : Application, ISettingsHost
         (_askedNow, _isNextStep) = (said, shown is not null);
         var clock = Stopwatch.StartNew();
         var trail = _trail = Follow(PlainWords.Short(ForTheLog(said), 60));
+        DateTime? stopped = null;
         var work = new Work(PlainWords.Short(said, 60), arranged?.What);
         var thought = ThoughtSwitch.For(said, _config.DefaultBrainGear);
         using var timing = _timings.BeginTask("assistant", thoughtGear: thought.ToString(), hasAi: true, initialReading: initialReading);
@@ -1163,6 +1164,7 @@ public partial class App : Application, ISettingsHost
         {
             // Stopped while this was on its way here, when there was nothing to stop yet.
             if (_inputGuard.IsEmergencyStopped) throw new OperationCanceledException();
+            _assistant.Stopping.Register(() => stopped = DateTime.UtcNow);
             _visualState = AgentVisualState.Thinking;
             _lastDone = null;
             _saidNo = _hasGuided = false;
@@ -1210,7 +1212,7 @@ public partial class App : Application, ISettingsHost
         catch (OperationCanceledException)
         {
             timing.Complete("stopped", false);
-            _isOver = EndAsync(trail, acted: false, isStopped: true);
+            _isOver = EndAsync(trail, acted: false, stopped ?? DateTime.UtcNow);
             // Whoever stopped it, or asked for something else instead, is already on the screen.
             Log("assistant_stopped", true, "stopped");
             var isTheirs = Interlocked.CompareExchange(ref _work, null, work) != work;
