@@ -425,4 +425,32 @@ public sealed class GeneralAbilityTests
             _thread.Join(TimeSpan.FromSeconds(5));
         }
     }
+
+    [Theory]
+    [InlineData(@"C:\Users\me\Documents\Snake.html", true)]
+    [InlineData("file:///C:/Users/me/Documents/My%20game.HTM", true)]
+    [InlineData(@"C:\Users\me\Documents\letter.pdf", false)]
+    [InlineData(@"C:\Users\me\Pictures\cat.png", false)]
+    public void APageOnThisComputer_GoesStraightToTheBrowser_AndADocumentToItsProgram(string address, bool isPage)
+    {
+        var browser = InputExecutor.BrowserFor(address, null, new WindfallConfig(), () => "msedge.exe");
+        Assert.Equal(isPage, browser is not null);
+        Assert.Equal("firefox.exe", InputExecutor.BrowserFor(address, "firefox", new WindfallConfig(), () => "msedge.exe"));
+    }
+
+    [Fact]
+    public void AFolderThatIsCalledLikeAPage_IsAFolder()
+    {
+        var folder = Directory.CreateTempSubdirectory().FullName;
+        var called = Directory.CreateDirectory(Path.Combine(folder, "my.site.html")).FullName;
+        try { Assert.Null(InputExecutor.BrowserFor(called, null, new WindfallConfig(), () => "msedge.exe")); }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
+    public void WindowsTellsWhichBrowserIsTheUsualOne()
+    {
+        // A computer without a browser that is known has none.
+        if (InputExecutor.UsualBrowser() is { } usual) Assert.True(RiskPolicyEngine.IsKnownBrowser(usual), usual);
+    }
 }

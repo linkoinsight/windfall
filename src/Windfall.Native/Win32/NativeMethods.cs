@@ -600,6 +600,9 @@ public static class NativeMethods
     [DllImport("dwmapi.dll")]
     public static extern int DwmGetWindowAttribute(nint hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
 
+    [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]
+    public static extern int AssocQueryString(int flags, int what, string kind, string? verb, System.Text.StringBuilder found, ref int length);
+
     public static void EnablePerMonitorDpiV2()
     {
         try

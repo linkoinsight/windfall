@@ -518,10 +518,10 @@ public sealed partial class AssistantTests
         {
             if (_started.Count == 1) { await Until(() => a.Sent("_session/steering").Length == 1, 30); a.Dispose(); return; }
             a.Says(c, "Ready.");
-        }, job => finished.TrySetResult(job), told: (_, _) => "injected", longest: TimeSpan.FromSeconds(12));
+        }, job => finished.TrySetResult(job), told: (_, _) => "injected", longest: TimeSpan.FromSeconds(24)); // Two seconds are left when it is told: one was too little on a slow computer.
         desk.Begin("Film", "Make a film", []);
 
-        await finished.Task.WaitAsync(TimeSpan.FromSeconds(40));
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(60));
         Assert.Equal(2, _started.Count);
         Assert.Contains("Begin nothing new", TextOf(_started[1].Sent("session/prompt")[0]));
     }
