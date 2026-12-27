@@ -741,7 +741,7 @@ public sealed class UiTreeInspector
             var isPassword = told.IsPassword;
             isPage = typeName == "Document" && automationId == "RootWebArea";
 
-            if (ShouldInclude(typeName, name, automationId, bounds, isFocusable, isPassword, depth, includeNonInteractiveText))
+            if (ShouldInclude(typeName, name, automationId, bounds, isFocusable, isPassword, depth, includeNonInteractiveText) || (depth > 0 && bounds is { Width: > 1, Height: > 1 } && IsFieldOfItsOwnKind(element, typeName, name, isFocusable)))
             {
                 var caps = isPassword ? UiaCapabilities.None : CapabilitiesOf(element);
                 string? value = null;
@@ -1147,6 +1147,11 @@ public sealed class UiTreeInspector
 
         return false;
     }
+
+    /// <summary>The hours of a timer: no kind of control that Windows has a name for, and yet something to go to and write in. The cells of a table are left out, for there can be thousands.</summary>
+    private static bool IsFieldOfItsOwnKind(AutomationElement told, string typeName, string name, bool isFocusable) =>
+        typeName == "Custom" && isFocusable && name.Length > 0 && told.GetCachedPropertyValue(AutomationElement.IsSelectionItemPatternAvailableProperty) is not true &&
+        (told.GetCachedPropertyValue(AutomationElement.IsValuePatternAvailableProperty) is true || told.GetCachedPropertyValue(AutomationElement.IsRangeValuePatternAvailableProperty) is true);
 
     private static readonly CacheRequest ItsValue = ValueOnly();
 

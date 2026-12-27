@@ -6,6 +6,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using Windfall.Core.Assistants;
@@ -90,6 +91,65 @@ public sealed class HowControlsAreSetTests
             if (KeyWriter.IsOn(numLock) != wasOn) await Press("NumLock");
             File.Delete(audit);
         }
+    }
+
+    /// <summary>The hours in the timer of Windows' own clock. They were not told about at all, so nobody knew that there was anything to write in.</summary>
+    [Fact]
+    public void AFieldOfItsOwnKind_IsToldAbout()
+    {
+        using var window = new TestWindow(() => Stack(new Wheel("Hours", "12", isField: true), new Wheel("Mere decoration", "1", isField: false)));
+        var told = UiTreeFormatter.ToCompactText(new UiTreeInspector(new ElementRegistry()).InspectWindow(window.Handle, new WindfallConfig()));
+
+        Assert.Contains("Custom", Row(told, "Hours"), StringComparison.Ordinal);
+        Assert.Contains("12", Row(told, "Hours"), StringComparison.Ordinal);
+        Assert.DoesNotContain("Mere decoration", told, StringComparison.Ordinal);
+    }
+
+    private sealed class Wheel : Control
+    {
+        private readonly string _name, _value;
+        public Wheel(string name, string value, bool isField) => (_name, _value, Focusable, Width, Height) = (name, value, isField, 60, 40);
+        protected override AutomationPeer OnCreateAutomationPeer() => new Told(this);
+
+        private sealed class Told(Wheel owner) : FrameworkElementAutomationPeer(owner), IValueProvider
+        {
+            public bool IsReadOnly => false;
+            public string Value => owner._value;
+            public void SetValue(string value) { }
+            protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Custom;
+            protected override string GetNameCore() => owner._name;
+            public override object? GetPattern(PatternInterface pattern) => pattern == PatternInterface.Value ? this : base.GetPattern(pattern);
+        }
+    }
+
+    /// <summary>The hours of a timer, or a name that is being changed while another program has the clipboard. In a list, where a letter can be a command, no key is pressed for it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WhereNothingCanBePasted_TextIsTypedWithKeys_ButOnlyInAField(bool isReadOnly)
+    {
+        var pressed = 0;
+        using var window = new TestWindow(() =>
+        {
+            var box = new TextBox { Width = 200, IsReadOnly = isReadOnly, IsReadOnlyCaretVisible = true };
+            AutomationProperties.SetName(box, "Hours");
+            CommandManager.AddPreviewExecutedHandler(box, (_, e) => e.Handled = e.Command == ApplicationCommands.Paste);
+            box.PreviewKeyDown += (_, e) => { if (e.Key is Key.D1 or Key.D2) pressed++; };
+            return Stack(box);
+        });
+        WindowEnumerator.FocusWindow(new nint(window.Handle));
+        await Task.Delay(250);
+        if (NativeMethods.GetForegroundWindow().ToInt64() != window.Handle) return;
+        window.Read(c => ((TextBox)((StackPanel)c).Children[0]).Focus());
+        var (executor, _, audit) = Hands();
+        try
+        {
+            var result = await executor.ExecuteBatchAsync(new ActionBatchRequest([new ActionStep(ActionKind.TypeText, Text: "12", WindowHandle: window.Handle)]), SafetyMode.TieredLive, new WindfallConfig());
+            Assert.Equal(isReadOnly ? "" : "12", window.Read(c => ((TextBox)((StackPanel)c).Children[0]).Text));
+            Assert.Equal(isReadOnly ? 0 : 2, pressed);
+            Assert.Equal(isReadOnly ? "text_not_seen" : "ok", Assert.Single(result.Outcomes).Status);
+        }
+        finally { File.Delete(audit); }
     }
 
     [Theory]
