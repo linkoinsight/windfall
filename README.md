@@ -18,7 +18,7 @@ Free and open source. The alternative to OpenAI's Skydive that runs on the AI su
 <p align="center"><i>One press on the first thing it offers. It took 68 seconds, shown here in 11. <a href="docs/real-examples.md">See 49 more, with what was asked and how long it took</a></i></p>
 
 - **Talk or type.** Say *"Hey Windfall"* and then what you want, in any of 25 European languages, or press `Ctrl+Space` twice and write it. Speech is recognised on your computer, without a cloud service and without an account. [What goes where](./PRIVACY.md).
-- **It runs on the AI you already have.** Claude, ChatGPT, Google, GitHub Copilot, Cursor or another. Windfall connects through the program its maker has for that (Claude Code, Codex, Antigravity and so on), and there is no second subscription. Claude Code and Antigravity have been tried with real requests, the others not yet. [How to connect it](#install).
+- **It runs on the AI you already have.** Claude, ChatGPT, Gemini, GitHub Copilot, Cursor or another. Windfall connects through the program its maker has for that (Claude Code for Claude, Codex for ChatGPT, Antigravity for Gemini), and there is no second subscription. Claude and Gemini have been tried with real requests, the others not yet. [How to connect it](#install).
 - **It does the thing, in the programs you use.** It opens, clicks, types and answers on the screen, and asks before it sends, pays or deletes. Opening programs, closing tabs, volume and other everyday things need no AI at all.
 - **You stay in charge.** Touch the mouse or the keyboard and it stops. *"Undo that"*, and the files are back where they were, with their old names and contents. (With Claude Code.)
 - **Level with people on Microsoft's own test.** 118 of 154 Windows Agent Arena tasks done (77 %, half of them in under 43 seconds) with Claude Sonnet 5.6. The people in Microsoft's study did 74.5 %. [How it was measured](#how-well-it-does).
@@ -29,7 +29,7 @@ Free and open source. The alternative to OpenAI's Skydive that runs on the AI su
 | :--- | :--- | :--- |
 | Costs | Nothing. It uses the AI plan you have, and several of those have a free one | ChatGPT Pro, or a Premium seat in ChatGPT Business. For some others an hour a week until 2 January 2027 |
 | Where | Everywhere | With ChatGPT Pro not in the EU/EEA, the UK or Switzerland |
-| Which AI | Claude, ChatGPT, Google, Copilot, Cursor or another, or a model on your own computer | The one in ChatGPT |
+| Which AI | Claude, ChatGPT, Gemini, Copilot, Cursor or another, or a model on your own computer | The one in ChatGPT |
 | While it listens | Nothing of your plan is used | Counts as usage, "even when you're not speaking" |
 | You touch the mouse | It stops | It can pause, "but some actions may continue" |
 | Before a message is sent | It asks | "Watch what Skydive does, especially before it sends a message" |
@@ -60,7 +60,7 @@ Windows 11, open source, MIT. Not made, endorsed or sponsored by OpenAI, Anthrop
 1. Download **[Windfall-Setup.exe](https://github.com/linkoinsight/windfall/releases/latest/download/Windfall-Setup.exe)** and open it. It does not ask for an administrator, and everyday things work at once.
 2. The file is not signed yet, so Windows may say that it protected your PC. Choose **More info**, then **Run anyway**.
 3. A small card shows a few things to try, one press each. Or say *"Hey Windfall"* and what you want. Before it can hear you, it fetches the speech model once: about 140 MB for English, 510 MB for English and Swedish, or 670 MB for English and 24 other European languages. It goes by the languages, keyboard and country you have in Windows, and you can change it in the settings.
-4. For everything that takes thought, connect the AI you already have: click the leaf by the clock, and under *AI assistant* choose *Connect Claude Code…*, *Connect ChatGPT (Codex)…*, *Connect Google (Antigravity)…* or *Connect GitHub Copilot…*. Windows fetches the program from the company that makes it, and its own sign-in opens. That is done once. One that is on the computer already is found by itself.
+4. For everything that takes thought, connect the AI you already have: click the leaf by the clock, and under *AI assistant* choose *Connect Claude Code…*, *Connect ChatGPT (Codex)…*, *Connect Gemini (Antigravity)…* or *Connect GitHub Copilot…*. Windows fetches the program from the company that makes it, and its own sign-in opens. That is done once. One that is on the computer already is found by itself.
 
    Claude Code takes a paid Claude plan; the others have a free one too. Windfall never sees your password or your sign-in. A model on your own computer works as well: see [Assistants](#assistants).
 
@@ -118,7 +118,7 @@ Anything that takes thought goes to an assistant you already have. Windfall uses
 
 | Assistant | What has to be on the computer |
 | :--- | :--- |
-| Antigravity | The Antigravity command line (`agy`), signed in |
+| Gemini, through Antigravity | The Antigravity command line (`agy`), signed in |
 | GitHub Copilot | Copilot CLI (`copilot`), signed in |
 | Cursor | Cursor CLI (`cursor-agent`), signed in |
 | Codex | Codex CLI (`codex`), signed in |
@@ -127,7 +127,7 @@ Anything that takes thought goes to an assistant you already have. Windfall uses
 
 Codex and Claude Code are spoken to through small open source adapters that run on Node.js. Windfall keeps the one you use in its own folder (about 80 MB for Claude Code and 500 MB for Codex, which brings a copy of its program along), and fetches Node.js as well when you have none (41 MB). What is in that folder goes away when you remove Windfall. Where an adapter cannot be kept there, it runs from npm's own cache instead.
 
-Antigravity and Claude Code have been tried with real requests. The others follow the same protocol but have not been tried yet; please [tell us](https://github.com/linkoinsight/windfall/issues) how they do.
+Claude and Gemini have been tried with real requests, through Claude Code and Antigravity. The others follow the same protocol but have not been tried yet; please [tell us](https://github.com/linkoinsight/windfall/issues) how they do.
 
 **Quick and thorough.** Small things are done with little thought and at once, bigger ones with more of it; Claude Code, for example, uses Sonnet for the first and Opus for the second. Say *"use quick mode"*, *"thorough"* or *"automatic"* to choose yourself.
 
