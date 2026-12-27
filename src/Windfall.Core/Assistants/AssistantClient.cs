@@ -133,6 +133,16 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
     public Assistant Assistant => _assistant;
 
+    /// <summary>While Windfall asks the user about a step of the request that goes on. An assistant that waits for their answer is not a quiet one.</summary>
+    internal IDisposable? Asking() => _turn is { } turn ? new TurnAsks(turn) : null;
+
+    private sealed class TurnAsks : IDisposable
+    {
+        private readonly Turn _asked;
+        public TurnAsks(Turn turn) => (_asked = turn).IsAsking = true;
+        public void Dispose() => _asked.IsAsking = false;
+    }
+
     /// <summary>Asked before the assistant does something by itself, such as running a command. Windfall's own tools have their own questions.</summary>
     public Func<OutsideStep, CancellationToken, Task<bool>>? MayDo { get; set; }
 

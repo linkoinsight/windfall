@@ -832,6 +832,19 @@ public sealed partial class AssistantTests : IDisposable
     }
 
     [Fact]
+    public async Task AQuestionOfWindfallsOwn_IsNoSilenceEither()
+    {
+        AssistantClient? talking = null;
+        await using var client = Client(async (a, c, _) =>
+        {
+            using (talking!.Asking()) await Task.Delay(3500);
+            a.Says(c, "Sent.");
+        }, silence: TimeSpan.FromSeconds(2));
+        talking = client;
+        Assert.Equal("Sent.", (await client.AskAsync(Ask("send it"))).Text);
+    }
+
+    [Fact]
     public async Task StoppedWhileItStarts_TheStartIsKeptForTheNext()
     {
         var wakes = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

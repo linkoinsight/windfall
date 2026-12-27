@@ -228,6 +228,8 @@ public partial class App : Application, ISettingsHost
             IsAwake = () => _voice.IsSessionActive,
             IsStopped = () => _inputGuard.IsEmergencyStopped && !_stoppedByVoice,
             WorkingOn = () => Volatile.Read(ref _work)?.Text,
+            // What they asked for themselves. Another program that uses Windfall's hands may have something else to do than to wait for them.
+            IsAway = () => Volatile.Read(ref _work) is { Arranged: null } && !IsSomeoneHere,
             StaysOnScreen = _config.KeepLeafOnScreen,
             IsPageFolded = _config.FoldBackgroundPage,
             Spot = _config.CapsuleAt is [var x, var y] ? new Point(x, y) : null,
@@ -1408,6 +1410,7 @@ public partial class App : Application, ISettingsHost
             if (!answer.Asked) return false;
             using var _ = ct.Register(() => Dispatcher.BeginInvoke(() => _capsule.Deny(answer.Task)));
             using var waiting = _timings.MeasureWaitingForUser();
+            using var asking = forJob ? null : _assistant.Asking();
             var since = Environment.TickCount64;
             var isYes = await answer.Task;
             // They had begun to write, and pressed the button after all. What goes on now needs the window they were in. After a no they can go on writing.

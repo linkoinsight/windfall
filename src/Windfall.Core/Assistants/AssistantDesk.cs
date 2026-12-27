@@ -240,6 +240,12 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
         }
     }
 
+    /// <summary>While the user is asked about a step of what goes on, however long it takes them.</summary>
+    public IDisposable? Asking()
+    {
+        lock (_gate) return _current?.Client.Asking();
+    }
+
     private void RestLater() { if (!_disposed) _rest.Change(_restAfter, Timeout.InfiniteTimeSpan); }
 
     private void Rest()

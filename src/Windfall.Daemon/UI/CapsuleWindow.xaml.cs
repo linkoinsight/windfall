@@ -32,7 +32,11 @@ public enum Face { Rest, Listening, Hearing, Working, Done, Notice, Trouble, Pau
 public partial class CapsuleWindow : Window
 {
     private const double WidestLine = 360;
-    private static readonly TimeSpan AnswerWithin = TimeSpan.FromSeconds(60);
+    // Somebody who is away has not said no. They get as long to answer as anybody else, from when they are back.
+    private static readonly TimeSpan LongestAway = TimeSpan.FromHours(2);
+
+    /// <summary>How long a question is up for somebody who is at the computer.</summary>
+    internal TimeSpan AnswerWithin { get; set; } = TimeSpan.FromSeconds(60);
 
     // Long enough to see the question before the button under the pointer starts to work.
     private static readonly TimeSpan ReadFirst = TimeSpan.FromMilliseconds(600);
@@ -56,7 +60,7 @@ public partial class CapsuleWindow : Window
     private TaskCompletionSource<bool>? _question;
     // The open question and what its button says, for the thread that hears the user.
     private volatile Tuple<Task<bool>, string>? _open;
-    private DateTime _askedAt, _opened;
+    private DateTime _askedAt, _opened, _first, _from;
     private string _reason = "";
     private Point? _spot;
     private bool _pointerOver, _placing, _leaving;
@@ -185,6 +189,9 @@ public partial class CapsuleWindow : Window
     /// <summary>Whether everything is stopped until the user says otherwise. "Resume" then stays where it is, whatever else there is to say.</summary>
     public Func<bool>? IsStopped { get; set; }
 
+    /// <summary>Whether the one who is asked is away from the computer, and the question is to wait for them.</summary>
+    public Func<bool>? IsAway { get; set; }
+
     /// <summary>What is being worked on, or null. Work that goes on has its Stop button on the screen, whatever came and went on top of it.</summary>
     public Func<string?>? WorkingOn { get; set; }
 
@@ -309,12 +316,12 @@ public partial class CapsuleWindow : Window
         _all = all;
         _open = Tuple.Create(_question.Task, yes);
         _ending = null;
-        _askedAt = _opened = DateTime.UtcNow;
+        _askedAt = _opened = _first = _from = DateTime.UtcNow;
         _later.Stop();
         Draw(Face.Question, question, reason);
         Second.IsEnabled = ForAll.IsEnabled = false;
         // The pause is for reading, so it starts when the question can be seen and not while it is being drawn.
-        Dispatcher.BeginInvoke(() => { _askedAt = DateTime.UtcNow; if (_question is null) return; _asking.Start(); OnAsking(); }, DispatcherPriority.ContextIdle);
+        Dispatcher.BeginInvoke(() => { _askedAt = _from = DateTime.UtcNow; if (_question is null) return; _asking.Start(); OnAsking(); }, DispatcherPriority.ContextIdle);
         return _question.Task;
     }
 
@@ -527,11 +534,12 @@ public partial class CapsuleWindow : Window
     private void OnAsking()
     {
         // A question nobody can see is not one anybody can have said yes to.
-        if (!IsVisible || _leaving || Whole.Opacity < 0.9 || SecureScreen.IsShown || CameToTheFront()) _askedAt = DateTime.UtcNow;
-        if (_askedAt - _opened > AnswerWithin) { Deny(); return; }
-        var open = DateTime.UtcNow - _askedAt;
-        Second.IsEnabled = ForAll.IsEnabled = open >= ReadFirst;
-        var left = AnswerWithin - open;
+        var now = DateTime.UtcNow;
+        if (!IsVisible || _leaving || Whole.Opacity < 0.9 || SecureScreen.IsShown || CameToTheFront()) _askedAt = _from = now;
+        if (IsAway?.Invoke() == true && now - _first < LongestAway) _opened = _from = now;
+        if (_from - _opened > AnswerWithin) { Deny(); return; }
+        Second.IsEnabled = ForAll.IsEnabled = now - _askedAt >= ReadFirst;
+        var left = AnswerWithin - (now - _from);
         if (left <= TimeSpan.Zero) { Deny(); return; }
         var card = PlaceOf(Surface);
         _places = _question is { } asked ? new Places(asked.Task, card, Second.IsEnabled ? PlaceOf(Second) : default, Second.IsEnabled ? PlaceOf(ForAll) : default, PlaceOf(First), LiveElementReader.HasMenuOver(NativeMethods.GetForegroundWindow(), card)) : null;

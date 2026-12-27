@@ -273,6 +273,30 @@ public sealed partial class CapsuleOnRealWindowTests
     });
 
     [Fact]
+    public Task AQuestion_WaitsForSomebodyWhoIsAway_AndThenAsLongAsForAnybody() => OnScreen(async capsule =>
+    {
+        var isAway = true;
+        capsule.IsAway = () => isAway;
+        capsule.AnswerWithin = TimeSpan.FromSeconds(1.5);
+        var answer = capsule.AskAsync("Press “Send” in Outlook?", "It may send something.");
+        Assert.True(await Until(() => Find(capsule, "Second").IsEnabled));
+        await Task.Delay(2500);
+        Assert.False(answer.IsCompleted);
+        Assert.True(IsSeen(capsule));
+        isAway = false;
+        await Task.Delay(500);
+        Assert.False(answer.IsCompleted);
+        Assert.False(await answer.WaitAsync(TimeSpan.FromSeconds(10)));
+
+        // A yes that is said from the other side of the room counts too.
+        isAway = true;
+        answer = capsule.AskAsync("Press “Send” in Outlook?", "It may send something.");
+        Assert.True(await Until(() => Find(capsule, "Second").IsEnabled));
+        Click(Find(capsule, "Second"));
+        Assert.True(await answer);
+    });
+
+    [Fact]
     public Task YesToAll_IsAYes_AndIsOnlyThereWhenItMeansSomething() => OnScreen(async capsule =>
     {
         var forAll = 0;
