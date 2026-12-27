@@ -17,6 +17,7 @@
 - **Everyday things need no AI at all.** Opening programs, closing tabs, scrolling, volume, copying and undoing are done on the computer itself, in all the languages.
 - **Easy on your plan.** Listening and everyday things use nothing of it, small tasks little, and a big job leaves the last fifth to you.
 - **Your mouse stays yours.** Windfall presses buttons through Windows itself and shows where with a pointer of its own. Touch the mouse or the keyboard and it stops.
+- **You can take it back.** *"Sort my downloads."* Liked it better before? *"Undo that"*, and the files are back where they were, with their old names and contents. (With Claude Code.)
 - **You say it once.** *"Always write dates like 3 September in my spreadsheets."* Windfall shows what it keeps, and does it like that from then on.
 - **It shows you how, too.** *"Show me how to add a layer in GIMP"*: a ring around the first thing to press, and when you have pressed it, one around the next. You do it yourself, and know it from then on.
 - **It takes on big jobs.** *"Make a presentation about our company"*, or a film, a report or a little program: with Claude Code it is done in the background, from research to finished file, while you go on with your day.
@@ -163,3 +164,5 @@ tests/                 dotnet test Windfall.sln -c Release
 ## License
 
 [MIT](./LICENSE). What others have made and Windfall uses is listed in [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md).
+
+[![Listed on opensourcealternatives.to](https://www.opensourcealternatives.to/badge-osa.svg)](https://www.opensourcealternatives.to)
