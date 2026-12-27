@@ -326,19 +326,28 @@ public enum OverlayAnnotationKind
     Callout
 }
 
+/// <param name="Bounds">Where it is on the screen. Not needed with <paramref name="ElementId"/>.</param>
+/// <param name="ElementId">The number of the control, which is followed when it moves.</param>
+/// <param name="InPicture">The place is given as it is in the latest picture of the screen.</param>
 public sealed record OverlayAnnotation(
-    OverlayAnnotationKind Kind,
-    ScreenRect Bounds,
+    OverlayAnnotationKind Kind = OverlayAnnotationKind.Ring,
+    ScreenRect Bounds = default,
     string? Label = null,
     string ColorHex = "#38BDF8",
     int DurationMs = 12000,
-    int? StepNumber = null);
+    int? StepNumber = null,
+    int? ElementId = null,
+    bool InPicture = false,
+    // Where a place without a number belongs, so that it is not pointed out on top of something else. Windfall fills it in.
+    long? Window = null);
 
+/// <param name="MoreToCome">The next step cannot be shown until this one is done. The assistant is told when it is.</param>
 public sealed record OverlayGuideRequest(
     IReadOnlyList<OverlayAnnotation> Annotations,
     string? BannerText = null,
     bool ClearExisting = true,
-    bool AutoAdvanceSteps = true);
+    bool AutoAdvanceSteps = true,
+    bool MoreToCome = false);
 
 public sealed record HudCardRequest(
     string Title,

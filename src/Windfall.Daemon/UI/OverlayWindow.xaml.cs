@@ -4,6 +4,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using Windfall.Core.Assistants;
 using Windfall.Core.Models;
 using Windfall.Native.Win32;
 using Rectangle = System.Windows.Shapes.Rectangle;
@@ -16,12 +17,19 @@ namespace Windfall.Daemon.UI;
 /// </summary>
 public partial class OverlayWindow : Window
 {
-    private readonly DispatcherTimer _clear = new();
-    private IReadOnlyList<OverlayAnnotation> _steps = [];
+    // Somebody who learns something reads, tries and looks for it. What is only pointed out has been seen before that.
+    private const int ForSeeingMs = 90_000, ForLearningMs = 10 * 60_000;
+
+    private readonly DispatcherTimer _clear = new(), _watch = new() { Interval = TimeSpan.FromMilliseconds(350) };
+    private OverlayGuideRequest? _guide;
+    private OverlayAnnotation[] _steps = [];
     private ScreenRect _screen;
-    private string? _banner;
-    private bool _goesOn;
+    private bool _goesOn, _isReading, _isHidden;
     private int _current;
+    private long _shownAt;
+    private IReadOnlyList<GuidedControl?> _seen = [];
+    private GuidedStep _step = new();
+    private GuidedControl? _now;
 
     public OverlayWindow()
     {
@@ -30,17 +38,25 @@ public partial class OverlayWindow : Window
         Look.StayOutOfTheWay(this, clicksPassThrough: true);
         DpiChanged += (_, _) => { if (IsGuiding && IsVisible) { CoverTheScreen(); Draw(); } };
         _clear.Tick += (_, _) => Clear();
+        _watch.Tick += async (_, _) => await FollowAsync();
     }
 
-    public bool IsGuiding => _steps.Count > 0;
+    public bool IsGuiding => _steps.Length > 0;
 
-    /// <summary>How far one has come, and what to do now.</summary>
-    public event Action<string, string>? StepChanged;
+    /// <summary>How what is pointed out is just now. Not asked on the thread of the window, since a program can take its time to answer.</summary>
+    public Func<OverlayAnnotation, GuidedControl>? Read { get; set; }
+
+    /// <summary>When they last touched the mouse or the keyboard, in <see cref="Environment.TickCount64"/>.</summary>
+    public Func<long>? UsedAt { get; set; }
+
+    /// <summary>How far one has come, and what to do now. The last is what to do when they have done it in a way that cannot be seen, or null.</summary>
+    public event Action<string, string, Action?>? StepChanged;
 
     /// <summary>True when the last step was done, false when the guide was taken away.</summary>
-    public event Action<bool>? Ended;
+    public event Action<bool, OverlayGuideRequest>? Ended;
 
-    public void Guide(OverlayGuideRequest request)
+    /// <param name="seen">What is pointed out, as it was a moment ago. Somebody can be quicker than the first look at it.</param>
+    public void Guide(OverlayGuideRequest request, IReadOnlyList<GuidedControl?>? seen = null)
     {
         if (request.Annotations.Count == 0)
         {
@@ -48,36 +64,80 @@ public partial class OverlayWindow : Window
             return;
         }
 
-        _steps = request.Annotations;
+        _guide = request;
+        _steps = [.. request.Annotations];
+        _seen = seen ?? [];
         _current = 0;
-        _goesOn = request.AutoAdvanceSteps && _steps.Count > 1;
-        _banner = request.BannerText;
+        _goesOn = request.MoreToCome || (request.AutoAdvanceSteps && _steps.Length > 1);
         if (!IsVisible) Show();
         CoverTheScreen();
-        Draw();
-        _clear.Interval = TimeSpan.FromMilliseconds(_steps.Max(a => Math.Clamp(a.DurationMs, 4000, 90000)));
+        Begin();
+        _clear.Interval = TimeSpan.FromMilliseconds(request.MoreToCome ? ForLearningMs : _steps.Max(a => Math.Clamp(a.DurationMs, 4000, ForSeeingMs)));
         Restart();
+        _watch.Start();
     }
 
     public void NotifyPhysicalClick(int x, int y)
     {
-        if (!_goesOn || _current >= _steps.Count) return;
+        if (!_goesOn || _current >= _steps.Length || _isHidden) return;
         var b = _steps[_current].Bounds;
         if (!new ScreenRect(b.X - 24, b.Y - 24, b.Width + 48, b.Height + 48).Contains(x, y)) return;
-
-        if (++_current >= _steps.Count) { Clear(done: true); return; }
-        Draw();
-        Restart();
+        // Of several steps the next one can be to press what is beside the field.
+        if (GuidedStep.IsDoneByPress(_now) || _current + 1 < _steps.Length) GoOn();
     }
+
+    /// <summary>Says once more what to do now, after something else has been said.</summary>
+    public void TellAgain() { if (IsGuiding) Tell(); }
 
     public void Clear(bool done = false)
     {
         if (!IsGuiding) return;
         _clear.Stop();
+        _watch.Stop();
         _steps = [];
         Sheet.Children.Clear();
         Hide();
-        Ended?.Invoke(done);
+        Ended?.Invoke(done, _guide!);
+    }
+
+    private void Begin()
+    {
+        (_step, _now, _isHidden, _shownAt) = (new GuidedStep(), _seen.ElementAtOrDefault(_current), false, Environment.TickCount64);
+        // What stood in a field is known before they write there.
+        if (_now is not null) _step.Look(_now, _shownAt, hasActed: false);
+        Draw();
+        Tell();
+    }
+
+    private void GoOn()
+    {
+        if (!IsGuiding) return;
+        if (++_current >= _steps.Length) { Clear(done: true); return; }
+        Begin();
+        Restart();
+    }
+
+    /// <summary>The ring goes with the control, is away while that cannot be seen, and goes on when they have done the step without pressing.</summary>
+    private async Task FollowAsync()
+    {
+        if (_isReading || Read is not { } read || _current >= _steps.Length || _steps[_current] is not ({ ElementId: not null } or { Window: not null }) || _steps[_current] is not { } shown) return;
+        var (step, guide) = (_step, _guide);
+        GuidedControl now;
+        _isReading = true;
+        try { now = await Task.Run(() => read(shown)); }
+        catch (Exception) { return; /* A program that does not answer is asked again in a moment. */ }
+        finally { _isReading = false; }
+        if (!IsGuiding || step != _step || guide != _guide) return;
+
+        _now = now;
+        var what = step.Look(now, Environment.TickCount64, UsedAt is not { } used || used() > _shownAt);
+        if (what == GuidedStep.Now.Done && _goesOn) { GoOn(); return; }
+        var isHidden = what != GuidedStep.Now.Shown;
+        var hasMoved = !isHidden && now.Bounds != _steps[_current].Bounds;
+        if (hasMoved) _steps[_current] = _steps[_current] with { Bounds = now.Bounds };
+        if (isHidden == _isHidden && !hasMoved) return;
+        _isHidden = isHidden;
+        Draw();
     }
 
     private void Restart()
@@ -117,8 +177,9 @@ public partial class OverlayWindow : Window
     private void Draw()
     {
         Sheet.Children.Clear();
+        if (_isHidden) return;
         var (dpiX, dpiY) = DpiScale();
-        for (var i = _goesOn ? _current : 0; i < _steps.Count; i++)
+        for (var i = _goesOn ? _current : 0; i < _steps.Length; i++)
         {
             var step = _steps[i];
             var now = !_goesOn || i == _current;
@@ -131,7 +192,7 @@ public partial class OverlayWindow : Window
             frame.SetResourceReference(Shape.StrokeProperty, "Leaf");
             Put(frame, x, y);
 
-            var number = step.StepNumber ?? (_steps.Count > 1 ? i + 1 : null);
+            var number = step.StepNumber ?? (_steps.Length > 1 ? i + 1 : null);
             var text = number is null ? step.Label : string.IsNullOrWhiteSpace(step.Label) ? $"{number}" : $"{number}. {step.Label}";
             if (string.IsNullOrWhiteSpace(text)) continue;
             var words = new TextBlock { Text = text, FontWeight = FontWeights.SemiBold, MaxWidth = 320, TextTrimming = TextTrimming.CharacterEllipsis };
@@ -142,9 +203,14 @@ public partial class OverlayWindow : Window
             // Above what it belongs to, or below when there is no room.
             Put(label, Math.Max(6, x), y >= 36 ? y - 33 : y + h + 6);
         }
+    }
 
-        var what = _steps[Math.Min(_current, _steps.Count - 1)].Label;
-        StepChanged?.Invoke(_goesOn ? $"{_current + 1} of {_steps.Count}" : "", _goesOn ? what ?? "Click what is marked" : _banner ?? what ?? "Here");
+    private void Tell()
+    {
+        var now = _steps[Math.Min(_current, _steps.Length - 1)];
+        // With more to come nobody knows how many there will be.
+        var lead = !_goesOn ? "" : now.StepNumber is { } number ? $"Step {number}" : $"{_current + 1} of {_steps.Length}";
+        StepChanged?.Invoke(lead, _goesOn ? now.Label ?? "Click what is marked" : _guide?.BannerText ?? now.Label ?? "Here", _goesOn && _guide?.MoreToCome == true ? GoOn : null);
     }
 
     private void Put(UIElement element, double x, double y)

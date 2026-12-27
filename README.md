@@ -3,7 +3,7 @@
 [![CI](https://github.com/linkoinsight/windfall/actions/workflows/ci.yml/badge.svg)](https://github.com/linkoinsight/windfall/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-38bdf8.svg)](./LICENSE)
 
-**A free, open source alternative to Skydive for Windows 11. Use your computer by talking to it, with the AI subscription you already have.** Say *"Hey Windfall"* and then what you want, in any of 25 European languages. Windfall opens, clicks, types and answers on the screen, and asks before it sends, pays or deletes.
+**A free, open source alternative to Skydive for Windows 11. Use your computer by talking to it, with the AI subscription you already have.** Say *"Hey Windfall"* and then what you want, in any of 25 European languages, or type it. Windfall opens, clicks, types and answers on the screen, and asks before it sends, pays or deletes.
 
 **[Download Windfall for Windows 11](https://github.com/linkoinsight/windfall/releases/latest/download/Windfall-Setup.exe)**: no administrator and no account with us. Everyday commands work at once. [What Windows may say about it](#install).
 
@@ -18,6 +18,7 @@
 - **Easy on your plan.** Listening and everyday things use nothing of it, small tasks little, and a big job leaves the last fifth to you.
 - **Your mouse stays yours.** Windfall presses buttons through Windows itself and shows where with a pointer of its own. Touch the mouse or the keyboard and it stops.
 - **You say it once.** *"Always write dates like 3 September in my spreadsheets."* Windfall shows what it keeps, and does it like that from then on.
+- **It shows you how, too.** *"Show me how to add a layer in GIMP"*: a ring around the first thing to press, and when you have pressed it, one around the next. You do it yourself, and know it from then on.
 - **It takes on big jobs.** *"Make a presentation about our company"*, or a film, a report or a little program: with Claude Code it is done in the background, from research to finished file, while you go on with your day.
 - **It can work beside you.** Say *"in the background"*, and Windfall goes to the web pages in a browser of its own while you go on with what you are doing.
 - **Out of the way.** One small capsule at the top of the screen while something is going on, and nothing at all when nothing is.
@@ -46,7 +47,9 @@ Windfall starts with Windows and keeps itself up to date: a few times a day it l
 | :--- | :--- |
 | Start | *"Hey Windfall"*, or `Ctrl+Space` |
 | Say it all at once | *"Hey Windfall, open Spotify"* |
-| Write with your voice | Hold `Ctrl+Space`, speak, and let go: what you said is written where the cursor is. It works offline, and without any AI plan |
+| Write with your voice | Hold `Ctrl+Space`, speak, and let go: what you said is written where the cursor is, without the "um" and "uh", and without what you took back with *"scratch that"* (in English and 11 other languages). It works offline, and without any AI plan |
+| Type instead of speaking | Press `Ctrl+Space` twice, write, and press `Enter`. No microphone is needed for it, and without one the line to write in comes up by itself |
+| Be shown how to do it yourself | *"show me how to change the font here"*, *"where do I turn on dark mode?"*. Ask in between when something is unclear |
 | End | *"that's all"*, *"tack, det var allt"*, *"das war alles"*, *"c'est tout"* …, `Ctrl+Space` again, or say nothing for 30 seconds |
 | Have it done again another day | *"save the routine as morning report"*, and from then on *"morning report"* |
 | Go on working meanwhile | *"find the cheapest train to Malmö on Friday, in the background"* |
@@ -60,7 +63,7 @@ Windfall starts with Windows and keeps itself up to date: a few times a day it l
 | Change the wake phrase | *"change the wake word to Hey Nova"*, *"byt väckningsord till Hej Kompis"*, or in the settings |
 | Switch the microphone off | *"close Windfall"*. `Ctrl+Space` brings it back |
 
-Drag the capsule to where you want it. It never takes the keyboard from you, and it is not in screenshots or recordings. The leaf by the clock opens the settings, and its menu ends the program. *Recent activity*, at the bottom of the settings, shows what has been done, in plain words.
+Drag the capsule to where you want it. It takes the keyboard only when you ask for the line to write in, and it is not in screenshots or recordings. The leaf by the clock opens the settings, and its menu ends the program. *Recent activity*, at the bottom of the settings, shows what has been done, in plain words.
 
 **Languages:** English, Swedish, Danish, Finnish, German, Dutch, French, Spanish, Portuguese, Italian, Romanian, Polish, Czech, Slovak, Hungarian, Croatian, Slovenian, Bulgarian, Greek, Estonian, Latvian, Lithuanian, Maltese, Russian and Ukrainian. You do not choose one: just speak. If Windows says that you only use English, Windfall starts with a smaller model that hears nothing else. Whoever speaks Swedish gets one that is made for it beside the English one, which gets about half as many words wrong as the one for all 25. *Languages you speak* in the settings changes that.
 
@@ -113,7 +116,7 @@ Antigravity and Claude Code have been tried with real requests. The others follo
 { "assistantCommand": "my-assistant --acp" }
 ```
 
-What goes to the assistant: what you said, the date and time, the name of the window in front and its controls, the names of the other windows, the text you have selected, the text in the field you are writing in, where your own folders are, what you have asked Windfall to remember, what the two of you said earlier the same day, how a big job is going, what you have arranged for later when its time comes, the names of your saved routines, and the steps that are left when one of those gets stuck. When the question is about how something looks, or the window has few controls to read, a picture of it too. When it works in the background, the words of the pages it opens there, and a picture of one when the assistant asks for it. What it finds in your mail, or in something else you have connected in Claude, when it looks there. Passwords are left out, and so is everything in password managers, BankID, online banks and private browsing, the name of the window included.
+What goes to the assistant: what you said or typed, the date and time, the name of the window in front and its controls, the names of the other windows, the text you have selected, the text in the field you are writing in, where your own folders are, what you have asked Windfall to remember, what the two of you said earlier the same day, how a big job is going, what you have arranged for later when its time comes, the names of your saved routines, and the steps that are left when one of those gets stuck. When the question is about how something looks, or the window has few controls to read, a picture of it too. When it works in the background, the words of the pages it opens there, and a picture of one when the assistant asks for it. What it finds in your mail, or in something else you have connected in Claude, when it looks there. Passwords are left out, and so is everything in password managers, BankID, online banks and private browsing, the name of the window included.
 
 ### Use Windfall from other apps
 
@@ -125,7 +128,7 @@ Any other app that can use [MCP](https://modelcontextprotocol.io) servers works 
 
 - **The control it was shown is the control it presses.** If the control is gone, says something else, or a name fits more than one, nothing is pressed and the assistant is told why.
 - **It asks before it sends, pays, deletes, installs or runs something.** Buttons are judged in the same 25 languages and Norwegian, and a plain *OK* or *Yes* by the question next to it. You can choose to be asked only about the serious ones, or to have Windfall do nothing and just tell.
-- **A yes is a click or a word.** Say *"yes"* or *"no"* in English or a language your Windows is set to. To pay, delete, run a command or let somebody in to an account takes a click. The question never takes the keyboard, so typing cannot answer it. It closes as a no on `Esc` or after a minute, and nothing else runs while it is open.
+- **A yes is a click or a word.** Say *"yes"* or *"no"* in English or a language your Windows is set to. To pay, delete, run a command or let somebody in to an account takes a click. The question never takes the keyboard, so what you type in another program cannot answer it. It closes as a no on `Esc` or after a minute, and nothing else runs while it is open.
 - **Anything the assistant wants to do by other means**, such as running a command or changing a file, is judged first. Claude Code has a judge of its own for that, which lets through what is harmless and belongs to what you asked for; what it doubts, you are asked about. Antigravity, Codex, Gemini CLI, Goose, OpenCode and Qwen Code are set to ask, also when you have told them to go on by themselves in your other work; the others follow their own settings. Reading and searching are not asked about.
 - **Password fields and private windows are closed to it** in every mode. In the background it leaves card numbers and one-time codes to you as well.
 - **It says what it saw.** Typed text and tick boxes are read back, and after a click the window is watched for a change. The assistant is told whether the result was seen.

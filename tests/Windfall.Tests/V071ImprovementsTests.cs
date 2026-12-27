@@ -14,7 +14,7 @@ using Xunit;
 namespace Windfall.Tests;
 
 // Two windows cannot be built by two threads at the same time.
-[Collection("Capsule")]
+[Collection("RealWindow")]
 public sealed class V071ImprovementsTests
 {
     private static readonly WindowInfo ExplorerWindow = new(

@@ -18,9 +18,11 @@ public partial class App
     private Task<UndoRecord?> _isOver = Task.FromResult<UndoRecord?>(null), _jobIsOver = Task.FromResult<UndoRecord?>(null);
     // What "undo that" is about, and since when. With no record, something was done on the screen and to no file.
     private volatile Tuple<UndoRecord?, long>? _justDone;
-    // When they last asked for something else, or dictated. From there "undo that" is about that, and Ctrl+Z as it is everywhere.
+    // When they last asked for something else. From there "undo that" is about that, and Ctrl+Z as it is everywhere.
     private long _movedOnMs;
     private int _isUndoing;
+    // When they had used the mouse or the keyboard, and the keyboard, before they opened the line to write to Windfall in.
+    private (long Used, long Typed) _handsBefore;
 
     private UndoTrail Follow(string title, string? own = null) => new(title, _undo.NewFolder(), [UserFolders.Downloads() ?? "", .. new[] { SpecialFolder.DesktopDirectory,
         SpecialFolder.MyDocuments, SpecialFolder.MyPictures, SpecialFolder.MyMusic, SpecialFolder.MyVideos }.Select(GetFolderPath)], own);
@@ -54,9 +56,10 @@ public partial class App
         if (meaning is not (SpokenCommands.UndoThat or SpokenCommands.UndoLast)) return false;
         // What was stopped a moment ago is still being looked at.
         await Task.WhenAny(Task.WhenAll(_isOver, _jobIsOver), Task.Delay(4000));
-        var just = _justDone is { } it && it.Item2 >= Math.Max(Volatile.Read(ref _movedOnMs), _inputGuard.TypedAtMs) ? it : null;
+        var (used, typed) = _isWritten ? _handsBefore : (_inputGuard.UsedAtMs, _inputGuard.TypedAtMs);
+        var just = _justDone is { } it && it.Item2 >= Math.Max(typed, Math.Max(Volatile.Read(ref _movedOnMs), Volatile.Read(ref _dictatedMs))) ? it : null;
         // Only the assistant can put back what it did on the screen, and only as long as nobody else has done anything there.
-        var isOnScreen = meaning == SpokenCommands.UndoThat && just is { Item1: null } && _inputGuard.UsedAtMs <= just.Item2 && TickCount64 - just.Item2 < 120_000;
+        var isOnScreen = meaning == SpokenCommands.UndoThat && just is { Item1: null } && used <= just.Item2 && TickCount64 - just.Item2 < 120_000;
         if (meaning == SpokenCommands.UndoThat && just?.Item1 is null && !isOnScreen) return false;
         Heard(said, goesOn: isOnScreen);
         NewRequest();

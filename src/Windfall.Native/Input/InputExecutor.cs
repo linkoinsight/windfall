@@ -32,6 +32,7 @@ public sealed partial class InputExecutor
     internal const int MaxControlWaitMs = 5000;
     private readonly SemaphoreSlim _turn = new(1, 1);
     private volatile bool _awaitingApproval;
+    private volatile bool _isHeldStill;
 
     public Func<ActionStep, RiskDecision, Question, CancellationToken, Task<bool>>? ConfirmationHandler { get; set; }
 
@@ -96,6 +97,25 @@ public sealed partial class InputExecutor
         }
     }
 
+    /// <summary>
+    /// Nothing is done on the screen until what comes back is disposed. For as long as somebody writes to Windfall: what it typed itself would end up among their words.
+    /// Waits for what is being done to be over.
+    /// </summary>
+    /// <returns>Null while a question is on the screen. Nothing is done then anyway, and what is written may be the answer.</returns>
+    public async Task<IDisposable?> HoldStillAsync()
+    {
+        while (!await _turn.WaitAsync(50))
+            if (_awaitingApproval) return null;
+        _isHeldStill = true;
+        return new Held(() => { _isHeldStill = false; _turn.Release(); });
+    }
+
+    private sealed class Held(Action letGo) : IDisposable
+    {
+        private Action? _letGo = letGo;
+        public void Dispose() => Interlocked.Exchange(ref _letGo, null)?.Invoke();
+    }
+
     public async Task<ActionBatchResult> ExecuteBatchAsync(
         ActionBatchRequest request,
         SafetyMode activeMode,
@@ -109,7 +129,8 @@ public sealed partial class InputExecutor
         {
             return new ActionBatchResult(
                 false, false, false, false, false, 0,
-                _awaitingApproval ? "Nothing done: Windfall is waiting for the user to answer a question on the screen." : "Nothing done: another action is still running.",
+                _awaitingApproval ? "Nothing done: Windfall is waiting for the user to answer a question on the screen."
+                    : _isHeldStill ? "Nothing done: the user is writing something to Windfall just now. Try again in a moment." : "Nothing done: another action is still running.",
                 []);
         }
 
@@ -234,7 +255,7 @@ public sealed partial class InputExecutor
         {
             return new ActionBatchResult(
                 false, false, true, false, false, 0,
-                "The user has stopped Windfall. It goes on when they click Resume or ask for something new by voice.",
+                "The user has stopped Windfall. It goes on when they click Resume or ask for something new.",
                 []);
         }
 

@@ -5,7 +5,8 @@ using Windfall.Core.Languages;
 
 namespace Windfall.Audio;
 
-public sealed record VoiceUtteranceEvent(string Transcript, bool TriggeredByWakeWord, TimeSpan AudioDuration);
+/// <param name="IsWritten">True when it was typed instead of said.</param>
+public sealed record VoiceUtteranceEvent(string Transcript, bool TriggeredByWakeWord, TimeSpan AudioDuration, bool IsWritten = false);
 
 /// <summary>
 /// The voice side of Windfall. Asleep, it listens for the wake phrase and nothing else. Awake, it passes on what is said until it is
@@ -144,6 +145,11 @@ public sealed class VoiceSessionController : IDisposable
         _idle = new Timer(_ => EndIfQuiet(), null, 1000, 1000);
     }
 
+    /// <summary>Whether there is a microphone, or null for not looking before the speech model is fetched.</summary>
+    public Func<bool>? HasMicrophone { get; init; }
+
+    public static bool IsMicrophoneThere => WaveInEvent.DeviceCount > 0;
+
     /// <summary>The speech model to use, asked for each time the voice is made ready.</summary>
     public Func<SpeechModel> Model { get; init; } = () => SpeechModel.Many;
 
@@ -277,8 +283,10 @@ public sealed class VoiceSessionController : IDisposable
         {
             lock (_micGate)
             {
-                if (_starting && !_sessionActive && StartMic())
+                if (_starting && !_sessionActive)
                 {
+                    // There is none, and that has been told. Nothing large is read from the disk for it.
+                    if (!StartMic()) { _starting = false; return; }
                     lock (_audioGate)
                     {
                         if (_listener is null)
@@ -452,6 +460,12 @@ public sealed class VoiceSessionController : IDisposable
     private async Task<bool> ReadyAsync(bool quietly = false)
     {
         if (_listener is not null) return true;
+        // Hundreds of megabytes are neither fetched nor kept in memory for a computer that cannot hear.
+        if (HasMicrophone?.Invoke() == false)
+        {
+            NoMicrophone?.Invoke();
+            return false;
+        }
         try
         {
             await _loading.WaitAsync(_closing.Token);
@@ -681,7 +695,18 @@ public sealed class VoiceSessionController : IDisposable
             Emit(new VoiceUtteranceEvent(said, woken || addressed, duration));
             return;
         }
+        Understand(said, text, woken, addressed, duration, begun);
+    }
 
+    /// <summary>What somebody has typed to Windfall. It means what it means when it is said: stop, yes, no, and everything else.</summary>
+    public void Write(string text)
+    {
+        if (!_wakePhrase.TryAddressed(text, out var said)) said = text.Trim();
+        if (said.Length > 0) Understand(said, text, woken: false, addressed: false, TimeSpan.Zero, DateTime.UtcNow, isWritten: true);
+    }
+
+    private void Understand(string said, string text, bool woken, bool addressed, TimeSpan duration, DateTime begun, bool isWritten = false)
+    {
         if (IsLocalStopWord(said)) { Stop(text); return; }
         if (Answers?.Invoke(said, begun) == true)
         {
@@ -691,17 +716,19 @@ public sealed class VoiceSessionController : IDisposable
         }
         if (IsHideCommand(said) || (addressed && NamedHide.Contains(Letters.Fold(Letters.Plain(said))))) { HideUiRequested?.Invoke(); return; }
         var isSleep = IsSleepCommand(said) || (addressed && NamedSleep.Contains(Letters.Fold(Letters.Plain(said))));
-        if (IsGoodbye(isSleep ? Goodbye.Farewell : Read(said), said, woken || addressed, duration)) return;
+        if (IsGoodbye(isSleep ? Goodbye.Farewell : Read(said), said, woken || addressed, duration, isWritten)) return;
         if (SpokenCommands.NewWakePhrase(said) is { } name) { NewWakePhraseRequested?.Invoke(name); return; }
 
-        EmitOrHold(said, woken || addressed, duration);
+        // Whoever presses Enter has come to the end of the sentence.
+        if (isWritten) Emit(new VoiceUtteranceEvent(said, false, duration, IsWritten: true));
+        else EmitOrHold(said, woken || addressed, duration);
     }
 
     private static Goodbye Read(string said) =>
         Goodbyes.Read(said) is var bye and not Goodbye.None ? bye : SpokenCommands.Meaning(said) == SpokenCommands.Done ? Goodbye.Done : Goodbye.None;
 
     /// <returns>True when there is nothing more to do with what was said.</returns>
-    private bool IsGoodbye(Goodbye bye, string said, bool woken, TimeSpan duration)
+    private bool IsGoodbye(Goodbye bye, string said, bool woken, TimeSpan duration, bool isWritten)
     {
         if (bye == Goodbye.None) return false;
         var (asked, busy) = (HasAsked?.Invoke() == true, IsBusy?.Invoke() == true);
@@ -719,7 +746,7 @@ public sealed class VoiceSessionController : IDisposable
             // "Anything else for the list?" "That's all." Whoever asked needs the answer, and nobody needs to listen for more.
             case Goodbye.Done when asked:
                 StopSession();
-                Emit(new VoiceUtteranceEvent(said, woken, duration));
+                Emit(new VoiceUtteranceEvent(said, woken, duration, isWritten));
                 return true;
             default:
                 StopSession();

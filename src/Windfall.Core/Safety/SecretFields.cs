@@ -1,10 +1,11 @@
 using System.Text.RegularExpressions;
 using Windfall.Core.Languages;
+using Windfall.Core.Memory;
 
 namespace Windfall.Core.Safety;
 
 /// <summary>Recognises fields for passwords, codes and keys by their label, as whole words so "Shipping" is not read as "PIN".</summary>
-public static class SecretFields
+public static partial class SecretFields
 {
     private static readonly Regex Labels = RiskLexicon.Words([
         "passwords?", "passcodes?", "passphrases?", "pin", "pin ?(?:code|kod)", "secret", "secret key", "client secret", "api ?keys?", "private key", "access key",
@@ -28,6 +29,14 @@ public static class SecretFields
 
     /// <summary>The number on a bank card, for a page that does not say it in the way browsers know.</summary>
     public static bool IsCardLabel(string? name, string? id) => Cards.IsMatch(RiskLexicon.Normalize(name)) || Cards.IsMatch(RiskLexicon.SplitIdentifier(id));
+
+    /// <summary>Whether what somebody says or writes can hold a password, a code or the number on a card. It is kept nowhere then.</summary>
+    public static bool MayHold(string words) =>
+        // To pin something to the taskbar is no secret, and to pin 4711 is.
+        IsSecretLabel(words.Any(char.IsDigit) ? words : Pin().Replace(words, ""), null) || MemoryFact.Of("", words).HoldsCard;
+
+    [GeneratedRegex(@"\bpin\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Pin();
 
     public static bool IsSecretLabel(string? name, string? automationId)
     {

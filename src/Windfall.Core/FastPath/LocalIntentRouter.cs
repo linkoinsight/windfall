@@ -130,6 +130,8 @@ public static partial class LocalIntentRouter
         var searchMatch = WebSearchRegex().Match(clean);
         if (searchMatch.Success)
         {
+            // "Look up how to reach each of them. Give me the addresses." Whoever only searches has done the least of it.
+            if (SpokenCommands.GoesOn(rawTranscript)) return null;
             var engine = searchMatch.Groups["engine"].Value.Trim().ToLowerInvariant();
             var query = searchMatch.Groups["q"].Value.Trim().Trim('"', '\'');
             if (!string.IsNullOrEmpty(query))

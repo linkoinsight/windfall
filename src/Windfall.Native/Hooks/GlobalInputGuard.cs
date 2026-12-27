@@ -89,7 +89,6 @@ public sealed class GlobalInputGuard : IDisposable
 
     /// <summary>When somebody last typed, clicked or scrolled, in <see cref="Environment.TickCount64"/>. Answering Windfall, or talking to it, does not count.</summary>
     public long UsedAtMs => Volatile.Read(ref _usedMs);
-    /// <summary>The same for what they typed.</summary>
     public long TypedAtMs => Volatile.Read(ref _typedMs);
 
     public GlobalInputGuard(int doubleEscWindowMs = 900, int mouseInterruptDeltaPx = 14)

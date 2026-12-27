@@ -287,6 +287,19 @@ public static class WindowEnumerator
         return NativeMethods.GetClassName(hWnd, name, name.Capacity) > 0 && name.ToString() is "Progman" or "WorkerW";
     }
 
+    /// <summary>The window in front that somebody works in, or none when that is Windfall's own or the taskbar.</summary>
+    public static nint InFront()
+    {
+        var there = NativeMethods.GetForegroundWindow();
+        NativeMethods.GetWindowThreadProcessId(there, out var its);
+        var name = new StringBuilder(48);
+        return its == Environment.ProcessId || (NativeMethods.GetClassName(there, name, name.Capacity) > 0 &&
+            name.ToString() is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "NotifyIconOverflowWindow" or "TopLevelWindowForOverflowXamlIsland") ? nint.Zero : there;
+    }
+
+    /// <summary>The uppermost of the windows that are open, whichever has the keyboard. Windfall's own are not counted.</summary>
+    public static nint Topmost() => new(ListVisibleWindows(new WindfallConfig()).FirstOrDefault(w => !w.IsMinimized)?.Handle ?? 0);
+
     /// <summary>Goes to a window as Alt+Tab does, for when Windows would not put it in front. It is neither made smaller nor put away: some programs do not come back from that.</summary>
     public static void SwitchTo(nint hWnd)
     {

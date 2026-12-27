@@ -13,7 +13,7 @@ using Xunit;
 namespace Windfall.Tests;
 
 // Two windows cannot be built by two threads at the same time.
-[Collection("Capsule")]
+[Collection("RealWindow")]
 public sealed class LocalizedQuestionsTests
 {
     private static readonly WindowInfo Mail = new(1, "Hello Anna - Outlook", "outlook", 10, new ScreenRect(0, 0, 800, 600), true, false, false, false);

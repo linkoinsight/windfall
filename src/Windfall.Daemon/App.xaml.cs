@@ -84,6 +84,7 @@ public partial class App : Application, ISettingsHost
     private RoutinesWindow? _routinesWindow;
     private Forms.NotifyIcon _trayIcon = null!;
     private Forms.ToolStripMenuItem _listenItem = null!;
+    private Forms.ToolStripMenuItem _typeItem = null!;
     private Forms.ToolStripMenuItem _wakeItem = null!;
     private Forms.ToolStripMenuItem _jobItem = null!;
     private Forms.ToolStripMenuItem _laterItem = null!;
@@ -192,6 +193,7 @@ public partial class App : Application, ISettingsHost
         _executor.InstalledPrograms = () => (_apps.Current, _apps.All);
         _voice = new VoiceSessionController(_tts, new WakePhrase(_config.WakePhrase, _config.WakeHeardAs), _config.EnableWakeWord)
         {
+            HasMicrophone = () => VoiceSessionController.IsMicrophoneThere,
             Model = () => SpeechModel.For(_config.SpeechLanguages, UserLanguages.InWindows),
             ComingModel = () => SpeechModel.Better(_config.SpeechLanguages, UserLanguages.InWindows),
             IsName = said => !_dictation.IsActive && (_macros.MatchVoiceTrigger(said) ?? _macros.MatchStarted(said)) is not null,
@@ -244,6 +246,7 @@ public partial class App : Application, ISettingsHost
         else if (_config.EnableWakeWord) _ = Task.Run(() => _voice.SetWakeWordEnabledAsync(true));
         else if (!_config.Introduced) Introduce();
         _capsule.Say(Face.Rest);
+        Dispatcher.BeginInvoke(GetTypingReady, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         GoOnWithJob();
         _updates = new Updates(() => _config.KeepUpToDate);
         _updates.Waits += () => Dispatcher.BeginInvoke(OnUpdateWaits);
@@ -299,13 +302,21 @@ public partial class App : Application, ISettingsHost
         };
 
         _inputGuard.PhysicalLeftClickObserved += (x, y) => Dispatcher.BeginInvoke(() => _overlay.NotifyPhysicalClick(x, y));
-        _inputGuard.SingleEscapePressed += () => Dispatcher.BeginInvoke(() =>
+        _inputGuard.SingleEscapePressed += () =>
         {
-            if (_dictation.IsActive) StopDictation("Stopped dictating");
-            _capsule.Deny();
-            _capsule.Dismiss();
-            _overlay.Clear();
-        });
+            // In the line they write in, it takes away that line and nothing else.
+            if (_typing?.HasEscape == true) return;
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (_dictation.IsActive) StopDictation("Stopped dictating");
+                // An answer to a question they had about a step leaves the step where it is.
+                if (_capsule.Face == Face.Answer && _overlay.IsGuiding) { _capsule.Dismiss(); _overlay.TellAgain(); return; }
+                _capsule.Deny();
+                _capsule.Dismiss();
+                EndLesson();
+                _overlay.Clear();
+            });
+        };
         _inputGuard.EmergencyStopTriggered += reason =>
         {
             _dictation.Stop();
@@ -316,6 +327,7 @@ public partial class App : Application, ISettingsHost
             TakeBack(ref _jobAsks);
             _lastInterruptReason = reason;
             _visualState = AgentVisualState.EmergencyStopped;
+            _lesson = null;
             Volatile.Write(ref _work, null);
             TakeBack(ref _routine);
             _assistant.Cancel();
@@ -342,6 +354,7 @@ public partial class App : Application, ISettingsHost
             _dictation.Stop();
             _lastInterruptReason = reason;
             _visualState = AgentVisualState.Paused;
+            _lesson = null;
             Volatile.Write(ref _work, null);
             TakeBack(ref _routine);
             _assistant.Cancel();
@@ -357,7 +370,11 @@ public partial class App : Application, ISettingsHost
             Dispatcher.BeginInvoke(() => _settings?.TellSpeech(done));
             // Another one is being fetched while this one goes on hearing: that is no reason to cover an answer.
             if (_voice.IsModelLoaded) return;
-            if (done is { } share) Say(Face.Notice, $"Getting the voice ready, {share:P0}. Only needed once.");
+            // Somebody who types meanwhile wants to read the answer.
+            if (done is { } share) Dispatcher.BeginInvoke(() =>
+            {
+                if (_capsule.Face is Face.Rest or Face.Notice or Face.Listening) _capsule.Say(Face.Notice, $"Getting the voice ready, {share:P0}. Only needed once. Press {TypeKeysText} to type meanwhile");
+            });
             else if (_someoneWaits) Say(Face.Notice, "One moment…");
         };
         _voice.Ready += () =>
@@ -373,8 +390,11 @@ public partial class App : Application, ISettingsHost
         };
         _voice.NoMicrophone += () =>
         {
-            if (MicrophoneIsOff) Say(Face.Trouble, "Windfall cannot hear you. Windows is not letting apps use the microphone.", ("Turn it on", () => Open("ms-settings:privacy-microphone")));
-            else Say(Face.Trouble, "No microphone found. Connect one and try again.");
+            if (MicrophoneIsOff) Say(Face.Trouble, $"Windfall cannot hear you. Windows is not letting apps use the microphone. Press {TypeKeysText} to type instead.", ("Turn it on", () => Open("ms-settings:privacy-microphone")));
+            // Somebody has pressed the keys to ask for something, and can do that without one.
+            else if (_someoneWaits) _ = Task.Run(() => TypeAsync(Interlocked.Exchange(ref _isToldOfNone, 1) == 0 ? "No microphone was found, so type it instead." : null));
+            else if (!_config.Introduced) Introduce(inWriting: true);
+            else Say(Face.Notice, $"No microphone found. Press {TalkKeysText} to type to Windfall");
         };
         _voice.SessionStateChanged += active =>
         {
@@ -410,16 +430,16 @@ public partial class App : Application, ISettingsHost
         _capsule.StopClicked += () => _inputGuard.TriggerEmergencyStop(StopPressed);
         _capsule.ResumeClicked += Resume;
         _capsule.LeafClicked += () => _ = Task.Run(ToggleListeningAsync);
-        _capsule.Dismissed += () => _overlay.Clear();
+        _capsule.TypeClicked += () => _ = Task.Run(() => TypeAsync());
+        _capsule.TypeHint = $"Type instead ({TypeKeysText})";
+        _capsule.Sized += () => _typing?.MakeRoom(_capsule.Taken);
+        // An answer to a question they had about a step leaves the step where it is.
+        _capsule.Dismissed += closed => { if (closed == Face.Answer) _overlay.TellAgain(); else _overlay.Clear(); };
         _capsule.PageFolded += folded => Change(c => c with { FoldBackgroundPage = folded }, nameof(WindfallConfig.FoldBackgroundPage));
         _capsule.Moved += at => Change(c => c with { CapsuleAt = [Math.Round(at.X, 4), Math.Round(at.Y, 4)] }, nameof(WindfallConfig.CapsuleAt));
-        _overlay.StepChanged += (lead, text) => _capsule.Say(Face.Guide, text, lead: lead);
-        _overlay.Ended += done =>
-        {
-            _visualState = RestingState;
-            if (_capsule.Face == Face.Guide) _capsule.Dismiss();
-            if (done) _capsule.Say(Face.Done, "That was the last step");
-        };
+        (_overlay.Read, _overlay.UsedAt) = (ReadGuided, () => Math.Max(_inputGuard.UsedAtMs, Volatile.Read(ref _dictatedMs)));
+        _overlay.StepChanged += TellStep;
+        _overlay.Ended += GuideEnded;
 
         SystemEvents.UserPreferenceChanged += OnLooksChanged;
     }
@@ -561,16 +581,20 @@ public partial class App : Application, ISettingsHost
         Dispatcher.BeginInvoke(() => _capsule.Remark(text, work.Text));
     }
 
-    private void Answer(string? title, string body, int atLeastMs = 0)
+    /// <param name="mayReply">True for what the assistant says, which can be answered.</param>
+    private void Answer(string? title, string body, int atLeastMs = 0, bool mayReply = false)
     {
         _visualState = RestingState;
         _voice.KeepAwake();
-        Dispatcher.BeginInvoke(() => _capsule.Answer(title, body, TimeSpan.FromMilliseconds(atLeastMs)));
+        // Nobody listens for the answer of somebody who types, so a question is there until they have found the time to answer it.
+        if (mayReply && _isWritten && _hasAsked) atLeastMs = Math.Max(atLeastMs, 60_000);
+        Dispatcher.BeginInvoke(() => _capsule.Answer(title, body, TimeSpan.FromMilliseconds(atLeastMs), mayReply: mayReply && _isWritten));
     }
 
-    private void Introduce()
+    /// <param name="inWriting">Whether there is no microphone to speak into.</param>
+    private void Introduce(bool inWriting = false)
     {
-        var how = $"{(_config.EnableWakeWord ? $"Say “{_config.WakePhrase}”, or press {TalkKeysText}" : $"Press {TalkKeysText} and say what you want done")}. Hold the keys to write with your voice";
+        var how = inWriting ? $"No microphone was found. Press {TalkKeysText} and type what you want done" : $"{(_config.EnableWakeWord ? $"Say “{_config.WakePhrase}”, or press {TalkKeysText}" : $"Press {TalkKeysText} and say what you want done")}. Press twice to type it instead, and hold to write with your voice";
         // Nobody should have to ask for something first to learn that it takes one.
         var lacksOne = AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is null;
         Dispatcher.BeginInvoke(() => _capsule.Say(Face.Notice, lacksOne ? $"{how}. For more than everyday things, connect the AI you already have." : how, TimeSpan.FromSeconds(lacksOne ? 25 : 12), help: lacksOne ? Connecting : null));
@@ -582,10 +606,18 @@ public partial class App : Application, ISettingsHost
     private volatile bool _isTalkUndecided;
     private readonly SemaphoreSlim _talkTurn = new(1, 1);
 
-    /// <summary>Pressed, the talk keys start and end listening. Held, what is said until they are let go is written where the cursor is.</summary>
+    /// <summary>Pressed, the talk keys start and end listening. Pressed twice, there is a line to write in. Held, what is said until they are let go is written where the cursor is.</summary>
     /// <param name="letGo">False when Escape was pressed before that.</param>
     private async Task TalkAsync(Task<bool> letGo)
     {
+        var now = Environment.TickCount64;
+        if (now - Interlocked.Exchange(ref _pressedMs, now) < TwiceWithinMs)
+        {
+            // A third press is not the second one of another pair.
+            Interlocked.Exchange(ref _pressedMs, 0);
+            await TypeAsync();
+            return;
+        }
         // Counted from the press, also when the words before it are still being found.
         var decided = Task.WhenAny(letGo, Task.Delay(HeldAfterMs));
         await _talkTurn.WaitAsync();
@@ -597,6 +629,10 @@ public partial class App : Application, ISettingsHost
                 Say(Face.Notice, "That was a little too soon. Say it again");
                 return;
             }
+            // Whoever has switched the microphone off and presses twice wants to type, and it is not to open for that.
+            if (_switchedOff && await decided == letGo) await Task.Delay((int)Math.Clamp(now + TwiceWithinMs - Environment.TickCount64, 0, TwiceWithinMs));
+            // The second press has come, now or while the words before were being found.
+            if (Volatile.Read(ref _isTyping) == 1 || Interlocked.Read(ref _pressedMs) == 0) return;
             var wasListening = _voice.IsSessionActive;
             // Windfall would not hear anybody while it speaks itself.
             _tts.Stop();
@@ -635,7 +671,7 @@ public partial class App : Application, ISettingsHost
         var isShort = held.ElapsedMilliseconds < 700;
         var clock = Stopwatch.StartNew();
         if (isMeant && !isShort) Say(Face.Working, "Writing");
-        var spoken = await hearing;
+        var spoken = Tidied(await hearing);
         var heardAfter = clock.ElapsedMilliseconds;
         if (!isMeant || _inputGuard.IsEmergencyStopped)
         {
@@ -654,17 +690,19 @@ public partial class App : Application, ISettingsHost
     }
 
     private Task _writing = Task.CompletedTask;
+    // What they have Windfall write for them is their doing too.
+    private long _dictatedMs;
 
     private async Task WriteAfterAsync(Task before, DictationTarget? field, string spoken, Stopwatch clock, long heardAfter, bool wasListening)
     {
         await before.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         var written = field is null ? null : await _executor.WriteAsync(() => field.TextFor(spoken, CaptureDictationTarget()), field.WindowHandle, _config);
+        Volatile.Write(ref _dictatedMs, Environment.TickCount64);
         // The text itself is never in the log.
         _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "voice_dictation", _safetyMode.ToString(), "", "", "Dictate", written?.Executed == true,
             $"{clock.ElapsedMilliseconds}ms after the keys were let go, heard after {heardAfter}ms: {written?.Status ?? "no field"}"));
         if (written?.Executed == true)
         {
-            Volatile.Write(ref _movedOnMs, Environment.TickCount64);
             if (_inputGuard.IsTalkHeld) return;
             if (Volatile.Read(ref _work) is { } work) Say(Face.Working, work.Text);
             else Say(wasListening ? Face.Listening : Face.Rest);
@@ -744,6 +782,7 @@ public partial class App : Application, ISettingsHost
     {
         var clock = Stopwatch.StartNew();
         _hasAsked = false;
+        _isWritten = evt.IsWritten;
         _spokenLanguage = SpokenLanguage.Detect(evt.Transcript, _spokenLanguage, UserLanguages.InWindows.Languages);
 
         // Having said stop, the next thing the user asks for is also leave to go on. Nothing else lifts it except the button.
@@ -773,9 +812,13 @@ public partial class App : Application, ISettingsHost
                 Say(Face.Notice, "Click in a text field first");
                 return;
             }
+            // Whoever has typed it is not being listened to yet.
+            if (!_voice.IsSessionActive) await ToggleListeningAsync();
             _voice.KeepAwake();
             if (!string.IsNullOrWhiteSpace(initialText))
                 await DictateChunkAsync(initialText, clock);
+            // Without a microphone there is nothing more to come, and nobody to say when it is over.
+            if (!_voice.IsSessionActive) _dictation.Stop();
             if (_dictation.IsActive)
                 Say(Face.Listening, "Dictating — say “stop” to finish");
             return;
@@ -800,7 +843,8 @@ public partial class App : Application, ISettingsHost
 
         var worldRead = TimeSpan.Zero;
         var world = _worldModel.Current;
-        if (world.ActiveWindow is null || world.ActiveUiTree is null || (DateTimeOffset.UtcNow - world.CapturedAtUtc).TotalSeconds > 4)
+        // The line they wrote in was in front a moment ago.
+        if (evt.IsWritten || world.ActiveWindow is null || world.ActiveUiTree is null || (DateTimeOffset.UtcNow - world.CapturedAtUtc).TotalSeconds > 4)
         {
             var readClock = Stopwatch.StartNew();
             world = _worldModel.ForceRefreshNow();
@@ -854,7 +898,7 @@ public partial class App : Application, ISettingsHost
             timing.Complete(result.Succeeded ? "done" : "failed", result.Succeeded);
             _audit.Log(new AuditEntry(
                 DateTimeOffset.UtcNow, "voice_tier1_fastpath", _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "",
-                $"{evt.Transcript} -> {known.Description}", result.Succeeded, $"{clock.ElapsedMilliseconds}ms: {result.Summary}"));
+                $"{ForTheLog(evt.Transcript)} -> {(SecretFields.MayHold(evt.Transcript) ? "…" : known.Description)}", result.Succeeded, $"{clock.ElapsedMilliseconds}ms: {result.Summary}"));
             // What could not be done without thinking is thought about, before the user is troubled with it.
             if (IsStuck(result) && !_assistant.IsBusy && AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is not null &&
                 _worldModel.ForceRefreshNow() is { ActiveWindow: not { IsPrivacyExcluded: true } } after)
@@ -878,7 +922,7 @@ public partial class App : Application, ISettingsHost
 
         // 4. The assistant. While it works it is told, and answers or changes what it does. One that can not be told begins again with this, and so does
         // one that waits for the user to answer a question: it hears nothing until then, and to talk of something else is a no.
-        var isAnswer = _isOpen;
+        var isAnswer = _isOpen && (!evt.IsWritten || Environment.TickCount64 - Volatile.Read(ref _openedMs) < StaysOpen.TotalMilliseconds);
         Heard(evt.Transcript, goesOn: isAnswer || _assistant.IsBusy);
         var said = !givesWay && _visualState == AgentVisualState.AwaitingConfirmation
             ? Said.NotHeard : await _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now)));
@@ -888,7 +932,7 @@ public partial class App : Application, ISettingsHost
             _askedMeanwhile = evt.Transcript;
             // Seen at once, since the answer has to wait for the step it is on.
             Remark($"“{PlainWords.Short(evt.Transcript, 90)}”");
-            _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "assistant_told", _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "", evt.Transcript, true, $"{clock.ElapsedMilliseconds}ms"));
+            _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "assistant_told", _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "", ForTheLog(evt.Transcript), true, $"{clock.ElapsedMilliseconds}ms"));
             return;
         }
         // It did not reach what was going on, so what was taken back with that is no part of it.
@@ -897,9 +941,14 @@ public partial class App : Application, ISettingsHost
         await AskAssistantAsync(evt.Transcript, world, initialReading: worldRead);
     }
 
+    /// <summary>What they asked for is kept in the log on this computer. A password is not, whoever says or types one.</summary>
+    private static string ForTheLog(string said) => SecretFields.MayHold(said) ? "Something with a password, a code or a card number in it" : said;
+
     private void NewRequest()
     {
         Volatile.Write(ref _movedOnMs, Environment.TickCount64);
+        // With nothing pointed out just now, what they ask for has nothing to do with what they were shown before.
+        if (!_overlay.IsGuiding) _lesson = null;
         _macros.NewRequest();
         _executor.NewRequest();
     }
@@ -915,8 +964,12 @@ public partial class App : Application, ISettingsHost
         Say(Face.Done, message);
     }
 
+    /// <summary>What was said to be written, without what nobody would have written.</summary>
+    private string? Tidied(string? spoken) => spoken is null ? null : DictatedText.Tidy(spoken, SpokenLanguage.Detect(spoken, _spokenLanguage, UserLanguages.InWindows.Languages), UserLanguages.InWindows.Languages);
+
     private async Task DictateChunkAsync(string spoken, Stopwatch clock)
     {
+        spoken = Tidied(spoken) ?? "";
         var step = _dictation.NextChunk(spoken, CaptureDictationTarget(), VoiceSessionController.IsLocalStopWord(spoken));
         if (step.Kind == DictationStepKind.Stopped)
         {
@@ -927,11 +980,11 @@ public partial class App : Application, ISettingsHost
         }
         if (step.Kind != DictationStepKind.Type || string.IsNullOrEmpty(step.Text))
             return;
-        Volatile.Write(ref _movedOnMs, Environment.TickCount64);
 
         var result = await _executor.ExecuteBatchAsync(
             new ActionBatchRequest([new ActionStep(ActionKind.TypeText, Text: step.Text)], IntentSummary: "Dictate"),
             _safetyMode, _config);
+        Volatile.Write(ref _dictatedMs, Environment.TickCount64);
         // Never write the dictated text itself to the audit log.
         _audit.Log(new AuditEntry(
             DateTimeOffset.UtcNow, "voice_dictation", _safetyMode.ToString(), "", "",
@@ -1096,8 +1149,10 @@ public partial class App : Application, ISettingsHost
 
     /// <param name="more">What the assistant has to know besides, such as how far a routine came.</param>
     /// <param name="arranged">What was asked for before, for now, and what was said of it when it was begun once already.</param>
-    private async Task<HowItEnded> AskAssistantAsync(string said, WorldSnapshot world, string? more = null, RoutineRescue? rescue = null, TimeSpan initialReading = default, (Arranged What, string? Before)? arranged = null)
+    /// <param name="shown">What is said instead when they have done a step they were shown (<see cref="AssistantPrompt.Shown"/>).</param>
+    private async Task<HowItEnded> AskAssistantAsync(string said, WorldSnapshot world, string? more = null, RoutineRescue? rescue = null, TimeSpan initialReading = default, (Arranged What, string? Before)? arranged = null, string? shown = null)
     {
+        (_askedNow, _isNextStep) = (said, shown is not null);
         var clock = Stopwatch.StartNew();
         var trail = _trail = Follow(PlainWords.Short(said, 60));
         var work = new Work(PlainWords.Short(said, 60), arranged?.What);
@@ -1110,7 +1165,7 @@ public partial class App : Application, ISettingsHost
             if (_inputGuard.IsEmergencyStopped) throw new OperationCanceledException();
             _visualState = AgentVisualState.Thinking;
             _lastDone = null;
-            _saidNo = false;
+            _saidNo = _hasGuided = false;
             Volatile.Write(ref _work, work);
             Say(Face.Working, work.Text);
 
@@ -1122,12 +1177,12 @@ public partial class App : Application, ISettingsHost
             var controls = world.ActiveUiTree is { } tree && (tree.Elements.Count > 0 || tree.RanOutOfTime) ? UiTreeFormatter.ToCompactText(tree) : null;
             var picture = world.ActiveWindow is { IsPrivacyExcluded: false } && (Questions.IsAboutLooks(said) || world.ActiveUiTree is not { Elements.Count: >= 6, RanOutOfTime: false }) ? Photograph() : null;
             var request = AssistantPrompt.Request(said, world, _memory.FormatCompactPromptHeader(), controls, picture is not null, [.. _macros.ListAll().Select(m => MacroStore.Phrases(m)[0])],
-                AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now), arranged is { } then ? AssistantPrompt.Then(then.What, DateTime.Now, IsSomeoneHere, then.Before) : null);
+                AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now), arranged is { } then ? AssistantPrompt.Then(then.What, DateTime.Now, IsSomeoneHere, then.Before) : shown);
             return new AssistantRequest(request + (more is null ? "" : $"\n\n{more}"), AssistantPrompt.Rules, thought, picture, EarlierTalk());
         }
 
         void Log(string what, bool well, string came) => _audit.Log(new AuditEntry(
-            DateTimeOffset.UtcNow, what, _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "", said, well, $"{clock.ElapsedMilliseconds}ms: {came}"));
+            DateTimeOffset.UtcNow, what, _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "", ForTheLog(said), well, $"{clock.ElapsedMilliseconds}ms: {came}"));
 
         try
         {
@@ -1195,10 +1250,13 @@ public partial class App : Application, ISettingsHost
     /// <summary>What came of a request: a tick when something was done, and words when there is something to read.</summary>
     private void Show(string name, string said, AssistantReply reply, RoutineRescue? rescue = null, (string, Action)? undo = null)
     {
-        var guiding = _visualState == AgentVisualState.GuideMode;
+        var isUp = _visualState == AgentVisualState.GuideMode;
+        // Somebody quick has done the step before the assistant had ended its turn.
+        var guiding = isUp || _hasGuided;
         // Known before Windfall counts as ready for the answer to it.
         _hasAsked = _isOpen = Questions.IsAsked(reply.Text) || (reply.ShowedAnswer && _hasAsked);
-        _visualState = guiding ? AgentVisualState.GuideMode : RestingState;
+        Volatile.Write(ref _openedMs, Environment.TickCount64);
+        _visualState = isUp ? AgentVisualState.GuideMode : RestingState;
         _voice.KeepAwake();
         var text = PlainWords.Reading(reply.Text);
         if (_tts.Enabled && text.Length > 0 && !reply.ShowedAnswer) _tts.SpeakAsync(text);
@@ -1233,12 +1291,14 @@ public partial class App : Application, ISettingsHost
         {
             if (_saidNo) Say(Face.Notice, "Nothing was done");
             else if (last is { } done) Say(done.Well ? Face.Done : Face.Trouble, done.What, undo);
-            else Say(Face.Trouble, $"{name} had no answer. Try saying it another way.");
+            else Say(Face.Trouble, $"{name} had no answer. Try asking in another way.");
         }
+        // Whoever types needs something to press to answer.
+        else if (_isWritten && _hasAsked) Answer(PlainWords.Short(said, 90), text, mayReply: true);
         else if (last is { Well: true } && isShort) Say(Face.Done, text.TrimEnd('.'), undo);
         else if (_saidNo && isShort) Say(Face.Notice, text);
         else if (last is { Well: false } && isShort) Say(Face.Trouble, text);
-        else Dispatcher.BeginInvoke(() => _capsule.Answer(PlainWords.Short(said, 90), text, TimeSpan.Zero, undo));
+        else Dispatcher.BeginInvoke(() => _capsule.Answer(PlainWords.Short(said, 90), text, TimeSpan.Zero, undo, mayReply: _isWritten));
     }
 
     private byte[]? Photograph()
@@ -1319,6 +1379,8 @@ public partial class App : Application, ISettingsHost
             using var waiting = _timings.MeasureWaitingForUser();
             var since = Environment.TickCount64;
             var isYes = await answer.Task;
+            // They had begun to write, and pressed the button after all. What goes on now needs the window they were in. After a no they can go on writing.
+            if (Volatile.Read(ref _isTyping) == 1) { if (isYes) await GiveBackAsync(); else HoldStillAgain(); }
             // They had gone just before it was asked, and it went out by itself. A no that is said comes sooner.
             return isYes || (!forJob && IsArrangedAndAlone && Environment.TickCount64 - since > 50_000 && LeaveIt());
         }
@@ -1583,7 +1645,11 @@ public partial class App : Application, ISettingsHost
         _safetyMode = names.Contains(nameof(WindfallConfig.DefaultSafetyMode)) ? _config.DefaultSafetyMode : _safetyMode;
         SyncModeLook();
         _tts.Enabled = _config.EnableLocalTts;
-        if (before.Hotkey != _config.Hotkey && !_shortcutPaused) _inputGuard.Talk = TalkKeys;
+        if (before.Hotkey != _config.Hotkey && !_shortcutPaused)
+        {
+            _inputGuard.Talk = TalkKeys;
+            Dispatcher.BeginInvoke(() => _capsule.TypeHint = $"Type instead ({TypeKeysText})");
+        }
         _voice.EndAfterSilence = TimeSpan.FromSeconds(_config.EndSessionAfterSeconds);
         if (before.WakePhrase != _config.WakePhrase || before.WakeHeardAs != _config.WakeHeardAs) _voice.SetWakePhrase(new WakePhrase(_config.WakePhrase, _config.WakeHeardAs));
         if (before.SpeechLanguages != _config.SpeechLanguages)
@@ -1647,13 +1713,14 @@ public partial class App : Application, ISettingsHost
         Dispatcher.BeginInvoke(() =>
         {
             Look.IsDark = Look.ReadIsDark();
-            foreach (var window in new Window?[] { _capsule, _pointer, _overlay, _settings, _activity, _appsWindow, _routinesWindow, _memoryWindow }) if (window is not null) Look.Dress(window);
+            foreach (var window in new Window?[] { _capsule, _typing, _pointer, _overlay, _settings, _activity, _appsWindow, _routinesWindow, _memoryWindow }) if (window is not null) Look.Dress(window);
         });
     }
 
     private void SetUpTray()
     {
         _listenItem = new Forms.ToolStripMenuItem("Listen", null, (_, _) => _ = Task.Run(ToggleListeningAsync));
+        _typeItem = new Forms.ToolStripMenuItem("Type to Windfall", null, (_, _) => _ = Task.Run(() => TypeAsync()));
         _wakeItem = new Forms.ToolStripMenuItem("", null, (_, _) =>
         {
             var on = !(_config.EnableWakeWord && !_switchedOff);
@@ -1662,6 +1729,7 @@ public partial class App : Application, ISettingsHost
         var menu = new Forms.ContextMenuStrip { Font = new Font("Segoe UI", 9.5f) };
         menu.Items.AddRange([
             _listenItem,
+            _typeItem,
             _wakeItem,
             new Forms.ToolStripSeparator(),
             _jobItem = new Forms.ToolStripMenuItem("", null, (_, _) => OnJobItem()),
@@ -1684,6 +1752,7 @@ public partial class App : Application, ISettingsHost
         var wakes = _config.EnableWakeWord && !_switchedOff;
         _listenItem.Text = _voice.IsSessionActive ? "Stop listening" : "Listen";
         _listenItem.ShortcutKeyDisplayString = TalkKeysText;
+        _typeItem.ShortcutKeyDisplayString = TypeKeysText;
         _wakeItem.Text = $"Wake when I say “{_config.WakePhrase}”";
         _wakeItem.Checked = wakes;
         var job = _jobs.Latest is { } last && (_jobs.IsWorking || DateTimeOffset.Now - last.Ended < TimeSpan.FromHours(24)) ? last : null;
@@ -1754,6 +1823,15 @@ public partial class App : Application, ISettingsHost
                     var breq = IpcSerializer.FromNode<ActionBatchRequest>(req.Params);
                     if (breq?.Steps is not { Count: > 0 } || breq.Steps.Any(s => s is null))
                         return new IpcResponse(req.Id, false, null, "ActionBatchRequest requires at least one step.");
+                    // It does it for them now, and what was pointed out is not theirs to press any more.
+                    if (!forJob)
+                    {
+                        _hasGuided = false;
+                        // To scroll to the next step is a part of showing it.
+                        var lesson = _lesson;
+                        if (_overlay.IsGuiding) await Dispatcher.InvokeAsync(() => _overlay.Clear()).Task;
+                        _lesson = lesson;
+                    }
 
                     var cfg = ConfigLoader.LoadEffective(breq.WorkspacePath);
                     if (forJob)
@@ -1787,10 +1865,7 @@ public partial class App : Application, ISettingsHost
                     var greq = IpcSerializer.FromNode<OverlayGuideRequest>(req.Params);
                     if (greq?.Annotations is null)
                         return new IpcResponse(req.Id, false, null, "Invalid OverlayGuideRequest.");
-
-                    if (greq.Annotations.Count > 0) _visualState = AgentVisualState.GuideMode;
-                    await Dispatcher.InvokeAsync(() => _overlay.Guide(greq)).Task;
-                    return new IpcResponse(req.Id, true, new JsonObject { ["shown"] = greq.Annotations.Count, ["autoAdvance"] = greq.AutoAdvanceSteps });
+                    return await GuideAsync(req.Id, greq, isOurs: req.Role == nameof(AssistantRole.Talk) && _assistant.IsBusy);
                 }
 
                 case IpcMethods.OverlayClear:
@@ -1811,7 +1886,7 @@ public partial class App : Application, ISettingsHost
 
                     _hasAsked = Questions.IsAsked(card.Body) || Questions.IsAsked(card.Title ?? "");
                     var reading = PlainWords.Reading(card.Body);
-                    Answer(card.Title, reading, card.DurationMs);
+                    Answer(card.Title, reading, card.DurationMs, mayReply: true);
                     if (_tts.Enabled) _tts.SpeakAsync(reading);
                     return new IpcResponse(req.Id, true, new JsonObject { ["shown"] = true });
                 }

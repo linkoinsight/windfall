@@ -4,7 +4,7 @@ Windfall has no server and no account, and it sends nothing to the people who ma
 
 **Your voice stays on the computer.** Speech is turned into text there. Sound is not saved.
 
-**What you ask for goes to the assistant you chose**, such as Claude or ChatGPT, through your own sign-in and under your own agreement with that company. To do what you asked, the assistant gets your words and what it needs to see for it: the names of windows and buttons, text from the programs and pages it works in, and now and then a picture of the screen. Simple things, such as opening a program or pausing the music, are done without it. Windfall never reads password fields or private browser windows. Whether the assistant keeps the conversation is up to its own settings.
+**What you ask for, in speech or in writing, goes to the assistant you chose**, such as Claude or ChatGPT, through your own sign-in and under your own agreement with that company. To do what you asked, the assistant gets your words and what it needs to see for it: the names of windows and buttons, text from the programs and pages it works in, and now and then a picture of the screen. When it shows you how something is done, it sees the window you are in again after each step. Simple things, such as opening a program or pausing the music, are done without it. Windfall never reads password fields or private browser windows. Whether the assistant keeps the conversation is up to its own settings.
 
 **Mail and calendar** are only used if you have connected them in Claude yourself. Windfall asks Claude for them. If you have asked to be told about them at a certain time and are not there, the answer waits on your computer until you have seen it.
 

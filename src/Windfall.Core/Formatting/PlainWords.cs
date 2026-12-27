@@ -105,8 +105,7 @@ public static partial class PlainWords
 
     /// <summary>Why something is not undone now, or null when it can be.</summary>
     public static string? WhyNoUndo(UndoRecord? record, bool isWorking, bool isTrying) => isTrying ? "Windfall is set to do nothing now" : isWorking ? "Windfall is still working. Say “undo the last job” when it is done"
-        : record is null ? "There is nothing left to undo" : record.Changes.Count > 0 ? null
-        : record.Left > 0 ? "Files were changed, but it may have been you, or there is no copy of them. They are left as they are" : "Windows could not tell what was changed there, so nothing is undone";
+        : record is null ? "There is nothing left to undo" : record.Changes.Count > 0 ? null : record.Left == 0 ? "Windows could not tell what was changed there, so nothing is undone" : "Files were changed, but it may have been you, or there is no copy of them. They are left as they are";
 
     /// <summary>What came of that, when it was not all of it.</summary>
     public static string Undone(UndoOutcome came) => $"Put back: {came.Done}." + (came.Theirs == 0 ? "" : $" Left as they are, for they have been changed since: {came.Theirs}.") +
