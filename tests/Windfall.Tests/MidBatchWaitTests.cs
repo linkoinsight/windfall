@@ -13,6 +13,7 @@ using Windfall.Core.Safety;
 using Windfall.Native.Hooks;
 using Windfall.Native.Input;
 using Windfall.Native.Uia;
+using Windfall.Native.World;
 using Xunit;
 
 namespace Windfall.Tests;
@@ -264,6 +265,30 @@ public sealed class MidBatchWaitTests : IDisposable
         Assert.Contains("Stilla knapp", _window.PressedSoFar());
     }
 
+    [Theory]
+    [InlineData("Thunderbird", "thunderbird", true)]
+    [InlineData("Blender 5.3", "blender", true)]
+    [InlineData("Word", "WINWORD", true)]
+    [InlineData("VLC media player", "VLC media player", true)]
+    [InlineData("Notes", "backgroundTaskHost", false)]
+    [InlineData("OK", "okta", false)]
+    [InlineData(null, "thunderbird", false)]
+    [InlineData("Thunderbird", null, false)]
+    public void AProgram_IsKnownByWhatWasPressed(string? pressed, string? program, bool isIt) => Assert.Equal(isIt, StartingProgram.IsCalled(pressed, program));
+
+    [Fact]
+    public async Task AProgramThatIsSlowToStart_IsWaitedFor()
+    {
+        var before = DateTime.Now;
+        Assert.False(StartingProgram.IsOnItsWay("Windows PowerShell", before));
+        var res = await Do(SafetyMode.TieredLive, CancellationToken.None,
+            new ActionStep(ActionKind.InvokeOrClickId, ElementId: Find(Look(), "Windows PowerShell").Id, TargetName: "Windows PowerShell"),
+            new ActionStep(ActionKind.WaitMs, TimeoutMs: 1000));
+        Assert.True(res.Succeeded, res.Summary);
+        Assert.Contains(res.Outcomes, o => o is { Status: "ok", Verified: true } && o.Detail!.Contains("was slow to start"));
+        Assert.True(DateTime.Now - before < TimeSpan.FromSeconds(19));
+    }
+
     [Fact]
     public async Task CtrlEnter_WhereNoMessageIsWritten_PointsToTheButtonFirst_AndAsksTheSecondTime()
     {
@@ -327,6 +352,13 @@ public sealed class MidBatchWaitTests : IDisposable
                 }
 
                 AddBtn("Stilla knapp", () => { });
+
+                // Starts a program that shows its window after three seconds, and says nothing until then.
+                var slow = new Button { Content = "Windows PowerShell", Height = 28 };
+                slow.Click += (_, _) => Process.Start(new ProcessStartInfo("powershell.exe",
+                    "-NoProfile -Command \"Start-Sleep 3; Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.Form; $f.Text = 'Slow'; $t = New-Object System.Windows.Forms.Timer; $t.Interval = 2500; $t.add_Tick({ $f.Close() }); $t.Start(); [void]$f.ShowDialog()\"")
+                { CreateNoWindow = true, UseShellExecute = false })?.Dispose();
+                root.Children.Add(slow);
 
                 AddBtn("Öppna panel", () => After(280, () =>
                 {
