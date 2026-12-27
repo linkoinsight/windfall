@@ -1,14 +1,14 @@
 <#
 .SYNOPSIS
-Makes the file that is sent to the Microsoft Store: out\Windfall.msix. Microsoft signs it.
+Makes the file that is sent to the Microsoft Store: out\Windfall.msix. Microsoft signs it. The name and the publisher are the ones Partner Center has under Product identity.
 .DESCRIPTION
 Run scripts\pack.ps1 first: it takes the program from there. Needs the Windows SDK, for makeappx.exe and makepri.exe.
 .PARAMETER Name
-What Partner Center calls the app, under Product identity. Without it the file is one to try on a computer of one's own, after signing it.
+What Partner Center calls the app.
 .PARAMETER Publisher
-The publisher from the same page.
+Who signs it. To try the file on a computer of one's own, give the name in one's own certificate, such as CN=Trial, and sign it.
 .PARAMETER PublisherName
-The name people see, from the same page. The Store refuses a package where it is not written in the very same way.
+The name people see. The Store refuses a package where it is not written in the very same way.
 .PARAMETER Sdk
 The folder with the two programs, when they are not where the Windows SDK puts them.
 #>
@@ -21,8 +21,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-if (-not $Name) { $Name = "LinkoInsight.Windfall" }
-if (-not $Publisher) { $Publisher = "CN=Trial" }
+if (-not $Name) { $Name = "UseWindfall.Windfall" }
+if (-not $Publisher) { $Publisher = "CN=F46DB38B-4517-4610-B89B-6860FB63634B" }
 if (-not $PublisherName) { $PublisherName = "UseWindfall" }
 $root = Split-Path -Parent $PSScriptRoot
 $program = Join-Path $Out "program"
