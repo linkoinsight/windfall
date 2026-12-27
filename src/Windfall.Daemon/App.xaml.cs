@@ -1825,6 +1825,7 @@ public partial class App : Application, ISettingsHost
                         _lesson = lesson;
                     }
 
+                    breq = breq with { IsAssistants = true };
                     var cfg = ConfigLoader.LoadEffective(breq.WorkspacePath);
                     if (forJob)
                     {

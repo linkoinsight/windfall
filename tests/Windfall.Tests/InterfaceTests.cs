@@ -61,6 +61,18 @@ public sealed class InterfaceTests
     }
 
     [Fact]
+    public void TheQuestion_AlsoGivesTheAssistantsWordsForIt_AsWordsAndNothingMore()
+    {
+        var decision = new RiskDecision(RiskTier.Destructive, false, false, true, "Because.");
+        string Why(string? said) => PlainWords.Ask(new ActionStep(ActionKind.InvokeOrClickId, ElementId: 7), Button("Send"), Mail, decision, said: said).Why;
+        Assert.Equal("Because.\n“Send the letter to Anna”", Why("Send the letter\nto Anna"));
+        Assert.Equal("Because.\n“Send it\\u202E”", Why("Send it\u202E"));
+        Assert.Equal("Because.", Why(" "));
+        Assert.True(Why(new string('a', 5000)).Length < 200);
+        Assert.False(Windfall.Core.Ipc.IpcSerializer.FromNode<ActionBatchRequest>(System.Text.Json.Nodes.JsonNode.Parse("""{"steps":[],"isAssistants":true}"""))!.IsAssistants);
+    }
+
+    [Fact]
     public void ACommand_IsShownInFull()
     {
         var question = PlainWords.Ask("Antigravity", new Windfall.Core.Assistants.OutsideStep("execute", "git push --force"));

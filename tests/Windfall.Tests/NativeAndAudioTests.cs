@@ -139,6 +139,8 @@ public sealed class NativeAndAudioTests
     [InlineData("Search for a bed and breakfast", true)]
     [InlineData("Hey Windfall, can you search the web for the best way to clean a white leather sofa?", true)]
     [InlineData("Sök efter tåg till Malmö i morgon", true)]
+    [InlineData("Var snäll och sök efter tåg till Malmö", true)]
+    [InlineData("Go ahead and search for trains to Malmö", true)]
     [InlineData("Look up how to reach these three sites. Give me the address of each.", false)]
     [InlineData("Search for flights to Rome and put the cheapest in a list", false)]
     [InlineData("Search YouTube for lofi beats and play the first one", false)]

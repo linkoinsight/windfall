@@ -143,13 +143,14 @@ public static class SpokenCommands
     public static string? RoutineName(string? transcript) => After(SaveAs, transcript);
 
     /// <summary>True when there is more to it than one thing to look for: another sentence, "and put the cheapest in a list", or more words than anybody types into a search box.</summary>
-    public static bool GoesOn(string said)
+    /// <param name="language">The one the whole of it was said in.</param>
+    public static bool GoesOn(string said, string language)
     {
         // "St. Petersburg" and "5 p.m. today" are not two sentences.
         if (Regex.IsMatch(said, @"[\p{L}\p{N}]{4,}[.!?:;]\s+\S")) return true;
         var words = Letters.Words(said);
         // Only the language it was said in: "a" and "in" are "and" in others.
-        var and = All.GetValueOrDefault(SpokenLanguage.Detect(said))?.And.Select(Split) ?? [];
+        var and = All.GetValueOrDefault(language)?.And.Select(Split) ?? [];
         return words.Count > 20 || and.Any(a => Enumerable.Range(0, Math.Max(0, words.Count - a.Length - 1)).Any(at => StartsWith(words, at, a)));
     }
 

@@ -22,10 +22,12 @@ public sealed record Question(string Text, string Why, string Yes, bool IsSeriou
 /// <summary>Says what a step is the way a person would, for the question on the screen.</summary>
 public static partial class PlainWords
 {
-    public static Question Ask(ActionStep step, UiElementNode? element, WindowInfo? window, RiskDecision decision, string? language = null, bool onSite = false)
+    /// <param name="said">What the assistant calls it, for "Send" alone does not tell to whom. In quotation marks, for it is only what somebody says.</param>
+    public static Question Ask(ActionStep step, UiElementNode? element, WindowInfo? window, RiskDecision decision, string? language = null, bool onSite = false, string? said = null)
     {
         var pack = QuestionWords.For(language);
         var why = QuestionWords.TranslateReason(decision.Reason, pack);
+        if (!string.IsNullOrWhiteSpace(said)) why = $"{why}\n“{AsWritten(Short(said, 160))}”";
         if (decision.Command is { Length: > 0 } command)
             return new(pack.Ask.RunCommand, why, pack.Yes.Run, IsSerious: true, AsWritten(command), Cancel: pack.Cancel, CancelIn: pack.CancelIn);
         var yes = Yes(step, element, pack);

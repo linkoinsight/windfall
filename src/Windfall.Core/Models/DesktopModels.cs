@@ -264,6 +264,10 @@ public sealed record ActionBatchRequest(
     [JsonIgnore]
     public bool ForWork { get; init; }
 
+    /// <summary>Whether <see cref="IntentSummary"/> is an assistant's own words, which say more than the name of a button: "Send the letter to Anna". Only Windfall itself says so.</summary>
+    [JsonIgnore]
+    public bool IsAssistants { get; init; }
+
     /// <summary>What to say to an assistant that has made up a kind of step, so that it can put it right at once.</summary>
     public static string? Problem(JsonNode? request)
     {
