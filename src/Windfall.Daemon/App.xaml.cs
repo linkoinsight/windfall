@@ -1483,7 +1483,8 @@ public partial class App : Application, ISettingsHost
         try
         {
             using var enough = CancellationTokenSource.CreateLinkedTokenSource(_halt.Token);
-            enough.CancelAfter(TimeSpan.FromMinutes(30));
+            // A whole AI is as large as a film, and what has come of it is kept when it is broken off.
+            enough.CancelAfter(what.Id == "ollama" ? TimeSpan.FromHours(6) : TimeSpan.FromMinutes(30));
             await Task.Run(() => _connector.GetAsync(what, text => tell(text, false), enough.Token));
             for (var tries = 0; ; tries++)
             {
