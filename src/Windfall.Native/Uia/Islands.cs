@@ -186,11 +186,11 @@ internal static class Islands
         return null;
     }
 
-    /// <summary>Whether a part lies at a place. One that says it has no size lies where the window around it does, and one that nobody can place may.</summary>
+    /// <summary>Whether a part lies at a place. One that is hidden or has no size to speak of lies where the window around it does, and one that nobody can place may.</summary>
     internal static bool ReachesTo(nint part, int x, int y)
     {
         foreach (var it in new[] { part, NativeMethods.GetAncestor(part, NativeMethods.GA_PARENT) })
-            if (it != nint.Zero && NativeMethods.GetWindowRect(it, out var its) && its.Right > its.Left && its.Bottom > its.Top)
+            if (it != nint.Zero && NativeMethods.IsWindowVisible(it) && NativeMethods.GetWindowRect(it, out var its) && its.Right - its.Left > 1 && its.Bottom - its.Top > 1)
                 return x >= its.Left && x < its.Right && y >= its.Top && y < its.Bottom;
         return true;
     }
