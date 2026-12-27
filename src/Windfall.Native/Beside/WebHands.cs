@@ -500,7 +500,7 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
         var it = isKnown ? await LookAsync(known.Part, known.Number, ct) : null;
         var name = step.Name ?? "";
         // A page with news on it has changed since it was read, and one that has been opened again has other numbers. What it is called tells which one is meant.
-        if (name.Length > 0 && (it is null || !IsCalled(it.Name, name)) && await CalledAsync(name, ct) is { } found) (known.Part, known.Number, it) = found;
+        if (name.Length > 0 && (it is null || !IsCalled(it.Name, name)) && await CalledAsync(name, ct) is { } found) ((known.Part, known.Number, it), name) = (found, "");
         else if (!isKnown) throw new Refused($"There is no number {id}. Take the numbers from the latest description of the page.");
         if (it is null) throw new Refused($"Number {id} is no longer there: the page has changed.");
         if (name.Length > 0 && !IsCalled(it.Name, name)) throw new Refused($"Number {id} is “{Short(it.Name, 60)}”, not “{Short(name, 60)}”.");

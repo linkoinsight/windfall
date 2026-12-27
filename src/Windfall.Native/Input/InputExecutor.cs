@@ -15,6 +15,7 @@ using Windfall.Native.Capture;
 using Windfall.Native.Hooks;
 using Windfall.Native.Uia;
 using Windfall.Native.Win32;
+using Windfall.Native.World;
 
 namespace Windfall.Native.Input;
 
@@ -47,6 +48,14 @@ public sealed partial class InputExecutor
     /// <summary>Tells Windfall's own windows apart, so that no action can press the buttons on them.</summary>
     public Func<WindowInfo, bool>? IsOwnWindow { get; set; }
 
+    // The window whose own button was to be pressed instead of Ctrl+Enter, and when that was said. The second time the user is asked.
+    private (long Window, long At) _toldOfButton;
+    // What was opened last from the desktop, a folder or the Start menu: a program can take its time before it shows itself.
+    private (string? Name, DateTime At) _opened;
+    internal Func<WindowInfo?, bool> OpensPrograms { get; init; } = StartingProgram.IsOpenedFrom;
+
+    /// <summary>How long into its turn it goes on waiting for a program that is slow to start. Whoever else wants to do something waits fifteen seconds for its turn.</summary>
+    internal long SlowProgramMs { get; set; } = 11_000;
     private readonly GivenYes _given = new(look: window => new(WindowEnumerator.ListVisibleWindows(new WindfallConfig()).Select(w => w.Handle).ToHashSet(), LiveElementReader.AllWordsIn(new nint(window))));
 
     /// <summary>The user has asked for something new, and what they said yes to before was for something else.</summary>
@@ -407,6 +416,16 @@ public sealed partial class InputExecutor
                 }
 
                 var yes = decision.RequiresConfirmation ? _given.For(step, targetEl, window, decision, target.Context, request.ForWork) : null;
+                if (decision.RequiresConfirmation && yes is null && !isRoutine && RiskPolicyEngine.IsBetterPressed(decision, window, target.Context.Focused) &&
+                    (_toldOfButton.Window != window!.Handle || Environment.TickCount64 - _toldOfButton.At > 120_000))
+                {
+                    _toldOfButton = (window.Handle, Environment.TickCount64);
+                    const string press = "Not pressed: Ctrl+Enter sends what is written in many programs, so the user would have to be asked. Press the button that does it instead, by its name. If there is none, press the keys once more, and the user is asked.";
+                    outcomes.Add(Refusal(i, step, "press_the_button", press, targetEl?.Bounds));
+                    var there = await LookWhereItStoppedAsync(thenLook, window.Handle, beforeUi, config, ct);
+                    return Finish(false, false, false, false, false, batchClock.ElapsedMilliseconds, press, outcomes, there.Appeared, there.Screenshot);
+                }
+
                 if (decision.RequiresConfirmation && yes is null)
                 {
                     var question = PlainWords.Ask(step, decision.About ?? targetEl, window, decision, QuestionLanguage?.Invoke(), said: request.Said);
@@ -466,11 +485,17 @@ public sealed partial class InputExecutor
 
                 var menusBefore = OpensMenu(step) && target.Window is { Handle: > 0 } over ? Islands.MenusOf(new nint(over.Handle)) : null;
                 var openBefore = RiskPolicyEngine.StartsFromRunBox(step, target.Element, target.Context) is null ? null : WindowEnumerator.ListVisibleWindows(config);
+                if (step.Kind is not (ActionKind.WaitMs or ActionKind.WaitUiChange)) _opened = OpensPrograms(window) ? (WhatIsOpened(step, target) ?? _opened.Name, DateTime.Now) : default;
                 var stepOutcome = await ExecuteSingleStepAsync(i, step, target, i + 1 < request.Steps.Count, isLookNext: !isRoutine && i + 1 == request.Steps.Count, outcomes.LastOrDefault(), config, ct);
                 StandBack?.Invoke();
                 if (openBefore is not null && stepOutcome.Executed)
                     stepOutcome = await WithWhatStartedAsync(stepOutcome, new nint(target.Window!.Handle), openBefore, request.Steps.Skip(i + 1).FirstOrDefault(s => s.Kind is not (ActionKind.WaitMs or ActionKind.WaitUiChange)), config, ct);
                 if (menusBefore is not null && stepOutcome.Executed) stepOutcome = await WithMenuAsync(stepOutcome, target, menusBefore, ct);
+                if (!isRoutine && _opened.Name is not null && stepOutcome.Executed && (step.Kind == ActionKind.WaitMs || stepOutcome.Status == "no_visible_change"))
+                {
+                    stepOutcome = await WithSlowProgramAsync(stepOutcome, SlowProgramMs - batchClock.ElapsedMilliseconds, config, ct);
+                    if (Halted() is { } whileItStarts) return whileItStarts;
+                }
                 // A hand on the mouse, or Esc twice, during the very last wait: whoever asked is told of it as after any other step.
                 if (step.Kind is ActionKind.WaitMs or ActionKind.WaitUiChange && Halted() is { } whileWaiting) return whileWaiting;
                 outcomes.Add(stepOutcome);
@@ -507,7 +532,7 @@ public sealed partial class InputExecutor
                 }
 
                 // What follows was planned for the screen this click was meant to bring up.
-                if (stepOutcome.Verified == false && IsClick(step.Kind) && i + 1 < request.Steps.Count && GoesWhereverThingsAre(request.Steps[i + 1]))
+                if (i + 1 < request.Steps.Count && (stepOutcome.Status == "still_starting" || (stepOutcome.Verified == false && IsClick(step.Kind) && GoesWhereverThingsAre(request.Steps[i + 1]))))
                 {
                     var stopped = $"{stepOutcome.Detail} The steps after it were not done.";
                     var stoppedLook = !isRoutine && effectiveMode != SafetyMode.DryRun
@@ -3069,6 +3094,38 @@ public sealed partial class InputExecutor
         }
         return !goesToTheFront || CheckInterrupted() || SecureScreen.IsShown ? outcome
             : outcome with { Executed = false, Status = "window_not_seen", Detail = $"{outcome.Detail} No new window has come in front after {clock.ElapsedMilliseconds} ms, so what was to be done in it was not done. Look at the screen.", Verified = false };
+    }
+
+    // What is pressed, has the keyboard when Enter is pressed, or is written in the Start menu's search.
+    private static string? WhatIsOpened(ActionStep step, Target target) => step.Kind switch
+    {
+        ActionKind.TypeText or ActionKind.SetValueOrType => step.Text,
+        ActionKind.KeyCombo => target.Context.Focused is { ControlType: not "Edit" } item ? item.Name : null,
+        _ when IsClick(step.Kind) => target.Element?.Name ?? step.TargetName,
+        _ => null
+    };
+
+    /// <summary>The program that was opened is on its way: then its window is waited for, so that nobody opens it once more.</summary>
+    private async Task<ActionStepOutcome> WithSlowProgramAsync(ActionStepOutcome outcome, long mostMs, WindfallConfig config, CancellationToken ct)
+    {
+        var (name, since) = _opened;
+        if (DateTime.Now - since > TimeSpan.FromMinutes(1) || StartingProgram.OnItsWay(name, since) is not { } program) return outcome;
+        for (var clock = Stopwatch.StartNew(); ; await Task.Delay(250, ct))
+        {
+            if (StartingProgram.HasWindow(WindowEnumerator.ListVisibleWindows(config), name, since))
+            {
+                _opened = default;
+                return outcome with { Status = "ok", Verified = true, Detail = $"'{name}' was slow to start. Its window came up after {(DateTime.Now - since).TotalSeconds:0} seconds." };
+            }
+            // Some hand over to another of their programs and end.
+            if (!StartingProgram.IsRunning(program))
+            {
+                if (StartingProgram.OnItsWay(name, since) is not { } next) return outcome;
+                program = next;
+            }
+            if (clock.ElapsedMilliseconds >= mostMs || CheckInterrupted()) break;
+        }
+        return outcome with { Status = "still_starting", Verified = null, Detail = $"'{name}' has started and has not shown its window yet. Wait for it, and do not open it again." };
     }
 
     private static bool BelongsTo(nint hWnd, string app)

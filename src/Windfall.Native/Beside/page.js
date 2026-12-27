@@ -205,13 +205,14 @@
   const leadsTo = e => e.tagName === 'A' && !e.hasAttribute('onclick') && /^https?:/.test(e.href) && !/^\s*(#|$)/.test(e.getAttribute('href')) ? e.href : null;
 
   // The one that is called that. None is 0, and -1 is that there are several. The picture and the headline of one story lead to the same place and are as good as one, which "Remove" in every row is not.
+  // A shop puts "In 100+ people's carts, " in front of its name for a thing. Anything looser would take "Don't save the changes" for "Save the changes".
   W.called = name => {
     const said = line(name).toLowerCase().replace(/…$/, ''), isLong = said.length >= 20;
     let one = null;
     for (const e of said ? document.querySelectorAll(usable) : []) {
       if (!isShown(e) || isHolder(e)) continue;
       const now = nameOf(e).toLowerCase();
-      if (now !== said && !(isLong && now.startsWith(said))) continue;
+      if (now !== said && !(isLong && (now.startsWith(said) || now.includes(', ' + said) || now.includes(': ' + said)))) continue;
       if (one && !(isLong && leadsTo(e) && leadsTo(e) === leadsTo(one))) return -1;
       one ??= e;
     }

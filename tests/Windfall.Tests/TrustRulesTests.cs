@@ -255,6 +255,24 @@ public sealed class TrustRulesTests
         Assert.True(_engine.Evaluate(new ActionStep(ActionKind.KeyCombo, Keys: "Tab"), null, Window("game"), SafetyMode.TieredLive, _config, blind).AllowedWithoutConfirm);
     }
 
+    [Theory]
+    [InlineData("chrome", "Write Mermaid diagram definition here...", true)]
+    [InlineData("EXCEL", "B4", true)]
+    [InlineData("chrome", null, true)]
+    [InlineData("chrome", "Message Body", false)]
+    [InlineData("chrome", "Skriv en kommentar", false)]
+    [InlineData("slack", "", false)]
+    [InlineData("olk", null, false)]
+    public void CtrlEnter_IsBetterPressedAsAButton_OnlyWhereNoMessageIsWritten(string process, string? field, bool isBetter)
+    {
+        var box = field is null ? null : El("Edit", field);
+        var decision = Keys("Ctrl+Enter", Window(process), box);
+        Assert.True(decision.RequiresConfirmation);
+        Assert.Equal(isBetter, RiskPolicyEngine.IsBetterPressed(decision, Window(process), box));
+        // Nothing else that is asked about goes this way.
+        Assert.False(RiskPolicyEngine.IsBetterPressed(Keys("Shift+Delete", Window(process), box), Window(process), box));
+    }
+
     [Fact]
     public void AWindowTitle_CannotSwitchTheQuestionOff()
     {

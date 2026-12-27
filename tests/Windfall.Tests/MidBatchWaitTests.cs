@@ -13,6 +13,7 @@ using Windfall.Core.Safety;
 using Windfall.Native.Hooks;
 using Windfall.Native.Input;
 using Windfall.Native.Uia;
+using Windfall.Native.World;
 using Xunit;
 
 namespace Windfall.Tests;
@@ -40,6 +41,7 @@ public sealed class MidBatchWaitTests : IDisposable
         _inspector = new UiTreeInspector(_registry);
         _executor = new InputExecutor(_registry, _inspector, new RiskPolicyEngine(), _guard, new AuditLogger(_auditPath), _macros)
         {
+            OpensPrograms = _ => true,
             ConfirmationHandler = (step, decision, q, ct) =>
             {
                 if (Environment.IsPrivilegedProcess && decision.Reason.Contains("runs as administrator")) return Task.FromResult(true);
@@ -264,6 +266,68 @@ public sealed class MidBatchWaitTests : IDisposable
         Assert.Contains("Stilla knapp", _window.PressedSoFar());
     }
 
+    [Theory]
+    [InlineData("Thunderbird", "thunderbird", true)]
+    [InlineData("Blender 5.3", "blender", true)]
+    [InlineData("VLC media player", "VLC media player", true)]
+    [InlineData("Word", "Microsoft Word", true)]
+    [InlineData("LibreOffice Writer", "LibreOffice", true)]
+    [InlineData("Task", "backgroundTaskHost", false)]
+    [InlineData("Back", "Background helper", false)]
+    [InlineData("OK", "okta", false)]
+    [InlineData(null, "thunderbird", false)]
+    [InlineData("Thunderbird", null, false)]
+    public void AProgram_IsKnownByWhatWasPressed(string? pressed, string? program, bool isIt) => Assert.Equal(isIt, StartingProgram.IsCalled(pressed, program));
+
+    [Fact]
+    public async Task AProgramThatIsSlowToStart_IsWaitedFor()
+    {
+        var before = DateTime.Now;
+        Assert.Null(StartingProgram.OnItsWay("Slowpoke", before));
+        var slow = Find(Look(), "Slowpoke").Id;
+        var steps = new ActionStep[] { new(ActionKind.InvokeOrClickId, ElementId: slow, TargetName: "Slowpoke"), new(ActionKind.WaitMs, TimeoutMs: 1000) };
+        Assert.All((await Do(SafetyMode.TieredLive, CancellationToken.None, [steps[1]])).Outcomes, o => Assert.DoesNotContain("slow to start", o.Detail ?? ""));
+        var said = new List<ActionStepOutcome>();
+        // On a slow computer the wait can take longer than one turn. Then it is told that it is on its way.
+        for (var turn = 0; turn < 4 && !said.Any(o => o.Detail?.Contains("was slow to start") == true); turn++)
+        {
+            var res = await Do(SafetyMode.TieredLive, CancellationToken.None, turn == 0 ? steps : [steps[1]]);
+            Assert.True(res.Succeeded, res.Summary);
+            said.AddRange(res.Outcomes);
+        }
+        Assert.Contains(said, o => o is { Status: "ok", Verified: true } && o.Detail!.Contains("'Slowpoke' was slow to start"));
+    }
+
+    [Fact]
+    public async Task WhatWasToBeWrittenInASlowProgram_IsNotWrittenElsewhere()
+    {
+        _executor.SlowProgramMs = 200;
+        var slow = Find(Look(), "Slowpoke").Id;
+        var res = await Do(SafetyMode.TieredLive, CancellationToken.None, new(ActionKind.InvokeOrClickId, ElementId: slow, TargetName: "Slowpoke"), new(ActionKind.WaitMs, TimeoutMs: 100), new(ActionKind.TypeText, Text: "hi"));
+        Assert.False(res.Succeeded);
+        Assert.Equal("still_starting", res.Outcomes[^1].Status);
+        Assert.DoesNotContain(res.Outcomes, o => o.Kind == ActionKind.TypeText);
+        Assert.Contains("do not open it again. The steps after it were not done.", res.Summary);
+    }
+
+    [Fact]
+    public async Task CtrlEnter_WhereNoMessageIsWritten_PointsToTheButtonFirst_AndAsksTheSecondTime()
+    {
+        var asked = new List<string>();
+        _confirm = (_, decision, _, _) => { asked.Add(decision.Reason); return Task.FromResult(false); };
+        ActionStep[] steps = [new(ActionKind.FocusWindow, WindowHandle: _window.Handle), new(ActionKind.KeyCombo, Keys: "Ctrl+Enter")];
+
+        var first = await Do(SafetyMode.TieredLive, CancellationToken.None, steps);
+        Assert.Equal("press_the_button", first.Outcomes[^1].Status);
+        Assert.False(first.Succeeded);
+        Assert.False(first.ConfirmationDenied);
+        Assert.Empty(asked);
+
+        var second = await Do(SafetyMode.TieredLive, CancellationToken.None, steps);
+        Assert.Equal("confirmation_denied", second.Outcomes[^1].Status);
+        Assert.Single(asked);
+    }
+
     private sealed class DelayedControlWindow : IDisposable
     {
         private readonly Thread _thread;
@@ -274,6 +338,8 @@ public sealed class MidBatchWaitTests : IDisposable
         private PasswordBox? _passwordBox;
         private TextBlock _status = null!;
         private readonly List<string> _pressed = [];
+        private static readonly string Slowpoke = Path.Combine(Path.GetTempPath(), $"windfall-slow-{Guid.NewGuid():N}", "Slowpoke.exe");
+        private Process? _slow;
 
         public long Handle { get; private set; }
 
@@ -309,6 +375,18 @@ public sealed class MidBatchWaitTests : IDisposable
                 }
 
                 AddBtn("Stilla knapp", () => { });
+
+                // Starts a program that shows its window after four seconds, and says nothing until then. It is PowerShell under another name, as what lies in Windows' own folder is not looked at.
+                var slow = new Button { Content = "Slowpoke", Height = 28 };
+                slow.Click += (_, _) =>
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(Slowpoke)!);
+                    File.Copy(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), Slowpoke, true);
+                    _slow = Process.Start(new ProcessStartInfo(Slowpoke,
+                        "-NoProfile -Command \"Start-Sleep 4; Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.Form; $f.Text = 'Slow'; [void]$f.ShowDialog()\"")
+                        { CreateNoWindow = true, UseShellExecute = false });
+                };
+                root.Children.Add(slow);
 
                 AddBtn("Öppna panel", () => After(280, () =>
                 {
@@ -412,6 +490,13 @@ public sealed class MidBatchWaitTests : IDisposable
 
         public void Dispose()
         {
+            if (_slow is { } slow)
+            {
+                slow.Kill();
+                slow.WaitForExit(5000);
+                slow.Dispose();
+                Directory.Delete(Path.GetDirectoryName(Slowpoke)!, true);
+            }
             try
             {
                 _window.Dispatcher.Invoke(() =>
