@@ -828,8 +828,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 var isNew = !_steps.ContainsKey(update["toolCallId"].Text() ?? string.Empty);
                 var step = Keep(update);
                 if (!isNew) return null;
-                // Its own housekeeping is nothing to show.
-                return (step.Remark, step.Service is { } service ? service.What : step.IsWindfalls || step.Title.Length == 0 || step.Kind is "other" or "think" ? null : step.Title);
+                // Its own housekeeping is nothing to show, and "Terminal" tells nobody anything: what they asked for goes on being shown.
+                return (step.Remark, step.Service is { } service ? service.What : step.IsWindfalls || step.Title.Length == 0 || step.Kind is "other" or "think" or "execute" ? null : step.Title);
             }
         }
 

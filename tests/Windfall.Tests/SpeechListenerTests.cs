@@ -39,7 +39,6 @@ public sealed class SpeechListenerTests
         static bool IsWoken(string text) => text.StartsWith("Hey Windfall", StringComparison.Ordinal);
         using var recognizer = new Slow(hears);
         var heard = new List<string>();
-        var last = Environment.TickCount64;
         using (var listener = new SpeechListener(recognizer) { OnlyWakePhrase = true, MayWake = t => t.StartsWith("Hey", StringComparison.Ordinal), Wakes = IsWoken })
         {
             // As the session does it: awake as soon as the phrase is there.

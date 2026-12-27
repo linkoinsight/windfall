@@ -82,14 +82,14 @@ public sealed class UndoStore
     public static void LookAgain(UndoRecord record)
     {
         const int hasNewContents = 0x1000;
-        const uint asPath = 0x3005, asIds = 0x3000;
-        foreach (var folder in record.Changes.SelectMany(c => new[] { c.Path, c.Now }).Select(Path.GetDirectoryName).Distinct(StringComparer.OrdinalIgnoreCase)) SHChangeNotify(hasNewContents, asPath, folder, 0);
+        const uint asPath = 0x5, asIdsAndSentNow = 0x3000;
+        foreach (var folder in record.Changes.SelectMany(c => new[] { c.Path, c.Now }).Select(Path.GetDirectoryName).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)) SHChangeNotify(hasNewContents, asPath, folder, 0);
         // The desktop only listens to its own name, which is the empty one: everything else in Explorer is below it.
-        SHChangeNotify(hasNewContents, asIds, new byte[2], 0);
+        SHChangeNotify(hasNewContents, asIdsAndSentNow, new byte[2], 0);
     }
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    private static extern void SHChangeNotify(int what, uint kind, string? folder, nint none);
+    private static extern void SHChangeNotify(int what, uint kind, string folder, nint none);
     [DllImport("shell32.dll")]
     private static extern void SHChangeNotify(int what, uint kind, byte[] folder, nint none);
 

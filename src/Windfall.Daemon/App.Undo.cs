@@ -95,8 +95,12 @@ public partial class App
             if (ask.IsCancellationRequested) return;
             if (!isYes || WhyNot() is not null) { Say(Face.Notice, WhyNot() ?? "Nothing was undone"); return; }
             Say(Face.Working, "Putting it back");
-            var came = await Task.Run(() => new Undoing(record, path => UndoStore.ToRecycleBin(path, _capsule.Handle)).Run(ask.Token));
-            if (came.Done > 0) UndoStore.LookAgain(record);
+            var came = await Task.Run(() =>
+            {
+                var its = new Undoing(record, path => UndoStore.ToRecycleBin(path, _capsule.Handle)).Run(ask.Token);
+                if (its.Done > 0) UndoStore.LookAgain(record);
+                return its;
+            });
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, came.Done > 0 ? "action_executed" : "action_failed", _safetyMode.ToString(), "", "", $"Undone: {came.Done} put back, {came.Theirs} left, {came.Rest.Count} not reached", came.Done > 0, ""));
             if (came.Done > 0) _undone = AssistantPrompt.Undone(record.Title, came is { Theirs: 0, Rest.Count: 0 } && record.Left == 0);
             var rest = came.Rest.Count > 0 ? record with { Changes = came.Rest } : null;

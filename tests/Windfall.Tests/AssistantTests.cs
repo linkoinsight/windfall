@@ -209,7 +209,10 @@ public sealed partial class AssistantTests : IDisposable
             return Task.CompletedTask;
         });
         client.Stepped += step => { lock (seen) seen.Add(step); };
+        var shown = new List<string>();
+        client.Doing += what => { lock (shown) shown.Add(what); };
         await client.AskAsync(Ask("sort my files"));
+        Assert.DoesNotContain("Terminal", shown);
         // Windfall's own tools and connected services change no file.
         Assert.Equal([("1", true, false), ("1", true, false), ("1", true, true), ("2", false, false), ("3", false, false), ("t", true, false), ("t", true, true)], seen.Select(s => (s.Id, s.Acts, s.IsOver)));
         Assert.Contains("mv Räkning.pdf PDF", seen[1].Given);
