@@ -54,7 +54,7 @@ public sealed partial class InputExecutor
     private (string? Name, DateTime At) _opened;
     internal Func<WindowInfo?, bool> OpensPrograms { get; init; } = StartingProgram.IsOpenedFrom;
 
-    /// <summary>How long one turn waits for programs that are slow to start. Whoever else wants to do something waits fifteen seconds for its turn.</summary>
+    /// <summary>How long into its turn it goes on waiting for a program that is slow to start. Whoever else wants to do something waits fifteen seconds for its turn.</summary>
     internal long SlowProgramMs { get; set; } = 11_000;
     private readonly GivenYes _given = new(look: window => new(WindowEnumerator.ListVisibleWindows(new WindfallConfig()).Select(w => w.Handle).ToHashSet(), LiveElementReader.AllWordsIn(new nint(window))));
 
@@ -270,7 +270,6 @@ public sealed partial class InputExecutor
 
         var effectiveMode = request.DryRunOverride == true ? SafetyMode.DryRun : activeMode;
         var outcomes = new List<ActionStepOutcome>(request.Steps.Count);
-        var slowLeftMs = SlowProgramMs;
         var executedStepsForRecorder = new List<ActionStep>();
         var expectedWindow = request.ExpectedWindow is > 0 ? new nint(request.ExpectedWindow.Value) : nint.Zero;
 
@@ -494,9 +493,7 @@ public sealed partial class InputExecutor
                 if (menusBefore is not null && stepOutcome.Executed) stepOutcome = await WithMenuAsync(stepOutcome, target, menusBefore, ct);
                 if (!isRoutine && _opened.Name is not null && stepOutcome.Executed && (step.Kind == ActionKind.WaitMs || stepOutcome.Status == "no_visible_change"))
                 {
-                    var clock = Stopwatch.StartNew();
-                    stepOutcome = await WithSlowProgramAsync(stepOutcome, slowLeftMs, config, ct);
-                    slowLeftMs -= clock.ElapsedMilliseconds;
+                    stepOutcome = await WithSlowProgramAsync(stepOutcome, SlowProgramMs - batchClock.ElapsedMilliseconds, config, ct);
                     if (Halted() is { } whileItStarts) return whileItStarts;
                 }
                 // A hand on the mouse, or Esc twice, during the very last wait: whoever asked is told of it as after any other step.
@@ -535,7 +532,7 @@ public sealed partial class InputExecutor
                 }
 
                 // What follows was planned for the screen this click was meant to bring up.
-                if ((stepOutcome.Status == "still_starting" || (stepOutcome.Verified == false && IsClick(step.Kind))) && i + 1 < request.Steps.Count && GoesWhereverThingsAre(request.Steps[i + 1]))
+                if (i + 1 < request.Steps.Count && (stepOutcome.Status == "still_starting" || (stepOutcome.Verified == false && IsClick(step.Kind) && GoesWhereverThingsAre(request.Steps[i + 1]))))
                 {
                     var stopped = $"{stepOutcome.Detail} The steps after it were not done.";
                     var stoppedLook = !isRoutine && effectiveMode != SafetyMode.DryRun

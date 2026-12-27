@@ -28,7 +28,7 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
     [
         new("claude", "Claude Code", "Claude Code", "Anthropic", "Anthropic.ClaudeCode", "claude", ["auth", "login"], ["auth", "status"]),
         new("codex", "ChatGPT (Codex)", "Codex", "OpenAI", "OpenAI.Codex", "codex", ["login"], ["login", "status"]),
-        new("antigravity", "Google (Antigravity)", "Antigravity", "Google", "Google.AntigravityCLI", "agy", []),
+        new("antigravity", "Gemini (Antigravity)", "Antigravity", "Google", "Google.AntigravityCLI", "agy", []),
         new("copilot", "GitHub Copilot", "GitHub Copilot", "GitHub", "GitHub.Copilot", "copilot", ["login"])
     ];
 
