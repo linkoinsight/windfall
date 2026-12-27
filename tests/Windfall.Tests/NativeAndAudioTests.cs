@@ -133,6 +133,19 @@ public sealed class NativeAndAudioTests
     [InlineData("Im Hintergrund suche nach Zügen nach Wien", false)]
     public void WhatIsForTheBackground_DoesNotComeUpOnTheScreen(string said, bool isDoneHere) => Assert.Equal(isDoneHere, LocalIntentRouter.TryMatch(said) is not null);
 
+    [Theory]
+    [InlineData("Look up trains to Malmö", true)]
+    [InlineData("Search for hotels in St. Petersburg", true)]
+    [InlineData("Search for a bed and breakfast", true)]
+    [InlineData("Hey Windfall, can you search the web for the best way to clean a white leather sofa?", true)]
+    [InlineData("Sök efter tåg till Malmö i morgon", true)]
+    [InlineData("Look up how to reach these three sites. Give me the address of each.", false)]
+    [InlineData("Search for flights to Rome and put the cheapest in a list", false)]
+    [InlineData("Search YouTube for lofi beats and play the first one", false)]
+    [InlineData("Sök efter flyg till Rom och skriv de billigaste i en lista", false)]
+    [InlineData("Suche nach Flügen nach Rom und schreib die billigsten in eine Liste", false)]
+    public void ASearchWithMoreToIt_IsForSomebodyWhoDoesTheRest(string said, bool isDoneHere) => Assert.Equal(isDoneHere, LocalIntentRouter.TryMatch(said) is not null);
+
     [Fact]
     public void LocalIntentRouter_ResolvesBilingualSwedishUiaControls_Directly()
     {

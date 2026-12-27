@@ -109,7 +109,8 @@ public partial class App
     private void HoldStillAgain() => _ = Task.Run(async () =>
     {
         await Task.Delay(100);
-        if (Volatile.Read(ref _isTyping) == 1) await HoldStillAsync();
+        // With words begun they may have gone to another window, and the line stays where it is.
+        if (_isWriting) await HoldStillAsync();
     });
 
     private void MoveAgain()

@@ -68,6 +68,9 @@ public sealed class DictatedTextTests
         Assert.Equal("I'm ready.", DictatedText.Tidy("Uh, I'm I'm ready.", "en", ["de", "en"]));
         Assert.Equal("Er is koffie.", DictatedText.Tidy("Er is koffie.", "en", ["nl", "en"]));
         Assert.Equal("Er.", DictatedText.Tidy("Er.", "en", ["de", "en"]));
+        // As they stand in Windows.
+        Assert.Equal("Um acht.", DictatedText.Tidy("Um acht.", "en", ["de-DE", "en-US"]));
+        Assert.Equal("Jeg ser er.", DictatedText.Tidy("Jeg ser er.", "en", ["nb-NO", "en-GB"]));
     }
 
     [Fact]

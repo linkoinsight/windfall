@@ -37,7 +37,7 @@ public static class DictatedText
     private static readonly ConcurrentDictionary<(string Language, string Sounds), (Regex Filler, Regex Twice, Regex? TakeBack)> Made = new();
 
     /// <param name="language">The one it was said in, as a two-letter code.</param>
-    /// <param name="theirs">Those they have in Windows.</param>
+    /// <param name="theirs">Those they have in Windows, as Windows writes them: "de-DE".</param>
     /// <returns>Empty when nothing is left of it.</returns>
     public static string Tidy(string? spoken, string language, IReadOnlyCollection<string> theirs)
     {
@@ -46,9 +46,12 @@ public static class DictatedText
         var sounds = All.GetValueOrDefault(language)?.Fillers ?? "";
         var tidy = Tidied(text, language, sounds);
         // English is also what it is taken for when nobody can tell. Whoever has one of those languages as well has to have said something that is English and nothing else.
-        if (language != "en" || WordsElsewhere.All(w => !w.In.Split(' ').Intersect(theirs).Any())) return tidy;
-        if (tidy.Length > 0 && theirs.All(l => SpokenLanguage.Detect(tidy, l) == "en")) return tidy;
-        return Tidied(text, language, string.Join(' ', sounds.Split(' ').Where(s => !WordsElsewhere.Any(w => w.Sound == s && w.In.Split(' ').Intersect(theirs).Any()))));
+        if (language != "en") return tidy;
+        var known = theirs.Select(SpokenLanguage.Normalize).ToHashSet(StringComparer.Ordinal);
+        if (!WordsElsewhere.Any(IsOneOfTheirs) || tidy.Length > 0 && known.All(l => SpokenLanguage.Detect(tidy, l) == "en")) return tidy;
+        return Tidied(text, language, string.Join(' ', sounds.Split(' ').Except(WordsElsewhere.Where(IsOneOfTheirs).Select(w => w.Sound))));
+
+        bool IsOneOfTheirs((string Sound, string In) word) => word.In.Split(' ').Any(known.Contains);
     }
 
     // "Um acht", "Er hat Zeit", "Det er bra", "Er is koffie", "Jag ser er".
