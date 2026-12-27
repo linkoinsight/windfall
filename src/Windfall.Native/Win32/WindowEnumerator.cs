@@ -300,16 +300,17 @@ public static class WindowEnumerator
     /// <summary>The uppermost of the windows that are open, whichever has the keyboard. Windfall's own are not counted.</summary>
     public static nint Topmost() => new(ListVisibleWindows(new WindfallConfig()).FirstOrDefault(w => !w.IsMinimized)?.Handle ?? 0);
 
-    /// <summary>Asks the taskbar for the desktop, as Win+D does. It is the one program that everything gives way to, also what runs with more rights than Windfall.</summary>
-    public static void ShowDesktop()
+    /// <summary>
+    /// Asks the taskbar to put all windows away, as Win+M does. It is the one program that everything gives way to, also what runs with more rights than Windfall.
+    /// Win+D's message (407) goes both ways and now and then brings the windows back, and Shell.Application's does nothing once somebody has clicked in the window
+    /// that is in the way. The number is not in Microsoft's documentation, but in every Windows since 95: whoever asks looks at whether it helped.
+    /// </summary>
+    public static void PutAllAway()
     {
-        try
-        {
-            if (Type.GetTypeFromProgID("Shell.Application") is not { } shell || Activator.CreateInstance(shell) is not { } windows) return;
-            shell.InvokeMember("ToggleDesktop", System.Reflection.BindingFlags.InvokeMethod, null, windows, null);
-            Marshal.ReleaseComObject(windows);
-        }
-        catch (Exception ex) when (ex is COMException or System.Reflection.TargetInvocationException or InvalidCastException) { /* Explorer is not running, or does not answer. */ }
+        const uint command = 0x0111;
+        const nint putAllAway = 419;
+        var taskbar = NativeMethods.FindWindow("Shell_TrayWnd", null);
+        if (taskbar != nint.Zero) NativeMethods.PostMessage(taskbar, command, putAllAway, nint.Zero);
     }
 
     /// <summary>Goes to a window as Alt+Tab does, for when Windows would not put it in front. It is neither made smaller nor put away: some programs do not come back from that.</summary>

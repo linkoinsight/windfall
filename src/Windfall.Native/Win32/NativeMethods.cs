@@ -414,6 +414,9 @@ public static class NativeMethods
 
     public const uint WM_CLOSE = 0x0010;
 
+    [DllImport("user32.dll", EntryPoint = "FindWindowW", CharSet = CharSet.Unicode)]
+    public static extern nint FindWindow(string className, string? title);
+
     [DllImport("user32.dll", EntryPoint = "PostMessageW")]
     public static extern bool PostMessage(nint hWnd, uint msg, nint wParam, nint lParam);
 

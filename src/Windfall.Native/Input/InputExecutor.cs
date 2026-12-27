@@ -2780,7 +2780,7 @@ public sealed partial class InputExecutor
             var inTheWay = NativeMethods.GetForegroundWindow();
             if (inTheWay != nint.Zero && WindowEnumerator.HasMoreRights(inTheWay))
             {
-                await Task.Run(WindowEnumerator.ShowDesktop, ct);
+                WindowEnumerator.PutAllAway();
                 if (await WaitForAsync(() => NativeMethods.GetForegroundWindow() != inTheWay, 1500, ct))
                 {
                     await Task.Delay(150, ct);
