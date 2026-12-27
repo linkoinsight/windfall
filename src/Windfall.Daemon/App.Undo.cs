@@ -66,8 +66,11 @@ public partial class App
         if (meaning == SpokenCommands.UndoThat && just?.Item1 is null && !isOnScreen) return false;
         Heard(said, goesOn: isOnScreen);
         NewRequest();
-        if (isOnScreen) await AskAssistantAsync(said, _worldModel.ForceRefreshNow());
-        else await UndoAsync(meaning == SpokenCommands.UndoThat ? just!.Item1 : _undo.Latest());
+        if (isOnScreen) { await AskAssistantAsync(said, _worldModel.ForceRefreshNow()); return true; }
+        var record = meaning == SpokenCommands.UndoThat ? just!.Item1 : _undo.Latest();
+        // Said once more it is still about that, and not about what stands in the window in front.
+        if (record is not null) _justDone = Tuple.Create<UndoRecord?, long>(record, TickCount64);
+        await UndoAsync(record);
         return true;
     }
 
@@ -91,7 +94,9 @@ public partial class App
             var came = await Task.Run(() => new Undoing(record, path => UndoStore.ToRecycleBin(path, _capsule.Handle)).Run(ask.Token));
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, came.Done > 0 ? "action_executed" : "action_failed", _safetyMode.ToString(), "", "", $"Undone: {came.Done} put back, {came.Theirs} left, {came.Rest.Count} not reached", came.Done > 0, ""));
             if (came.Done > 0) _undone = AssistantPrompt.Undone(record.Title, came is { Theirs: 0, Rest.Count: 0 } && record.Left == 0);
-            if (came.Rest.Count > 0) _undo.Keep(record with { Changes = came.Rest }); else _undo.Drop(record.Folder);
+            var rest = came.Rest.Count > 0 ? record with { Changes = came.Rest } : null;
+            if (rest is not null) _undo.Keep(rest); else _undo.Drop(record.Folder);
+            _justDone = rest is null ? null : Tuple.Create<UndoRecord?, long>(rest, TickCount64);
             if (ask.IsCancellationRequested) return;
             if (came is { Theirs: 0, Rest.Count: 0 } && !record.IsBlind) Say(Face.Done, "Undone"); else Answer("Undo", PlainWords.Undone(came, record.IsBlind));
         }

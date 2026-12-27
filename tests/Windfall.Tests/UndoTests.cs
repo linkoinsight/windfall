@@ -310,7 +310,7 @@ public sealed class UndoTests : IDisposable
     [Fact]
     public void AStepThatTakesLong_PutsBackWhatItMovedAndDeleted_ButMayNotHaveMadeWhatIsNew()
     {
-        foreach (var name in new[] { "a.jpg", "b.jpg", "c.jpg" }) OnDesktop(name, "a");
+        foreach (var name in new[] { "a.jpg", "b.jpg", "c.jpg", "d.jpg" }) OnDesktop(name, "a");
         var trail = new UndoTrail("Sort my photos", _store.NewFolder(), [_desktop, _documents]) { Brief = 0 };
         Step(trail, $"cd '{_desktop}' && for f in *.jpg; do slowly \"$f\"; done", () =>
         {
@@ -318,10 +318,13 @@ public sealed class UndoTests : IDisposable
             File.Delete(D("b.jpg"));
             OnDesktop("c.jpg", "written in");
             OnDesktop("Min.txt", "by whom?");
+            Directory.CreateDirectory(D("Photos"));
+            File.Move(D("d.jpg"), D(@"Photos\d.jpg"));
         });
         var record = trail.End();
-        Assert.Equal("Back:1 Gone:1 left:2", Kinds(record));
-        Assert.Equal((2, 0, 0), Undo(record));
+        Assert.Equal("Back:2 New:1 Gone:1 left:2", Kinds(record));
+        Assert.Equal((4, 0, 0), Undo(record));
+        Assert.False(Directory.Exists(D("Photos")));
         Assert.Equal("a a written in by whom?", string.Join(' ', new[] { "a.jpg", "b.jpg", "c.jpg", "Min.txt" }.Select(n => File.ReadAllText(D(n)))));
     }
 

@@ -22,9 +22,16 @@ internal static class FileIndex
         if (!Directory.Exists(folder)) return [];
         FileEntry[] all = [.. new FileSystemEnumerable<string>(folder, (ref FileSystemEntry e) => e.ToFullPath(), new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 })
         {
-            ShouldRecursePredicate = (ref FileSystemEntry e) => (e.Attributes & FileAttributes.ReparsePoint) == 0 || e.ToFileSystemInfo().LinkTarget is null
+            ShouldRecursePredicate = (ref FileSystemEntry e) => (e.Attributes & FileAttributes.ReparsePoint) == 0 || !IsLink(e.ToFileSystemInfo())
         }.TakeWhile(_ => ++seen < most && clock.ElapsedMilliseconds < ms).AsParallel().Select(path => clock.ElapsedMilliseconds < ms ? At(path) : null).OfType<FileEntry>()];
         return seen < most && clock.ElapsedMilliseconds < ms ? all : null;
+    }
+
+    /// <summary>Whether it only points to another place. What Windows does not let anybody look into is taken for that.</summary>
+    public static bool IsLink(FileSystemInfo it)
+    {
+        try { return it.LinkTarget is not null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }
     }
 
     /// <summary>What is at that place just now, or null.</summary>
