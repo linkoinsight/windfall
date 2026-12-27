@@ -90,10 +90,10 @@ public static class LiveElementReader
     public static LiveElement? FromPoint(int x, int y)
     {
         var top = RootWindowAt(x, y);
-        // The shadow around the capsule lets the mouse by, but when Windows is asked what lies there it tells of the capsule.
-        if (top != nint.Zero && NativeMethods.ChildWindowFromPointEx(NativeMethods.GetDesktopWindow(), new NativeMethods.POINT { X = x, Y = y }, NativeMethods.CWP_SKIPINVISIBLE | NativeMethods.CWP_SKIPTRANSPARENT) is var told && told != top)
-            StandAside?.Invoke(told);
-        return FromPoint(top, x, y);
+        if (top == nint.Zero || StandAsideAt?.Invoke(x, y) != true) return FromPoint(top, x, y);
+        // The mouse gets by it anyway, so it takes the mouse again as soon as the question is answered: somebody may be on their way to its Stop button.
+        try { return FromPoint(top, x, y); }
+        finally { StandBack?.Invoke(); }
     }
 
     // Which window it is comes first: an answer that comes too late must not have Windfall's own window stand aside for nobody.
@@ -139,6 +139,11 @@ public static class LiveElementReader
     /// whoever aims at what it covers can not know that it is there.
     /// </summary>
     public static Func<nint, bool>? StandAside { get; set; }
+
+    /// <summary>The same for the shadow around the capsule. It lets the mouse by, but when Windows is asked what lies there it tells of the capsule.</summary>
+    public static Func<int, int, bool>? StandAsideAt { get; set; }
+
+    public static Action? StandBack { get; set; }
 
     /// <summary>
     /// Gives a control the keyboard. Of the field in a list box Windows' own stand-in says that it can not have it, also while it does, and refuses. The Run box is one of those.

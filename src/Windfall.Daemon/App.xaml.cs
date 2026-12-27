@@ -288,6 +288,8 @@ public partial class App : Application, ISettingsHost
         _executor.VirtualCursorHandler = (target, _, _) => Dispatcher.BeginInvoke(() => _pointer.PointAt(target));
         _executor.IsOwnWindow = w => w.ProcessId == Environment.ProcessId;
         LiveElementReader.StandAside = _capsule.StandAside;
+        LiveElementReader.StandAsideAt = _capsule.StandAsideAt;
+        LiveElementReader.StandBack = _capsule.StandBack;
         _inputGuard.TakesPress = _capsule.TakesPress;
         _inputGuard.PressTaken += _capsule.Press;
         _executor.StandBack = _capsule.StandBack;

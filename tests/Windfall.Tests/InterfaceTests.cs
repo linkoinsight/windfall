@@ -218,20 +218,30 @@ public sealed partial class CapsuleOnRealWindowTests
     [Fact]
     public Task TheGlassAroundTheCapsule_IsNotToldOf() => OnScreen(async capsule =>
     {
-        nint Told(int x, int y) => NativeMethods.ChildWindowFromPointEx(NativeMethods.GetDesktopWindow(), new NativeMethods.POINT { X = x, Y = y }, NativeMethods.CWP_SKIPINVISIBLE | NativeMethods.CWP_SKIPTRANSPARENT);
+        bool IsItsOwn(int x, int y) => capsule.SeenOnScreen is { } seen && seen.Contains(x, y);
         capsule.Say(Face.Working, "Drawing a cat");
         Assert.True(await Until(() => IsSeen(capsule)));
         var own = new System.Windows.Interop.WindowInteropHelper(capsule).Handle;
         Assert.True(NativeMethods.GetWindowRect(own, out var all));
         var (middle, height) = ((all.Left + all.Right) / 2, all.Bottom - all.Top);
-        Assert.Equal(own, Told(middle, all.Top + height / 25));
-        Assert.True(await Until(() => Told(middle, all.Top + height / 2) != own));
+        Assert.True(IsItsOwn(middle, all.Top + height / 25));
+        Assert.True(await Until(() => !IsItsOwn(middle, all.Top + height / 2)));
+        Assert.Equal(own, LiveElementReader.RootWindowAt(middle, all.Top + height / 25));
+
+        // In the shadow the mouse gets by it, and so does the question. After that its buttons can be pressed again.
+        var shadow = capsule.SeenOnScreen!.Value.Bottom - 6;
+        Assert.NotEqual(own, LiveElementReader.RootWindowAt(middle, shadow));
+        Assert.False(capsule.StandAsideAt(middle, all.Top + height / 2));
+        Assert.True(capsule.StandAsideAt(middle, shadow));
+        Assert.NotEqual(own, LiveElementReader.RootWindowAt(middle, all.Top + height / 25));
+        capsule.StandBack();
+        Assert.Equal(own, LiveElementReader.RootWindowAt(middle, all.Top + height / 25));
 
         // A large card is there as a whole, also while it is still growing.
         capsule.Answer("What can you do?", string.Join("\n\n", Enumerable.Repeat("Something that takes a line of its own.", 9)), TimeSpan.Zero);
-        Assert.True(await Until(() => Told(middle, all.Top + height / 4) == own));
+        Assert.True(await Until(() => IsItsOwn(middle, all.Top + height / 4)));
         capsule.Say(Face.Working, "Drawing a cat");
-        Assert.True(await Until(() => Told(middle, all.Top + height / 4) != own));
+        Assert.True(await Until(() => !IsItsOwn(middle, all.Top + height / 4)));
     });
 
     [Fact]

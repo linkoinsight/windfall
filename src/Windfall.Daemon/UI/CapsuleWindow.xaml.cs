@@ -131,6 +131,13 @@ public partial class CapsuleWindow : Window
         return true;
     });
 
+    /// <summary>The same for a place in the shadow around it.</summary>
+    public bool StandAsideAt(int x, int y) => SeenOnScreen is { } seen && x >= seen.X && x < seen.Right && y >= seen.Y && y < seen.Bottom && StandAside(_handle);
+
+    /// <summary>The capsule with its shadow, on the screen. Asked of Windows, since whoever wants to know is on another thread.</summary>
+    internal ScreenRect? SeenOnScreen => _handle != 0 && NativeMethods.IsWindowVisible(_handle) && NativeMethods.GetWindowRect(_handle, out var all) && NativeMethods.GetWindowRgnBox(_handle, out var seen) != 0
+        ? new ScreenRect(all.Left + seen.Left, all.Top + seen.Top, seen.Right - seen.Left, seen.Bottom - seen.Top) : null;
+
     public void StandBack()
     {
         if (!_isAside) return;
@@ -780,6 +787,7 @@ public partial class CapsuleWindow : Window
         _becomes = new Size(width, height);
         Sized?.Invoke();
         if (Whole.Opacity > 0.05) LookThrough();
+        _turn++;
         if (!Look.Moves || ms == 0 || Whole.Opacity < 0.05 || double.IsNaN(Surface.Width))
         {
             Surface.BeginAnimation(WidthProperty, null);
@@ -790,14 +798,16 @@ public partial class CapsuleWindow : Window
         }
         // Room for both, until it has the size it is to have.
         CutTo(new Size(Math.Max(width, Surface.ActualWidth), Math.Max(height, Surface.ActualHeight)));
-        var (growing, end) = (Look.To(height, ms), _becomes);
-        growing.Completed += (_, _) => { if (_becomes == end) CutTo(end); };
+        var (growing, turn) = (Look.To(height, ms), _turn);
+        growing.Completed += (_, _) => { if (turn == _turn) CutTo(_becomes); };
         Surface.BeginAnimation(WidthProperty, Look.To(width, ms));
         Surface.BeginAnimation(HeightProperty, growing);
     }
 
     private Size _shows;
     private ScreenRect? _cut;
+    // Counts the changes of size, so that the end of one that was overtaken by the next changes nothing.
+    private int _turn;
 
     /// <summary>
     /// Cuts the window down to what can be seen of it. The rest is as clear as glass and lets the mouse through, but whoever asks Windows what lies there is told of this
@@ -815,6 +825,8 @@ public partial class CapsuleWindow : Window
         var part = SeenPart(new Size(Width, Height), _shows, Whole.Margin, Whole.VerticalAlignment == VerticalAlignment.Bottom, VisualTreeHelper.GetDpi(this).PixelsPerDip);
         if (part == _cut) return;
         var outline = NativeMethods.CreateRectRgn(part.X, part.Y, part.X + part.Width, part.Y + part.Height);
+        // Without an outline it would have none at all.
+        if (outline == 0) return;
         if (NativeMethods.SetWindowRgn(_handle, outline, true) != 0) _cut = part;
         else NativeMethods.DeleteObject(outline);
     }

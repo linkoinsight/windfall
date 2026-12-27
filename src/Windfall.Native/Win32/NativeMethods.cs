@@ -364,18 +364,16 @@ public static class NativeMethods
     [DllImport("user32.dll")]
     public static extern nint WindowFromPoint(POINT point);
 
-    public const uint CWP_SKIPINVISIBLE = 0x0001, CWP_SKIPTRANSPARENT = 0x0004;
-
-    /// <summary>Goes by the outline of a window alone, where <see cref="WindowFromPoint"/> looks through what is as clear as glass.</summary>
-    [DllImport("user32.dll")]
-    public static extern nint ChildWindowFromPointEx(nint parent, POINT point, uint flags);
-
     [DllImport("gdi32.dll")]
     public static extern nint CreateRectRgn(int left, int top, int right, int bottom);
 
     /// <summary>Gives a window another outline. When it succeeds, the outline belongs to Windows and is not to be deleted.</summary>
     [DllImport("user32.dll")]
     public static extern int SetWindowRgn(nint hWnd, nint outline, bool redraw);
+
+    /// <summary>The outline of a window, counted from its own corner. 0 when it has none but its size.</summary>
+    [DllImport("user32.dll")]
+    public static extern int GetWindowRgnBox(nint hWnd, out RECT box);
 
     [DllImport("user32.dll")]
     public static extern nint GetDesktopWindow();
