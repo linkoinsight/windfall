@@ -14,18 +14,28 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
     private const long Large = 32L << 20, MostBytes = 512L << 20, LongestPath = 250, Second = TimeSpan.TicksPerSecond, Brief = 20 * Second;
 
     private sealed record Step(long From, long To, string Given);
-    private readonly Lock _gate = new();
+    private readonly Lock _gate = new(), _line = new();
+    private Task _seen = Task.CompletedTask;
     private readonly Dictionary<string, Step> _steps = [];
     private readonly List<(string Path, uint Drive, (long, long) Since)> _roots = [];
     private readonly Dictionary<FileKey, FileEntry> _before = [];
     private readonly Dictionary<FileKey, (string File, long At, long Size)> _kept = [];
-    private bool _isBlind;
+    private bool _isBlind, _hasLooked;
+    /// <summary>A folder with as many files as that, or that takes that long to look through, is not followed.</summary>
+    internal (int Files, int Ms) Limit { get; init; } = (50_000, 2000);
     private static long Clock => DateTime.UtcNow.ToFileTimeUtc();
 
-    /// <summary>A step of the assistant's has begun, is known better, is over, or was not to be.</summary>
+    /// <summary>A step of the assistant's has begun, is known better, is over, or was not to be. That is told on the only loop that reads from the assistant, so it is taken in its turn and nobody waits for it.
+    /// But with a yes the step goes on, and then what it names has to have been kept.</summary>
     public void Saw(StepSeen step)
     {
-        if (step is { Acts: true, IsAllowed: true }) { Before(step.Id, step.Given); return; }
+        var came = Clock;
+        if (step is { Acts: true, IsAllowed: true }) Before(step.Id, step.Given);
+        else lock (_line) _seen = _seen.ContinueWith(_ => TakeIn(step, came), TaskScheduler.Default);
+    }
+
+    private void TakeIn(StepSeen step, long came)
+    {
         lock (_gate)
         {
             var known = _steps.GetValueOrDefault(step.Id);
@@ -33,17 +43,18 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
             if (known is null ? !step.Acts : known.To < long.MaxValue) return;
             Look();
             // What the user did themselves while they were asked about it, and said no, is theirs.
-            _steps[step.Id] = step.IsAllowed == false ? new Step(0, 0, "") : new Step(known?.From ?? Clock, step.IsOver ? Clock : long.MaxValue, Given(step.Id, step.Given));
+            _steps[step.Id] = step.IsAllowed == false ? new Step(0, 0, "") : new Step(known?.From ?? came, step.IsOver ? came : long.MaxValue, Given(step.Id, step.Given));
         }
     }
 
     /// <summary>A step is about to change something. When this returns, what it names has been kept as it is: that first, and then what lies in a folder it names, for a command seldom says more than that.</summary>
     public void Before(string id, string given)
     {
+        var began = Clock;
         lock (_gate)
         {
             Look();
-            (given, var began) = (Given(id, given), Clock);
+            given = Given(id, given);
             foreach (var file in _before.Values.Where(e => !e.IsFolder && !_kept.ContainsKey(e.Key) && !Secret.IsMatch(e.Path) && (Names(given, e.Path) || NamesFolderOf(given, e.Path)))
                 .OrderBy(e => Names(given, e.Path) ? 0 : e.Path.Count(c => c == '\\')).ToArray().TakeWhile(_ => Clock - began < Second))
             {
@@ -59,33 +70,43 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
                     (_before[now.Key], _kept[now.Key]) = (now, (copy, Clock, now.Size));
                 });
             }
-            // It has not begun until now, however long the user thought about it.
-            _steps[id] = new Step(Clock, long.MaxValue, given);
+            // It begins with this call, however long the user had thought about it, and not when all is kept: Claude Code waits for three seconds and no longer.
+            _steps[id] = new Step(began, _steps.GetValueOrDefault(id)?.To ?? long.MaxValue, given);
         }
     }
 
     private void Look()
     {
-        foreach (var at in _roots.Count > 0 ? [] : usual.Append(own ?? ""))
+        foreach (var at in _hasLooked ? [] : usual.Append(own ?? ""))
         {
             if (FileIndex.At(at) is not { IsFolder: true } root) continue;
             var drive = Path.GetPathRoot(at)!;
             // Without the notes nobody knows who changed what. A folder that only points to another drive has them there.
-            if (new DirectoryInfo(at).LinkTarget is not null || FileIndex.At(drive)?.Key.Drive != root.Key.Drive || FileIndex.NotesEnd(drive) is not { } since) { _isBlind = true; continue; }
+            if (new DirectoryInfo(at).LinkTarget is not null || FileIndex.At(drive)?.Key.Drive != root.Key.Drive || FileIndex.NotesEnd(drive) is not { } since ||
+                FileIndex.Look(at, Limit.Files, Limit.Ms) is not { } all) { _isBlind = true; continue; }
             _roots.Add((at, root.Key.Drive, since));
-            foreach (var entry in FileIndex.Look(at)) _before.TryAdd(entry.Key, entry);
+            foreach (var entry in all) _before.TryAdd(entry.Key, entry);
         }
+        _hasLooked = true;
     }
 
-    /// <summary>What was before against what is now, and the notes of Windows.</summary>
-    public UndoRecord End()
+    /// <summary>What was before against what is now, and the notes of Windows. What was still going on when it was over, or stopped, ended there.</summary>
+    public UndoRecord End(DateTime? at = null)
     {
+        var over = (at ?? DateTime.UtcNow).ToFileTimeUtc();
+        Task.WaitAny([_seen], 2000);
         lock (_gate)
         {
-            var (over, after, all, changes, left) = (Clock, new Dictionary<FileKey, FileEntry>(), new List<(FileKey Key, long At, uint What)>(), new List<UndoChange>(), 0);
-            foreach (var entry in _roots.SelectMany(r => FileIndex.Look(r.Path))) after.TryAdd(entry.Key, entry);
-            foreach (var (at, drive, since) in _roots.DistinctBy(r => r.Drive))
-                if (FileIndex.Notes(Path.GetPathRoot(at)!, since) is { } its) all.AddRange(its.Select(n => (new FileKey(drive, n.Id), n.At, n.What))); else _isBlind = true;
+            var (after, all, changes, left) = (new Dictionary<FileKey, FileEntry>(), new List<(FileKey Key, long At, uint What)>(), new List<UndoChange>(), 0);
+            foreach (var (path, _, _) in _roots)
+                if (FileIndex.Look(path, Limit.Files, Limit.Ms) is { } there) foreach (var entry in there) after.TryAdd(entry.Key, entry);
+                else
+                {
+                    _isBlind = true;
+                    foreach (var unknown in _before.Values.Where(e => FileIndex.IsIn(e.Path, path)).ToArray()) _before.Remove(unknown.Key);
+                }
+            foreach (var (path, drive, since) in _roots.DistinctBy(r => r.Drive))
+                if (FileIndex.Notes(Path.GetPathRoot(path)!, since) is { } its) all.AddRange(its.Select(n => (new FileKey(drive, n.Id), n.At, n.What))); else _isBlind = true;
             var notes = all.ToLookup(n => n.Key);
             // Where Windows has no note of it, nothing has happened to it.
             var fresh = after.Values.Where(e => !_before.ContainsKey(e.Key) && notes.Contains(e.Key)).DistinctBy(e => e.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(e => e.Path, StringComparer.OrdinalIgnoreCase);
@@ -105,7 +126,8 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
             foreach (var made in fresh.Values.Where(e => !fresh.ContainsKey(Path.GetDirectoryName(e.Path)!)))
             {
                 FileEntry[] inside = [made, .. fresh.Values.Where(e => made.IsFolder && e != made && FileIndex.IsIn(e.Path, made.Path))];
-                var areIts = inside.All(e => e.Path.Length <= LongestPath && Its(e) == true && notes[e.Key].Any(n => (n.What & 0x100) != 0));
+                // "New\list.txt" does not name the folder, but who made the one has made the other for it.
+                var areIts = inside.All(e => e.Path.Length <= LongestPath && Its(e.IsFolder ? [e, .. inside.Where(i => i != e && FileIndex.IsIn(i.Path, e.Path))] : [e]) == true && notes[e.Key].Any(n => (n.What & 0x100) != 0));
                 Take(areIts ? true : Its(made) is null ? null : false, new UndoChange(UndoKind.New, made.Path, made.Path, made.Key, Print: FileIndex.Print(made.Path, inside)));
             }
             foreach (var (file, _, _) in _kept.Values) if (!changes.Any(c => c.Kept == file)) UndoStore.Try(() => File.Delete(file));
@@ -123,7 +145,7 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
             bool? Its(params FileEntry[] entries)
             {
                 var since = _kept.TryGetValue(entries[0].Key, out var copy) ? copy.At - Second / 50 : 0;
-                var during = entries.SelectMany(e => notes[e.Key]).Where(n => n.At >= since).Select(n => _steps.Values.Where(s => n.At >= s.From - Second / 4 && n.At - Second / 4 <= s.To).ToArray()).ToArray();
+                var during = entries.SelectMany(e => notes[e.Key]).Where(n => n.At >= since).Select(n => _steps.Values.Where(s => n.At >= s.From - Second / 4 && n.At - Second / 4 <= Math.Min(s.To, over)).ToArray()).ToArray();
                 if (during.Length > 0 && during.All(steps => steps.Length == 0)) return null;
                 return during.Length > 0 && during.All(steps => steps.Any(s => entries.Any(e =>
                     (own is not null && FileIndex.IsIn(e.Path, own)) || Names(s.Given, e.Path, e.IsFolder) || (Math.Min(s.To, over) - s.From < Brief && NamesFolderOf(s.Given, e.Path)))));
@@ -131,19 +153,21 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
         }
     }
 
-    /// <summary>Whether a text names it. "notes" can stand in any text, and "notes.txt" is a file: one with no ending has to be there with the whole of where it is.</summary>
+    /// <summary>Whether a text names it. "notes" can stand in any text, and "notes.txt" is a file: one with no ending has to be there with the whole of where it is.
+    /// A folder is only named where a path ends with it, or with all that is in it: "Documents\list.txt" is about the list, and says nothing of the other documents.</summary>
     private static bool Names(string given, string path, bool isFolder = false)
     {
         var name = Path.GetFileName(path) is { Length: > 1 } its && (isFolder || Path.HasExtension(its)) ? its : path[Path.GetPathRoot(path)!.Length..];
-        return given.Contains(name, StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(given, $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(name)}(?![\p{{L}}\p{{N}}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var end = isFolder ? """(?=$|[\s"';,)|]|\\(?:$|[\s"'*?]))""" : @"(?![\p{L}\p{N}])";
+        return given.Contains(name, StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(given, $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(name)}{end}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
     private bool NamesFolderOf(string given, string path) => _roots.Any(r => path.Length > r.Path.Length && FileIndex.IsIn(path, r.Path)) && Path.GetDirectoryName(path)! is var its && (Names(given, its, isFolder: true) || NamesFolderOf(given, its));
 
-    /// <summary>What a step was given, without what it is wrapped in. Enough of a long text to know what it is about. Now and then less is said of it later on.</summary>
+    /// <summary>What a step was given, without what it is wrapped in, and without what is to be written in a file: that names nothing. Enough of a long text to know what it is about. Now and then less is said of it later on.</summary>
     private string Given(string id, string now)
     {
-        try { if (now.StartsWith('{')) now = string.Join('\n', JsonNode.Parse(now)!.AsObject().Select(p => p.Value?.ToString())); }
+        try { if (now.StartsWith('{')) now = string.Join('\n', JsonNode.Parse(now)!.AsObject().Where(p => p.Key is not ("content" or "new_string" or "old_string" or "new_source" or "edits")).Select(p => p.Value?.ToString())); }
         catch (Exception ex) when (ex is JsonException or ArgumentException) { /* Then as it stands. */ }
         now = now[..Math.Min(now.Length, 10_000)].Replace("\\ ", " ").Replace('/', '\\').Replace("\\\\", "\\");
         return _steps.GetValueOrDefault(id)?.Given is { } known && known.Length > now.Length ? known : now;

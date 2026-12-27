@@ -37,10 +37,10 @@ public partial class App
     /// <summary>Finds out what has changed, and remembers how to undo it.</summary>
     private async Task<UndoRecord?> EndAsync(UndoTrail trail, bool acted, bool isStopped = false)
     {
-        var (now, record) = (TickCount64, (UndoRecord?)null);
+        var (now, over, record) = (TickCount64, DateTime.UtcNow, (UndoRecord?)null);
         // What was stopped takes a moment to end.
         if (isStopped) await Task.Delay(1500);
-        try { record = await Task.Run(trail.End); }
+        try { record = await Task.Run(() => trail.End(over)); }
         // Whatever goes wrong here, the answer they wait for is shown.
         catch (Exception ex) { _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "undo_unknown", _safetyMode.ToString(), "", "", "", false, ex.GetType().Name)); }
         if (record is { Changes.Count: > 0 }) _undo.Keep(record); else if (record is not null) _undo.Drop(record.Folder);
@@ -82,7 +82,7 @@ public partial class App
             if (ask.IsCancellationRequested) return;
             if (!isYes || WhyNot() is not null) { Say(Face.Notice, WhyNot() ?? "Nothing was undone"); return; }
             Say(Face.Working, "Putting it back");
-            var came = await Task.Run(() => new Undoing(record, UndoStore.ToRecycleBin).Run(ask.Token));
+            var came = await Task.Run(() => new Undoing(record, path => UndoStore.ToRecycleBin(path, _capsule.Handle)).Run(ask.Token));
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, came.Done > 0 ? "action_executed" : "action_failed", _safetyMode.ToString(), "", "", $"Undone: {came.Done} put back, {came.Theirs} left, {came.Rest.Count} not reached", came.Done > 0, ""));
             if (came.Rest.Count > 0) _undo.Keep(record with { Changes = came.Rest }); else _undo.Drop(record.Folder);
             if (ask.IsCancellationRequested) return;

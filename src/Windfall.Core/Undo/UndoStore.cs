@@ -69,11 +69,12 @@ public sealed class UndoStore
     }
 
     /// <summary>Puts a file or a folder in the recycle bin. False where there is none, as on a memory stick: to delete something for good is no way to undo it. Fails when a program has it open.</summary>
-    public static bool ToRecycleBin(string path)
+    /// <param name="owner">The window that a question from Windows is asked in front of.</param>
+    public static bool ToRecycleBin(string path, nint owner = 0)
     {
         if (new DriveInfo(path).DriveType != DriveType.Fixed) return false;
-        // Quietly, with a way back, and with a question from Windows itself should something be too big for it.
-        var what = new Operation { Func = 3, From = path + "\0\0", Flags = 0x4 | 0x10 | 0x40 | 0x400 | 0x4000 };
+        // Quietly, with a way back, and with a question from Windows itself should something be too big for it: without that it would be deleted for good.
+        var what = new Operation { Window = owner, Func = 3, From = path + "\0\0", Flags = 0x4 | 0x10 | 0x40 | 0x400 | 0x4000 };
         return SHFileOperationW(ref what) == 0 && what.IsAborted == 0 && FileIndex.At(path) is null ? true : throw new IOException();
     }
 

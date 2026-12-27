@@ -190,7 +190,7 @@ public partial class App
             Say(Face.Trouble, $"“{job.Title}” could not go on. {text}", ("Try again", () => { if (_safetyMode == SafetyMode.DryRun) Say(Face.Notice, "Windfall is set to do nothing now"); else _jobs.GoOn(); RefreshTray(); }));
             return;
         }
-        if ((await _jobIsOver)?.Changes.Any(c => !c.Path.StartsWith(job.Folder, StringComparison.OrdinalIgnoreCase)) == true) text += "\n\nFiles of your own were changed too. Say “undo the last job” to have them back as they were.";
+        if (await Task.WhenAny(_jobIsOver, Task.Delay(400)) is Task<Windfall.Core.Undo.UndoRecord?> { Result: { } record } && record.Changes.Any(c => !c.Path.StartsWith(job.Folder, StringComparison.OrdinalIgnoreCase))) text += "\n\nFiles of your own were changed too. Say “undo the last job” to have them back as they were.";
         if (_tts.Enabled && text.Length > 0) _tts.SpeakAsync(text);
         _hasAsked = false;
         _voice.KeepAwake();

@@ -31,7 +31,7 @@ public sealed class Undoing(UndoRecord record, Func<string, bool> toBin)
     {
         var (now, there, beside) = (FileIndex.At(it.Now), FileIndex.At(it.Path), $"{it.Now}.{Guid.NewGuid().ToString("N")[..8]}");
         var isAsLeft = now is not null && (now.IsFolder || (now.Size, now.Written) == (it.Size, it.Written));
-        if (it.Kind == UndoKind.New) return now is not null && FileIndex.Print(it.Now, [now, .. FileIndex.Look(it.Now)]) == it.Print && toBin(it.Now);
+        if (it.Kind == UndoKind.New) return now is not null && FileIndex.Look(it.Now) is { } inside && FileIndex.Print(it.Now, [now, .. inside]) == it.Print && toBin(it.Now);
         if (!Directory.Exists(Path.GetDirectoryName(it.Path))) return false;
         if (it.Kind == UndoKind.Folder) return there is null && Directory.CreateDirectory(it.Path).Exists;
         if (it.Kind == UndoKind.Back)

@@ -212,6 +212,112 @@ public sealed class UndoTests : IDisposable
         Assert.Equal("Contents:1 left:0", Kinds(trail.End()));
     }
 
+    [Theory]
+    [InlineData(@"C:\Users\h\Documents\list.txt", "")]
+    [InlineData(@"C:\Users\h\Documents\sub\x", "")]
+    [InlineData(@"rm Documents\sub\*", "sub")]
+    [InlineData(@"cd ~/Documents", "Documents")]
+    [InlineData(@"cd ~/Documents; ls", "Documents")]
+    [InlineData("dir \"C:\\Users\\h\\Documents\\\" /s", "Documents")]
+    [InlineData(@"del Documents\*.pdf", "Documents")]
+    [InlineData(@"for f in ('Documents', 'sub'): print(f)", "Documents sub")]
+    [InlineData("mv ~/Documents/sub ~/Documents/ && ls", "Documents sub")]
+    public void AFolderIsNamed_WhereAPathEndsWithIt_AndNotWhereItGoesOn(string command, string named)
+    {
+        var (list, inSub) = (Put(Path.Combine(_documents, "annat.txt"), "a"), Put(Path.Combine(_documents, "sub", "inuti.txt"), "a"));
+        var trail = Begin();
+        Step(trail, command, () => { foreach (var f in new[] { list, inSub }) File.WriteAllText(f, "changed in those seconds"); });
+        var record = trail.End();
+        // What lies in a folder in a folder that is named is in both.
+        Assert.Equal(named.Contains("Documents") ? "Contents:2 left:0" : named.Length > 0 ? "Contents:1 left:1" : "left:2", Kinds(record));
+        // And nothing else has been copied.
+        Assert.Equal(record.Changes.Count, Directory.Exists(record.Folder) ? Directory.GetFiles(record.Folder).Length : 0);
+    }
+
+    [Fact]
+    public void OneFileThatIsWritten_SaysNothingOfTheOthersInItsFolder_NorDoesWhatIsWrittenInIt()
+    {
+        var (list, contract) = (Put(Path.Combine(_documents, "list.txt"), "milk"), Put(Path.Combine(_documents, "Avtal.txt"), "a"));
+        var trail = Begin();
+        void Tool(string id, JsonObject given, Action does) { trail.Before(id, given.ToJsonString()); does(); trail.Saw(new StepSeen(id, true, given.ToJsonString(), IsOver: true)); }
+        Tool("edit", new() { ["file_path"] = list, ["old_string"] = "in Documents", ["new_string"] = "see Avtal.txt in Documents", ["edits"] = new JsonArray(new JsonObject { ["new_string"] = "Avtal.txt" }) }, () =>
+        {
+            File.WriteAllText(list, "milk and bread");
+            File.WriteAllText(contract, "the user saves theirs in the same second");
+        });
+        // The folder it needs is made for it, and goes with it.
+        Tool("write", new() { ["file_path"] = D(@"Ny mapp\Lista.txt"), ["content"] = "more in Documents, such as Avtal.txt" }, () => OnDesktop(@"Ny mapp\Lista.txt", "new"));
+        var record = trail.End();
+        Assert.Equal("New:1 Contents:1 left:1", Kinds(record));
+        Assert.Equal((2, 0, 0), Undo(record));
+        Assert.Equal(["the user saves theirs in the same second", "milk"], new[] { contract, list }.Select(File.ReadAllText));
+        Assert.False(Directory.Exists(D("Ny mapp")));
+    }
+
+    [Fact]
+    public void AFolderWithTooMuchInIt_IsNotFollowed_AndNeverHalfOfIt()
+    {
+        for (var i = 0; i < 8; i++) Put(Path.Combine(_documents, $"{i}.txt"), "a");
+        OnDesktop("a.txt", "a");
+        foreach (var isThenOnly in new[] { false, true })
+        {
+            // Too much already, or only when it is looked at again.
+            var trail = new UndoTrail("x", _store.NewFolder(), [_desktop, _documents]) { Limit = (isThenOnly ? 9 : 8, 60_000) };
+            Step(trail, "python fix.py ~/Desktop ~/Documents", () =>
+            {
+                OnDesktop("a.txt", $"changed {isThenOnly}");
+                Put(Path.Combine(_documents, "1.txt"), $"changed {isThenOnly}");
+                Put(Path.Combine(_documents, $"ny {isThenOnly}.txt"), "new");
+            });
+            var record = trail.End();
+            Assert.Equal(("Contents:1 left:0", true), (Kinds(record), record.IsBlind));
+            File.Delete(Path.Combine(_documents, $"ny {isThenOnly}.txt"));
+        }
+        // The same goes for one that takes too long.
+        var slow = new UndoTrail("x", _store.NewFolder(), [_desktop]) { Limit = (50_000, 0) };
+        Step(slow, "python fix.py ~/Desktop", () => OnDesktop("a.txt", "changed again"));
+        Assert.Equal(("left:0", true), slow.End() is var none ? (Kinds(none), none.IsBlind) : default);
+        Assert.Equal((8, true, true), (FileIndex.Look(_documents)!.Count, FileIndex.Look(_documents, 8) is null, FileIndex.Look(_documents, 9) is not null));
+    }
+
+    [Fact]
+    public async Task WhileItLooks_NobodyWaitsToTellOfAStep_AndWhatIsDoneMeanwhileIsKnown()
+    {
+        using var goOn = new ManualResetEventSlim();
+        // The desktop has been looked at, and the next one takes its time.
+        IEnumerable<string> Slowly() { yield return _desktop; goOn.Wait(5000); yield return _documents; }
+        var trail = new UndoTrail("x", _store.NewFolder(), Slowly());
+        var keeping = Task.Run(() => trail.Before("1", """{"command":"echo > ~/Desktop/Ny.txt"}"""));
+        await Task.Delay(500);
+        // Claude Code has given up on it by now, and goes on.
+        OnDesktop("Ny.txt", "made");
+        await Task.Delay(500);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        trail.Saw(new StepSeen("1", true, "", IsOver: true));
+        trail.Saw(new StepSeen("2", true, "rm Min.txt"));
+        trail.Saw(new StepSeen("2", true, "", IsAllowed: false));
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 200);
+        await Task.Delay(600);
+        OnDesktop("Min.txt", "the user's, long after that step was over");
+        Assert.False(keeping.IsCompleted);
+        goOn.Set();
+        await keeping;
+        Assert.Equal("New:1 left:0", Kinds(trail.End()));
+    }
+
+    [Fact]
+    public void WhatIsStopped_EndsThere()
+    {
+        OnDesktop("a.txt", "a");
+        var trail = Begin();
+        trail.Before("1", """{"command":"python fix.py ~/Desktop"}""");
+        OnDesktop("a.txt", "changed");
+        var stopped = DateTime.UtcNow;
+        Later();
+        OnDesktop("Min.txt", "the user's, while it is waited for that what was stopped ends");
+        Assert.Equal("Contents:1 left:0", Kinds(trail.End(stopped)));
+    }
+
     [Fact]
     public void AStepThatWasAskedAbout_BeginsWithTheYes()
     {

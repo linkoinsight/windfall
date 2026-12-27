@@ -671,7 +671,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             try { allowed = await ask(step.Service is null ? what with { IsDoubted = _isJudged } : what, turn.Stopped); }
             catch (OperationCanceledException) { return Outcome(null); }
             finally { turn.IsAsking = false; }
-            if (parameters["toolCall"].At("toolCallId").Text() is { Length: > 0 } id) Stepped?.Invoke(step.Seen(id) with { IsAllowed = allowed });
+            if (parameters["toolCall"].At("toolCallId").Text() is { Length: > 0 } id) await Task.Run(() => Stepped?.Invoke(step.Seen(id) with { IsAllowed = allowed }));
         }
         if (turn.Stopped.IsCancellationRequested) return Outcome(null);
 

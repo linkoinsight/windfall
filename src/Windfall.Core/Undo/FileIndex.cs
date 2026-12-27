@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Enumeration;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -14,12 +15,17 @@ public sealed record FileEntry(FileKey Key, string Path, bool IsFolder, long Siz
 /// <summary>What files there are, and what Windows has noted of when they were changed. None of them is opened to be read, so nothing is fetched from the cloud.</summary>
 internal static class FileIndex
 {
-    /// <summary>All that is in a folder. One that only points to another place is not followed.</summary>
-    public static IReadOnlyList<FileEntry> Look(string folder) => !Directory.Exists(folder) ? [] :
-        [.. new FileSystemEnumerable<string>(folder, (ref FileSystemEntry e) => e.ToFullPath(), new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 })
+    /// <summary>All that is in a folder. One that only points to another place is not followed. Null when there is too much of it, or it takes too long: half of it would tell something else.</summary>
+    public static IReadOnlyList<FileEntry>? Look(string folder, int most = 50_000, int ms = 2000)
+    {
+        var (clock, seen) = (Stopwatch.StartNew(), 0);
+        if (!Directory.Exists(folder)) return [];
+        FileEntry[] all = [.. new FileSystemEnumerable<string>(folder, (ref FileSystemEntry e) => e.ToFullPath(), new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 })
         {
             ShouldRecursePredicate = (ref FileSystemEntry e) => (e.Attributes & FileAttributes.ReparsePoint) == 0 || e.ToFileSystemInfo().LinkTarget is null
-        }.Take(50_000).AsParallel().Select(At).OfType<FileEntry>()];
+        }.TakeWhile(_ => ++seen < most && clock.ElapsedMilliseconds < ms).AsParallel().Select(At).OfType<FileEntry>()];
+        return seen < most && clock.ElapsedMilliseconds < ms ? all : null;
+    }
 
     /// <summary>What is at that place just now, or null.</summary>
     public static FileEntry? At(string path)
