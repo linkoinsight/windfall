@@ -248,7 +248,7 @@ public partial class App : Application, ISettingsHost
         _capsule.Say(Face.Rest);
         // The voice takes a while to fetch the first time. Nobody has to wait for it to see what this is.
         if (!_config.Introduced && !_switchedOff && _config.EnableWakeWord && !_voice.Model().IsHere)
-            Offer("Try Windfall. Press one of these and watch. Speech is being downloaded, just this once.");
+            Offer("Try Windfall. Pick one of these and watch. Speech is being downloaded, just this once.");
         Dispatcher.BeginInvoke(GetTypingReady, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         GoOnWithJob();
         _updates = new Updates(() => _config.KeepUpToDate);
@@ -602,8 +602,8 @@ public partial class App : Application, ISettingsHost
     {
         // Whoever pressed one of the things to try while the speech was fetched is busy with that. Then this waits for the next time Windfall starts.
         if (_capsule.Face is not (Face.Rest or Face.Notice or Face.Listening)) return;
-        Offer(inWriting ? $"Try Windfall. Press one of these and watch. No microphone was found, so for everything else press {TalkKeysText} and type it."
-            : $"Try Windfall. Press one of these and watch, or {(_config.EnableWakeWord ? $"say “{_config.WakePhrase}”" : $"press {TalkKeysText}")} and say what you want done.");
+        Offer(inWriting ? $"Try Windfall. Pick one of these and watch. No microphone was found, so for everything else press {TalkKeysText} and type it."
+            : $"Try Windfall. Pick one of these and watch, or {(_config.EnableWakeWord ? $"say “{_config.WakePhrase}”" : $"press {TalkKeysText}")} and say what you want done.");
         Change(c => c with { Introduced = true }, nameof(WindfallConfig.Introduced));
     });
 
