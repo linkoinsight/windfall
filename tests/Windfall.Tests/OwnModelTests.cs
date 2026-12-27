@@ -33,7 +33,7 @@ public sealed class OwnModelTests : IDisposable
 
     private static string Words(params string[] bits) => string.Join('\n', bits.Select(b => new JsonObject { ["message"] = new JsonObject { ["role"] = "assistant", ["content"] = b } }.ToJsonString())) + "\n{\"message\":{\"role\":\"assistant\",\"content\":\"\"},\"done\":true}\n";
 
-    private static string Use(string tool, string given) => $$"""{"message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"{{tool}}","arguments":{{given}}}}]}}""" + "\n{\"message\":{\"role\":\"assistant\",\"content\":\"\"},\"done\":true}\n";
+    private static string Use(string tool, string given) => $$$"""{"message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"{{{tool}}}","arguments":{{{given}}} }}]}}""" + "\n{\"message\":{\"role\":\"assistant\",\"content\":\"\"},\"done\":true}\n";
 
     /// <param name="turns">What the model answers, one for each time it is asked, after it has read the rules.</param>
     private Ollama Model(string about, params string[] turns)
@@ -185,7 +185,7 @@ public sealed class OwnModelTests : IDisposable
     public async Task ALongTalk_LosesWhatIsOld_AndNeverTheRulesOrWhatIsAskedNow()
     {
         var screen = string.Concat(Enumerable.Repeat("[12] Button \"Something on the screen\" ", 250));
-        await using var client = Talk(Model(Seeing, [.. Enumerable.Range(0, 12).SelectMany(i => new[] { Use("desktop_inspect", $$"""{"windowHandle":{{i}}}"""), Use("desktop_screenshot", $$"""{"maxEdge":{{800 + i}}}"""), Words($"Answer {i}.") })]),
+        await using var client = Talk(Model(Seeing, [.. Enumerable.Range(0, 12).SelectMany(i => new[] { Use("desktop_inspect", $$"""{"windowHandle":{{i}} }"""), Use("desktop_screenshot", $$"""{"maxEdge":{{800 + i}} }"""), Words($"Answer {i}.") })]),
             (tool, _, _) => Task.FromResult(Answer(screen, tool == "desktop_screenshot" ? "UElD" : null)));
         for (var i = 0; i < 12; i++) Assert.Equal($"Answer {i}.", (await client.AskAsync(Ask($"Request number {i}, please"))).Text);
         foreach (var chat in Chats())
