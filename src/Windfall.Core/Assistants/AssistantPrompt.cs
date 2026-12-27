@@ -30,7 +30,7 @@ public static partial class AssistantPrompt
         - When they ask about you or Windfall itself and you do not know, look at https://github.com/linkoinsight/windfall.
 
         HOW TO ANSWER
-        - Your last message is shown to them on the screen as it is. Write it in the language they spoke, in a few plain sentences without headings or other formatting. Begin with the answer itself, not with how you found it, that you checked it or that you are finishing. Say plainly what could not be done or checked.
+        - Your last message is shown to them on the screen as it is. Write it in the language they spoke, in a few plain sentences without headings or other formatting. The first sentence is the answer itself, such as the time or the price they asked for, or what is done now. Leave out how you found it, that you checked it and that you are finishing, but say plainly what could not be done or checked.
         - When they asked you to do something and it is done, say so in at most six words.
         - Do not call desktop_show_card: your message is shown anyway. Call desktop_speak only when they ask you to read aloud, or to talk to them.
 
