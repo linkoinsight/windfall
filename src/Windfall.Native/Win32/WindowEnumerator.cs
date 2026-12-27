@@ -508,19 +508,21 @@ public static class WindowEnumerator
     public static bool HasMoreRights(nint hWnd)
     {
         NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
-        return pid != 0 && (LevelOf(pid) is { } its ? its > Own.Value : IsProcessElevated(pid));
+        return pid != 0 && LevelOf(pid) is { } its && its > Own.Value;
     }
 
     private static readonly Lazy<int> Own = new(() => LevelOf((uint)Environment.ProcessId) ?? 0x2000);
 
+    /// <returns>The highest there is for one that does not let itself be asked, and none for one that is gone.</returns>
     private static int? LevelOf(uint pid)
     {
-        const int integrity = 25;
+        const int integrity = 25, denied = 5;
+        static int? Refused() => Marshal.GetLastWin32Error() == denied ? int.MaxValue : null;
         var process = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
-        if (process == nint.Zero) return null;
+        if (process == nint.Zero) return Refused();
         try
         {
-            if (!NativeMethods.OpenProcessToken(process, NativeMethods.TOKEN_QUERY, out var token)) return null;
+            if (!NativeMethods.OpenProcessToken(process, NativeMethods.TOKEN_QUERY, out var token)) return Refused();
             // The level is the last number of the name that Windows gives it.
             var told = new byte[96];
             try { return NativeMethods.GetTokenInformation(token, integrity, told, told.Length, out var length) && length >= 4 ? BitConverter.ToInt32(told, length - 4) : null; }

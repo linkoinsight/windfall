@@ -48,7 +48,7 @@ public sealed class UiTreeInspector
             AutomationElement.ControlTypeProperty, AutomationElement.LocalizedControlTypeProperty, AutomationElement.ClassNameProperty, AutomationElement.NameProperty, AutomationElement.AutomationIdProperty, AutomationElement.IsEnabledProperty,
             AutomationElement.IsKeyboardFocusableProperty, AutomationElement.IsPasswordProperty, AutomationElement.IsInvokePatternAvailableProperty,
             AutomationElement.IsValuePatternAvailableProperty, AutomationElement.IsSelectionItemPatternAvailableProperty, AutomationElement.IsTogglePatternAvailableProperty,
-            AutomationElement.IsExpandCollapsePatternAvailableProperty, AutomationElement.IsRangeValuePatternAvailableProperty, AutomationElement.IsScrollItemPatternAvailableProperty,
+            AutomationElement.IsExpandCollapsePatternAvailableProperty, AutomationElement.IsRangeValuePatternAvailableProperty, AutomationElement.IsScrollItemPatternAvailableProperty, AutomationElement.IsGridItemPatternAvailableProperty,
             TogglePattern.ToggleStateProperty, SelectionItemPattern.IsSelectedProperty, ExpandCollapsePattern.ExpandCollapseStateProperty,
             RangeValuePattern.ValueProperty, RangeValuePattern.MinimumProperty, RangeValuePattern.MaximumProperty
         }) all.Add(property);
@@ -1150,7 +1150,7 @@ public sealed class UiTreeInspector
 
     /// <summary>The hours of a timer: no kind of control that Windows has a name for, and yet something to go to and write in. The cells of a table are left out, for there can be thousands.</summary>
     private static bool IsFieldOfItsOwnKind(AutomationElement told, string typeName, string name, bool isFocusable) =>
-        typeName == "Custom" && isFocusable && name.Length > 0 && told.GetCachedPropertyValue(AutomationElement.IsSelectionItemPatternAvailableProperty) is not true &&
+        typeName == "Custom" && isFocusable && name.Length > 0 && told.GetCachedPropertyValue(AutomationElement.IsSelectionItemPatternAvailableProperty) is not true && told.GetCachedPropertyValue(AutomationElement.IsGridItemPatternAvailableProperty) is not true &&
         (told.GetCachedPropertyValue(AutomationElement.IsValuePatternAvailableProperty) is true || told.GetCachedPropertyValue(AutomationElement.IsRangeValuePatternAvailableProperty) is true);
 
     private static readonly CacheRequest ItsValue = ValueOnly();

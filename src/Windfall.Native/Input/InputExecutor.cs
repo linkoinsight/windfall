@@ -2520,8 +2520,7 @@ public sealed partial class InputExecutor
 
         // Pasted text is not taken by the hours of a timer, nor by a name that is being changed while another program looks at the clipboard. With keys it is. Only a
         // short one that nothing at all came of, and only in a field for text: in a list of mails every letter is a command. A browser takes what is pasted, only sometimes late.
-        var canUseKeys = text.Length is > 1 and <= 60 && text.IndexOfAny(['\n', '\r', '\t']) < 0 && field is not null && look?.Frame is not null && AcceptsText(field) &&
-            !UiTreeInspector.IsChromiumOrElectronWindow(front, target.Window?.ProcessName ?? "");
+        var canUseKeys = text.Length is > 1 and <= 60 && text.IndexOfAny(['\n', '\r', '\t']) < 0 && field is not null && look?.Frame is not null && AcceptsText(field) && !IsInWebPage(field);
 
         // One that has only just opened takes in what was typed when it is ready. Where something has happened, all of it is over and the text still is not there, it will not come.
         async Task<bool> SettledAsync()
@@ -2718,6 +2717,12 @@ public sealed partial class InputExecutor
         if (!SendMouseClick(rightButton: false, doubleClick: false))
             return "Nothing typed: Windows did not accept the click.";
         return await WaitForAsync(HasKeyboard, 400, ct) ? null : $"Nothing typed: the cursor did not land in '{Label(el)}'.{SeenInstead(el, x, y)}";
+    }
+
+    private static bool IsInWebPage(LiveElement el)
+    {
+        try { return el.Handle.Current.FrameworkId is "Chrome" or "Gecko"; }
+        catch (ElementNotAvailableException) { return true; }
     }
 
     private static bool IsAnswering(nint window) =>
@@ -3315,7 +3320,8 @@ public sealed partial class InputExecutor
         var vks = tokens.Select(ParseVirtualKey).Where(vk => vk != 0).OrderBy(vk => IsModifier(vk) ? 0 : 1).ToArray();
         if (vks.Length == 0) return false;
 
-        var layout = NativeMethods.GetKeyboardLayout(NativeMethods.GetWindowThreadProcessId(NativeMethods.GetForegroundWindow(), out _));
+        // Some windows do not say. Then it is the one Windfall itself was started with.
+        var layout = NativeMethods.GetKeyboardLayout(NativeMethods.GetWindowThreadProcessId(NativeMethods.GetForegroundWindow(), out _)) is not 0 and var its ? its : NativeMethods.GetKeyboardLayout(0);
         return Send([.. vks.Select(vk => MakeKey(vk, false, layout)), .. vks.Reverse().Select(vk => MakeKey(vk, true, layout))]);
     }
 

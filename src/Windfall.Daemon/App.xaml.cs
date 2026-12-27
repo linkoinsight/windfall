@@ -596,12 +596,14 @@ public partial class App : Application, ISettingsHost
     }
 
     /// <param name="inWriting">Whether there is no microphone to speak into.</param>
-    private void Introduce(bool inWriting = false)
+    private void Introduce(bool inWriting = false) => Dispatcher.BeginInvoke(() =>
     {
+        // Whoever pressed one of the things to try while the speech was fetched is busy with that. Then this waits for the next time Windfall starts.
+        if (_capsule.Face is not (Face.Rest or Face.Notice or Face.Listening)) return;
         Offer(inWriting ? $"Windfall is ready. No microphone was found, so press {TalkKeysText} and type what you want done, or try one of these."
             : $"Windfall can hear you. {(_config.EnableWakeWord ? $"Say “{_config.WakePhrase}”, or press {TalkKeysText}" : $"Press {TalkKeysText} and say what you want done")}. Press twice to type it instead, and hold to write with your voice.");
         Change(c => c with { Introduced = true }, nameof(WindfallConfig.Introduced));
-    }
+    });
 
     // Seen in seconds, and nothing that anybody would want undone.
     private static readonly string[] TriesByItself = ["Search YouTube for calm piano music", "Open Paint"], TriesWithAssistant = ["Draw a cat in Paint", "Play some calm piano music on YouTube", "Show me how to turn on dark mode"];
