@@ -141,6 +141,7 @@ public sealed class NativeAndAudioTests
     [InlineData("Sök efter tåg till Malmö i morgon", true)]
     [InlineData("Var snäll och sök efter tåg till Malmö", true)]
     [InlineData("Go ahead and search for trains to Malmö", true)]
+    [InlineData("Sök efter sen ankomst Arlanda", true)]
     [InlineData("Look up how to reach these three sites. Give me the address of each.", false)]
     [InlineData("Search for flights to Rome and put the cheapest in a list", false)]
     [InlineData("Search YouTube for lofi beats and play the first one", false)]

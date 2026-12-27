@@ -22,14 +22,14 @@ public sealed record Question(string Text, string Why, string Yes, bool IsSeriou
 /// <summary>Says what a step is the way a person would, for the question on the screen.</summary>
 public static partial class PlainWords
 {
-    /// <param name="said">What the assistant calls it, for "Send" alone does not tell to whom. In quotation marks, for it is only what somebody says.</param>
+    /// <param name="said">What the assistant calls it, for "Send" alone does not tell to whom.</param>
     public static Question Ask(ActionStep step, UiElementNode? element, WindowInfo? window, RiskDecision decision, string? language = null, bool onSite = false, string? said = null)
     {
         var pack = QuestionWords.For(language);
         var why = QuestionWords.TranslateReason(decision.Reason, pack);
-        if (!string.IsNullOrWhiteSpace(said)) why = $"{why}\n“{AsWritten(Short(said, 160))}”";
         if (decision.Command is { Length: > 0 } command)
             return new(pack.Ask.RunCommand, why, pack.Yes.Run, IsSerious: true, AsWritten(command), Cancel: pack.Cancel, CancelIn: pack.CancelIn);
+        if (said is not null) why = $"{why}\n{said}";
         var yes = Yes(step, element, pack);
         // On a background page the button itself is in the picture and its name in the question, so repeating its label on the button would be a riddle.
         if (onSite && element is not null && yes == element.Name.Trim()) yes = pack.Yes.Press;
@@ -110,7 +110,7 @@ public static partial class PlainWords
     }
 
     /// <summary>With the characters that cannot be seen, some of which make a text look like another one.</summary>
-    private static string AsWritten(string text) =>
+    internal static string AsWritten(string text) =>
         string.Concat(text.Replace("\r\n", "\n").Select(c => c is not ('\n' or '\t') && CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.Format or UnicodeCategory.Control or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator ? $"\\u{(int)c:X4}" : c.ToString()));
 
     /// <summary>Why something could not be done, without what is only meant for an assistant: how many milliseconds it took, and what to try next.</summary>

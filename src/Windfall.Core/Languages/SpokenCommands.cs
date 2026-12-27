@@ -151,7 +151,7 @@ public static class SpokenCommands
         var words = Letters.Words(said);
         // Only the language it was said in: "a" and "in" are "and" in others.
         var and = All.GetValueOrDefault(language)?.And.Select(Split) ?? [];
-        return words.Count > 20 || and.Any(a => Enumerable.Range(0, Math.Max(0, words.Count - a.Length - 1)).Any(at => StartsWith(words, at, a)));
+        return words.Count > 20 || and.Any(a => Enumerable.Range(1, Math.Max(0, words.Count - a.Length - 2)).Any(at => StartsWith(words, at, a)));
     }
 
     /// <summary>True for "search for trains in the background", which is not to come up on the screen.</summary>

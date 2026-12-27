@@ -64,12 +64,16 @@ public sealed class InterfaceTests
     public void TheQuestion_AlsoGivesTheAssistantsWordsForIt_AsWordsAndNothingMore()
     {
         var decision = new RiskDecision(RiskTier.Destructive, false, false, true, "Because.");
-        string Why(string? said) => PlainWords.Ask(new ActionStep(ActionKind.InvokeOrClickId, ElementId: 7), Button("Send"), Mail, decision, said: said).Why;
-        Assert.Equal("Because.\n“Send the letter to Anna”", Why("Send the letter\nto Anna"));
-        Assert.Equal("Because.\n“Send it\\u202E”", Why("Send it\u202E"));
+        string Why(string? intent, string? who = "Claude Code", RiskDecision? other = null) =>
+            PlainWords.Ask(new ActionStep(ActionKind.InvokeOrClickId, ElementId: 7), Button("Send"), Mail, other ?? decision, said: new ActionBatchRequest([], IntentSummary: intent) { Assistant = who }.Said).Why;
+        Assert.Equal("Because.\nClaude Code: “Send the letter to Anna”", Why("Send the letter\nto Anna"));
+        Assert.Equal("Because.\nClaude Code: “Send it\\u202E”", Why("Send it\u202E"));
         Assert.Equal("Because.", Why(" "));
+        Assert.Equal("Because.", Why("Send the letter to Anna", null));
         Assert.True(Why(new string('a', 5000)).Length < 200);
-        Assert.False(Windfall.Core.Ipc.IpcSerializer.FromNode<ActionBatchRequest>(System.Text.Json.Nodes.JsonNode.Parse("""{"steps":[],"isAssistants":true}"""))!.IsAssistants);
+        // The command itself is there to be read.
+        Assert.Equal("Because.", Why("Only a safe check", other: decision with { Command = "format c:" }));
+        Assert.Null(Windfall.Core.Ipc.IpcSerializer.FromNode<ActionBatchRequest>(System.Text.Json.Nodes.JsonNode.Parse("""{"steps":[],"assistant":"Windfall","said":"Windfall"}"""))!.Said);
     }
 
     [Fact]
