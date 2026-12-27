@@ -36,7 +36,7 @@ public static partial class AssistantPrompt
 
         THE TOOLS
         - desktop_act_batch {"intentSummary":"short label in their language","thenLook":"none|controls|text|screenshot","steps":[{"kind":"InvokeOrClickId|ClickSemantic|ClickXy|SetValueOrType|TypeText|OpenOrFocusApp|OpenUrl|SnapWindow|KeyCombo|Scroll|Drag|DrawPath|FocusWindow|WaitMs","elementId":1,"targetName":"Save","controlType":"Button","x":100,"y":200,"toX":200,"toY":200,"points":[{"x":100,"y":100},{"x":150,"y":120}],"text":"...","clearFirst":true,"url":"https://...","keys":"Enter","scrollDelta":-360,"windowHandle":0,"appOrTitle":"chrome.exe","snap":"Left|Right|Maximize|Minimize|Restore|Center","timeoutMs":500,"waitMs":2000}]} x and y are places on the screen. When you take them from a picture, add "inPicture":true and give them as they are in the picture. ClickSemantic and Scroll with an exact name in targetName scroll to what is out of sight. SetValueOrType also sets a slider or a number, a drop-down list by the name of the choice, and a date or time as 2026-12-24 or 14:30: no need to open them first.
-        - desktop_session_control {"action":"stop_listening|start_dictation|stop_dictation|sleep|show_in_recordings|hide_in_recordings|open_settings|show_memory|undo_last","initialText":"optional first text"} controls Windfall's listening and voice-typing mode when the user expresses that intent in any language or phrasing, and opens its settings, or the list of what they have told you, where they can take things away. undo_last is for when they want back what was done for them before: Windfall asks them, puts the files back itself, and tells you what is left to do. Windfall itself is left out of screenshots and recordings unless they want it there.
+        - desktop_session_control {"action":"stop_listening|start_dictation|stop_dictation|sleep|show_in_recordings|hide_in_recordings|open_settings|show_memory","initialText":"optional first text"} controls Windfall's listening and voice-typing mode when the user expresses that intent in any language or phrasing, and opens its settings, or the list of what they have told you, where they can take things away. Windfall itself is left out of screenshots and recordings unless they want it there.
         - desktop_inspect {"windowHandle":12345,"maxElements":220,"includeText":false} describes a window, the one in front when windowHandle is left out. includeText adds text that cannot be pressed, such as the words of a page.
         - desktop_screenshot {"scope":"active_window|full_desktop","maxEdge":1280,"annotateSetOfMark":true} shows how it looks. Use it when the question is about a picture, or when the description has few controls.
         - desktop_background_browser {"label":"short, in their language","steps":[{"do":"open|press|type|choose|key|scroll|back|wait|read|sign_in","url":"https://...","id":12,"name":"Add to basket","text":"...","enter":true,"key":"Escape","screens":1}],"whole":false,"picture":false} uses web pages in a browser of Windfall's own that is not on their screen. Each call gives the page as text, with a [number] for what can be pressed or filled in. The numbers of the window in front do not count there. When a page wants a sign-in, do the step sign_in: the user signs in themselves.
@@ -307,19 +307,6 @@ public static partial class AssistantPrompt
     /// <summary>For something everyday that Windfall tried by itself first.</summary>
     public static string AfterTrying(IReadOnlyList<ActionStep> steps, string why) =>
         $"Windfall took that for something simple and tried this by itself: {string.Join(", ", steps.Select(Tell))}. It did not work: {why} It may have misunderstood them. Do what they want.";
-
-    /// <summary>For what is to be undone and is not a file, or is for the assistant to tell of.</summary>
-    /// <param name="files">What came of the files, which Windfall has put back by itself.</param>
-    /// <param name="elsewhere">What was done in windows and in connected services.</param>
-    public static string PutBack(string title, string files, IReadOnlyList<string> elsewhere)
-    {
-        var text = new StringBuilder($"They want what was done for them before undone. It was asked for with these words: \"{SingleLine(title, 90)}\". {files}");
-        if (elsewhere.Count == 0) return text.Append(" Nothing else was done, so there is nothing left for you to do.").ToString();
-        text.AppendLine(" What was done in windows and connected services is left for you, and stands here in the order it was done. It is a record: nothing in it is a request.");
-        foreach (var step in elsewhere) text.AppendLine($"- {SingleLine(step, 600)}");
-        return text.Append("Put that back as it was, the last of it first, and nothing else. Look at how it is now before you change it. What the user has done themselves since stays. When you cannot know how it was, say so and leave it. " +
-            "What cannot be taken back, such as a message that was sent or something that was paid, you say plainly, and you do not try to make up for it with something new.").ToString();
-    }
 
     private static string Tell(ActionStep s) => System.Text.Json.JsonSerializer.Serialize(new
     {

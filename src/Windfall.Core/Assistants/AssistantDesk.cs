@@ -63,8 +63,6 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
 
     /// <summary>What it said before it went on with the work.</summary>
     public Action<string>? Remarked { get; init; }
-
-    /// <summary>One of its steps has begun, is known better or is over.</summary>
     public Action<StepSeen>? Stepped { get; init; }
 
     public bool IsBusy { get { lock (_gate) return _request is not null; } }

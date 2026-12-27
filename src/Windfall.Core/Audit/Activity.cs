@@ -63,8 +63,6 @@ public sealed partial record Activity(DateTimeOffset At, ActivityKind Kind, stri
                 return new Activity(at, ActivityKind.Failed, entry.Summary, More: detail);
             case "action_blocked":
                 return new Activity(at, ActivityKind.Refused, entry.Summary, More: detail);
-            case "undone":
-                return new Activity(at, entry.Succeeded ? ActivityKind.Done : ActivityKind.Failed, "Undone", More: $"{entry.Summary}, {detail}");
             case "confirmation_denied":
                 return new Activity(at, ActivityKind.Declined, entry.Summary, More: "Cancelled");
             case "emergency_stop":

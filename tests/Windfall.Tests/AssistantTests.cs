@@ -198,9 +198,27 @@ public sealed partial class AssistantTests : IDisposable
         });
         client.Stepped += step => { lock (seen) seen.Add(step); };
         await client.AskAsync(Ask("sort my files"));
-        Assert.Equal([("1", "execute", false), ("1", "execute", false), ("1", "execute", true), ("2", "other", false), ("3", "other", false), ("t", "execute", false), ("t", "execute", true)], seen.Select(s => (s.Id, s.Kind, s.IsOver)));
+        // Windfall's own tools and connected services change no file.
+        Assert.Equal([("1", true, false), ("1", true, false), ("1", true, true), ("2", false, false), ("3", false, false), ("t", true, false), ("t", true, true)], seen.Select(s => (s.Id, s.Acts, s.IsOver)));
         Assert.Contains("mv Räkning.pdf PDF", seen[1].Given);
-        Assert.Equal((null, null, "desktop_act_batch", "Gmail: send message", "make the film"), (seen[1].Tool, seen[1].Service, seen[3].Tool, seen[4].Service, seen[5].Given));
+        Assert.Equal("make the film", seen[5].Given);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WhatTheyAnswered_IsToldOf_BeforeTheStepGoesOn(bool yes)
+    {
+        var course = new List<string>();
+        await using var client = Client(async (a, c, _) =>
+        {
+            await a.MayI(c, Call("1", kind: "execute"));
+            lock (course) course.Add("goes on");
+        });
+        client.MayDo = (_, _) => Task.FromResult(yes);
+        client.Stepped += step => { if (step.IsAllowed is { } allowed) lock (course) course.Add($"{step.Id} {step.Acts} {allowed}"); };
+        await client.AskAsync(Ask("do it"));
+        Assert.Equal([$"1 True {yes}", "goes on"], course);
     }
 
     private static async Task Until(Func<bool> so, int seconds = 5)
@@ -379,9 +397,9 @@ public sealed partial class AssistantTests : IDisposable
         Assert.Equal("mcp__windfall", Assert.Single(options["allowedTools"]!.AsArray())!.ToString());
         Assert.Equal(["permissions", "hooks", "autoMode"], options["settings"]!.AsObject().Select(o => o.Key));
         // Windfall is told before a step that can change a file, so that it can be undone, by the program that has its tools already. It is no tool of the assistant's.
-        var before = options["settings"]!["hooks"]!["PreToolUse"]![0]!;
-        Assert.All(new[] { "Write", "Edit", "Bash", "PowerShell" }, t => Assert.Contains(t, before["matcher"]!.ToString().Split('|')));
-        Assert.Equal(("mcp_tool", "windfall", WindfallTools.Keep, "${tool_input}"), (before["hooks"]![0]!["type"]!.ToString(), before["hooks"]![0]!["server"]!.ToString(), before["hooks"]![0]!["tool"]!.ToString(), before["hooks"]![0]!["input"]!["given"]!.ToString()));
+        var (before, told) = (options["settings"]!["hooks"]!["PreToolUse"]![0]!["matcher"]!.ToString().Split('|'), options["settings"]!["hooks"]!["PreToolUse"]![0]!["hooks"]![0]!);
+        Assert.All(new[] { "Write", "Edit", "Bash", "PowerShell" }, t => Assert.Contains(t, before));
+        Assert.Equal(("mcp_tool", "windfall", WindfallTools.Keep, "${tool_input}", 3), (told["type"]!.ToString(), told["server"]!.ToString(), told["tool"]!.ToString(), told["input"]!["given"]!.ToString(), (int)told["timeout"]!));
         Assert.DoesNotContain(WindfallTools.Keep, WindfallTools.Names);
         Assert.DoesNotContain(WindfallTools.Keep, Mcp.McpStdioServer.BuildToolSchemas().Select(t => t!["name"]!.ToString()));
         // Its judge would let a letter be sent. What is done in a connected service is always asked about.
@@ -649,7 +667,7 @@ public sealed partial class AssistantTests : IDisposable
         client.MayDo = (step, _) => { asked = step; return Task.FromResult(false); };
         client.Doing += what => doing = what;
         await client.AskAsync(Ask("do it"));
-        Assert.Equal(new OutsideStep(kind, $"{shown}\nabout: Lunch", isSerious) { Name = shown, Id = "1" }, asked);
+        Assert.Equal(new OutsideStep(kind, $"{shown}\nabout: Lunch", isSerious) { Name = shown }, asked);
         Assert.Equal(shown, doing);
     }
 
@@ -740,7 +758,7 @@ public sealed partial class AssistantTests : IDisposable
         });
         client.MayDo = (step, _) => { asked = step; return Task.FromResult(false); };
         await client.AskAsync(Ask("publish"));
-        Assert.Equal(new OutsideStep("execute", "git push") { Id = "7" }, asked);
+        Assert.Equal(new OutsideStep("execute", "git push"), asked);
     }
 
     [Fact]

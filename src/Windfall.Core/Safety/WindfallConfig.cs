@@ -148,7 +148,6 @@ public static class WindfallPaths
     public static string MemoryPath => Path.Combine(DataDir, "memory.json");
     public static string JobPath => Path.Combine(DataDir, "job.json");
     public static string LaterPath => Path.Combine(DataDir, "later.json");
-    /// <summary>Files of the user's as they were before the assistant changed them, for a few days.</summary>
     public static string UndoDir => Path.Combine(DataDir, "undo");
 
     /// <summary>Where work in the background puts what it makes. Not among the documents: many keep those in step with the cloud, and there can be thousands of small files.</summary>

@@ -101,15 +101,10 @@ public sealed class McpStdioServer
                 }
                 return;
             }
-            // A step waits for this one, and it must not wait for what stands in line itself.
+            // The step waits for the answer, and an empty one says that it may go on. So it gets one whatever happens, and does not stand in line.
             if (method == "tools/call" && @params is JsonObject kept && kept["name"]?.ToString() == WindfallTools.Keep)
             {
-                _ = Task.Run(async () =>
-                {
-                    await _pipe.CallAsync(IpcMethods.Keep, kept["arguments"]?.DeepClone(), here.Token);
-                    // Whatever came of it, the step may go on: that is what an empty answer says.
-                    await SayAsync(BuildResult(id, ToolText("{}")));
-                }, CancellationToken.None);
+                _ = _pipe.CallAsync(IpcMethods.Keep, kept["arguments"]?.DeepClone(), here.Token).ContinueWith(_ => SayAsync(BuildResult(id, ToolText("{}"))), TaskScheduler.Default);
                 return;
             }
             if (method == "tools/call")
@@ -441,8 +436,8 @@ public sealed class McpStdioServer
             """{"type":"object","required":["text"],"properties":{"text":{"type":"string"},"userRequestedAloud":{"type":"boolean","default":false}}}"""),
 
         Tool("desktop_session_control",
-            "Control Windfall's listening and voice-typing mode when the user expresses that intent in any language or phrasing. Use stop_listening/sleep when the user wraps up or says goodbye; use start_dictation when the user asks to transcribe or type whatever they say next (focus a text field first if needed); use stop_dictation to exit dictation mode. Windfall itself, its leaf and its pointer, is left out of screenshots and recordings: show_in_recordings lets it be seen in them, for filming it at work, until hide_in_recordings. open_settings and show_memory are for Windfall's own assistant: its settings, and the list of what the user has told it. So is undo_last, for when the user is sorry for what was done for them before.",
-            """{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["stop_listening","start_dictation","stop_dictation","sleep","show_in_recordings","hide_in_recordings","open_settings","show_memory","undo_last"]},"initialText":{"type":"string","description":"Optional first sentence to type right away when starting dictation."}}}"""),
+            "Control Windfall's listening and voice-typing mode when the user expresses that intent in any language or phrasing. Use stop_listening/sleep when the user wraps up or says goodbye; use start_dictation when the user asks to transcribe or type whatever they say next (focus a text field first if needed); use stop_dictation to exit dictation mode. Windfall itself, its leaf and its pointer, is left out of screenshots and recordings: show_in_recordings lets it be seen in them, for filming it at work, until hide_in_recordings. open_settings and show_memory are for Windfall's own assistant: its settings, and the list of what the user has told it.",
+            """{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["stop_listening","start_dictation","stop_dictation","sleep","show_in_recordings","hide_in_recordings","open_settings","show_memory"]},"initialText":{"type":"string","description":"Optional first sentence to type right away when starting dictation."}}}"""),
 
         Tool("desktop_macro_list",
             "List the routines the user has saved: what they say to start each, and what it does.",

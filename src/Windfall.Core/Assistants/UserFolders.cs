@@ -12,20 +12,16 @@ public static class UserFolders
     public static string? InWords()
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return home.Length == 0 ? null : InWords(home, [.. All(), .. OneDrives([.. new[] { "OneDriveConsumer", "OneDriveCommercial", "OneDrive" }.Select(Environment.GetEnvironmentVariable)])]);
+        return home.Length == 0 ? null : InWords(home, [
+            ("Desktop", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)),
+            ("Documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)),
+            ("Downloads", Downloads() ?? Path.Combine(home, "Downloads")),
+            // An assistant that hears of three looks in those three, and says that there are no photos of receipts on the computer.
+            ("Pictures", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)),
+            ("Music", Environment.GetFolderPath(Environment.SpecialFolder.MyMusic)),
+            ("Videos", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos)),
+            .. OneDrives([.. new[] { "OneDriveConsumer", "OneDriveCommercial", "OneDrive" }.Select(Environment.GetEnvironmentVariable)])]);
     }
-
-    /// <summary>The six that everybody has. The path is empty for one that Windows does not know.</summary>
-    public static IReadOnlyList<(string Name, string Path)> All() =>
-    [
-        ("Desktop", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)),
-        ("Documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)),
-        ("Downloads", Downloads() ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads")),
-        // An assistant that hears of three looks in those three, and says that there are no photos of receipts on the computer.
-        ("Pictures", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)),
-        ("Music", Environment.GetFolderPath(Environment.SpecialFolder.MyMusic)),
-        ("Videos", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos))
-    ];
 
     /// <summary>One for a private account, one for work, or both. Windows goes on naming a folder after they have signed out and it is gone.</summary>
     internal static IEnumerable<(string Name, string Path)> OneDrives(IEnumerable<string?> named) =>
@@ -58,7 +54,7 @@ public static class UserFolders
         return string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, rest);
     }
 
-    private static string? Downloads()
+    public static string? Downloads()
     {
         try { return SHGetKnownFolderPath(new Guid("374DE290-123F-4565-9164-39C4925E467B"), 0, 0, out var path) == 0 ? path : null; }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or MarshalDirectiveException) { return null; }

@@ -10,8 +10,8 @@ public static class SpokenCommands
 {
     public const string Stop = "stop", Sleep = "sleep", Done = "done", Hide = "hide", Rename = "rename";
 
-    /// <summary>What was done just now, whoever did it. What Windfall did last. The last piece of work in the background.</summary>
-    public const string UndoThat = "undo that", UndoLast = "undo what you did", UndoJob = "undo the last job";
+    /// <summary>What was done just now, whoever did it, and what Windfall did last to the user's files.</summary>
+    public const string UndoThat = "undo that", UndoLast = "undo the last job";
 
     private sealed record Language(
         string[] Polite, string[] And, string[] Unfinished, string[] Open, string[]? OpenEnd, string[] Switch, string[] Click, string[] Type, string[] Search,

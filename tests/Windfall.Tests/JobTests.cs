@@ -21,7 +21,7 @@ public sealed partial class AssistantTests
             _started.Add(actor);
             return actor.Line;
         }, pause ?? TimeSpan.FromMilliseconds(1), longest, TimeSpan.FromMilliseconds(100)) { Ended = ended, MayDo = mayDo, MayJudge = () => true, Known = known, Remarked = job => heard?.Add(job.Latest),
-            Begun = _ => course?.Add("begun"), Stepped = step => course?.Add(step.IsOver ? "stepped" : "steps"), Over = job => course?.Add($"over: {job.State}") };
+            Followed = (job, step) => course?.Add(step is null ? $"{job.State}" : step.IsOver ? "stepped" : "steps") };
 
     [Fact]
     public async Task AJob_IsDoneInAFolderOfItsOwn_AndToldWhenItIsFinished()
@@ -67,13 +67,13 @@ public sealed partial class AssistantTests
         }, _ => ended++, course: course);
         desk.Begin("Film", "Make a film", []);
         await Until(() => ended == 1);
-        Assert.Equal(["begun", "steps", "stepped", "over: Done"], course);
+        Assert.Equal(["Working", "steps", "stepped", "Done"], course);
         course.Clear();
         // To go on with it is another thing to undo, and stopped it can be undone all the same.
         await desk.TellAsync("And once more", []);
         await working.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.True(desk.Stop());
-        Assert.Equal(["begun", "steps", "stepped", "over: Stopped"], course);
+        Assert.Equal(["Working", "steps", "stepped", "Stopped"], course);
     }
 
     [Fact]

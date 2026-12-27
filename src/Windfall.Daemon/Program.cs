@@ -2,7 +2,6 @@ using System.IO;
 using Velopack;
 using Windfall.Core.Assistants;
 using Windfall.Core.Safety;
-using Windfall.Core.Undo;
 
 namespace Windfall.Daemon;
 
@@ -101,11 +100,10 @@ internal static class Program
             try { program.Kill(); }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { /* It has ended by itself. */ }
         // What is private goes first, should the time run out.
-        UndoStore.Clear(WindfallPaths.UndoDir);
         foreach (var file in new[] { WindfallPaths.AuditLogPath, WindfallPaths.TaskTimingsPath })
             try { File.Delete(file); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Something holds on to it. */ }
-        foreach (var folder in ToolsFolders.Prepend(SettingsBefore).Concat([WindfallPaths.ModelsDir, WindfallPaths.WorkDir, WindfallPaths.BrowserDir, WindfallPaths.AdaptersDir, WindfallPaths.NodeDir]))
+        foreach (var folder in ToolsFolders.Prepend(SettingsBefore).Prepend(WindfallPaths.UndoDir).Concat([WindfallPaths.ModelsDir, WindfallPaths.WorkDir, WindfallPaths.BrowserDir, WindfallPaths.AdaptersDir, WindfallPaths.NodeDir]))
             // The browser in the background ends with Windfall, but takes a moment to let go of its files.
             for (var i = 0; i < 20 && Directory.Exists(folder); i++)
                 try { Directory.Delete(folder, recursive: true); }

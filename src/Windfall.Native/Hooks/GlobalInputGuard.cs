@@ -43,7 +43,7 @@ public sealed class GlobalInputGuard : IDisposable
     private bool _disposed;
     private long _touchedMs = Environment.TickCount64;
     private volatile bool _isTouched;
-    private long _usedMs;
+    private long _usedMs, _typedMs;
 
     public event Action<string>? EmergencyStopTriggered;
     /// <summary>The user took over. Told with why, and whether it was the work in the background that they took over from.</summary>
@@ -89,6 +89,8 @@ public sealed class GlobalInputGuard : IDisposable
 
     /// <summary>When somebody last typed, clicked or scrolled, in <see cref="Environment.TickCount64"/>. Answering Windfall, or talking to it, does not count.</summary>
     public long UsedAtMs => Volatile.Read(ref _usedMs);
+    /// <summary>The same for what they typed.</summary>
+    public long TypedAtMs => Volatile.Read(ref _typedMs);
 
     public GlobalInputGuard(int doubleEscWindowMs = 900, int mouseInterruptDeltaPx = 14)
     {
@@ -292,7 +294,7 @@ public sealed class GlobalInputGuard : IDisposable
                         return new nint(1);
                     }
 
-                    if (!IsModifierOnly(info.vkCode)) Volatile.Write(ref _usedMs, now);
+                    if (!IsModifierOnly(info.vkCode)) { Volatile.Write(ref _usedMs, now); Volatile.Write(ref _typedMs, now); }
 
                     // 3. "Human Wins" physical keyboard override during agent execution.
                     if (_isAgentActing && !IsModifierOnly(info.vkCode))

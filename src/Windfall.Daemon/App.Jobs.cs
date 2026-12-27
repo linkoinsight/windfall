@@ -7,7 +7,6 @@ using Windfall.Core.Formatting;
 using Windfall.Core.Ipc;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
-using Windfall.Core.Undo;
 using Windfall.Daemon.UI;
 using Windfall.Native.Win32;
 
@@ -40,7 +39,7 @@ public partial class App
 
     private void SetUpJobs()
     {
-        _undo = new UndoStore(WindfallPaths.UndoDir);
+        _undo = new Windfall.Core.Undo.UndoStore(WindfallPaths.UndoDir);
         _screen = new ScreenLease(ct => AskForJobAsync(PlainWords.AskScreen(_jobs.Latest?.Title ?? "", _spokenLanguage), ct),
             () => _voice.IsSessionActive ? TimeSpan.Zero : _inputGuard.Untouched, () => _inputGuard.UsedAtMs,
             // Whoever watches a film touches nothing for two hours. What the work itself has put over the whole screen is no reason to wait.
@@ -52,9 +51,7 @@ public partial class App
             MayJudge = () => _safetyMode != SafetyMode.DryRun,
             Known = () => _memory.FormatCompactPromptHeader(),
             Remarked = RemarkOnJob,
-            Begun = OnJobBegun,
-            Over = OnJobOver,
-            Stepped = step => _jobTrail?.Saw(step),
+            Followed = FollowJob,
             Ended = job => _ = TellEndAsync(job)
         };
     }
@@ -193,9 +190,7 @@ public partial class App
             Say(Face.Trouble, $"“{job.Title}” could not go on. {text}", ("Try again", () => { if (_safetyMode == SafetyMode.DryRun) Say(Face.Notice, "Windfall is set to do nothing now"); else _jobs.GoOn(); RefreshTray(); }));
             return;
         }
-        var undo = await _jobIsOver;
-        JustDone(undo);
-        if (undo?.Changes.Any(c => !c.Path.StartsWith(job.Folder, StringComparison.OrdinalIgnoreCase)) == true) text += "\n\nFiles of your own were changed too. Say “undo the last job” to have them back as they were.";
+        if ((await _jobIsOver)?.Changes.Any(c => !c.Path.StartsWith(job.Folder, StringComparison.OrdinalIgnoreCase)) == true) text += "\n\nFiles of your own were changed too. Say “undo the last job” to have them back as they were.";
         if (_tts.Enabled && text.Length > 0) _tts.SpeakAsync(text);
         _hasAsked = false;
         _voice.KeepAwake();
