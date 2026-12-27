@@ -179,6 +179,48 @@ public sealed partial class AssistantTests : IDisposable
             return actor.Line;
         }, silence);
 
+    [Fact]
+    public async Task EveryStep_IsToldOf_FromItsBeginningToItsEnd_SoThatItCanBeUndone()
+    {
+        var seen = new List<StepSeen>();
+        await using var client = Client((a, c, _) =>
+        {
+            a.Tell(c, Call("1", kind: "execute", title: "Terminal"));
+            a.Tell(c, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "1", ["rawInput"] = new JsonObject { ["command"] = "mv Räkning.pdf PDF" } });
+            a.Tell(c, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "1", ["status"] = "completed" });
+            a.Tell(c, Call("2", "mcp__windfall__desktop_act_batch"));
+            a.Tell(c, Call("3", "mcp__claude_ai_Gmail__send_message"));
+            // A command that goes on by itself after its step.
+            a.Tell(c, new JsonObject { ["sessionUpdate"] = "async_task_spawned", ["asyncTaskId"] = "t", ["description"] = "make the film" });
+            a.Tell(c, new JsonObject { ["sessionUpdate"] = "async_task_state_update", ["asyncTaskId"] = "t", ["state"] = "completed" });
+            a.Says(c, "Done.");
+            return Task.CompletedTask;
+        });
+        client.Stepped += step => { lock (seen) seen.Add(step); };
+        await client.AskAsync(Ask("sort my files"));
+        // Windfall's own tools and connected services change no file.
+        Assert.Equal([("1", true, false), ("1", true, false), ("1", true, true), ("2", false, false), ("3", false, false), ("t", true, false), ("t", true, true)], seen.Select(s => (s.Id, s.Acts, s.IsOver)));
+        Assert.Contains("mv Räkning.pdf PDF", seen[1].Given);
+        Assert.Equal("make the film", seen[5].Given);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WhatTheyAnswered_IsToldOf_BeforeTheStepGoesOn(bool yes)
+    {
+        var course = new List<string>();
+        await using var client = Client(async (a, c, _) =>
+        {
+            await a.MayI(c, Call("1", kind: "execute"));
+            lock (course) course.Add("goes on");
+        });
+        client.MayDo = (_, _) => Task.FromResult(yes);
+        client.Stepped += step => { if (step.IsAllowed is { } allowed) lock (course) course.Add($"{step.Id} {step.Acts} {allowed}"); };
+        await client.AskAsync(Ask("do it"));
+        Assert.Equal([$"1 True {yes}", "goes on"], course);
+    }
+
     private static async Task Until(Func<bool> so, int seconds = 5)
     {
         for (var i = 0; i < seconds * 200 && !so(); i++) await Task.Delay(5);
@@ -353,7 +395,13 @@ public sealed partial class AssistantTests : IDisposable
         Assert.Equal(["allowedTools", "disallowedTools", "settings", "settingSources", "tools"], options.Select(o => o.Key).Order(StringComparer.OrdinalIgnoreCase));
         // What they have allowed elsewhere is not allowed here. Windfall's own tools are judged by Windfall.
         Assert.Equal("mcp__windfall", Assert.Single(options["allowedTools"]!.AsArray())!.ToString());
-        Assert.Equal(["permissions", "autoMode"], options["settings"]!.AsObject().Select(o => o.Key));
+        Assert.Equal(["permissions", "hooks", "autoMode"], options["settings"]!.AsObject().Select(o => o.Key));
+        // Windfall is told before a step that can change a file, so that it can be undone, by the program that has its tools already. It is no tool of the assistant's.
+        var (before, told) = (options["settings"]!["hooks"]!["PreToolUse"]![0]!["matcher"]!.ToString().Split('|'), options["settings"]!["hooks"]!["PreToolUse"]![0]!["hooks"]![0]!);
+        Assert.All(new[] { "Write", "Edit", "Bash", "PowerShell" }, t => Assert.Contains(t, before));
+        Assert.Equal(("mcp_tool", "windfall", WindfallTools.Keep, "${tool_input}", 5), (told["type"]!.ToString(), told["server"]!.ToString(), told["tool"]!.ToString(), told["input"]!["given"]!.ToString(), (int)told["timeout"]!));
+        Assert.DoesNotContain(WindfallTools.Keep, WindfallTools.Names);
+        Assert.DoesNotContain(WindfallTools.Keep, Mcp.McpStdioServer.BuildToolSchemas().Select(t => t!["name"]!.ToString()));
         // Its judge would let a letter be sent. What is done in a connected service is always asked about.
         Assert.Equal("""{"ask":["mcp__claude_ai_*"]}""", options["settings"]!["permissions"]!.ToJsonString());
         // Work that takes its time has every tool there is, and the same is forbidden there.

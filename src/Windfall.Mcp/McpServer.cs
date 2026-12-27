@@ -101,6 +101,12 @@ public sealed class McpStdioServer
                 }
                 return;
             }
+            // The step waits for the answer, and an empty one says that it may go on. So it gets one whatever happens, and does not stand in line.
+            if (method == "tools/call" && @params is JsonObject kept && kept["name"]?.ToString() == WindfallTools.Keep)
+            {
+                _ = _pipe.CallAsync(IpcMethods.Keep, kept["arguments"]?.DeepClone(), here.Token).ContinueWith(_ => SayAsync(BuildResult(id, ToolText("{}"))), TaskScheduler.Default);
+                return;
+            }
             if (method == "tools/call")
             {
                 var mine = CancellationTokenSource.CreateLinkedTokenSource(here.Token);

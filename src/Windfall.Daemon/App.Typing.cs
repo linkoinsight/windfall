@@ -34,6 +34,7 @@ public partial class App
             await Dispatcher.InvokeAsync(() => _typing?.TakeKeyboard(), DispatcherPriority.Send);
             return;
         }
+        _handsBefore = (_inputGuard.UsedAtMs, _inputGuard.TypedAtMs);
         // Before anything else: what they type until it has the keyboard ends up in the window they are in.
         var still = HoldStillAsync();
         if (await Task.WhenAny(still, Task.Delay(400)) != still) Say(Face.Working, "One moment, then you can type");

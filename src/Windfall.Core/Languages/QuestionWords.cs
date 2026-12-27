@@ -21,9 +21,12 @@ public static class QuestionWords
         string Wait, string ClickHere, string Press,
         string OpenAddress, string Search, string Read, string Edit, string Delete, string Move, string Other, string SignIn, string UseScreen, string Remember);
 
+    /// <summary>What an undo does, each said for one and for more than one. Where a language has more than two ways to count, the number stands last, after a colon.</summary>
+    public sealed record UndoWords(string Ask, string Yes, string[] Back, string[] New, string[] Left);
+
     public sealed record Pack(
         string Cancel, string CancelIn, string InPlace, string OnSite, string ThisProgram,
-        YesWords Yes, AskWords Ask, Dictionary<string, string> OutsideWhy, Dictionary<string, string> Why);
+        YesWords Yes, AskWords Ask, Dictionary<string, string> OutsideWhy, Dictionary<string, string> Why, UndoWords Undo);
 
     private static readonly Dictionary<string, Pack> All = Load();
     public static readonly Pack English = All["en"];

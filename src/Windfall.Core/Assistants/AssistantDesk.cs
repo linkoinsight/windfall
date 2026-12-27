@@ -63,6 +63,7 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
 
     /// <summary>What it said before it went on with the work.</summary>
     public Action<string>? Remarked { get; init; }
+    public Action<StepSeen>? Stepped { get; init; }
 
     public bool IsBusy { get { lock (_gate) return _request is not null; } }
 
@@ -212,6 +213,7 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
         client.Doing += what => Doing?.Invoke(what);
         client.Writing += text => Writing?.Invoke(text);
         client.Remarked += text => Remarked?.Invoke(text);
+        client.Stepped += step => Stepped?.Invoke(step);
 
         AssistantClient? old;
         CancellationTokenSource? orphan;

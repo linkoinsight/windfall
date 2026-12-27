@@ -54,7 +54,7 @@ public static class UserFolders
         return string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, rest);
     }
 
-    private static string? Downloads()
+    public static string? Downloads()
     {
         try { return SHGetKnownFolderPath(new Guid("374DE290-123F-4565-9164-39C4925E467B"), 0, 0, out var path) == 0 ? path : null; }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or MarshalDirectiveException) { return null; }

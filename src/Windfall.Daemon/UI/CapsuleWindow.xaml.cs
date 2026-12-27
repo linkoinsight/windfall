@@ -68,6 +68,7 @@ public partial class CapsuleWindow : Window
     private bool _isLooking;
 
     private nint _handle;
+    public nint Handle => _handle;
     private volatile bool _isAside;
     // Whoever had it stand aside can have given up meanwhile. Its buttons have to work again all the same.
     private readonly DispatcherTimer _comingBack = new() { Interval = TimeSpan.FromSeconds(2) };

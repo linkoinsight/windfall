@@ -39,6 +39,9 @@ public sealed record OutsideStep(string Kind, string What, bool IsDoubted = fals
     public string? Said { get; init; }
 }
 
+/// <summary>One step of the assistant's, told of when it begins, is known better, has been asked about, and is over. It acts when it can run a command or change a file: Windfall's own tools and connected services do not.</summary>
+public sealed record StepSeen(string Id, bool Acts, string Given, bool IsOver = false, bool? IsAllowed = null);
+
 public sealed record AssistantModel(string Id, string Name);
 
 /// <summary>Why the assistant could not be asked, in words for the user.</summary>
@@ -147,6 +150,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
     /// <summary>What it said before it went on with the work: what it is about to do, or an answer to something the user said meanwhile.</summary>
     public event Action<string>? Remarked;
+    public event Action<StepSeen>? Stepped;
 
     /// <summary>The models the assistant offers. Empty until it has been started.</summary>
     public IReadOnlyList<AssistantModel> Models { get; private set; } = [];
@@ -619,6 +623,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 turn?.HasBegun();
                 // It was not asked about this one.
                 turn?.AskAgain();
+                Stepped?.Invoke(new StepSeen(id, true, _running[id].Name));
                 break;
             case "async_task_progress":
                 turn?.HasBegun();
@@ -636,6 +641,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                     else turn.IsToGoOn = (turn.IsHeld || turn.EndsWaiting) && update["state"].Text() != "stopped";
                 }
                 turn?.HasBegun();
+                Stepped?.Invoke(new StepSeen(id, true, "", IsOver: true));
                 break;
             case "current_mode_update" when update["currentModeId"].Text() is { } mode:
                 KeepMode(mode);
@@ -644,6 +650,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 KeepOptions(update["configOptions"] as JsonArray);
                 break;
         }
+        if (update["toolCallId"].Text() is { Length: > 0 } call && turn?.Find(update) is { } step) Stepped?.Invoke(step.Seen(call) with { IsOver = update["status"].Text() is "completed" or "failed" });
     }
 
     private async Task<JsonNode?> OnAskedAsync(string method, JsonObject parameters)
@@ -664,6 +671,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             try { allowed = await ask(step.Service is null ? what with { IsDoubted = _isJudged } : what, turn.Stopped); }
             catch (OperationCanceledException) { return Outcome(null); }
             finally { turn.IsAsking = false; }
+            if (parameters["toolCall"].At("toolCallId").Text() is { Length: > 0 } id) await Task.Run(() => Stepped?.Invoke(step.Seen(id) with { IsAllowed = allowed }));
         }
         if (turn.Stopped.IsCancellationRequested) return Outcome(null);
 
@@ -944,6 +952,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
         // Said again without words is not taken back.
         private static string Or(JsonNode? now, string before) => now.Text() is { Length: > 0 } text ? text : before;
+
+        public StepSeen Seen(string id) => new(id, Tool is null && Service is null && Kind is "execute" or "edit" or "delete" or "move", Input?.ToJsonString(AsItIs) ?? $"{Title}\n{Place}");
 
         /// <summary>What the user is asked about. Everything that decides what happens has to be in it: a title can say something else.</summary>
         public OutsideStep Outside()

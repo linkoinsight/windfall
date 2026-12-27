@@ -210,6 +210,7 @@ public partial class App : Application, ISettingsHost
             MayJudge = () => _safetyMode != SafetyMode.DryRun,
             IsSignedIn = async (who, ct) => Connector.All.FirstOrDefault(c => c.Id == who.Id) is { } what ? await _connector.IsSignedInAsync(what, ct) : null,
             Doing = what => Say(Face.Working, PlainWords.Short(what, 60)),
+            Stepped = step => _trail?.Saw(step),
             Remarked = text => Remark(PlainWords.Reading(text), aloud: true)
         };
         SetUpJobs();
@@ -802,6 +803,7 @@ public partial class App : Application, ISettingsHost
             return;
         }
 
+        if (await UndoesAsync(evt.Transcript)) return;
         if (SpokenCommands.TryMatchStartDictation(evt.Transcript, out var initialText))
         {
             var target = CaptureDictationTarget();
@@ -944,6 +946,7 @@ public partial class App : Application, ISettingsHost
 
     private void NewRequest()
     {
+        Volatile.Write(ref _movedOnMs, Environment.TickCount64);
         // With nothing pointed out just now, what they ask for has nothing to do with what they were shown before.
         if (!_overlay.IsGuiding) _lesson = null;
         _macros.NewRequest();
@@ -1151,6 +1154,9 @@ public partial class App : Application, ISettingsHost
     {
         (_askedNow, _isNextStep) = (said, shown is not null);
         var clock = Stopwatch.StartNew();
+        var trail = _trail = Follow(PlainWords.Short(ForTheLog(said), 60));
+        DateTime? stopped = null;
+        if (Interlocked.Exchange(ref _undone, null) is { } undone) more = more is null ? undone : $"{more}\n\n{undone}";
         var work = new Work(PlainWords.Short(said, 60), arranged?.What);
         var thought = ThoughtSwitch.For(said, _config.DefaultBrainGear);
         using var timing = _timings.BeginTask("assistant", thoughtGear: thought.ToString(), hasAi: true, initialReading: initialReading);
@@ -1159,6 +1165,7 @@ public partial class App : Application, ISettingsHost
         {
             // Stopped while this was on its way here, when there was nothing to stop yet.
             if (_inputGuard.IsEmergencyStopped) throw new OperationCanceledException();
+            _assistant.Stopping.Register(() => stopped = DateTime.UtcNow);
             _visualState = AgentVisualState.Thinking;
             _lastDone = null;
             _saidNo = _hasGuided = false;
@@ -1183,6 +1190,7 @@ public partial class App : Application, ISettingsHost
         try
         {
             var (name, reply) = await _assistant.AskAsync(Make);
+            var changes = _isOver = EndAsync(trail, reply.Acted);
             timing.Complete("answered", true, assistant: name);
             Log("assistant_answered", true, $"{name}, {thought}{(_saidNo && _safetyMode == SafetyMode.DryRun ? Windfall.Core.Audit.Activity.OnlyTold : reply.Acted ? ", acted" : "")}");
             if (Connector.All.FirstOrDefault(c => AssistantCatalog.NameOf(c.Id) == name) is { } works) KeepSignIn(works.Id, true);
@@ -1193,7 +1201,8 @@ public partial class App : Application, ISettingsHost
             if (arranged is { } done && asked is null) Hold(done.What, reply.Text.Length > 0 ? PlainWords.Reading(reply.Text) : _lastDone?.What ?? "It is done.", _isLeft);
             // Something else has been asked since, and that is what the screen is for now.
             if (Interlocked.CompareExchange(ref _work, null, work) != work) return HowItEnded.Answered;
-            if (arranged is null || asked is not null) Show(name, asked ?? said, reply, rescue);
+            // Nobody waits for that when there is much to look through. It can be undone all the same.
+            if (arranged is null || asked is not null) Show(name, asked ?? said, reply, rescue, await Task.WhenAny(changes, Task.Delay(400)) == changes && await changes is { Changes.Count: > 0 } it ? ("Undo", () => _ = UndoAsync(it)) : null);
             else
             {
                 _visualState = RestingState;
@@ -1204,6 +1213,7 @@ public partial class App : Application, ISettingsHost
         catch (OperationCanceledException)
         {
             timing.Complete("stopped", false);
+            _isOver = EndAsync(trail, acted: false, stopped ?? DateTime.UtcNow);
             // Whoever stopped it, or asked for something else instead, is already on the screen.
             Log("assistant_stopped", true, "stopped");
             var isTheirs = Interlocked.CompareExchange(ref _work, null, work) != work;
@@ -1217,6 +1227,7 @@ public partial class App : Application, ISettingsHost
         catch (AssistantProblem ex)
         {
             timing.Complete("failed", false);
+            _isOver = EndAsync(trail, acted: false);
             Log("assistant_failed", false, ex.Message);
             // Without an assistant the work was never begun.
             if (Interlocked.CompareExchange(ref _work, null, work) is { } other && other != work) return HowItEnded.Replaced;
@@ -1240,7 +1251,7 @@ public partial class App : Application, ISettingsHost
     }
 
     /// <summary>What came of a request: a tick when something was done, and words when there is something to read.</summary>
-    private void Show(string name, string said, AssistantReply reply, RoutineRescue? rescue = null)
+    private void Show(string name, string said, AssistantReply reply, RoutineRescue? rescue = null, (string, Action)? undo = null)
     {
         var isUp = _visualState == AgentVisualState.GuideMode;
         // Somebody quick has done the step before the assistant had ended its turn.
@@ -1282,15 +1293,15 @@ public partial class App : Application, ISettingsHost
         if (text.Length == 0)
         {
             if (_saidNo) Say(Face.Notice, "Nothing was done");
-            else if (last is { } done) Say(done.Well ? Face.Done : Face.Trouble, done.What);
+            else if (last is { } done) Say(done.Well ? Face.Done : Face.Trouble, done.What, undo);
             else Say(Face.Trouble, $"{name} had no answer. Try asking in another way.");
         }
         // Whoever types needs something to press to answer.
         else if (_isWritten && _hasAsked) Answer(PlainWords.Short(said, 90), text, mayReply: true);
-        else if (last is { Well: true } && isShort) Say(Face.Done, text.TrimEnd('.'));
+        else if (last is { Well: true } && isShort) Say(Face.Done, text.TrimEnd('.'), undo);
         else if (_saidNo && isShort) Say(Face.Notice, text);
         else if (last is { Well: false } && isShort) Say(Face.Trouble, text);
-        else Answer(PlainWords.Short(said, 90), text, mayReply: true);
+        else Dispatcher.BeginInvoke(() => _capsule.Answer(PlainWords.Short(said, 90), text, TimeSpan.Zero, undo, mayReply: _isWritten));
     }
 
     private byte[]? Photograph()
@@ -1502,7 +1513,7 @@ public partial class App : Application, ISettingsHost
     {
         if (_activity is null)
         {
-            _activity = new ActivityWindow(Windfall.Core.Audit.Activity.From(_audit.ReadLines()), () => { _audit.Forget(); _timings.Forget(); });
+            _activity = new ActivityWindow(Windfall.Core.Audit.Activity.From(_audit.ReadLines()), () => { _audit.Forget(); _timings.Forget(); _undo.Clear(); });
             _activity.Closed += (_, _) => _activity = null;
             _activity.Show();
         }
@@ -1952,6 +1963,9 @@ public partial class App : Application, ISettingsHost
                 case IpcMethods.SessionControl when req.Role == nameof(AssistantRole.Work):
                     return new IpcResponse(req.Id, false, null, "Only the assistant that talks with the user can do that.");
 
+                case IpcMethods.Keep:
+                    (req.Role switch { nameof(AssistantRole.Work) => _jobTrail, nameof(AssistantRole.Talk) => _trail, _ => null })?.Before(req.Params?["id"]?.ToString() ?? "", req.Params?["given"]?.ToString() ?? "");
+                    return new IpcResponse(req.Id, true, new JsonObject());
                 case IpcMethods.SessionControl when (req.Params?["action"]?.ToString() is WindfallTools.OpenSettings or WindfallTools.ShowMemory):
                     if (req.Role != nameof(AssistantRole.Talk) || !_assistant.IsBusy || _assistant.Stopping.IsCancellationRequested) return new IpcResponse(req.Id, false, null, "Only the assistant that talks with the user can do that.");
                     var opened = await Dispatcher.InvokeAsync(() =>

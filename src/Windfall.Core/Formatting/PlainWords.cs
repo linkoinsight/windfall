@@ -4,6 +4,7 @@ using Windfall.Core.Assistants;
 using Windfall.Core.Languages;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
+using Windfall.Core.Undo;
 
 namespace Windfall.Core.Formatting;
 
@@ -94,6 +95,23 @@ public static partial class PlainWords
         var pack = QuestionWords.For(language);
         return new Question(pack.Ask.Remember, pack.Why["remember"], pack.Yes.Ok, IsSerious: false, Code: fact, Cancel: pack.Cancel, CancelIn: pack.CancelIn);
     }
+
+    /// <summary>Asks whether to undo something, and says how much of it goes where, and how much is left.</summary>
+    public static Question AskUndo(UndoRecord record, string? language = null)
+    {
+        var (pack, fresh) = (QuestionWords.For(language), record.Changes.Count(c => c.Kind == UndoKind.New));
+        string Says(string[] says, int many) => many == 0 ? "" : QuestionWords.Format(says[many == 1 ? 0 : 1], many);
+        return new Question(QuestionWords.Format(pack.Undo.Ask, Short(record.Title, 60)), $"{$"{Says(pack.Undo.Back, record.Changes.Count - fresh)} {Says(pack.Undo.New, fresh)}".Trim()}\n{Says(pack.Undo.Left, record.Left)}".Trim(),
+            pack.Undo.Yes, IsSerious: false, Cancel: pack.Cancel, CancelIn: pack.CancelIn);
+    }
+
+    /// <summary>Why something is not undone now, or null when it can be.</summary>
+    public static string? WhyNoUndo(UndoRecord? record, bool isWorking, bool isTrying) => isTrying ? "Windfall is set to do nothing now" : isWorking ? "Windfall is still working. Say “undo the last job” when it is done"
+        : record is null ? "There is nothing left to undo" : record.Changes.Count > 0 ? null : record.Left == 0 ? "Windows could not tell what was changed there, so nothing is undone" : "Files were changed, but it may have been you, or there is no copy of them. They are left as they are";
+
+    /// <summary>What came of that, when it was not all of it.</summary>
+    public static string Undone(UndoOutcome came, bool isBlind = false) => $"Put back: {came.Done}." + (isBlind ? " One of the folders could not be followed, so look there yourself." : "") + (came.Theirs == 0 ? "" : $" Left as they are, for they have been changed since: {came.Theirs}.") +
+        (came.Rest.Count == 0 ? "" : $" Not reached: {came.Rest.Count}. A program may have them open: close it and say “undo the last job”.");
 
     /// <summary>Asks to open Windfall's own browser so the user can sign in to a site once.</summary>
     public static Question AskSignIn(string host, string? language = null)

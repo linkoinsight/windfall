@@ -83,6 +83,9 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     /// <summary>It has finished, or could not go on. Not told when the user stopped it.</summary>
     public Action<Job>? Ended { get; init; }
 
+    /// <summary>Told before its first step, at each of them, and when it has ended, however that came about.</summary>
+    public Action<Job, StepSeen?>? Followed { get; init; }
+
     /// <summary>The latest one, also when it has ended.</summary>
     public Job? Latest { get { lock (_gate) return _job; } }
 
@@ -196,6 +199,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             // It is over now, however long the assistant takes to notice.
             (going, _going, _resting) = (_going, null, null);
             Keep(job with { State = JobState.Stopped, Ended = DateTimeOffset.Now });
+            Followed?.Invoke(_job, null);
         }
         going?.Cancel();
         // What it had begun, such as a command that takes an hour, ends with it.
@@ -217,6 +221,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         _look.Change(_between, _between);
         _rest.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         Keep(job);
+        Followed?.Invoke(job, null);
         _ = Task.Run(() => WorkAsync(job, request, going));
     }
 
@@ -425,6 +430,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             if (state == JobState.Done) _rest.Change(TimeSpan.FromMinutes(30), Timeout.InfiniteTimeSpan);
             else Forget();
         }
+        Followed?.Invoke(ended, null);
         Ended?.Invoke(ended);
     }
 
@@ -451,6 +457,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         };
         client.Remarked += text => { if (Note(client, text) is { } now) Remarked?.Invoke(now); };
         client.Doing += what => { if (Latest is { Latest.Length: 0 }) Note(client, what); };
+        client.Stepped += step => { if (Latest is { } job) Followed?.Invoke(job, step); };
         lock (_gate)
         {
             // It can have been stopped while this was on its way.
