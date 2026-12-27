@@ -236,7 +236,7 @@ public sealed record ActionStep(
     string? Program = null,
     // Up to 5000 ms to wait mid-batch for a named control (TargetName without ElementId) to appear before judging and acting.
     int? WaitMs = null,
-    // 2 to 64 screen coordinates for DrawPath (smooth multi-point stroke or shape).
+    // 2 to 64 screen coordinates for DrawPath: gentle turns become curves, sharp ones corners.
     IReadOnlyList<ScreenPoint>? Points = null,
     // The places are as they are seen in the latest picture, and not on the screen.
     bool InPicture = false)
