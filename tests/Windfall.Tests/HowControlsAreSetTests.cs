@@ -17,6 +17,7 @@ using Windfall.Core.Safety;
 using Windfall.Native.Hooks;
 using Windfall.Native.Input;
 using Windfall.Native.Uia;
+using Windfall.Native.Win32;
 using Xunit;
 
 namespace Windfall.Tests;
@@ -59,6 +60,36 @@ public sealed class HowControlsAreSetTests
             Assert.True(window.Read(c => ((CheckBox)((StackPanel)c).Children[0]).IsChecked));
         }
         finally { File.Delete(audit); }
+    }
+
+    /// <summary>The arrows of the number pad and those beside it have one name in Windows. With Num Lock on, Shift is let go of for the first, and nothing was selected.</summary>
+    [Fact]
+    public async Task ShiftAndAnArrow_Select_AlsoWithNumLockOn()
+    {
+        const ushort numLock = 0x90;
+        using var window = new TestWindow(() => Stack(new TextBox { Text = "one two", Width = 200 }));
+        WindowEnumerator.FocusWindow(new nint(window.Handle));
+        await Task.Delay(250);
+        // On a screen nobody sees no window comes to the front.
+        if (NativeMethods.GetForegroundWindow().ToInt64() != window.Handle) return;
+        window.Read(c => { var box = (TextBox)((StackPanel)c).Children[0]; box.Focus(); box.CaretIndex = box.Text.Length; return true; });
+        var (executor, _, audit) = Hands();
+        Task<ActionBatchResult> Press(string keys) => executor.ExecuteBatchAsync(new ActionBatchRequest([new ActionStep(ActionKind.KeyCombo, Keys: keys, WindowHandle: window.Handle)]), SafetyMode.TieredLive, new WindfallConfig());
+        var wasOn = KeyWriter.IsOn(numLock);
+        try
+        {
+            if (!wasOn) await Press("NumLock");
+            Assert.True(KeyWriter.IsOn(numLock));
+            Assert.True((await Press("Shift+Left")).Succeeded);
+            Assert.Equal("o", window.Read(c => ((TextBox)((StackPanel)c).Children[0]).SelectedText));
+            Assert.True((await Press("Shift+Home")).Succeeded);
+            Assert.Equal("one two", window.Read(c => ((TextBox)((StackPanel)c).Children[0]).SelectedText));
+        }
+        finally
+        {
+            if (KeyWriter.IsOn(numLock) != wasOn) await Press("NumLock");
+            File.Delete(audit);
+        }
     }
 
     [Theory]

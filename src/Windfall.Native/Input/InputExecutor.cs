@@ -3121,25 +3121,29 @@ public sealed partial class InputExecutor
         var count = doubleClick ? 2 : 1;
         for (var i = 0; i < count; i++)
         {
-            var inputs = new[]
-            {
-                new NativeMethods.INPUT { Type = NativeMethods.INPUT_MOUSE, U = new NativeMethods.InputUnion { mi = new NativeMethods.MOUSEINPUT { dwFlags = down } } },
-                new NativeMethods.INPUT { Type = NativeMethods.INPUT_MOUSE, U = new NativeMethods.InputUnion { mi = new NativeMethods.MOUSEINPUT { dwFlags = up } } }
-            };
-            if (!Send(inputs)) return false;
+            if (!Send([MakeButton(down), MakeButton(up)])) return false;
             if (doubleClick && i == 0) Thread.Sleep(35);
         }
         return true;
     }
 
-    private static bool SendMouseButton(uint flag)
+    private static bool SendMouseButton(uint flag) => Send([MakeButton(flag)]);
+
+    private static NativeMethods.INPUT MakeButton(uint flag) => new()
     {
-        var inputs = new[]
-        {
-            new NativeMethods.INPUT { Type = NativeMethods.INPUT_MOUSE, U = new NativeMethods.InputUnion { mi = new NativeMethods.MOUSEINPUT { dwFlags = flag } } }
-        };
-        return Send(inputs);
-    }
+        Type = NativeMethods.INPUT_MOUSE,
+        U = new NativeMethods.InputUnion { mi = new NativeMethods.MOUSEINPUT { dwFlags = OnTheMouse(flag, NativeMethods.GetSystemMetrics(NativeMethods.SM_SWAPBUTTON) != 0) } }
+    };
+
+    /// <summary>What is sent is a press on the mouse itself. Whoever has the mouse in the left hand has often had Windows change its buttons round, and then the right one is what others call left.</summary>
+    internal static uint OnTheMouse(uint flag, bool isTurnedRound) => !isTurnedRound ? flag : flag switch
+    {
+        NativeMethods.MOUSEEVENTF_LEFTDOWN => NativeMethods.MOUSEEVENTF_RIGHTDOWN,
+        NativeMethods.MOUSEEVENTF_LEFTUP => NativeMethods.MOUSEEVENTF_RIGHTUP,
+        NativeMethods.MOUSEEVENTF_RIGHTDOWN => NativeMethods.MOUSEEVENTF_LEFTDOWN,
+        NativeMethods.MOUSEEVENTF_RIGHTUP => NativeMethods.MOUSEEVENTF_LEFTUP,
+        _ => flag
+    };
 
     private static bool SendMouseWheel(int delta)
     {
@@ -3189,7 +3193,7 @@ public sealed partial class InputExecutor
             }
             if (ch == '\t')
             {
-                var tab = new[] { MakeKey(NativeMethods.VK_TAB, false), MakeKey(NativeMethods.VK_TAB, true) };
+                var tab = new[] { MakeKey(NativeMethods.VK_TAB, false, layout), MakeKey(NativeMethods.VK_TAB, true, layout) };
                 if (!Send(tab)) return false;
                 await Task.Delay(5, ct);
                 continue;
@@ -3197,8 +3201,8 @@ public sealed partial class InputExecutor
 
             if (KeyWriter.KeyFor(ch, layout, capsLock) is { } key)
             {
-                var (down, up) = (MakeKey(key.Vk, false, key.Scan), MakeKey(key.Vk, true, key.Scan));
-                if (!Send(key.Shift ? [MakeKey(NativeMethods.VK_SHIFT, false), down, up, MakeKey(NativeMethods.VK_SHIFT, true)] : [down, up])) return false;
+                var (down, up) = (MakeKey(key.Vk, false, layout), MakeKey(key.Vk, true, layout));
+                if (!Send(key.Shift ? [MakeKey(NativeMethods.VK_SHIFT, false, layout), down, up, MakeKey(NativeMethods.VK_SHIFT, true, layout)] : [down, up])) return false;
                 Thread.Sleep(4);
                 continue;
             }
@@ -3257,10 +3261,8 @@ public sealed partial class InputExecutor
         var vks = tokens.Select(ParseVirtualKey).Where(vk => vk != 0).OrderBy(vk => IsModifier(vk) ? 0 : 1).ToArray();
         if (vks.Length == 0) return false;
 
-        var inputs = new List<NativeMethods.INPUT>(vks.Length * 2);
-        foreach (var vk in vks) inputs.Add(MakeKey(vk, false));
-        for (var i = vks.Length - 1; i >= 0; i--) inputs.Add(MakeKey(vks[i], true));
-        return Send([.. inputs]);
+        var layout = NativeMethods.GetKeyboardLayout(NativeMethods.GetWindowThreadProcessId(NativeMethods.GetForegroundWindow(), out _));
+        return Send([.. vks.Select(vk => MakeKey(vk, false, layout)), .. vks.Reverse().Select(vk => MakeKey(vk, true, layout))]);
     }
 
     private static bool IsModifier(ushort vk) =>
@@ -3275,19 +3277,23 @@ public sealed partial class InputExecutor
         }
     };
 
-    private static NativeMethods.INPUT MakeKey(ushort vk, bool keyUp, ushort scan = 0) => new()
+    private static NativeMethods.INPUT MakeKey(ushort vk, bool keyUp, nint layout)
     {
-        Type = NativeMethods.INPUT_KEYBOARD,
-        U = new NativeMethods.InputUnion
+        var (scan, marked) = KeyWriter.AsPressed(vk, layout);
+        return new()
         {
-            ki = new NativeMethods.KEYBDINPUT
+            Type = NativeMethods.INPUT_KEYBOARD,
+            U = new NativeMethods.InputUnion
             {
-                wVk = vk,
-                wScan = scan,
-                dwFlags = keyUp ? NativeMethods.KEYEVENTF_KEYUP : 0
+                ki = new NativeMethods.KEYBDINPUT
+                {
+                    wVk = vk,
+                    wScan = scan,
+                    dwFlags = (keyUp ? NativeMethods.KEYEVENTF_KEYUP : 0) | (marked ? NativeMethods.KEYEVENTF_EXTENDEDKEY : 0)
+                }
             }
-        }
-    };
+        };
+    }
 
     public static ushort ParseVirtualKey(string token)
     {
