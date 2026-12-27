@@ -9,19 +9,14 @@ Free and open source. The alternative to OpenAI's Skydive that runs on the AI su
   <a href="#how-well-it-does">How well it does</a><br>
   <sub>No administrator needed. If Windows stops it, choose <b>More info</b>, then <b>Run anyway</b>: the file is not signed yet.</sub>
 </p>
-<p align="center">
-  <a href="https://github.com/linkoinsight/windfall/actions/workflows/ci.yml"><img src="https://github.com/linkoinsight/windfall/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/linkoinsight/windfall/releases/latest"><img src="https://img.shields.io/github/v/release/linkoinsight/windfall?color=38bdf8" alt="Latest release"></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-38bdf8.svg" alt="License: MIT"></a>
-</p>
 <p align="center"><img src="docs/pictures/windfall.gif" width="720" alt="The first thing Windfall offers is pressed: Draw an orange cat in Paint. Paint opens, and the cat is drawn and coloured stroke by stroke."></p>
-<p align="center"><i>One press on the first thing it offers. It took 68 seconds, shown here in 11. <a href="docs/real-examples.md">See 49 more, with what was asked and how long it took</a></i></p>
+<p align="center"><i>One press on the first card it shows: "Draw an orange cat in Paint". Done in 68 seconds, shown here in 11. <a href="docs/real-examples.md">See 49 more, with what was asked and how long it took</a></i></p>
 
 - **Talk or type.** Say *"Hey Windfall"* and then what you want, in any of 25 European languages, or press `Ctrl+Space` twice and write it. Speech is recognised on your computer, without a cloud service and without an account. [What goes where](./PRIVACY.md).
-- **It runs on the AI you already have.** Claude, ChatGPT, Gemini, GitHub Copilot, Cursor or another. Windfall connects through the program its maker has for that (Claude Code for Claude, Codex for ChatGPT, Antigravity for Gemini), and there is no second subscription. Claude and Gemini have been tried with real requests, the others not yet. [How to connect it](#install).
+- **It runs on the AI you already have.** Claude, ChatGPT, Gemini, GitHub Copilot, Cursor or another. There is no second subscription, and Windfall never sees your password. It has been tried most with Claude. [How to connect it](#install).
 - **It does the thing, in the programs you use.** It opens, clicks, types and answers on the screen, and asks before it sends, pays or deletes. Opening programs, closing tabs, volume and other everyday things need no AI at all.
 - **You stay in charge.** Touch the mouse or the keyboard and it stops. *"Undo that"*, and the files are back where they were, with their old names and contents. (With Claude Code.)
-- **Level with people on Microsoft's own test.** 118 of 154 Windows Agent Arena tasks done (77 %, half of them in under 43 seconds) with Claude Sonnet 5.6. The people in Microsoft's study did 74.5 %. [How it was measured](#how-well-it-does).
+- **Level with people on Microsoft's own test.** 118 of 154 Windows Agent Arena tasks done (77 %, half of them in under 43 seconds) with Windfall 0.13 and Claude Sonnet 5.6. The people in Microsoft's study did 74.5 %. [How it was measured](#how-well-it-does).
 
 ## Windfall and Skydive
 
@@ -58,11 +53,11 @@ Windows 11, open source, MIT. Not made, endorsed or sponsored by OpenAI, Anthrop
 ## Install
 
 1. Download **[Windfall-Setup.exe](https://github.com/linkoinsight/windfall/releases/latest/download/Windfall-Setup.exe)** and open it. It does not ask for an administrator, and everyday things work at once.
-2. The file is not signed yet, so Windows may say that it protected your PC. Choose **More info**, then **Run anyway**.
+2. The file is not signed yet, so the browser may ask whether to keep it: choose **Keep**. Windows may then say that it protected your PC: choose **More info**, then **Run anyway**. If you would rather see what is in it first, all of the source is here, and *From source* below says how to build it yourself.
 3. A small card shows a few things to try, one press each. Or say *"Hey Windfall"* and what you want. Before it can hear you, it fetches the speech model once: about 140 MB for English, 510 MB for English and Swedish, or 670 MB for English and 24 other European languages. It goes by the languages, keyboard and country you have in Windows, and you can change it in the settings.
-4. For everything that takes thought, connect the AI you already have: click the leaf by the clock, and under *AI assistant* choose *Connect Claude Code…*, *Connect ChatGPT (Codex)…*, *Connect Gemini (Antigravity)…* or *Connect GitHub Copilot…*. Windows fetches the program from the company that makes it, and its own sign-in opens. That is done once. One that is on the computer already is found by itself.
+4. For everything that takes thought, connect the AI you already have: press *Connect* on that card, or click the leaf by the clock, and choose *Connect Claude Code…*, *Connect ChatGPT (Codex)…*, *Connect Gemini (Antigravity)…* or *Connect GitHub Copilot…*. Windows fetches the program from the company that makes it, and its own sign-in opens. That is done once. One that is on the computer already is found by itself.
 
-   Claude Code takes a paid Claude plan; the others have a free one too. Windfall never sees your password or your sign-in. A model on your own computer works as well: see [Assistants](#assistants).
+   It goes through the program each company has for this: Claude Code for Claude, Codex for ChatGPT, Antigravity for Gemini. Claude Code takes a paid Claude plan. Gemini and GitHub Copilot have a free one with less in it, and ChatGPT's free plan lets you try Codex. Windfall never sees your password or your sign-in. A model on your own computer works as well: see [Assistants](#assistants).
 
 Windfall starts with Windows and keeps itself up to date: a few times a day it looks here on GitHub for a newer version, which takes over while you are away from the computer, or right away with *Update* in the settings. Both can be switched off in the settings, where the version you have stands at the bottom. Remove it like any other program, under *Installed apps* in Windows.
 
@@ -187,6 +182,12 @@ plugin/                The plugin for Google Antigravity
 scripts/pack.ps1       Makes the installer
 tests/                 dotnet test Windfall.sln -c Release
 ```
+
+<p align="center">
+  <a href="https://github.com/linkoinsight/windfall/actions/workflows/ci.yml"><img src="https://github.com/linkoinsight/windfall/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/linkoinsight/windfall/releases/latest"><img src="https://img.shields.io/github/v/release/linkoinsight/windfall?color=38bdf8" alt="Latest release"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-38bdf8.svg" alt="License: MIT"></a>
+</p>
 
 ## License
 
