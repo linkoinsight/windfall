@@ -84,7 +84,8 @@ public sealed class BesidePages : IAsyncLifetime
             <button style="position:absolute;left:0;top:0;width:400px;height:60px" onclick="document.title = 'Wrong one pressed'">On top</button>
             """,
         ["/news"] = """
-            <title>News</title><div id="a"><a href="/new">Storm hits the coast and thousands are without power</a></div>
+            <title>News</title><div id="a"><a href="/new">Storm hits the coast and thousands are without power</a><a href="/new">Storm hits the coast and thousands are without power, in pictures</a></div>
+            <a href="/new">Delete the account</a>
             <button onclick="p.textContent = 'Read the first'">Read</button><button onclick="p.textContent = 'Read the second'">Read</button><p id="p"></p>
             <button onclick="a.innerHTML = a.innerHTML">Later news</button><button onclick="c.hidden = false">Cookies</button><div id="c" hidden style="position:fixed;inset:0;background:#fff">We use cookies</div>
             """,
@@ -713,6 +714,9 @@ public class BesideTests(BesidePages pages) : IClassFixture<BesidePages>
         var covered = await DoAsync(new WebStep("press", NumberOf(page, "Storm hits the coast and thousands are without power")));
         Assert.False(covered.Succeeded);
         Assert.Contains($"Close that first, or open what it leads to: {pages.Site}/new.", covered.Text);
+        // Pressing this one would have been asked about, which opening an address is not.
+        var asks = await DoAsync(new WebStep("press", NumberOf(page, "Delete the account")));
+        Assert.Contains("lies on top of “Delete the account”. Close that first.", asks.Text);
     }
 
     [Fact]

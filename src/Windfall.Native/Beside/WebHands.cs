@@ -513,18 +513,23 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
     /// <summary>The only one on the page that is called that.</summary>
     private async Task<(Part Part, int Number, Control It)?> CalledAsync(string name, CancellationToken ct)
     {
-        (Part, int, Control)? found = null;
+        (Part Part, int Number)? found = null;
         foreach (var part in await _pages.PartsAsync(ct))
         {
             int number;
-            try { number = (int?)await _pages.RunAsync(part, $"windfall.called({JsonSerializer.Serialize(name)})", ct) ?? 0; }
+            try
+            {
+                // Nothing is said of what is private, not even what it is called.
+                if ((await WindowAsync(part, ct)).IsPrivacyExcluded) { if (part.Within is null) return null; else continue; }
+                number = (int?)await _pages.RunAsync(part, $"windfall.called({JsonSerializer.Serialize(name)})", ct) ?? 0;
+            }
             // A part that has just gone has nothing in it.
             catch (DevToolsProblem) { continue; }
-            if (number == 0 || await LookAsync(part, number, ct) is not { } it) continue;
-            if (found is not null) return null;
-            found = (part, number, it);
+            if (number == 0) continue;
+            if (number < 0 || found is not null) return null;
+            found = (part, number);
         }
-        return found;
+        return found is { } one && await LookAsync(one.Part, one.Number, ct) is { } it ? (one.Part, one.Number, it) : null;
     }
 
     private async Task<WindowInfo> WindowAsync(CancellationToken ct)
@@ -761,9 +766,10 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
     private async Task<Control> AllowOnAsync(ActionStep step, Control it, Part part, int n, CancellationToken ct, string? choice = null)
     {
         if (!it.IsSeen) throw new Refused($"“{Short(it.Name, 60)}” cannot be seen on the page.");
-        if (it.IsCovered) throw new Refused($"Something lies on top of “{Short(it.Name, 60)}”. Close that first{(it.Leads is { } address ? $", or open what it leads to: {address}" : "")}.");
         var now = it;
         var window = await WindowAsync(ct);
+        // An address is opened without a question, so it is only told when a press here would not have asked one either.
+        if (it.IsCovered) throw new Refused($"Something lies on top of “{Short(it.Name, 60)}”. Close that first{(it.Leads is { Length: < 500 } address && risk.Evaluate(step, it.Node, window, Now.Mode, Now.Config, new ActionContext(NearbyText: it.Question)) is { HardBlocked: false, RequiresConfirmation: false } ? $", or open what it leads to: {address}" : "")}.");
         if (part.Within is not null && (await WindowAsync(part, ct)).IsPrivacyExcluded) throw new Refused("That part of the page is private, and can be neither read nor used.");
         var (node, near) = choice is null ? (it.Node, it.Question) : (it.Node with { Name = choice, ControlType = "ListItem" }, $"{it.Name} {it.Question}");
         await AllowAsync(step, node, new ActionContext(NearbyText: near), window, async () =>
@@ -892,7 +898,7 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
             await MouseAsync("mouseMoved", it.X + i % 2);
             var came = (string?)await _pages.RunAsync(part, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"windfall.pointed({n}, {it.X + i % 2 - it.FromX}, {it.Y - it.FromY}, {(part.Within is null ? "false" : "true")})"), ct);
             if (came == "there") break;
-            if (came != "waiting" || i == 40) throw new Refused($"Something came on top of “{Short(it.Name, 60)}” when the pointer got there. Look at the page again{(it.Leads is { } address ? $", or open what it leads to: {address}" : "")}.");
+            if (came != "waiting" || i == 40) throw new Refused($"Something came on top of “{Short(it.Name, 60)}” when the pointer got there. Look at the page again.");
             await Task.Delay(50, ct);
         }
         await MouseAsync("mousePressed", it.X);
