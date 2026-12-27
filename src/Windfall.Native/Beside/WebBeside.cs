@@ -64,6 +64,8 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
     /// <summary>Whether what is done there now is for the work in the background, and not for what the user has asked for just now.</summary>
     public bool IsActingForWork { get; private set; }
 
+    private ExecutionContext? _stepFrom;
+
     /// <summary>The sites the user has opened the browser for to sign in to, or null when it has not been opened.</summary>
     public IReadOnlyList<string>? SignIns
     {
@@ -80,6 +82,7 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
         try
         {
             IsActingForWork = request.ForWork;
+            _stepFrom = ExecutionContext.Capture();
             if (IsStopped?.Invoke() == true) return new WebResult(false, Stopped);
             if (mode == SafetyMode.DryRun) return new WebResult(false, AssistantPrompt.OnlyTells);
 
@@ -145,6 +148,16 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
         }
     }
 
+    /// <summary>Asks for whoever has asked for the step. A box a page puts up comes from the browser, which may have been started for somebody else.</summary>
+    private Task<bool> AskForStepAsync(Question question, CancellationToken ct)
+    {
+        if (Asks is not { } asks) return Task.FromResult(false);
+        if (_stepFrom is not { } from) return asks(question, ct);
+        Task<bool>? answer = null;
+        ExecutionContext.Run(from, _ => answer = asks(question, ct), null);
+        return answer!;
+    }
+
     private async Task<WebHands> ThereAsync(string? address, SafetyMode mode, WindfallConfig config, CancellationToken ct)
     {
         if (_hands is { IsThere: true } there) { there.Now = (mode, config); return there; }
@@ -152,7 +165,7 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
         (_browser, _hands) = (null, null);
 
         var browser = OwnBrowser.Start(Program, MadeFolder());
-        var hands = new WebHands(browser.Tools, risk, audit) { Asks = (question, stop) => Asks?.Invoke(question, stop) ?? Task.FromResult(false), IsStopped = () => IsStopped?.Invoke() == true, QuestionLanguage = () => QuestionLanguage?.Invoke() ?? "en", Now = (mode, config), Folders = (Path.Combine(folder, "windfall-fetched"), Downloads), Made = Made };
+        var hands = new WebHands(browser.Tools, risk, audit) { Asks = AskForStepAsync, IsStopped = () => IsStopped?.Invoke() == true, QuestionLanguage = () => QuestionLanguage?.Invoke() ?? "en", Now = (mode, config), Folders = (Path.Combine(folder, "windfall-fetched"), Downloads), Made = Made };
         hands.Looks = view => Looks?.Invoke(view);
         try { await hands.BeginAsync(ct); }
         catch (DevToolsProblem)

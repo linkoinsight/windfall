@@ -125,6 +125,8 @@ public sealed class BesidePages : IAsyncLifetime
     private readonly string _folder = Directory.CreateTempSubdirectory("windfall-beside").FullName;
 
     public List<Question> Asked { get; } = [];
+    public AsyncLocal<string?> Step { get; } = new();
+    public string? AskedFor { get; private set; }
     public bool SaysYes { get; set; }
     public TimeSpan Thinks { get; set; }
     public ConcurrentQueue<WebView> Seen { get; } = [];
@@ -142,7 +144,7 @@ public sealed class BesidePages : IAsyncLifetime
 
     public WebBeside Make() => new(new RiskPolicyEngine(), new AuditLogger(Path.Combine(_folder, "audit.jsonl")), Profile)
     {
-        Asks = async (question, ct) => { Asked.Add(question); await Task.Delay(Thinks, ct); return SaysYes; },
+        Asks = async (question, ct) => { Asked.Add(question); AskedFor = Step.Value; await Task.Delay(Thinks, ct); return SaysYes; },
         IsStopped = () => IsStopped,
         Looks = view => { if (view is not null) { Interlocked.Increment(ref Pictures); Seen.Enqueue(view); } Latest = view; },
         Downloads = Downloads,
@@ -420,8 +422,11 @@ public class BesideTests(BesidePages pages) : IClassFixture<BesidePages>
         if (!WebBeside.IsPossible) return;
         var page = await OpenAsync("/asks");
         pages.SaysYes = false;
+        // The browser runs since an earlier step, and the box comes from the browser.
+        pages.Step.Value = "this step";
         Assert.Contains("Still here", (await DoAsync(new WebStep("press", NumberOf(page, "Clear")))).Text);
         Assert.Contains(pages.Asked, q => q.Why.Contains("Delete everything", StringComparison.Ordinal) || q.Text.Contains("Delete everything", StringComparison.Ordinal) || q.Code?.Contains("Delete everything", StringComparison.Ordinal) == true);
+        Assert.Equal("this step", pages.AskedFor);
     }
 
     [Fact]
