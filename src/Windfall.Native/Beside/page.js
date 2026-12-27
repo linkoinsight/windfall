@@ -202,6 +202,22 @@
   // The button that Enter presses. In a field of several lines it makes a new line instead.
   const sends = e => { const button = isField(e) && e.tagName !== 'TEXTAREA' && !e.isContentEditable ? sender(e.form) : null; return button ? about(button) : null; };
 
+  const leadsTo = e => e.tagName === 'A' && !e.hasAttribute('onclick') && /^https?:/.test(e.href) && !/^\s*(#|$)/.test(e.getAttribute('href')) ? e.href : null;
+
+  // The one that is called that. None is 0, and -1 is that there are several. The picture and the headline of one story lead to the same place and are as good as one, which "Remove" in every row is not.
+  W.called = name => {
+    const said = line(name).toLowerCase().replace(/…$/, ''), isLong = said.length >= 20;
+    let one = null;
+    for (const e of said ? document.querySelectorAll(usable) : []) {
+      if (!isShown(e) || isHolder(e)) continue;
+      const now = nameOf(e).toLowerCase();
+      if (now !== said && !(isLong && now.startsWith(said))) continue;
+      if (one && !(isLong && leadsTo(e) && leadsTo(e) === leadsTo(one))) return -1;
+      one ??= e;
+    }
+    return one ? numberOf(one) : 0;
+  };
+
   // Before something is done to it: brings it into view and says what it is now.
   W.look = n => {
     const e = find(n);
@@ -215,7 +231,7 @@
     const box = seen.getBoundingClientRect();
     // In a part of its own it can be in view there, and out of view on the page around it.
     if (self !== top || box.top < 0 || box.left < 0 || box.bottom > innerHeight || box.right > innerWidth) seen.scrollIntoView(into);
-    return { ...about(e), ...place(seen), isCovered: isCovered(seen), sends: sends(e) };
+    return { ...about(e), ...place(seen), isCovered: isCovered(seen), sends: sends(e), leads: leadsTo(e) };
   };
 
   // Where the pointer has come to. In a part of its own it has to have been felt there.

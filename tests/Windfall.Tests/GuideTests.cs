@@ -237,6 +237,17 @@ public sealed partial class CapsuleOnRealWindowTests
         finally { overlay.Close(); }
     });
 
+    [Theory]
+    [InlineData(1, "October, about 168 mm", "1. October, about 168 mm")]
+    [InlineData(1, "1. October, about 168 mm", "1. October, about 168 mm")]
+    [InlineData(2, "2) April", "2. April")]
+    [InlineData(2, "2026 was wet", "2. 2026 was wet")]
+    [InlineData(1, "1.5 litres", "1. 1.5 litres")]
+    [InlineData(3, " ", "3")]
+    [InlineData(null, "1. The menu", "1. The menu")]
+    [InlineData(null, null, null)]
+    public void AMark_IsNumberedOnce(int? number, string? label, string? stands) => Assert.Equal(stands, OverlayWindow.Words(number, label));
+
     [Fact]
     public Task Next_IsThereWhenThereIsMoreToCome_AndAnAnswerLeavesTheGuideAlone() => OnScreen(async capsule =>
     {

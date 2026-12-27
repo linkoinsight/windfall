@@ -18,6 +18,9 @@ namespace Windfall.Native.Beside;
 internal sealed record Control(
     string Role, string Name, string Id, bool IsField, bool IsSecret, bool IsList, bool IsOff, string Question, string Value, double X, double Y, bool IsSeen, bool IsCovered, bool IsGone, Control? Sends, double Left = 0, double Width = 0, double[]? Box = null, bool IsInDialog = false, double FromX = 0, double FromY = 0, double Round = 0)
 {
+    /// <summary>The address a link leads to.</summary>
+    public string? Leads { get; init; }
+
     /// <summary>Whether it is still what it was, whatever clock ticks around it.</summary>
     public bool IsStill(Control? other) => other is not null && (Role, Name, Id, IsField, IsSecret, IsOff) == (other.Role, other.Name, other.Id, other.IsField, other.IsSecret, other.IsOff) &&
         Steady(Question) == Steady(other.Question) && (Sends is null ? other.Sends is null : Sends.IsStill(other.Sends));
@@ -493,13 +496,40 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
     private async Task<(Part Part, int Number, Control It)> FindAsync(WebStep step, CancellationToken ct)
     {
         if (step.Id is not { } id) throw new Refused("It has to say which one, with its number in id.");
-        if (!_numbers.TryGetValue(id, out var known)) throw new Refused($"There is no number {id}. Take the numbers from the latest description of the page.");
-        var it = await LookAsync(known.Part, known.Number, ct) ?? throw new Refused($"Number {id} is no longer there: the page has changed.");
-        if (step.Name is { Length: > 0 } name && !IsCalled(it.Name, name)) throw new Refused($"Number {id} is “{Short(it.Name, 60)}”, not “{Short(name, 60)}”.");
+        var isKnown = _numbers.TryGetValue(id, out var known);
+        var it = isKnown ? await LookAsync(known.Part, known.Number, ct) : null;
+        var name = step.Name ?? "";
+        // A page with news on it has changed since it was read, and one that has been opened again has other numbers. What it is called tells which one is meant.
+        if (name.Length > 0 && (it is null || !IsCalled(it.Name, name)) && await CalledAsync(name, ct) is { } found) (known.Part, known.Number, it) = found;
+        else if (!isKnown) throw new Refused($"There is no number {id}. Take the numbers from the latest description of the page.");
+        if (it is null) throw new Refused($"Number {id} is no longer there: the page has changed.");
+        if (name.Length > 0 && !IsCalled(it.Name, name)) throw new Refused($"Number {id} is “{Short(it.Name, 60)}”, not “{Short(name, 60)}”.");
         if (it.IsSecret) throw new Refused("That is a password or another secret, and only the user fills those in. Use sign_in when it is about signing in.");
         if (it.Role == "file") throw new Refused("Files cannot be uploaded in the background. The user can do it in their own browser.");
         if (it.IsOff) throw new Refused($"“{Short(it.Name, 60)}” cannot be used right now.");
         return (known.Part, known.Number, it);
+    }
+
+    /// <summary>The only one on the page that is called that.</summary>
+    private async Task<(Part Part, int Number, Control It)?> CalledAsync(string name, CancellationToken ct)
+    {
+        (Part Part, int Number)? found = null;
+        foreach (var part in await _pages.PartsAsync(ct))
+        {
+            int number;
+            try
+            {
+                // Nothing is said of what is private, not even what it is called.
+                if ((await WindowAsync(part, ct)).IsPrivacyExcluded) { if (part.Within is null) return null; else continue; }
+                number = (int?)await _pages.RunAsync(part, $"windfall.called({JsonSerializer.Serialize(name)})", ct) ?? 0;
+            }
+            // A part that has just gone has nothing in it.
+            catch (DevToolsProblem) { continue; }
+            if (number == 0) continue;
+            if (number < 0 || found is not null) return null;
+            found = (part, number);
+        }
+        return found is { } one && await LookAsync(one.Part, one.Number, ct) is { } it ? (one.Part, one.Number, it) : null;
     }
 
     private async Task<WindowInfo> WindowAsync(CancellationToken ct)
@@ -736,10 +766,11 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
     private async Task<Control> AllowOnAsync(ActionStep step, Control it, Part part, int n, CancellationToken ct, string? choice = null)
     {
         if (!it.IsSeen) throw new Refused($"“{Short(it.Name, 60)}” cannot be seen on the page.");
-        if (it.IsCovered) throw new Refused($"Something lies on top of “{Short(it.Name, 60)}”. Close that first.");
         var now = it;
         var window = await WindowAsync(ct);
         if (part.Within is not null && (await WindowAsync(part, ct)).IsPrivacyExcluded) throw new Refused("That part of the page is private, and can be neither read nor used.");
+        // An address is opened without a question, so it is only told when a press here would not have asked one either.
+        if (it.IsCovered) throw new Refused($"Something lies on top of “{Short(it.Name, 60)}”. Close that first{(it.Leads is { Length: < 500 } address && risk.Evaluate(step, it.Node, window, Now.Mode, Now.Config, new ActionContext(NearbyText: it.Question)) is { HardBlocked: false, RequiresConfirmation: false } ? $", or open what it leads to: {address}" : "")}.");
         var (node, near) = choice is null ? (it.Node, it.Question) : (it.Node with { Name = choice, ControlType = "ListItem" }, $"{it.Name} {it.Question}");
         await AllowAsync(step, node, new ActionContext(NearbyText: near), window, async () =>
         {

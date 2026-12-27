@@ -197,8 +197,7 @@ public partial class OverlayWindow : Window
             Put(frame, x, y);
 
             var number = step.StepNumber ?? (_steps.Length > 1 ? i + 1 : null);
-            var text = number is null ? step.Label : string.IsNullOrWhiteSpace(step.Label) ? $"{number}" : $"{number}. {step.Label}";
-            if (string.IsNullOrWhiteSpace(text)) continue;
+            if (Words(number, step.Label) is not { } text) continue;
             var words = new TextBlock { Text = text, FontWeight = FontWeights.SemiBold, MaxWidth = 320, TextTrimming = TextTrimming.CharacterEllipsis };
             words.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
             var label = new Border { Child = words, CornerRadius = new CornerRadius(13), Padding = new Thickness(11, 4, 11, 5), BorderThickness = new Thickness(1), Opacity = now ? 1 : 0.45 };
@@ -207,6 +206,14 @@ public partial class OverlayWindow : Window
             // Above what it belongs to, or below when there is no room.
             Put(label, Math.Max(6, x), y >= 36 ? y - 33 : y + h + 6);
         }
+    }
+
+    /// <summary>What stands at a mark. An assistant that has numbered its marks by itself does not get them numbered twice.</summary>
+    internal static string? Words(int? number, string? label)
+    {
+        label = label?.Trim() ?? "";
+        if (number is { } n && label.StartsWith($"{n}") && label[$"{n}".Length..] is ['.' or ')' or ':', ' ', .. var rest]) label = rest.Trim();
+        return number is null ? (label.Length > 0 ? label : null) : label.Length > 0 ? $"{number}. {label}" : $"{number}";
     }
 
     private void Tell()

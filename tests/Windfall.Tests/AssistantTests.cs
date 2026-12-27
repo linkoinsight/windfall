@@ -17,7 +17,19 @@ public sealed partial class AssistantTests : IDisposable
 {
     private static readonly Assistant Someone = new("antigravity", "Antigravity", "agy.exe", ["acp"]);
     private readonly string _folder = Directory.CreateTempSubdirectory("windfall-assistant").FullName;
-    private readonly List<Actor> _started = [];
+    private readonly Actors _started = new();
+
+    /// <summary>Those that were started. One is added on another thread than the test looks from, and a plain list says that it has one more before it is there.</summary>
+    private sealed class Actors : IEnumerable<Actor>
+    {
+        private readonly List<Actor> _all = [];
+        public int Count { get { lock (_all) return _all.Count; } }
+        public Actor this[int at] { get { lock (_all) return _all[at]; } }
+        public void Add(Actor one) { lock (_all) _all.Add(one); }
+        public void Clear() { lock (_all) _all.Clear(); }
+        public IEnumerator<Actor> GetEnumerator() { lock (_all) return _all.ToList().GetEnumerator(); }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
