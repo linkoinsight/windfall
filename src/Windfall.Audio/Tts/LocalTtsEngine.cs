@@ -3,17 +3,18 @@ using System.Speech.Synthesis;
 namespace Windfall.Audio.Tts;
 
 /// <summary>
-/// Lightweight, zero-token local Windows TTS engine with barge-in cancellation
-/// and IsSpeaking flag for microphone auto-ducking (AEC guard).
+/// Reads aloud on this computer, in the natural voice when that is here and has learned the language, and otherwise in the one that comes with Windows.
+/// Can be cut short, and tells when it is heard, so that Windfall does not listen to itself.
 /// </summary>
 public sealed class LocalTtsEngine : IDisposable
 {
     private readonly SpeechSynthesizer _synth;
+    private readonly NaturalVoice _natural = new();
     private readonly object _gate = new();
     private volatile bool _isSpeaking;
     private bool _disposed;
 
-    public bool IsSpeaking => _isSpeaking;
+    public bool IsSpeaking => _isSpeaking || _natural.IsHeard;
     public bool Enabled { get; set; } = true;
 
     public LocalTtsEngine()
@@ -45,15 +46,26 @@ public sealed class LocalTtsEngine : IDisposable
         }
     }
 
-    public void SpeakAsync(string text, bool interruptCurrent = true)
+    /// <summary>Something is about to be answered.</summary>
+    public void GetReady()
+    {
+        if (Enabled && !_disposed && NaturalVoice.CanSay("")) _natural.GetReady();
+    }
+
+    public void SpeakAsync(string text)
     {
         if (!Enabled || _disposed || string.IsNullOrWhiteSpace(text))
             return;
 
         lock (_gate)
         {
-            if (interruptCurrent)
-                _synth.SpeakAsyncCancelAll();
+            _synth.SpeakAsyncCancelAll();
+            if (NaturalVoice.CanSay(text))
+            {
+                _natural.Say(text);
+                return;
+            }
+            _natural.Stop();
             _isSpeaking = true;
             _synth.SpeakAsync(text.Trim());
         }
@@ -64,6 +76,7 @@ public sealed class LocalTtsEngine : IDisposable
         if (_disposed) return;
         lock (_gate)
         {
+            _natural.Stop();
             _synth.SpeakAsyncCancelAll();
             _isSpeaking = false;
         }
@@ -73,7 +86,7 @@ public sealed class LocalTtsEngine : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        Stop();
+        _natural.Dispose();
         _synth.Dispose();
     }
 }

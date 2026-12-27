@@ -118,7 +118,7 @@
                     <CheckBox x:Name="Aloud" Style="{StaticResource OnOff}" AutomationProperties.Name="Read answers aloud" Click="OnAloud"/>
                     <StackPanel Style="{StaticResource Text}">
                         <TextBlock Text="Read answers aloud"/>
-                        <TextBlock Style="{StaticResource Why}" Text="They are always shown too."/>
+                        <TextBlock x:Name="AloudNote" Style="{StaticResource Why}"/>
                     </StackPanel>
                 </DockPanel>
                 <Rectangle Style="{StaticResource Between}"/>

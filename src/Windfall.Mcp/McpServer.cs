@@ -432,8 +432,8 @@ public sealed class McpStdioServer
             """{"type":"object","properties":{}}"""),
 
         Tool("desktop_speak",
-            "OPT-IN ONLY: Speak aloud via local Windows TTS ONLY when the user explicitly requests reading aloud (set userRequestedAloud=true). Ignored in default Silent Mode.",
-            """{"type":"object","required":["text"],"properties":{"text":{"type":"string"},"userRequestedAloud":{"type":"boolean","default":false}}}"""),
+            "Speak aloud on this computer, ONLY when the user asks for it (set userRequestedAloud=true), in any of 31 languages. When they want every answer spoken from now on, or no longer, give always and no text.",
+            """{"type":"object","properties":{"text":{"type":"string"},"userRequestedAloud":{"type":"boolean","default":false},"always":{"type":"boolean"}}}"""),
 
         Tool("desktop_session_control",
             "Control Windfall's listening and voice-typing mode when the user expresses that intent in any language or phrasing. Use stop_listening/sleep when the user wraps up or says goodbye; use start_dictation when the user asks to transcribe or type whatever they say next (focus a text field first if needed); use stop_dictation to exit dictation mode. Windfall itself, its leaf and its pointer, is left out of screenshots and recordings: show_in_recordings lets it be seen in them, for filming it at work, until hide_in_recordings. open_settings and show_memory are for Windfall's own assistant: its settings, and the list of what the user has told it.",

@@ -67,7 +67,7 @@ public partial class App : Application, ISettingsHost
     private WindfallPipeServer _pipeServer = null!;
     private WebBeside _beside = null!;
     private volatile WebView? _seen;
-    private int _isSeenNew, _besideNow, _isHearingBetter;
+    private int _isSeenNew, _besideNow, _isHearingBetter, _isVoiceComing;
     private volatile string _besideWhat = "";
     private volatile bool _isSignInAwaited;
     // Goes off when everything is stopped, for work that another program has asked for.
@@ -189,6 +189,7 @@ public partial class App : Application, ISettingsHost
         };
 
         _tts = new LocalTtsEngine { Enabled = _config.EnableLocalTts };
+        if (_config.EnableLocalTts) _ = Task.Run(() => HaveVoiceAsync());
         _apps = new InstalledApps();
         _executor.InstalledPrograms = () => (_apps.Current, _apps.All);
         _voice = new VoiceSessionController(_tts, new WakePhrase(_config.WakePhrase, _config.WakeHeardAs), _config.EnableWakeWord)
@@ -1189,6 +1190,7 @@ public partial class App : Application, ISettingsHost
             _visualState = AgentVisualState.Thinking;
             _lastDone = null;
             _saidNo = _hasGuided = false;
+            _tts.GetReady();
             Volatile.Write(ref _work, work);
             Say(Face.Working, work.Text);
 
@@ -1653,6 +1655,26 @@ public partial class App : Application, ISettingsHost
         await _voice.ChangeModelAsync();
     }
 
+    /// <summary>Fetches the voice that answers are read in. Until it is here, the one that comes with Windows reads them.</summary>
+    /// <param name="isNew">They have just asked for it, and get to hear it.</param>
+    private async Task HaveVoiceAsync(bool isNew = false)
+    {
+        if (!SpeechModel.Voice.IsHere)
+        {
+            if (Interlocked.Exchange(ref _isVoiceComing, 1) == 1) return;
+            try { await SpeechModel.Voice.FetchAsync(new Progress<double>(share => Dispatcher.BeginInvoke(() => { if (_isVoiceComing == 1) _settings?.TellAloud(share); })), CancellationToken.None); }
+            catch (Exception ex) when (ex is HttpRequestException or TimeoutException or IOException or UnauthorizedAccessException or InvalidDataException) { return; /* The next time Windfall starts. */ }
+            finally
+            {
+                _isVoiceComing = 0;
+                _ = Dispatcher.BeginInvoke(() => _settings?.TellAloud());
+            }
+        }
+        if (isNew) _tts.SpeakAsync("This is how I sound.");
+    }
+
+    int ISettingsHost.VoiceToFetch => SpeechModel.Voice.MegabytesToFetch;
+
     public void Change(Func<WindfallConfig, WindfallConfig> change, params string[] names)
     {
         WindfallConfig before;
@@ -1668,6 +1690,12 @@ public partial class App : Application, ISettingsHost
         _safetyMode = names.Contains(nameof(WindfallConfig.DefaultSafetyMode)) ? _config.DefaultSafetyMode : _safetyMode;
         SyncModeLook();
         _tts.Enabled = _config.EnableLocalTts;
+        if (before.EnableLocalTts != _config.EnableLocalTts)
+        {
+            if (_config.EnableLocalTts) _ = Task.Run(() => HaveVoiceAsync(isNew: true));
+            else _tts.Stop();
+            Dispatcher.BeginInvoke(() => _settings?.TellAloud());
+        }
         if (before.Hotkey != _config.Hotkey && !_shortcutPaused)
         {
             _inputGuard.Talk = TalkKeys;
@@ -1951,6 +1979,11 @@ public partial class App : Application, ISettingsHost
                 {
                     var text = req.Params?["text"]?.GetValue<string>() ?? "";
                     var userRequestedAloud = req.Params?["userRequestedAloud"]?.GetValue<bool>() ?? false;
+                    if (req.Params?["always"]?.GetValue<bool>() is { } always)
+                    {
+                        Change(c => c with { EnableLocalTts = always }, nameof(WindfallConfig.EnableLocalTts));
+                        return new IpcResponse(req.Id, true, new JsonObject { ["always"] = always });
+                    }
 
                     // Strict Silent Lock: never speak unless Accessibility TTS is toggled on in Tray OR user explicitly asked aloud!
                     if (!_tts.Enabled && !userRequestedAloud)

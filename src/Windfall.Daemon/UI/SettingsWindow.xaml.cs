@@ -28,6 +28,9 @@ public interface ISettingsHost
     /// <summary>How many millions of bytes have to be fetched for this choice. 0 when it is here.</summary>
     int SpeechToFetch(SpokenLanguages chosen);
 
+    /// <summary>The same for the voice that answers are read in.</summary>
+    int VoiceToFetch { get; }
+
     SpokenLanguages Hears(SpokenLanguages chosen);
 
     /// <summary>The assistants on this computer.</summary>
@@ -126,7 +129,7 @@ public partial class SettingsWindow : Window
         var any = ShowAssistants();
         TellConnecting();
 
-        Aloud.IsChecked = config.EnableLocalTts;
+        TellAloud();
         Stays.IsChecked = config.KeepLeafOnScreen;
         Updates.IsChecked = config.KeepUpToDate;
         // The Store does it by itself.
@@ -410,6 +413,14 @@ public partial class SettingsWindow : Window
         if (!_ready) return;
         SafetyNote.Text = Safeties[Safety.SelectedIndex].Why;
         _host.Change(c => c with { DefaultSafetyMode = Safeties[Safety.SelectedIndex].Mode }, nameof(WindfallConfig.DefaultSafetyMode));
+    }
+
+    /// <param name="fetched">How much of the voice has arrived, from 0 to 1, while it is on its way.</param>
+    public void TellAloud(double? fetched = null)
+    {
+        Aloud.IsChecked = _host.Config.EnableLocalTts;
+        const string What = "In a natural voice, in the language they are in.";
+        AloudNote.Text = fetched is { } share ? $"{What} Fetching it, {share:P0}." : _host.VoiceToFetch is > 0 and var size ? $"{What} Fetches {size} MB once." : What;
     }
 
     private void OnAloud(object sender, RoutedEventArgs e) =>
