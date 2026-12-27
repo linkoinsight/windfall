@@ -49,10 +49,10 @@ internal static class KeyWriter
     /// </summary>
     public static (ushort Scan, bool Marked) AsPressed(ushort vk, nint layout) =>
         (vk == printScreen ? (ushort)0x37 : (ushort)(NativeMethods.MapVirtualKeyEx(vk, NativeMethods.MAPVK_VK_TO_VSC, layout) & 0xFF),
-            vk is >= NativeMethods.VK_PRIOR and <= NativeMethods.VK_DOWN or NativeMethods.VK_INSERT or NativeMethods.VK_DELETE or printScreen
+            vk is >= NativeMethods.VK_PRIOR and <= NativeMethods.VK_DOWN or NativeMethods.VK_INSERT or NativeMethods.VK_DELETE or printScreen or numLock
                 or >= NativeMethods.VK_LWIN and <= menuKey or >= firstMediaKey and <= lastMediaKey);
 
-    private const ushort printScreen = 0x2C, menuKey = 0x5D, firstMediaKey = 0xA6, lastMediaKey = 0xB7;
+    private const ushort printScreen = 0x2C, numLock = 0x90, menuKey = 0x5D, firstMediaKey = 0xA6, lastMediaKey = 0xB7;
 
     public static bool CapsLockIsOn() => IsOn(NativeMethods.VK_CAPITAL);
 

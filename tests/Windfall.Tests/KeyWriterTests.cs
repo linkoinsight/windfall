@@ -50,7 +50,7 @@ public sealed class KeyWriterTests
     [InlineData("ctrl", false)]
     [InlineData("f5", false)]
     [InlineData("+", false)]
-    [InlineData("numlock", false)]
+    [InlineData("numlock", true)]
     [InlineData("left", true)]
     [InlineData("up", true)]
     [InlineData("home", true)]

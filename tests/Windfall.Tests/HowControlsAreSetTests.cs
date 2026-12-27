@@ -93,16 +93,49 @@ public sealed class HowControlsAreSetTests
         }
     }
 
+    /// <summary>Only for a window that lets no other in front of it are all the others put away. One of the user's own programs is never that.</summary>
+    [Fact]
+    public void AnOrdinaryWindow_HasNoMoreRightsThanWindfall()
+    {
+        using var window = new TestWindow(() => Stack(new Button { Content = "Spara" }));
+        Assert.False(WindowEnumerator.HasMoreRights(new nint(window.Handle)));
+        Assert.False(WindowEnumerator.HasMoreRights(nint.Zero));
+        // Windows' own first process, which nobody else is told much about.
+        if (!WindowEnumerator.IsProcessElevated((uint)Environment.ProcessId)) Assert.True(WindowEnumerator.IsProcessElevated(4));
+    }
+
     /// <summary>The hours in the timer of Windows' own clock. They were not told about at all, so nobody knew that there was anything to write in.</summary>
     [Fact]
     public void AFieldOfItsOwnKind_IsToldAbout()
     {
-        using var window = new TestWindow(() => Stack(new Wheel("Hours", "12", isField: true), new Wheel("Mere decoration", "1", isField: false)));
+        using var window = new TestWindow(() => Stack(new Wheel("Hours", "12", isField: true), new Wheel("Mere decoration", "1", isField: false), new Dial("Volume")));
         var told = UiTreeFormatter.ToCompactText(new UiTreeInspector(new ElementRegistry()).InspectWindow(window.Handle, new WindfallConfig()));
 
         Assert.Contains("Custom", Row(told, "Hours"), StringComparison.Ordinal);
         Assert.Contains("12", Row(told, "Hours"), StringComparison.Ordinal);
         Assert.DoesNotContain("Mere decoration", told, StringComparison.Ordinal);
+        Assert.Contains("30 (0 to 80)", Row(told, "Volume"), StringComparison.Ordinal);
+    }
+
+    private sealed class Dial : Control
+    {
+        private readonly string _name;
+        public Dial(string name) => (_name, Focusable, Width, Height) = (name, true, 60, 40);
+        protected override AutomationPeer OnCreateAutomationPeer() => new Told(this);
+
+        private sealed class Told(Dial owner) : FrameworkElementAutomationPeer(owner), IRangeValueProvider
+        {
+            public bool IsReadOnly => false;
+            public double Value => 30;
+            public double Minimum => 0;
+            public double Maximum => 80;
+            public double SmallChange => 1;
+            public double LargeChange => 10;
+            public void SetValue(double value) { }
+            protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Custom;
+            protected override string GetNameCore() => owner._name;
+            public override object? GetPattern(PatternInterface pattern) => pattern == PatternInterface.RangeValue ? this : base.GetPattern(pattern);
+        }
     }
 
     private sealed class Wheel : Control

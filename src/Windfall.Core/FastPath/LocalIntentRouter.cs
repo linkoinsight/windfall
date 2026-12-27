@@ -22,7 +22,7 @@ public sealed record LocalFastPathMatch(
 /// </summary>
 public static partial class LocalIntentRouter
 {
-    // Only what people call a program that the Start menu calls something else, and the browsers an address can be opened in. All other programs are found in the Start menu.
+    // Only what people call a program that the Start menu calls something else, the browsers an address can be opened in, and Paint, which whoever is new is offered before the Start menu may have been read. All other programs are found there.
     private static readonly Dictionary<string, (string Exec, string ProcessHint, string Display)> AppAliases = new(StringComparer.OrdinalIgnoreCase)
     {
         ["notepad"] = ("notepad.exe", "notepad", "Notepad"),
@@ -33,6 +33,7 @@ public static partial class LocalIntentRouter
         ["calculator"] = ("calc.exe", "calculatorapp", "Calculator"),
         ["calc"] = ("calc.exe", "calculatorapp", "Calculator"),
         ["kalkylator"] = ("calc.exe", "calculatorapp", "Calculator"),
+        ["paint"] = ("mspaint.exe", "mspaint", "Paint"),
         ["explorer"] = ("explorer.exe", "explorer", "File Explorer"),
         ["file explorer"] = ("explorer.exe", "explorer", "File Explorer"),
         ["files"] = ("explorer.exe", "explorer", "File Explorer"),

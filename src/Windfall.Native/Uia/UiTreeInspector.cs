@@ -751,12 +751,12 @@ public sealed class UiTreeInspector
                     value = "[REDACTED_PASSWORD]";
                 }
                 // Where a link leads costs a question for every link in a page, and more words than all the rest of it. What it is called says enough.
-                else if ((typeName != "Hyperlink" || name.Length == 0) && (caps.HasFlag(UiaCapabilities.Value) || typeName is "Edit" or "Slider" or "Spinner"))
+                else if ((typeName != "Hyperlink" || name.Length == 0) && (caps.HasFlag(UiaCapabilities.Value) || typeName is "Edit" or "Slider" or "Spinner" or "Custom"))
                 {
                     value = TryReadValueSafe(element, typeName, caps.HasFlag(UiaCapabilities.Value));
                     // What it can be set to is what whoever sets it needs to know.
                     if (typeName == "Slider" && OldControls.SliderOf(new nint(element.Cached.NativeWindowHandle)) is { } old) value = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{old.At} ({old.From} to {old.To})");
-                    else if (typeName is "Slider" or "Spinner" && RangeOf(element) is { } range) value = value is null || range.StartsWith(value + " ", StringComparison.Ordinal) ? range : $"{value}, {range}";
+                    else if (typeName is "Slider" or "Spinner" or "Custom" && RangeOf(element) is { } range) value = value is null || range.StartsWith(value + " ", StringComparison.Ordinal) ? range : $"{value}, {range}";
                 }
 
                 var id = reading.NextId++;

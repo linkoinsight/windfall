@@ -236,6 +236,10 @@ public static class NativeMethods
         public nuint dwExtraInfo;
     }
 
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetTokenInformation(nint tokenHandle, int tokenInformationClass, byte[] tokenInformation, int tokenInformationLength, out int returnLength);
+
     [StructLayout(LayoutKind.Sequential)]
     public struct TOKEN_ELEVATION
     {

@@ -504,6 +504,31 @@ public static class WindowEnumerator
         }
     }
 
+    /// <summary>Whether a window's program has more rights than Windfall: what runs as administrator, and Windows' own aids such as the Magnifier, which do not say that they do.</summary>
+    public static bool HasMoreRights(nint hWnd)
+    {
+        NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
+        return pid != 0 && (LevelOf(pid) is { } its ? its > Own.Value : IsProcessElevated(pid));
+    }
+
+    private static readonly Lazy<int> Own = new(() => LevelOf((uint)Environment.ProcessId) ?? 0x2000);
+
+    private static int? LevelOf(uint pid)
+    {
+        const int integrity = 25;
+        var process = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (process == nint.Zero) return null;
+        try
+        {
+            if (!NativeMethods.OpenProcessToken(process, NativeMethods.TOKEN_QUERY, out var token)) return null;
+            // The level is the last number of the name that Windows gives it.
+            var told = new byte[96];
+            try { return NativeMethods.GetTokenInformation(token, integrity, told, told.Length, out var length) && length >= 4 ? BitConverter.ToInt32(told, length - 4) : null; }
+            finally { NativeMethods.CloseHandle(token); }
+        }
+        finally { NativeMethods.CloseHandle(process); }
+    }
+
     public static bool IsProcessElevated(uint pid)
     {
         var hProcess = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);

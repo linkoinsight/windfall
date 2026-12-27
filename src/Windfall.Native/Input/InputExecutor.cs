@@ -2519,8 +2519,9 @@ public sealed partial class InputExecutor
         }
 
         // Pasted text is not taken by the hours of a timer, nor by a name that is being changed while another program looks at the clipboard. With keys it is. Only a
-        // short one that nothing at all came of, and only in a field for text: in a list of mails every letter is a command.
-        var canUseKeys = text.Length is > 1 and <= 60 && text.IndexOfAny(['\n', '\r', '\t']) < 0 && field is not null && AcceptsText(field);
+        // short one that nothing at all came of, and only in a field for text: in a list of mails every letter is a command. A browser takes what is pasted, only sometimes late.
+        var canUseKeys = text.Length is > 1 and <= 60 && text.IndexOfAny(['\n', '\r', '\t']) < 0 && field is not null && look?.Frame is not null && AcceptsText(field) &&
+            !UiTreeInspector.IsChromiumOrElectronWindow(front, target.Window?.ProcessName ?? "");
 
         // One that has only just opened takes in what was typed when it is ready. Where something has happened, all of it is over and the text still is not there, it will not come.
         async Task<bool> SettledAsync()
@@ -2554,7 +2555,7 @@ public sealed partial class InputExecutor
 
         if (readable) await (settled ?? SettledAsync());
         if (settled is not null && canUseKeys && Arrived() == false && !CheckInterrupted() && InFrontOfTarget(target, config) is null && IsAnswering(front) &&
-            LiveElementReader.Focused() is { } still && LiveElementReader.IsSameOrInside(still.Handle, field!.Handle) && !ScreenWait.Look.Now().DiffersFrom(look!))
+            LiveElementReader.Focused() is { } still && LiveElementReader.IsSameOrInside(still.Handle, field!.Handle) && !RiskPolicyEngine.IsPasswordTarget(still.Node) && !ScreenWait.Look.Now().DiffersFrom(look!))
         {
             canUseKeys = false;
             if (!await SendUnicodeTextAsync(text, null, CheckInterrupted, ct)) return CheckInterrupted() ? InterruptedOutcome(index, step.Kind) : InputBlocked(index, step.Kind);
@@ -2772,7 +2773,7 @@ public sealed partial class InputExecutor
             if (await WaitUntilForegroundAsync(hWnd, 500, ct)) return InFront();
             // Task Manager, the Magnifier and what else has more rights than Windfall gives way to no other program than the taskbar, which puts all windows away.
             var inTheWay = NativeMethods.GetForegroundWindow();
-            if (inTheWay != nint.Zero && !WindowEnumerator.IsDesktop(inTheWay))
+            if (inTheWay != nint.Zero && WindowEnumerator.HasMoreRights(inTheWay))
             {
                 await Task.Run(WindowEnumerator.ShowDesktop, ct);
                 if (await WaitForAsync(() => NativeMethods.GetForegroundWindow() != inTheWay, 1500, ct))
@@ -2998,7 +2999,7 @@ public sealed partial class InputExecutor
             nextLook = sw.ElapsedMilliseconds + 400;
             var file = Path.IsPathRooted(step.AppOrTitle) && !step.AppOrTitle.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? Path.GetFileNameWithoutExtension(step.AppOrTitle) : "";
             var its = WindowEnumerator.ListVisibleWindows(config).FirstOrDefault(w => !known.Contains(w.Handle) && w is { IsForeground: false, IsMinimized: false, IsPrivacyExcluded: false, Title.Length: > 0 } &&
-                (BelongsTo(new nint(w.Handle), step.AppOrTitle) || (file.Length > 2 && w.Title.Contains(file, StringComparison.OrdinalIgnoreCase))));
+                (BelongsTo(new nint(w.Handle), step.AppOrTitle) || (file.Length > 2 && WholeWords(w.Title, file))));
             // One that has just been made comes in front a moment later as a rule.
             var was = seenBehind;
             seenBehind = its is null ? nint.Zero : new nint(its.Handle);
