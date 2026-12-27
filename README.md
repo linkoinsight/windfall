@@ -1,27 +1,52 @@
-# Windfall
+<p align="center"><img src="docs/pictures/windfall.png" width="96" alt=""></p>
+<h1 align="center">Windfall</h1>
+<p align="center"><b>Tell your Windows PC what you want. It clicks, types and gets it done.</b><br>
+Free and open source. The alternative to OpenAI's Skydive that runs on the AI subscription you already have.</p>
+<p align="center">
+  <a href="https://github.com/linkoinsight/windfall/releases/latest/download/Windfall-Setup.exe"><b>Download for Windows 11</b></a> ·
+  <a href="https://youtu.be/I3auD2tc4S4">Watch it, 3½ minutes</a> ·
+  <a href="#windfall-and-skydive">Windfall and Skydive</a> ·
+  <a href="#how-well-it-does">How well it does</a><br>
+  <sub>No administrator needed. If Windows stops it, choose <b>More info</b>, then <b>Run anyway</b>: the file is not signed yet.</sub>
+</p>
+<p align="center">
+  <a href="https://github.com/linkoinsight/windfall/actions/workflows/ci.yml"><img src="https://github.com/linkoinsight/windfall/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/linkoinsight/windfall/releases/latest"><img src="https://img.shields.io/github/v/release/linkoinsight/windfall?color=38bdf8" alt="Latest release"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-38bdf8.svg" alt="License: MIT"></a>
+</p>
+<p align="center"><img src="docs/pictures/windfall.gif" width="720" alt="The first thing Windfall offers is pressed: Draw an orange cat in Paint. Paint opens, and the cat is drawn and coloured stroke by stroke."></p>
+<p align="center"><i>One press on the first thing it offers. It took 68 seconds, shown here in 11. <a href="docs/real-examples.md">See 49 more, with what was asked and how long it took</a></i></p>
 
-[![CI](https://github.com/linkoinsight/windfall/actions/workflows/ci.yml/badge.svg)](https://github.com/linkoinsight/windfall/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-38bdf8.svg)](./LICENSE)
-
-**A free, open source alternative to Skydive for Windows 11. Use your computer by talking to it, with the AI subscription you already have.** Say *"Hey Windfall"* and then what you want, in any of 25 European languages, or type it. Windfall opens, clicks, types and answers on the screen, and asks before it sends, pays or deletes.
-
-**[Download Windfall for Windows 11](https://github.com/linkoinsight/windfall/releases/latest/download/Windfall-Setup.exe)**: no administrator and no account with us. Everyday commands work at once. [What Windows may say about it](#install).
-
-[![Windfall in three and a half minutes, made by Windfall itself](https://img.youtube.com/vi/I3auD2tc4S4/maxresdefault.jpg)](https://youtu.be/I3auD2tc4S4)
-*Three and a half minutes, made by Windfall itself.*
-
+- **Talk or type.** Say *"Hey Windfall"* and then what you want, in any of 25 European languages, or press `Ctrl+Space` twice and write it. Speech is recognised on your computer, without a cloud service and without an account. [What goes where](./PRIVACY.md).
+- **It runs on the AI you already have.** Claude, ChatGPT, Google, GitHub Copilot, Cursor or another. Windfall connects through the program its maker has for that (Claude Code, Codex, Antigravity and so on), and there is no second subscription. Claude Code and Antigravity have been tried with real requests, the others not yet. [How to connect it](#install).
+- **It does the thing, in the programs you use.** It opens, clicks, types and answers on the screen, and asks before it sends, pays or deletes. Opening programs, closing tabs, volume and other everyday things need no AI at all.
+- **You stay in charge.** Touch the mouse or the keyboard and it stops. *"Undo that"*, and the files are back where they were, with their old names and contents. (With Claude Code.)
 - **Level with people on Microsoft's own test.** 118 of 154 Windows Agent Arena tasks done (77 %, half of them in under 43 seconds) with Claude Sonnet 5.6. The people in Microsoft's study did 74.5 %. [How it was measured](#how-well-it-does).
-- **It runs on the AI you already have.** Your own Claude Code, Codex (ChatGPT), Antigravity (Google), GitHub Copilot, Cursor or another. You sign in to it yourself, as always; Windfall finds it and starts it, and there is no second subscription. Claude Code and Antigravity have been tried with real requests, the others not yet. [How to connect it](#install).
-- **Windfall itself costs nothing, wherever you are.** Skydive takes ChatGPT Pro or a Premium seat in ChatGPT Business, apart from a trial until 2 January 2027, and [ChatGPT Pro does not include it](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows) in the EU/EEA, the UK or Switzerland (read on 25 December 2026).
-- **Your voice stays on the computer.** Speech is recognised there, without a cloud service and without an account. [What goes where](./PRIVACY.md).
-- **Everyday things need no AI at all.** Opening programs, closing tabs, scrolling, volume, copying and undoing are done on the computer itself, in all the languages.
-- **Easy on your plan.** Listening and everyday things use nothing of it, small tasks little, and a big job leaves the last fifth to you.
-- **Your mouse stays yours.** Windfall presses buttons through Windows itself and shows where with a pointer of its own. Touch the mouse or the keyboard and it stops.
-- **You can take it back.** *"Sort my downloads."* Liked it better before? *"Undo that"*, and the files are back where they were, with their old names and contents. (With Claude Code.)
-- **You say it once.** *"Always write dates like 3 September in my spreadsheets."* Windfall shows what it keeps, and does it like that from then on.
-- **It shows you how, too.** *"Show me how to add a layer in GIMP"*: a ring around the first thing to press, and when you have pressed it, one around the next. You do it yourself, and know it from then on.
+
+## Windfall and Skydive
+
+| | Windfall | Skydive |
+| :--- | :--- | :--- |
+| Costs | Nothing. It uses the AI plan you have, and several of those have a free one | ChatGPT Pro, or a Premium seat in ChatGPT Business. For some others an hour a week until 2 January 2027 |
+| Where | Everywhere | With ChatGPT Pro not in the EU/EEA, the UK or Switzerland |
+| Which AI | Claude, ChatGPT, Google, Copilot, Cursor or another, or a model on your own computer | The one in ChatGPT |
+| While it listens | Nothing of your plan is used | Counts as usage, "even when you're not speaking" |
+| You touch the mouse | It stops | It can pause, "but some actions may continue" |
+| Before a message is sent | It asks | "Watch what Skydive does, especially before it sends a message" |
+| You want your files back as they were | *"Undo that"* (with Claude Code) | Undo is not mentioned |
+| Computers | Windows 11 | Windows, and Mac with macOS 26 or later |
+| Source code | Open, MIT | Closed |
+
+*The column about Skydive is from [OpenAI's own page](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows), read on 27 December 2026.*
+
+## More of what it does
+
 - **It takes on big jobs.** *"Make a presentation about our company"*, or a film, a report or a little program: with Claude Code it is done in the background, from research to finished file, while you go on with your day.
+- **It shows you how, too.** *"Show me how to add a layer in GIMP"*: a ring around the first thing to press, and when you have pressed it, one around the next. You do it yourself, and know it from then on.
+- **You say it once.** *"Always write dates like 3 September in my spreadsheets."* Windfall shows what it keeps, and does it like that from then on.
 - **It can work beside you.** Say *"in the background"*, and Windfall goes to the web pages in a browser of its own while you go on with what you are doing.
+- **Your mouse stays yours.** Windfall presses buttons through Windows itself and shows where with a pointer of its own.
+- **Easy on your plan.** Listening and everyday things use nothing of it, small tasks little, and a big job leaves the last fifth to you.
 - **Out of the way.** One small capsule at the top of the screen while something is going on, and nothing at all when nothing is.
 
 [![A rider with a beret on a bridge over the Seine at sunset](https://linkoinsight.github.io/paris-at-sunset/share.jpg)](https://linkoinsight.github.io/paris-at-sunset/)
@@ -33,7 +58,7 @@ Windows 11, open source, MIT. Not made, endorsed or sponsored by OpenAI, Anthrop
 
 1. Download **[Windfall-Setup.exe](https://github.com/linkoinsight/windfall/releases/latest/download/Windfall-Setup.exe)** and open it. It does not ask for an administrator, and everyday things work at once.
 2. The file is not signed yet, so Windows may say that it protected your PC. Choose **More info**, then **Run anyway**.
-3. Say *"Hey Windfall"*. Before it can hear you, it fetches the speech model once: about 140 MB for English, 510 MB for English and Swedish, or 670 MB for English and 24 other European languages. It goes by the languages, keyboard and country you have in Windows, and you can change it in the settings.
+3. A small card shows a few things to try, one press each. Or say *"Hey Windfall"* and what you want. Before it can hear you, it fetches the speech model once: about 140 MB for English, 510 MB for English and Swedish, or 670 MB for English and 24 other European languages. It goes by the languages, keyboard and country you have in Windows, and you can change it in the settings.
 4. For everything that takes thought, connect the AI you already have: click the leaf by the clock, and under *AI assistant* choose *Connect Claude Code…*, *Connect ChatGPT (Codex)…*, *Connect Google (Antigravity)…* or *Connect GitHub Copilot…*. Windows fetches the program from the company that makes it, and its own sign-in opens. That is done once. One that is on the computer already is found by itself.
 
    Claude Code takes a paid Claude plan; the others have a free one too. Windfall never sees your password or your sign-in. A model on your own computer works as well: see [Assistants](#assistants).

@@ -23,7 +23,7 @@ param(
 $ErrorActionPreference = "Stop"
 if (-not $Name) { $Name = "LinkoInsight.Windfall" }
 if (-not $Publisher) { $Publisher = "CN=Trial" }
-if (-not $PublisherName) { $PublisherName = "Linko Insight" }
+if (-not $PublisherName) { $PublisherName = "UseWindfall" }
 $root = Split-Path -Parent $PSScriptRoot
 $program = Join-Path $Out "program"
 if (-not (Test-Path (Join-Path $program "Windfall.exe"))) { throw "There is no program in $program. Run scripts\pack.ps1 first." }
