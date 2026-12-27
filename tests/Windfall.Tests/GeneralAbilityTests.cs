@@ -425,4 +425,16 @@ public sealed class GeneralAbilityTests
             _thread.Join(TimeSpan.FromSeconds(5));
         }
     }
+
+    [Theory]
+    [InlineData(@"C:\Users\me\Documents\Snake.html", true)]
+    [InlineData("file:///C:/Users/me/Documents/My%20game.HTM", true)]
+    [InlineData(@"C:\Users\me\Documents\letter.pdf", false)]
+    [InlineData(@"C:\Users\me\Pictures\cat.png", false)]
+    public void APageOnThisComputer_GoesStraightToTheBrowser_AndADocumentToItsProgram(string address, bool isPage)
+    {
+        var browser = InputExecutor.BrowserFor(address, null, new WindfallConfig(), () => "msedge.exe");
+        Assert.Equal(isPage, browser is not null);
+        Assert.Equal("firefox.exe", InputExecutor.BrowserFor(address, "firefox", new WindfallConfig(), () => "msedge.exe"));
+    }
 }

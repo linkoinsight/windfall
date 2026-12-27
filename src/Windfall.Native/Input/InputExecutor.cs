@@ -2893,8 +2893,7 @@ public sealed partial class InputExecutor
         // A page in Settings and a new mail are opened by Windows, also when a browser is in front. No browser knows a page in Settings, whatever the step says.
         bool Is(string scheme) => rawUrl.StartsWith(scheme, StringComparison.OrdinalIgnoreCase);
         if (Is(SettingsPage) || RiskPolicyEngine.IsOwnFolder(rawUrl)) return await LaunchAsync(index, step with { AppOrTitle = rawUrl, TargetName = null }, hasFollowUp, config, ct);
-        // A file on this computer opens in the program for its kind. A browser would only save a copy of a document.
-        var browserExe = (Is("mailto:") || RiskPolicyEngine.LocalFile(rawUrl) is not null) && string.IsNullOrWhiteSpace(step.AppOrTitle) ? null : ResolveBrowserExecutable(step.AppOrTitle, config);
+        var browserExe = Is("mailto:") && string.IsNullOrWhiteSpace(step.AppOrTitle) ? null : BrowserFor(rawUrl, step.AppOrTitle, config, UsualBrowser);
         var before = NativeMethods.GetForegroundWindow();
         var title = WindowEnumerator.GetWindowTitle(before);
         // A page is put beside the one that was used last. Beside the bank or in a private browser window it does not belong, so there it gets a window of its own.
@@ -3404,6 +3403,27 @@ public sealed partial class InputExecutor
             _ when t.Length == 1 && char.IsAsciiDigit(t[0]) => (ushort)t[0],
             _ => 0
         };
+    }
+
+    /// <summary>
+    /// A file on this computer opens in the program for its kind: a browser would only save a copy of a document. A page belongs in the browser, and is taken there directly.
+    /// After a new browser has been installed Windows asks which one is to open such a file, and what was just made would stay behind that question.
+    /// </summary>
+    internal static string? BrowserFor(string address, string? named, WindfallConfig config, Func<string?> usual)
+    {
+        if (RiskPolicyEngine.LocalFile(address) is not { } file) return ResolveBrowserExecutable(named, config);
+        var isPage = Path.GetExtension(file).ToLowerInvariant() is ".html" or ".htm";
+        if (!isPage && string.IsNullOrWhiteSpace(named)) return null;
+        return ResolveBrowserExecutable(named, config) ?? (isPage ? usual() : null);
+    }
+
+    /// <summary>The browser that web addresses open in on this computer, when it is one that is known.</summary>
+    internal static string? UsualBrowser()
+    {
+        const int executable = 2;
+        var length = 1024;
+        var found = new System.Text.StringBuilder(length);
+        return NativeMethods.AssocQueryString(0, executable, "https", "open", found, ref length) == 0 ? RiskPolicyEngine.BrowserProgram(found.ToString()) : null;
     }
 
     private static string? ResolveBrowserExecutable(string? explicitBrowser, WindfallConfig config)
