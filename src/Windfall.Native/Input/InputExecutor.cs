@@ -2070,6 +2070,8 @@ public sealed partial class InputExecutor
                 {
                     await Task.Delay(16, ct);
                     var stepIndex = 0;
+                    // A program that is busy drawing only sees where the pen is when it next looks. It has to see the places that were asked for, or a corner is cut off.
+                    var asked = pts.ToHashSet();
                     foreach (var pt in Stroke.Through(pts).Skip(1))
                     {
                         if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
@@ -2083,10 +2085,9 @@ public sealed partial class InputExecutor
                         }
                         if (!MoveMouseAbsolute(pt.X, pt.Y))
                             return InputBlocked(index, step.Kind);
-                        if (++stepIndex % 2 == 0)
-                            await Task.Delay(1, ct);
+                        if (asked.Contains(pt)) await Task.Delay(24, ct);
+                        else if (++stepIndex % 2 == 0) await Task.Delay(1, ct);
                     }
-                    await Task.Delay(16, ct);
                 }
                 finally
                 {
