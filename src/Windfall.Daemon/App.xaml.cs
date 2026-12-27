@@ -614,7 +614,7 @@ public partial class App : Application, ISettingsHost
     {
         // Nobody should have to ask for something first to learn that it takes one.
         var lacksOne = AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is not { } own || _config.NotSignedIn.Contains(own.Id);
-        Dispatcher.BeginInvoke(() => _capsule.Say(Face.Notice, lacksOne ? $"{text}\n\nFor more than everyday things, connect the AI you already have." : text, TimeSpan.FromMinutes(3),
+        Dispatcher.Invoke(() => _capsule.Say(Face.Notice, lacksOne ? $"{text}\n\nFor more than everyday things, connect the AI you already have." : text, TimeSpan.FromMinutes(3),
             help: lacksOne ? Connecting : ("Type something else", () => _ = Task.Run(() => TypeAsync())), tries: lacksOne ? TriesByItself : TriesWithAssistant));
     }
 

@@ -2520,7 +2520,7 @@ public sealed partial class InputExecutor
 
         // Pasted text is not taken by the hours of a timer, nor by a name that is being changed while another program looks at the clipboard. With keys it is. Only a
         // short one that nothing at all came of, and only in a field for text: in a list of mails every letter is a command. A browser takes what is pasted, only sometimes late.
-        var canUseKeys = text.Length is > 1 and <= 60 && text.IndexOfAny(['\n', '\r', '\t']) < 0 && field is not null && look?.Frame is not null && AcceptsText(field) && !IsInWebPage(field);
+        var canUseKeys = text.Length is > 1 and <= 60 && text.IndexOfAny(['\n', '\r', '\t']) < 0 && field is not null && look?.Frame is not null && LiveElementReader.MayTakeText(field.Node) && AcceptsText(field) && !IsInWebPage(field);
 
         // One that has only just opened takes in what was typed when it is ready. Where something has happened, all of it is over and the text still is not there, it will not come.
         async Task<bool> SettledAsync()
@@ -2722,7 +2722,7 @@ public sealed partial class InputExecutor
     private static bool IsInWebPage(LiveElement el)
     {
         try { return el.Handle.Current.FrameworkId is "Chrome" or "Gecko"; }
-        catch (ElementNotAvailableException) { return true; }
+        catch (Exception ex) when (ex is ElementNotAvailableException or COMException or InvalidOperationException) { return true; }
     }
 
     private static bool IsAnswering(nint window) =>
