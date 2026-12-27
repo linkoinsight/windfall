@@ -3412,7 +3412,7 @@ public sealed partial class InputExecutor
     internal static string? BrowserFor(string address, string? named, WindfallConfig config, Func<string?> usual)
     {
         if (RiskPolicyEngine.LocalFile(address) is not { } file) return ResolveBrowserExecutable(named, config);
-        var isPage = Path.GetExtension(file).ToLowerInvariant() is ".html" or ".htm";
+        var isPage = Path.GetExtension(file).ToLowerInvariant() is ".html" or ".htm" && !Directory.Exists(file);
         if (!isPage && string.IsNullOrWhiteSpace(named)) return null;
         return ResolveBrowserExecutable(named, config) ?? (isPage ? usual() : null);
     }
@@ -3420,10 +3420,10 @@ public sealed partial class InputExecutor
     /// <summary>The browser that web addresses open in on this computer, when it is one that is known.</summary>
     internal static string? UsualBrowser()
     {
-        const int executable = 2;
+        const int executable = 2, isProtocol = 0x1000;
         var length = 1024;
         var found = new System.Text.StringBuilder(length);
-        return NativeMethods.AssocQueryString(0, executable, "https", "open", found, ref length) == 0 ? RiskPolicyEngine.BrowserProgram(found.ToString()) : null;
+        return NativeMethods.AssocQueryString(isProtocol, executable, "https", "open", found, ref length) == 0 ? RiskPolicyEngine.BrowserProgram(found.ToString()) : null;
     }
 
     private static string? ResolveBrowserExecutable(string? explicitBrowser, WindfallConfig config)
