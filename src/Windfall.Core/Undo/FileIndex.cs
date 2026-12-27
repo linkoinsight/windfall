@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.IO.Enumeration;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -15,16 +14,28 @@ public sealed record FileEntry(FileKey Key, string Path, bool IsFolder, long Siz
 /// <summary>What files there are, and what Windows has noted of when they were changed. None of them is opened to be read, so nothing is fetched from the cloud.</summary>
 internal static class FileIndex
 {
-    /// <summary>All that is in a folder. One that only points to another place is not followed. Null when there is too much of it, or it takes too long: half of it would tell something else.</summary>
-    public static IReadOnlyList<FileEntry>? Look(string folder, int most = 50_000, int ms = 2000)
+    /// <summary>All that is in a folder. One that only points to another place is not followed. Null when there is too much of it, or it takes too long: half of it would tell something else.
+    /// Windows tells of many files at a time that way, and none of them has to be opened.</summary>
+    public static IReadOnlyList<FileEntry>? Look(string folder, int most = 200_000, int ms = 1500)
     {
-        var (clock, seen) = (Stopwatch.StartNew(), 0);
-        if (!Directory.Exists(folder)) return [];
-        var all = new FileSystemEnumerable<string>(folder, (ref FileSystemEntry e) => e.ToFullPath(), new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 })
+        var (clock, all, folders, page) = (Stopwatch.StartNew(), new List<FileEntry>(), new Stack<string>([folder]), new byte[1 << 16]);
+        if (At(folder) is not { IsFolder: true } root) return [];
+        while (folders.TryPop(out var at))
         {
-            ShouldRecursePredicate = (ref FileSystemEntry e) => (e.Attributes & FileAttributes.ReparsePoint) == 0 || !IsLink(e.ToFileSystemInfo())
-        }.TakeWhile(_ => ++seen < most && clock.ElapsedMilliseconds < ms).AsParallel().Select(path => clock.ElapsedMilliseconds < ms ? At(path) : null).OfType<FileEntry>().ToArray();
-        return seen < most && clock.ElapsedMilliseconds < ms ? all : null;
+            using var open = Open(@"\\?\" + at, 1, 0);
+            // FILE_ID_BOTH_DIR_INFO, one after the other. Where nobody is let in there is nothing to tell of.
+            while (!open.IsInvalid && GetFileInformationByHandleEx(open, 10, page, page.Length))
+                for (int i = 0, next = -1; next != 0; i += next)
+                {
+                    (next, var what, var name) = (BitConverter.ToInt32(page, i), (FileAttributes)BitConverter.ToInt32(page, i + 56), Encoding.Unicode.GetString(page, i + 104, BitConverter.ToInt32(page, i + 60)));
+                    if (name is "." or "..") continue;
+                    if (all.Count + 1 >= most || clock.ElapsedMilliseconds >= ms) return null;
+                    var (path, isFolder) = (Path.Join(at, name), (what & FileAttributes.Directory) != 0);
+                    all.Add(new FileEntry(root.Key with { Id = BitConverter.ToInt64(page, i + 96) }, path, isFolder, BitConverter.ToInt64(page, i + 40), BitConverter.ToInt64(page, i + 24)));
+                    if (isFolder && ((what & FileAttributes.ReparsePoint) == 0 || !IsLink(new DirectoryInfo(path)))) folders.Push(path);
+                }
+        }
+        return clock.ElapsedMilliseconds < ms ? all : null;
     }
 
     /// <summary>Whether it only points to another place. What Windows does not let anybody look into is taken for that.</summary>
@@ -84,6 +95,8 @@ internal static class FileIndex
     private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, nint security, uint how, uint flags, nint template);
     [DllImport("kernel32.dll")]
     private static extern bool GetFileInformationByHandle(SafeFileHandle file, byte[] into);
+    [DllImport("kernel32.dll")]
+    private static extern bool GetFileInformationByHandleEx(SafeFileHandle folder, int kind, byte[] into, int size);
     [DllImport("kernel32.dll")]
     private static extern bool DeviceIoControl(SafeFileHandle drive, uint what, byte[]? ask, int askSize, byte[] into, int intoSize, out int size, nint overlapped);
 }

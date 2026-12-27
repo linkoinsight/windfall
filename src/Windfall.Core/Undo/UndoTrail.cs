@@ -23,7 +23,7 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
     private readonly List<string> _unfollowed = [];
     private bool _hasLooked;
     /// <summary>A folder with as many files as that, or that takes that long to look through, is not followed. With the second for the copies it is less than Claude Code waits.</summary>
-    internal (int Files, int Ms) Limit { get; init; } = (50_000, 1500);
+    internal (int Files, int Ms) Limit { get; init; } = (200_000, 2500);
     /// <summary>A step that takes longer than this, and only names a folder, says nothing of who made or wrote in a file there: the user may be at work in it. What was moved or deleted there does not come from that, and nobody loses anything when it goes back.</summary>
     internal long Brief { get; init; } = 120 * Second;
     private static long Clock => DateTime.UtcNow.ToFileTimeUtc();
@@ -57,8 +57,10 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
         lock (_gate)
         {
             Look();
-            (given, var looked) = (Given(id, given), Clock);
-            foreach (var file in _before.Values.Where(e => !e.IsFolder && !_kept.ContainsKey(e.Key) && !Secret.IsMatch(e.Path) && (Names(given, e.Path) || NamesFolderOf(given, e.Path)))
+            (given, var (looked, folders)) = (Given(id, given), (Clock, new Dictionary<string, bool>()));
+            // Thousands of files are in the same folder.
+            bool IsInNamed(string path) => Path.GetDirectoryName(path) is { } its && (folders.TryGetValue(its, out var known) ? known : folders[its] = NamesFolderOf(given, path));
+            foreach (var file in _before.Values.Where(e => !e.IsFolder && !_kept.ContainsKey(e.Key) && (Names(given, e.Path) || IsInNamed(e.Path)) && !Secret.IsMatch(e.Path))
                 .OrderBy(e => Names(given, e.Path) ? 0 : e.Path.Count(c => c == '\\')).ToArray().TakeWhile(_ => Clock - looked < Second))
             {
                 // As the user has made it by now, and not as it was an hour ago. A link, what is encrypted, and what is in the cloud and not here are not copied.
@@ -73,7 +75,7 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
                     (_before[now.Key], _kept[now.Key]) = (now, (copy, Clock, now.Size));
                 });
             }
-            // It begins with this call, however long the user had thought about it, and not when all is kept: Claude Code waits for three seconds and no longer.
+            // It begins with this call, however long the user had thought about it, and not when all is kept: Claude Code waits for five seconds and no longer.
             _steps[id] = new Step(began, _steps.GetValueOrDefault(id)?.To ?? long.MaxValue, given);
         }
     }
@@ -98,6 +100,8 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
         }
         _hasLooked = true;
     }
+
+    private static bool Speaks(string given, string folder) => Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)) is { Length: > 0 } name && given.Contains(name, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>What was before against what is now, and the notes of Windows. What was still going on when it was over, or stopped, ended there.</summary>
     public UndoRecord End(DateTime? at = null)
@@ -140,7 +144,7 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
                 Take(areIts ? true : Its(within, made) is null ? null : false, new UndoChange(UndoKind.New, made.Path, made.Path, made.Key, Print: FileIndex.Print(made.Path, inside)));
             }
             foreach (var (file, _, _) in _kept.Values) if (!changes.Any(c => c.Kept == file)) UndoStore.Try(() => File.Delete(file));
-            return new UndoRecord(title, DateTimeOffset.Now, folder, changes, left, _unfollowed.Any(f => f == own || (Path.GetFileName(Path.TrimEndingDirectorySeparator(f)) is { Length: > 0 } name && _steps.Values.Any(s => s.Given.Contains(name, StringComparison.OrdinalIgnoreCase)))));
+            return new UndoRecord(title, DateTimeOffset.Now, folder, changes, left, _unfollowed.Any(f => f == own || _steps.Values.Any(s => Speaks(s.Given, f))));
 
             // Null is the user's own doing, and nothing to talk about.
             void Take(bool? isIts, UndoChange? change)

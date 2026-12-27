@@ -399,7 +399,7 @@ public sealed partial class AssistantTests : IDisposable
         // Windfall is told before a step that can change a file, so that it can be undone, by the program that has its tools already. It is no tool of the assistant's.
         var (before, told) = (options["settings"]!["hooks"]!["PreToolUse"]![0]!["matcher"]!.ToString().Split('|'), options["settings"]!["hooks"]!["PreToolUse"]![0]!["hooks"]![0]!);
         Assert.All(new[] { "Write", "Edit", "Bash", "PowerShell" }, t => Assert.Contains(t, before));
-        Assert.Equal(("mcp_tool", "windfall", WindfallTools.Keep, "${tool_input}", 3), (told["type"]!.ToString(), told["server"]!.ToString(), told["tool"]!.ToString(), told["input"]!["given"]!.ToString(), (int)told["timeout"]!));
+        Assert.Equal(("mcp_tool", "windfall", WindfallTools.Keep, "${tool_input}", 5), (told["type"]!.ToString(), told["server"]!.ToString(), told["tool"]!.ToString(), told["input"]!["given"]!.ToString(), (int)told["timeout"]!));
         Assert.DoesNotContain(WindfallTools.Keep, WindfallTools.Names);
         Assert.DoesNotContain(WindfallTools.Keep, Mcp.McpStdioServer.BuildToolSchemas().Select(t => t!["name"]!.ToString()));
         // Its judge would let a letter be sent. What is done in a connected service is always asked about.
