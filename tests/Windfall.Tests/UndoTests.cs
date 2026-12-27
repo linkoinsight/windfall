@@ -42,8 +42,6 @@ public sealed class UndoTests : IDisposable
     {
         var id = $"step{++_steps}";
         trail.Before(id, new JsonObject { ["command"] = command }.ToJsonString());
-        // Windows gives two writes within the same thousandth of a second the same time, and no assistant is that fast.
-        Thread.Sleep(20);
         does();
         trail.Saw(new StepSeen(id, true, "", IsOver: true));
     }
@@ -544,6 +542,18 @@ public sealed class UndoTests : IDisposable
         Assert.Empty(Directory.GetDirectories(Kept));
     }
 
+    /// <summary>With the same size, and a time that a program has given back: only the notes of Windows tell of it.</summary>
+    [Fact]
+    public void WhatWasWrittenWithTheOldTimeOnIt_IsPutBack()
+    {
+        var file = OnDesktop("a.txt", "old");
+        var time = File.GetLastWriteTimeUtc(file);
+        var trail = Begin();
+        Step(trail, "sed -i s/old/new/ a.txt", () => { OnDesktop("a.txt", "new"); File.SetLastWriteTimeUtc(file, time); });
+        Assert.Equal((1, 0, 0), Undo(trail.End()));
+        Assert.Equal("old", File.ReadAllText(file));
+    }
+
     [Fact]
     public void NothingIsUndone_WhenNothingWasChanged_AndNothingIsLookedAt_WhenNoStepCouldChangeAFile()
     {
@@ -622,7 +632,14 @@ public sealed class UndoTests : IDisposable
     [InlineData("Don't undo that.", null, false)]
     [InlineData("Under the last job.", SpokenCommands.UndoLast, true)]
     [InlineData("Actually undo that.", SpokenCommands.UndoThat, true)]
-    [InlineData("Oh no wait undo that", SpokenCommands.UndoThat, true)]
+    [InlineData("Oh wait undo that", SpokenCommands.UndoThat, true)]
+    [InlineData("Hm, actually undo that.", SpokenCommands.UndoThat, true)]
+    [InlineData("Non annullare questo.", null, false)]
+    [InlineData("Non annulla questo.", null, false)]
+    [InlineData("No deshacer eso.", null, false)]
+    [InlineData("No deja todo como estaba.", null, false)]
+    [InlineData("No dejes todo como estaba.", null, false)]
+    [InlineData("Okay, write to Anna, undo that.", null, false)]
     [InlineData("Hm under that.", SpokenCommands.UndoThat, false)]
     [InlineData("Nej ångra det", SpokenCommands.UndoThat, true)]
     [InlineData("No under the table.", null, false)]

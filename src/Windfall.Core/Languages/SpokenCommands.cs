@@ -55,23 +55,26 @@ public static class SpokenCommands
 
     // What the small English speech model makes of "undo that" about one time in ten (ten voices, 27 December 2026).
     private const string UndoThatHeardAs = "under that";
-    // What people say first when they change their minds. The speech model often writes no comma after it.
-    private static readonly HashSet<string> SecondThoughts = new(StringComparer.Ordinal) { "actually", "hm", "hmm", "um", "uh", "oh", "ah", "no", "wait", "ok", "okay", "oops", "sorry", "well", "nej", "nä", "oj", "hoppsan", "vänta", "nein", "non", "nee", "nei" };
-    // One or two letters from "undo" in their language, and something else: "ändra det" is change it.
-    private static readonly HashSet<string> NotUndo = new(StringComparer.Ordinal) { "redo", "ändra" };
+    // What people say first when they change their minds. The speech model often writes no comma after it. Not "no" or "non": in Spanish and Italian that is "do not".
+    private static readonly HashSet<string> SecondThoughts = new(StringComparer.Ordinal) { "actually", "hm", "hmm", "um", "uh", "oh", "ah", "wait", "ok", "okay", "oops", "sorry", "well", "nej", "nä", "oj", "hoppsan", "vänta", "nein", "nee", "nei" };
+    // One or two letters from "undo" in their language, and something else: "ändra det" is change it, and "no deshacer eso" is do not.
+    private static readonly HashSet<string> NotUndo = new(StringComparer.Ordinal) { "redo", "ändra", "no", "non" };
 
     /// <summary>Whether they want something undone, and what. "Hm, undo that" and "Nej, ångra det" are taken for it too.</summary>
     /// <returns>Not sure where the words may have been heard wrong: then it is only meant when there is something to undo.</returns>
     public static (string? What, bool IsSure) WhatToUndo(string? transcript)
     {
-        if (Meaning(transcript) is { } what and (UndoThat or UndoLast)) return (what, true);
         if (string.IsNullOrWhiteSpace(transcript)) return (null, false);
-        // What comes first is a word or three, and a pause.
+        if (Whole(transcript) is { What: not null } all) return all;
+        // What comes first is three words at the most: with a pause after them, or some of those above.
         var end = transcript.TrimEnd().TrimEnd('.', '!', ',');
-        var pause = end.LastIndexOfAny([',', '.', '!', ';']);
-        if (pause > 0 && Letters.Words(end[..pause]).Count <= 3) return WhatToUndo(end[(pause + 1)..]);
-        if (Letters.Words(transcript) is [var first, _, _, ..] && SecondThoughts.Contains(first.Text)) return WhatToUndo(transcript[first.End..]);
-        return string.Join(' ', WithoutCourtesy(Letters.Words(transcript)).Select(w => w.Text)) == UndoThatHeardAs ? (UndoThat, false) : (null, false);
+        var (words, pause) = (Letters.Words(end), end.LastIndexOfAny([',', '.', '!', ';']));
+        var first = words.Count(w => w.End <= pause);
+        while (first < 3 && first < words.Count - 2 && SecondThoughts.Contains(words[first].Text)) first++;
+        return first is > 0 and <= 3 ? Whole(end[words[first - 1].End..]) : (null, false);
+
+        static (string? What, bool IsSure) Whole(string said) => Meaning(said) is { } what and (UndoThat or UndoLast) ? (what, true) :
+            string.Join(' ', WithoutCourtesy(Letters.Words(said)).Select(w => w.Text)) == UndoThatHeardAs ? (UndoThat, false) : (null, false);
     }
 
     /// <summary>What a whole sentence means, such as "stop" for "avbryt", or null when it is none of the everyday ones.</summary>
