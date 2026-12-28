@@ -27,8 +27,7 @@ public partial class App
 
     // What was said lately and what came of it, for a conversation that begins afresh. Never written down.
     private readonly Queue<(DateTimeOffset At, string Said, string Answered)> _talk = new();
-    // What was said to the assistant about what it works on now, word for word. It goes with the work that is handed over: only that is what the user has asked for.
-    private readonly List<string> _said = [];
+    private readonly SaidTogether _said = new();
     // Whether the assistant has asked something that has not been answered yet.
     private volatile bool _isOpen;
 
@@ -52,6 +51,7 @@ public partial class App
             Known = () => _memory.FormatCompactPromptHeader(),
             Remarked = RemarkOnJob,
             Followed = FollowJob,
+            HasFirst = job => _ = TellFirstAsync(job),
             Ended = job => _ = TellEndAsync(job)
         };
     }
@@ -169,9 +169,12 @@ public partial class App
     // How many ended jobs the user has not been told about yet.
     private int _untold;
 
+    private int _jobsEnded;
+
     private async Task TellEndAsync(Job job)
     {
         Interlocked.Increment(ref _untold);
+        Interlocked.Increment(ref _jobsEnded);
         try { await TellAsync(job); }
         finally { Interlocked.Decrement(ref _untold); }
     }
@@ -182,7 +185,7 @@ public partial class App
         _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "job_ended", _safetyMode.ToString(), "", "", job.Title, job.State == JobState.Done, $"{(job.Ended - job.Begun)?.TotalMinutes:F0} min"));
         _ = Dispatcher.BeginInvoke(() => { RefreshTray(); Look.IsInRecordings = false; });
         // It is told when there is somebody to read it, and not in the middle of something else.
-        while (!IsSomeoneHere || _card is not null || _assistant.IsBusy || _visualState is AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode) await Task.Delay(500);
+        while (!MayTell) await Task.Delay(500);
         if (_jobs.Latest is not { IsWorking: false } last || last.Begun != job.Begun || last.Ended != job.Ended) return;
         var text = PlainWords.Reading(job.Answer);
         if (job.State != JobState.Done)
@@ -190,18 +193,40 @@ public partial class App
             Say(Face.Trouble, $"“{job.Title}” could not go on. {text}", ("Try again", () => { if (_safetyMode == SafetyMode.DryRun) Say(Face.Notice, "Windfall is set to do nothing now"); else _jobs.GoOn(); RefreshTray(); }));
             return;
         }
-        if (await Task.WhenAny(_jobIsOver, Task.Delay(400)) is Task<Windfall.Core.Undo.UndoRecord?> { Result: { } record } && record.Changes.Any(c => !c.Path.StartsWith(job.Folder, StringComparison.OrdinalIgnoreCase))) text += "\n\nFiles of your own were changed too. Say “undo the last job” to have them back as they were.";
-        if (_tts.Enabled && text.Length > 0) _tts.SpeakAsync(text);
+        var shown = PlainWords.Reading(job.Answer, links: true);
+        if (await Task.WhenAny(_jobIsOver, Task.Delay(400)) is Task<Windfall.Core.Undo.UndoRecord?> { Result: { } record } && record.Changes.Any(c => !c.Path.StartsWith(job.Folder, StringComparison.OrdinalIgnoreCase))) shown += "\n\nFiles of your own were changed too. Say “undo the last job” to have them back as they were.";
         _hasAsked = false;
         _voice.KeepAwake();
-        _ = Dispatcher.BeginInvoke(() => _capsule.Answer(job.Title, text.Length > 0 ? text : "It is finished.", TimeSpan.FromSeconds(30), ("Open", () => Open(Made(job)))));
+        _ = Dispatcher.BeginInvoke(() =>
+        {
+            if (_tts.Enabled && shown.Length > 0 && !_inputGuard.IsEmergencyStopped) _tts.SpeakAsync(AnswerLinks.Read(shown));
+            _capsule.Answer(job.Title, shown.Length > 0 ? shown.Trim() : "It is finished.", TimeSpan.FromSeconds(30), ("Open", () => Open(Made(job))));
+        });
     }
 
     /// <summary>What came of the work: the finished thing when there is one of it, and otherwise the folder with all of it.</summary>
-    private static string Made(Job job)
+    private static string Made(Job job) => job.Made ?? job.Folder;
+
+    private bool MayTell => IsSomeoneHere && _card is null && !_assistant.IsBusy && _visualState is not (AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode);
+
+    /// <summary>Whoever can use it already need not wait for the best it can be.</summary>
+    private async Task TellFirstAsync(Job job)
     {
-        try { return Directory.EnumerateFiles(job.Folder).Where(f => !Path.GetFileName(f).Equals("NOTES.md", StringComparison.OrdinalIgnoreCase)).Take(2).ToArray() is [var one] && RiskPolicyEngine.IsToLookAt(one) ? one : job.Folder; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return job.Folder; }
+        var ended = Volatile.Read(ref _jobsEnded);
+        bool IsGoingOn() => _jobs.Latest is { IsWorking: true, Made: not null } now && now.Begun == job.Begun && Volatile.Read(ref _jobsEnded) == ended;
+        // The last thing to be done can be to write it. Then there is no better version coming, and the end is told of instead.
+        await Task.Delay(TimeSpan.FromSeconds(20));
+        while (IsGoingOn() && !MayTell) await Task.Delay(500);
+        const string text = "There is a first version to try. I am still making it better.";
+        _ = Dispatcher.BeginInvoke(() =>
+        {
+            // What tells of the end comes this way too, after it.
+            if (!IsGoingOn() || !MayTell || _inputGuard.IsEmergencyStopped) return;
+            _remarkedAtMs = Environment.TickCount64;
+            if (_tts.Enabled) _tts.SpeakAsync(text);
+            _voice.KeepAwake();
+            _capsule.Answer(job.Title, text, TimeSpan.FromSeconds(30), ("Open", () => Open(Made(job))));
+        });
     }
 
     /// <summary>
@@ -224,18 +249,16 @@ public partial class App
     }
 
     /// <param name="goesOn">Whether it answers what the assistant asked, or was said while it worked. Anything else is a new request, and what was wanted before is no part of it.</param>
-    private void Heard(string said, bool goesOn)
+    private void Heard(string said, bool goesOn) => _said.Take(OnItsWay(said, goesOn));
+
+    /// <summary>It counts as said, and nobody has heard it yet.</summary>
+    private SaidTogether.Sentence OnItsWay(string said, bool goesOn)
     {
         _isOpen = false;
-        lock (_said)
-        {
-            if (!goesOn) _said.Clear();
-            if (_said.Count == 0 || _said[^1] != said) _said.Add(said);
-            if (_said.Count > 20) _said.RemoveAt(0);
-        }
+        return _said.Add(said, goesOn);
     }
 
-    private IReadOnlyList<string> SaidNow() { lock (_said) return [.. _said]; }
+    private IReadOnlyList<string> SaidNow() => _said.Now;
 
     private void Remember(string said, string answered)
     {

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Windfall.Core.Formatting;
 
 namespace Windfall.Core.Assistants;
 
@@ -8,12 +9,18 @@ namespace Windfall.Core.Assistants;
 /// <param name="IsWork">True for something that is to be done then, false for words they are to hear.</param>
 /// <param name="First">The first time, by the clock on their wall. What comes again is counted from it, so that neither summer time nor a short month moves it.</param>
 /// <param name="Every">How often it comes again, such as "day", "weekday" or "20 minutes". Null for once.</param>
-/// <param name="Of">The one it is once more, when it is (<see cref="LaterStore.Again"/>).</param>
+/// <param name="Of">The one it is once more, when it is (<see cref="LaterStore.Again"/>). 0 when it never was for later: they asked for it at once, and were away when it took their yes.</param>
 /// <param name="Said">What they said when they asked for it, word for word. That is what they have asked for, and <paramref name="Text"/> is how it was understood.</param>
 public sealed record Arranged(int Id, bool IsWork, string Text, DateTime First, DateTime Next, string? Every, IReadOnlyList<string> Said, DateTime AskedFor, int? Of = null)
 {
     /// <summary>What they asked for in their own words, for telling them what came of it.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public string Asked => Said is { Count: > 0 } ? Said[^1] : Text;
+
+    /// <summary>What they asked for at once and could not be ended without them, for when they are back.</summary>
+    public static Arranged ForWhenTheyAreBack(IReadOnlyList<string> said, DateTime now) => new(0, true, said[^1], now, now, null, said, now, Of: 0);
+
+    /// <summary>Whether it was asked for at once, and only waits for them.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsLeft => Of == 0;
 
     /// <summary>When it was to be, in a few words.</summary>
     public string Was(DateTime now) => Next.ToString(Next.Date == now.Date ? "HH:mm" : "d MMM HH:mm", CultureInfo.InvariantCulture);
@@ -75,6 +82,7 @@ public sealed partial class LaterStore(string path)
     /// <returns>What was arranged, or what was wrong, in words for the assistant.</returns>
     public (Arranged? Made, string? Problem) Set(bool isWork, string? text, string? at, string? every, IReadOnlyList<string> said, DateTime now)
     {
+        text = AnswerLinks.WithoutMarks(text ?? "");
         if (string.IsNullOrWhiteSpace(text)) return (null, "text is missing: what they are to hear, or what you are to do then.");
         if (text.Trim().Length > Longest) return (null, "text is too long to be shown to them. Say it in a few sentences.");
         if (ReadEvery(every) is not { } again) return (null, "every is left out for once, or is hour, day, weekday, week, month, year or a number of them, such as \"20 minutes\".");

@@ -1034,9 +1034,8 @@ public sealed partial class InputExecutor
         if (node is null || handle is null) return context;
         if (!(RiskLexicon.IsPlainYes(node.Name) || RiskLexicon.IsApproval(node.Name)))
             return LiveElementReader.IsPressable(node.ControlType) && RiskLexicon.MatchLabel(node.Name, anywhereWhenLong: true) is { Tier: RiskTier.Destructive } ? context with { Around = LiveElementReader.NearbyText(handle, out _) } : context;
-        var text = LiveElementReader.NearbyText(handle, out var inTime);
         // A slow program is no reason to ask the user about "OK" in what lies open and plain to read.
-        if (!inTime && OldControls.WordsIn(top) is { } kept) (text, inTime) = (kept, true);
+        var text = LiveElementReader.NearbyText(handle, out var inTime, () => OldControls.WordsIn(top));
         return context with { NearbyText = text, NearbyUnknown = !inTime };
     }
 
@@ -1164,16 +1163,22 @@ public sealed partial class InputExecutor
 
     /// <summary>A program by the name people see, "LibreOffice Calc" or "Paint", as the Start menu knows it. Windows itself starts programs only by the names of their files.</summary>
     /// <param name="all">All of the menu, with what is not offered by name, such as uninstallers.</param>
-    internal static ActionStep AsInStartMenu(ActionStep step, IReadOnlyList<KnownApp>? apps, IReadOnlyList<KnownApp>? all = null)
+    /// <param name="isFile">Whether Windows starts something by this one word, such as "calc" or "code".</param>
+    internal static ActionStep AsInStartMenu(ActionStep step, IReadOnlyList<KnownApp>? apps, IReadOnlyList<KnownApp>? all = null, Func<string, bool>? isFile = null)
     {
         if (step.Kind is not (ActionKind.LaunchApp or ActionKind.OpenOrFocusApp) || step.AppOrTitle?.Trim() is not { Length: > 1 } name) return step;
         // Asked for by its address, it still is what the menu calls it.
         if ((all ?? apps)?.FirstOrDefault(a => a.Address.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } there) return step with { InStartMenu = there.Name };
         if (name.IndexOfAny([':', '\\', '/', '"']) >= 0) return step;
-        return KnownApp.Find(name, apps) is { } app && (name.Contains(' ') || Letters.Fold(name) == Letters.Fold(app.Name))
-            ? step with { AppOrTitle = app.Address, TargetName = string.IsNullOrWhiteSpace(step.TargetName) ? app.Name : step.TargetName, InStartMenu = app.Name }
-            : step;
+        if (KnownApp.Find(name, apps) is not { } app) return step;
+        var isItsName = name.Contains(' ') || Letters.Fold(name) == Letters.Fold(app.Name);
+        // "Blender" is called "Blender 5.3" in the menu. Windows does not know that word, and can take more than a minute to say so.
+        if (!isItsName && (!HasWord(app.Name, name) || (isFile ?? ProgramFiles.IsKnown)(name))) return step;
+        // Its window, when it is open already, is found by the word that was asked for: the version is seldom in the title.
+        return step with { AppOrTitle = app.Address, TargetName = string.IsNullOrWhiteSpace(step.TargetName) ? isItsName ? app.Name : name : step.TargetName, InStartMenu = app.Name };
     }
+
+    private static bool HasWord(string inMenu, string word) => $" {Letters.Fold(Letters.Plain(inMenu))} ".Contains($" {Letters.Fold(Letters.Plain(word))} ", StringComparison.Ordinal);
 
     /// <summary>"Ctrl+K Ctrl+T" is two shortcuts, one after the other, and "Alt+H B" the way to a button on a ribbon. Each is judged and pressed by itself.</summary>
     internal static IReadOnlyList<ActionStep> OneShortcutAtATime(IReadOnlyList<ActionStep> steps) =>

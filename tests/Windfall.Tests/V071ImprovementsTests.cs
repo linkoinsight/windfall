@@ -63,9 +63,8 @@ public sealed class V071ImprovementsTests
 
         var en = PlainWords.Ask(step, null, ExplorerWindow, decision, "en");
         var sv = PlainWords.Ask(step, null, ExplorerWindow, decision, "sv");
-        Assert.Contains(expectedLabel, en.Why, StringComparison.Ordinal);
-        Assert.Contains(expectedLabel, sv.Why, StringComparison.Ordinal);
-        Assert.Equal(QuestionWords.Format(QuestionWords.For("sv").Why["deleteNamed"], expectedLabel), sv.Why);
+        Assert.StartsWith($"Delete “{expectedLabel}”", en.Text, StringComparison.Ordinal);
+        Assert.StartsWith($"Ta bort ”{expectedLabel}”", sv.Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -81,6 +80,15 @@ public sealed class V071ImprovementsTests
         var withoutFocus = engine.Evaluate(step, null, ExplorerWindow, SafetyMode.TieredLive, new WindfallConfig(),
             new ActionContext(Focused: null));
         Assert.Equal("Delete removes whatever is selected.", withoutFocus.Reason);
+
+        // A whole page or window is not what goes, though it is what has the keyboard.
+        foreach (var whole in new[] { "Pane", "Window", "Document" })
+        {
+            Assert.Equal("Delete removes whatever is selected.", engine.Evaluate(step, null, ExplorerWindow, SafetyMode.TieredLive, new WindfallConfig(),
+                new ActionContext(Focused: FocusedListItem with { ControlType = whole, AutomationId = "RootWebArea" })).Reason);
+            Assert.Equal("Delete removes what is selected: “3 items”.", engine.Evaluate(step, null, ExplorerWindow, SafetyMode.TieredLive, new WindfallConfig(),
+                new ActionContext(Focused: FocusedListItem with { ControlType = whole, AutomationId = "RootWebArea" }, SelectedCount: 3)).Reason);
+        }
     }
 
     [Theory]

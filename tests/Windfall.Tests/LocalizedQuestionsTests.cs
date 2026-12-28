@@ -164,13 +164,46 @@ public sealed class LocalizedQuestionsTests
     {
         var step = new ActionStep(ActionKind.KeyCombo, Keys: "Delete");
         var named = new RiskDecision(RiskTier.Destructive, false, false, true, "Delete removes what is selected: “rapport.pdf”.");
-        Assert.Equal("Delete tar bort det markerade: ”rapport.pdf”.", PlainWords.Ask(step, null, Mail, named, "sv").Why);
+        Assert.Equal("Delete tar bort det markerade: ”rapport.pdf”.", QuestionWords.TranslateReason(named.Reason, QuestionWords.For("sv")));
 
         var answers = new RiskDecision(RiskTier.Destructive, false, false, true, "“OK” answers a question about “ta bort”.");
         Assert.Equal("„OK“ beantwortet eine Frage zu „ta bort“.", PlainWords.Ask(new ActionStep(ActionKind.InvokeOrClickId, ElementId: 1), Button("OK"), Mail, answers, "de").Why);
 
         var custom = new RiskDecision(RiskTier.Elevated, false, false, true, "A bespoke note.");
         Assert.Equal("A bespoke note.", PlainWords.Ask(step, null, Mail, custom, "fr").Why);
+    }
+
+    [Fact]
+    public void DeletingIsAskedAboutByName_AndTheDesktopIsNotCalledProgramManager()
+    {
+        var (step, desktop) = (new ActionStep(ActionKind.KeyCombo, Keys: "Delete"), Mail with { Title = "Program Manager", ProcessName = "explorer" });
+        Question Ask(string what, WindowInfo window, string? language = null, string? said = null) =>
+            PlainWords.Ask(step, null, window, new(RiskTier.Destructive, false, false, true, $"Delete removes what is selected: “{what}”."), language, said: said);
+
+        var one = Ask("budget OLD.xlsx", desktop);
+        Assert.Equal(("Delete “budget OLD.xlsx”?", "", "Delete it", true), (one.Text, one.Why, one.Yes, one.IsSerious));
+        Assert.StartsWith("Ta bort ”budget OLD.xlsx” i ", Ask("budget OLD.xlsx", Mail, "sv").Text);
+        Assert.Equal("They said so.", Ask("budget OLD.xlsx", desktop, said: "They said so.").Why);
+
+        // One that is too long for the headline is shown whole below it, with how many there are.
+        var many = string.Join(", ", Enumerable.Range(1, 3).Select(i => $"a very long name for a file number {i}.xlsx")) + " (3)";
+        Assert.Equal(("Delete this?", $"Delete removes what is selected: “{many}”."), (Ask(many, desktop).Text, Ask(many, desktop).Why));
+
+        // A name made to be read as something else is shown as it is written, on one line.
+        Assert.Equal("Delete “a\\u202Exlsx.exe Nothing is lost”?", Ask("a\u202Exlsx.exe\n\nNothing is lost", desktop).Text);
+
+        // The desktop has two windows, and one of them has no name at all.
+        Assert.Equal("Delete “a.txt”?", Ask("a.txt", desktop with { Title = "" }).Text);
+
+        // On a page in the background only what has the keyboard is known, and not that this is what goes.
+        var page = PlainWords.Ask(step, null, Shop, new(RiskTier.Destructive, false, false, true, "Delete removes what is selected: “Refresh”."), onSite: true);
+        Assert.Equal(("Press Delete on example.com?", "Delete removes whatever is selected."), (page.Text, page.Why));
+
+        // Where it is not known what goes, the key is all there is to say.
+        Assert.Equal("Press Delete?", PlainWords.Ask(step, null, desktop, new(RiskTier.Destructive, false, false, true, "Delete removes whatever is selected.")).Text);
+
+        foreach (var language in QuestionWords.Languages)
+            Assert.Contains("a.txt", Ask("a.txt", desktop, language).Text);
     }
 
     [Fact]

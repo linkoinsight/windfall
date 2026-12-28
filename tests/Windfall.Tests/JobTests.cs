@@ -14,13 +14,13 @@ public sealed partial class AssistantTests
 
     private JobDesk Desk(Func<Actor, string, JsonObject, Task> play, Action<Job>? ended = null, Func<Actor, JsonObject, string>? told = null, bool takesRules = true, JsonNode? modes = null,
         Func<string, OutsideStep, CancellationToken, Task<bool>>? mayDo = null, TimeSpan? pause = null, TimeSpan? longest = null, Assistant? who = null, List<string>? heard = null,
-        Func<JsonNode>? plan = null, Func<JsonNode?>? usedUp = null, string models = Models, Func<string>? known = null, List<string>? course = null) =>
+        Func<JsonNode>? plan = null, Func<JsonNode?>? usedUp = null, string models = Models, Func<string>? known = null, List<string>? course = null, Action<Job>? first = null) =>
         new("Windfall.Mcp.exe", Path.Combine(_folder, "jobs"), Path.Combine(_folder, "data", "job.json"), () => new AssistantChoice(null, null, null), _ => who ?? Worker, (_, _) =>
         {
             var actor = new Actor(async (a, p) => { await play(a, p["sessionId"]!.ToString(), p); return EndTurn.DeepClone(); }, plan is null ? null : JsonNode.Parse(models)) { Told = told, TakesRules = takesRules, Modes = modes, Plan = plan, UsedUp = usedUp };
             _started.Add(actor);
             return actor.Line;
-        }, pause ?? TimeSpan.FromMilliseconds(1), longest, TimeSpan.FromMilliseconds(100)) { Ended = ended, MayDo = mayDo, MayJudge = () => true, Known = known, Remarked = job => heard?.Add(job.Latest),
+        }, pause ?? TimeSpan.FromMilliseconds(1), longest, TimeSpan.FromMilliseconds(100)) { Ended = ended, MayDo = mayDo, MayJudge = () => true, Known = known, Remarked = job => heard?.Add(job.Latest), HasFirst = first,
             Followed = (job, step) => course?.Add(step is null ? $"{job.State}" : step.IsOver ? "stepped" : "steps") };
 
     [Fact]
@@ -74,6 +74,45 @@ public sealed partial class AssistantTests
         await working.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.True(desk.Stop());
         Assert.Equal(["Working", "steps", "stepped", "Stopped"], course);
+    }
+
+    [Fact]
+    public async Task TheFirstThingToOpen_IsToldOfOnce_WhileTheWorkGoesOn()
+    {
+        var (firsts, course, ended, n) = (new List<(string? Made, bool IsWorking)>(), new List<string>(), 0, 0);
+        async Task Step(Actor a, string c)
+        {
+            a.Tell(c, Call($"{++n}", kind: "execute"));
+            a.Tell(c, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = $"{n}", ["status"] = "completed" });
+            await Until(() => course.Count(s => s == "stepped") == n);
+            await Task.Delay(50);
+        }
+        JobDesk desk = null!;
+        await using var _ = desk = Desk(async (a, c, _) =>
+        {
+            var folder = desk.Latest!.Folder;
+            if (n == 0)
+            {
+                File.WriteAllText(Path.Combine(folder, "NOTES.md"), "The plan");
+                Directory.CreateDirectory(Path.Combine(folder, "work"));
+                File.WriteAllText(Path.Combine(folder, "work", "trial.html"), "not yet");
+                await Step(a, c);
+                // It is still being written.
+                using (var half = new StreamWriter(Path.Combine(folder, "The game.html"))) { half.Write("<p>"); half.Flush(); await Step(a, c); }
+                firsts.Add(("nothing before this", true));
+                await Step(a, c);
+            }
+            File.WriteAllText(Path.Combine(folder, "The game.html"), "<p>better");
+            await Step(a, c);
+            a.Says(c, "Ready.");
+        }, _ => ended++, course: course, first: job => firsts.Add((Path.GetFileName(job.Made), job.IsWorking)));
+        desk.Begin("Game", "Make a game", []);
+        await Until(() => ended == 1);
+        Assert.Equal([("nothing before this", true), ("The game.html", true)], firsts);
+        // What they have had in their hands already is no first version.
+        await desk.TellAsync("Make it harder", []);
+        await Until(() => ended == 2);
+        Assert.Equal((5, 2), (n, firsts.Count));
     }
 
     [Fact]
@@ -671,6 +710,201 @@ public sealed partial class AssistantTests
     }
 
     [Fact]
+    public async Task WhileTheScreenIsAskedFor_TheWorkGoesOnWithTheRest_AndHasTheAnswerWhenItComesBack()
+    {
+        var (asked, answer, now, used) = (0, new TaskCompletionSource<bool>(), DateTimeOffset.Now, 0L);
+        var screen = new ScreenLease(_ => { asked++; return answer.Task; }, () => TimeSpan.Zero, () => used, () => false, () => now, TimeSpan.FromMilliseconds(100));
+        Assert.Contains("is being asked", await screen.TakeAsync(true, default).WaitAsync(TimeSpan.FromSeconds(5)));
+
+        // Back again before the answer: there may be nothing else left to do, so it waits, and nobody is asked twice.
+        var taking = screen.TakeAsync(true, default);
+        await Task.Delay(400);
+        Assert.False(taking.IsCompleted);
+        answer.SetResult(true);
+        Assert.Null(await taking.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(1, asked);
+        Assert.True(screen.Has);
+    }
+
+    [Theory]
+    // They went on with their own after the yes: it holds for one more step of the work, and not for when they have forgotten it.
+    [InlineData(0.5, true, 1)]
+    [InlineData(2, true, 2)]
+    // They have not touched anything since, and wait for it.
+    [InlineData(4, false, 1)]
+    [InlineData(6, false, 2)]
+    public async Task AYes_HoldsUntilItIsUsed_ButNotForever(double minutes, bool wentOn, int timesAsked)
+    {
+        var (asked, now, used) = (0, DateTimeOffset.Now, 0L);
+        var answer = new TaskCompletionSource<bool>();
+        var screen = new ScreenLease(_ => { asked++; return answer.Task; }, () => TimeSpan.Zero, () => used, () => false, () => now, TimeSpan.FromMilliseconds(100));
+        Assert.Contains("is being asked", await screen.TakeAsync(true, default).WaitAsync(TimeSpan.FromSeconds(5)));
+        answer.SetResult(true);
+        await Task.Delay(500);
+        Assert.False(screen.Has);
+
+        now = now.AddMinutes(minutes);
+        if (wentOn) used = Environment.TickCount64 + 1000;
+        // One that no longer holds is no reason to be shut out: they are asked again, and here they say yes at once.
+        Assert.Null(await screen.TakeAsync(true, default).WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(timesAsked, asked);
+    }
+
+    [Fact]
+    public async Task ThatTheyLeftWithoutAnswering_IsNoYesForWhenTheyAreBack()
+    {
+        var (asked, untouched) = (0, TimeSpan.FromSeconds(70));
+        async Task<bool> Unseen(CancellationToken ct) { asked++; await Task.Delay(Timeout.Infinite, ct); return true; }
+        var screen = new ScreenLease(Unseen, () => untouched, () => 0, () => false, moment: TimeSpan.FromMilliseconds(100));
+        Assert.Contains("is being asked", await screen.TakeAsync(true, default).WaitAsync(TimeSpan.FromSeconds(5)));
+        untouched = TimeSpan.FromMinutes(2);
+        await Task.Delay(800);
+
+        untouched = TimeSpan.Zero;
+        Assert.Contains("is being asked", await screen.TakeAsync(true, default).WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.False(screen.Has);
+        Assert.Equal(2, asked);
+        screen.Release();
+    }
+
+    [Fact]
+    public async Task TwoThatWantTheScreenAtOnce_AreBothToldInAMoment_AndOneQuestionStands()
+    {
+        var asked = 0;
+        var screen = new ScreenLease(_ => { asked++; return new TaskCompletionSource<bool>().Task; }, () => TimeSpan.Zero, () => 0, () => false, moment: TimeSpan.FromMilliseconds(200));
+        var said = await Task.WhenAll(screen.TakeAsync(true, default), screen.TakeAsync(true, default)).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.All(said, s => Assert.Contains("is being asked", s));
+        Assert.Equal(1, asked);
+    }
+
+    [Fact]
+    public async Task ANewPieceOfWork_HasNothingToDoWithTheQuestionOfTheOneBefore()
+    {
+        // The one before takes its time to go away.
+        var (asked, first) = (0, new TaskCompletionSource<bool>());
+        var screen = new ScreenLease(_ => ++asked == 1 ? first.Task : Task.FromResult(true), () => TimeSpan.Zero, () => 0, () => false, moment: TimeSpan.FromMilliseconds(100));
+        Assert.Contains("is being asked", await screen.TakeAsync(true, default).WaitAsync(TimeSpan.FromSeconds(5)));
+        var stale = screen.TakeAsync(true, default);
+        screen.Release();
+        Assert.Null(await screen.TakeAsync(true, default).WaitAsync(TimeSpan.FromSeconds(5)));
+        first.SetResult(true);
+        Assert.Contains("did not say yes", await stale.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.True(screen.Has);
+        Assert.Equal(2, asked);
+    }
+
+    [Fact]
+    public async Task WhatStillWaitsWhenTheWorkIsOver_GetsNothingOfTheNextOnes()
+    {
+        // The work ends in the very moment between their yes and that it is heard.
+        var (asked, isEnding, answer) = (0, false, new TaskCompletionSource<bool>());
+        ScreenLease screen = null!;
+        bool Ends() { if (isEnding) { isEnding = false; screen.Release(); } return false; }
+        screen = new ScreenLease(_ => { asked++; return answer.Task; }, () => TimeSpan.Zero, () => 0, Ends, moment: TimeSpan.FromMilliseconds(100));
+        Assert.Contains("is being asked", await screen.TakeAsync(true, default).WaitAsync(TimeSpan.FromSeconds(5)));
+        var stale = screen.TakeAsync(true, default);
+        await Task.Delay(200);
+        isEnding = true;
+        answer.SetResult(true);
+        Assert.Contains("did not say yes", await stale.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.False(screen.Has);
+        Assert.Equal(1, asked);
+    }
+
+    [Fact]
+    public async Task AStepThatWasStopped_NeitherAsksNorUsesUpTheYes()
+    {
+        var (asked, answer) = (0, new TaskCompletionSource<bool>());
+        var screen = new ScreenLease(_ => { asked++; return answer.Task; }, () => TimeSpan.Zero, () => 0, () => false, moment: TimeSpan.FromMilliseconds(100));
+        using var stopped = new CancellationTokenSource();
+        stopped.Cancel();
+        Assert.Contains("did not say yes", await screen.TakeAsync(true, stopped.Token).WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(0, asked);
+
+        Assert.Contains("is being asked", await screen.TakeAsync(true, default).WaitAsync(TimeSpan.FromSeconds(5)));
+        answer.SetResult(true);
+        await Task.Delay(400);
+        Assert.Contains("did not say yes", await screen.TakeAsync(true, stopped.Token).WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.False(screen.Has);
+        Assert.Null(await screen.TakeAsync(true, default).WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(1, asked);
+    }
+
+    [Fact]
+    public async Task WhenTheyChooseNotToBeAsked_TheQuestionThatStandsGoesAway_AndIsNoNo()
+    {
+        async Task<bool> Stands(CancellationToken ct) { await Task.Delay(Timeout.Infinite, ct); return true; }
+        var screen = new ScreenLease(Stands, () => TimeSpan.Zero, () => 0, () => false, moment: TimeSpan.FromMilliseconds(100));
+        Assert.Contains("is being asked", await screen.TakeAsync(true, default).WaitAsync(TimeSpan.FromSeconds(5)));
+        var waiting = screen.TakeAsync(true, default);
+        await Task.Delay(200);
+        Assert.Null(await screen.TakeAsync(false, default).WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Null(await waiting.WaitAsync(TimeSpan.FromSeconds(5)));
+        await Task.Delay(300);
+        Assert.Null(await screen.TakeAsync(true, default).WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public async Task WhatTheyBeginWhileItIsAsked_GoesBeforeTheirYes()
+    {
+        var (isTaken, answer) = (false, new TaskCompletionSource<bool>());
+        var screen = new ScreenLease(_ => answer.Task, () => TimeSpan.Zero, () => 0, () => isTaken, moment: TimeSpan.FromMilliseconds(200));
+        Assert.Contains("is being asked", await screen.TakeAsync(true, default).WaitAsync(TimeSpan.FromSeconds(5)));
+        var taking = screen.TakeAsync(true, default);
+        await Task.Delay(200);
+        isTaken = true;
+        answer.SetResult(true);
+        Assert.Contains("something else", await taking.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.False(screen.Has);
+        // The yes is still theirs when the other thing is done.
+        isTaken = false;
+        Assert.Null(await screen.TakeAsync(true, default).WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public async Task WhenItCannotBeAsked_ThatIsNoYes()
+    {
+        var screen = new ScreenLease(_ => throw new InvalidOperationException("no window"), () => TimeSpan.Zero, () => 0, () => false);
+        Assert.Contains("did not say yes", await screen.TakeAsync(true, default).WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.False(screen.Has);
+    }
+
+    [Fact]
+    public async Task WhenTheWorkIsOver_TheQuestionAboutTheScreenGoesAway()
+    {
+        var isGone = new TaskCompletionSource();
+        async Task<bool> Stands(CancellationToken ct)
+        {
+            try { await Task.Delay(Timeout.Infinite, ct); return true; }
+            catch (OperationCanceledException) { isGone.SetResult(); return false; }
+        }
+        var screen = new ScreenLease(Stands, () => TimeSpan.Zero, () => 0, () => false, moment: TimeSpan.FromMilliseconds(100));
+        Assert.Contains("is being asked", await screen.TakeAsync(true, default).WaitAsync(TimeSpan.FromSeconds(5)));
+        screen.Release();
+        await isGone.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(screen.Has);
+    }
+
+    [Fact]
+    public async Task WhileTheUserHasTheScreen_TheWorkIsToldToGoOn_AndWaitsWhenItComesBack()
+    {
+        var isTaken = true;
+        var screen = new ScreenLease(_ => Task.FromResult(true), () => TimeSpan.Zero, () => 0, () => isTaken, moment: TimeSpan.FromMilliseconds(200));
+        Assert.Contains("something else", await screen.TakeAsync(true, default).WaitAsync(TimeSpan.FromSeconds(5)));
+        var taking = screen.TakeAsync(true, default);
+        await Task.Delay(700);
+        Assert.False(taking.IsCompleted);
+        isTaken = false;
+        Assert.Null(await taking.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        // The next piece of work has not been told anything yet.
+        isTaken = true;
+        Assert.Contains("something else", await screen.TakeAsync(true, default).WaitAsync(TimeSpan.FromSeconds(5)));
+        screen.Release();
+        Assert.Contains("something else", await screen.TakeAsync(true, default).WaitAsync(TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
     public async Task TheScreen_IsNotAskedForWhenNobodyIsThere_OrWhenTheUserDoesNotWantToBeAsked()
     {
         Task<bool> Never(CancellationToken _) => throw new InvalidOperationException("asked");
@@ -726,6 +960,14 @@ public sealed partial class AssistantTests
     [InlineData("Ja tack", null, true)]
     [InlineData("Kör det", "Kör det", true)]
     [InlineData("Let it", "Let it", true)]
+    // Heard with another vowel than was said. A word that is another word is not that.
+    [InlineData("Sand.", "Send", true)]
+    [InlineData("Sand", null, null)]
+    [InlineData("End", "Send", null)]
+    [InlineData("Spend", "Send", null)]
+    [InlineData("Bay", "Buy", null)]
+    [InlineData("Sabmet", "Submit", null)]
+    [InlineData("Send it to Karl too", "Send", null)]
     [InlineData("No", null, false)]
     [InlineData("nej tack", null, false)]
     [InlineData("no thanks", null, false)]

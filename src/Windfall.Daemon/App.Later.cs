@@ -49,8 +49,6 @@ public partial class App
     private DateTime _toldAt;
     // What they have said to it while it does what was arranged.
     private volatile string? _askedMeanwhile;
-    // Whether what is being done now has something left that takes a yes, with nobody there to give it.
-    private volatile bool _isLeft;
     // What the assistant has arranged or taken away and the user has not been shown yet. Windfall shows it itself, whatever the assistant says.
     private readonly ConcurrentQueue<(Arranged What, bool IsGone)> _justArranged = new();
 
@@ -162,7 +160,7 @@ public partial class App
             });
             else _hasAsked = _isOpen = Questions.IsAsked(one.Text);
             // It can be shown again to somebody who had gone, and is not told aloud twice.
-            if (_tts.Enabled && !FullScreen.IsShown && _toldAloud != one) _tts.SpeakAsync(one.Text);
+            if (_tts.Enabled && !FullScreen.IsShown && _toldAloud != one) _tts.SpeakAsync(AnswerLinks.Read(one.Text));
             _toldAloud = one;
             _voice.KeepAwake();
             _capsule.Answer(one.Title, one.Text, doIt is null ? ForReading : WithButton, doIt, _card);
@@ -189,9 +187,9 @@ public partial class App
         // Nobody is stopping anything now, and what was stopped earlier has nothing to do with this.
         _inputGuard.ResetSafetyLatches();
         NewRequest();
-        (_isLeft, _askedMeanwhile) = (false, null);
+        _askedMeanwhile = null;
         _spokenLanguage = SpokenLanguage.Detect(what.Asked, _spokenLanguage, UserLanguages.InWindows.Languages);
-        lock (_said) { _said.Clear(); _said.AddRange(what.Said); }
+        _said.Replace(what.Said);
         _doing = DoAsync();
 
         async Task DoAsync()
@@ -201,13 +199,15 @@ public partial class App
             // What they said instead may have been to leave it, so it is not begun again without them.
             if (ended == HowItEnded.Replaced) Hold(what, "This was put aside when you asked for something else.", isLeft: true);
             // The computer has just woken and is not on the net yet, perhaps. It stands in the list again meanwhile, where it can be taken away.
-            else if (times + 1 < Tries) _begunBefore[_later.Again(what, DateTime.Now.AddSeconds(90)).Id] = (times + 1, came ?? "");
+            else if (times + 1 < Tries && !what.IsLeft) _begunBefore[_later.Again(what, DateTime.Now.AddSeconds(90)).Id] = (times + 1, came ?? "");
             else Hold(what, $"This could not be done. {_whyNot}", isLeft: true);
         }
     }
 
     /// <summary>What came of something that was arranged. It waits until there is somebody to read it.</summary>
-    private void Hold(Arranged what, string text, bool isLeft = false) => _later.Keep(new Untold(DateTime.Now, PlainWords.Short(what.Asked, 90), text, isLeft ? what : null, isLeft));
+    // It is written down, for Windows may have started again before they are back. A password it read out to them is not.
+    private void Hold(Arranged what, string text, bool isLeft = false) => _later.Keep(new Untold(DateTime.Now, PlainWords.Short(what.Asked, 90),
+        text.Length > 0 && !SecretFields.MayHold(text) ? text : isLeft ? "This needs your yes, and you were away." : "It is done.", isLeft ? what : null, isLeft));
 
     private void LogLater(string action, Arranged what, string how) => _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, action, _safetyMode.ToString(), "", "", what.Text, true, how));
 
@@ -218,7 +218,7 @@ public partial class App
         string? Given(string name) => req.Params?[name] is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
         var now = DateTime.Now;
         // What was arranged before is being done, and the user has said nothing since.
-        var byItself = Volatile.Read(ref _work)?.Arranged is { } before && SaidNow().SequenceEqual(before.Said) ? before : null;
+        var byItself = Volatile.Read(ref _work)?.Arranged is { IsLeft: false } before && SaidNow().SequenceEqual(before.Said) ? before : null;
         switch (Given("action"))
         {
             case "set":

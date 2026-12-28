@@ -35,13 +35,16 @@ public sealed class UndoTests : IDisposable
 
     private string Kept => _folder + "-kept";
 
-    private UndoTrail Begin(string? own = null, params string[] more) => new("Sort my files", _store.NewFolder(), ["", _desktop, _documents, .. more], own);
+    // With all the time it needs: these are about what is undone, and the computer they run on can be a very slow one.
+    private UndoTrail Begin(string? own = null, params string[] more) => new("Sort my files", _store.NewFolder(), ["", _desktop, _documents, .. more], own) { Limit = (200_000, 60_000), Keeps = 60 * TimeSpan.TicksPerSecond };
 
     /// <summary>What an assistant does: it names it first, and then it happens.</summary>
     private void Step(UndoTrail trail, string command, Action does)
     {
         var id = $"step{++_steps}";
         trail.Before(id, new JsonObject { ["command"] = command }.ToJsonString());
+        // Two writes within a thousandth of a second can have the same time. An assistant is never that close upon what was there before.
+        Thread.Sleep(20);
         does();
         trail.Saw(new StepSeen(id, true, "", IsOver: true));
     }
@@ -287,10 +290,10 @@ public sealed class UndoTests : IDisposable
     {
         using var goOn = new ManualResetEventSlim();
         // The desktop has been looked at, and the next one takes its time.
-        IEnumerable<string> Slowly() { yield return _desktop; goOn.Wait(5000); yield return _documents; }
+        IEnumerable<string> Slowly() { yield return _desktop; goOn.Wait(30_000); yield return _documents; }
         var trail = new UndoTrail("x", _store.NewFolder(), Slowly());
         var keeping = Task.Run(() => trail.Before("1", """{"command":"echo > ~/Desktop/Ny.txt"}"""));
-        await Task.Delay(500);
+        await Task.Delay(2000);
         // Claude Code has given up on it by now, and goes on.
         OnDesktop("Ny.txt", "made");
         await Task.Delay(500);
@@ -603,6 +606,52 @@ public sealed class UndoTests : IDisposable
     [InlineData("Undo", "undo")]
     [InlineData("Ångra", "undo")]
     public void WhatIsSaid_IsUnderstood(string said, string? meaning) => Assert.Equal(meaning, SpokenCommands.Meaning(said));
+
+    [Theory]
+    [InlineData("Undo that.", SpokenCommands.UndoThat, true)]
+    [InlineData("Under that.", SpokenCommands.UndoThat, false)]
+    [InlineData("Please under that.", SpokenCommands.UndoThat, false)]
+    [InlineData("Hm, undo that.", SpokenCommands.UndoThat, true)]
+    [InlineData("Oh no! Undo that.", SpokenCommands.UndoThat, true)]
+    [InlineData("Actually, undo the last job.", SpokenCommands.UndoLast, true)]
+    [InlineData("Nej, ångra det.", SpokenCommands.UndoThat, true)]
+    [InlineData("Hm, under that.", SpokenCommands.UndoThat, false)]
+    [InlineData("Do that.", null, false)]
+    [InlineData("Under that table there is a cat.", null, false)]
+    [InlineData("Put the title above the picture, and the date under that.", null, false)]
+    [InlineData("Write to Anna that I am late, undo that.", null, false)]
+    [InlineData("Don't undo that.", null, false)]
+    [InlineData("Under the last job.", SpokenCommands.UndoLast, true)]
+    [InlineData("Actually undo that.", SpokenCommands.UndoThat, true)]
+    [InlineData("Oh wait undo that", SpokenCommands.UndoThat, true)]
+    [InlineData("Hm, actually undo that.", SpokenCommands.UndoThat, true)]
+    [InlineData("Non annullare questo.", null, false)]
+    [InlineData("Non annulla questo.", null, false)]
+    [InlineData("No deshacer eso.", null, false)]
+    [InlineData("No deja todo como estaba.", null, false)]
+    [InlineData("No dejes todo como estaba.", null, false)]
+    [InlineData("Okay, write to Anna, undo that.", null, false)]
+    [InlineData("Actually, undo that, please.", SpokenCommands.UndoThat, true)]
+    [InlineData("Actually undo that, please.", SpokenCommands.UndoThat, true)]
+    [InlineData("Wait, undo what you did, please.", SpokenCommands.UndoLast, true)]
+    [InlineData("Nej, ångra det, tack.", SpokenCommands.UndoThat, true)]
+    [InlineData("Hm, mach rückgängig, was du gemacht hast.", SpokenCommands.UndoLast, true)]
+    [InlineData("Hm under that.", SpokenCommands.UndoThat, false)]
+    [InlineData("Nej ångra det", SpokenCommands.UndoThat, true)]
+    [InlineData("No under the table.", null, false)]
+    [InlineData("Actually make it blue.", null, false)]
+    [InlineData("Annuler ça.", SpokenCommands.UndoThat, true)]
+    [InlineData("Ångra den.", SpokenCommands.UndoThat, true)]
+    [InlineData("Ändra det.", null, false)]
+    [InlineData("Ändra det du gjorde.", null, false)]
+    [InlineData("Redo what you did.", null, false)]
+    [InlineData("Under.", null, false)]
+    [InlineData("Nej, under.", null, false)]
+    [InlineData("No. Stop.", null, false)]
+    [InlineData("Yes, do it.", null, false)]
+    [InlineData("Hm.", null, false)]
+    [InlineData("", null, false)]
+    public void WhatIsToBeUndone_IsUnderstood_AlsoWhenItIsHeardWrong(string said, string? what, bool isSure) => Assert.Equal((what, isSure), SpokenCommands.WhatToUndo(said));
 
     [Fact]
     public void EveryLanguage_CanAskForBoth_AndUndoAloneIsStillTheProgramsOwn()

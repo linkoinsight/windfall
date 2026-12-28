@@ -1,14 +1,14 @@
 <#
 .SYNOPSIS
-Makes the file that is sent to the Microsoft Store: out\Windfall.msix. Microsoft signs it.
+Makes the file that is sent to the Microsoft Store: out\Windfall.msix. Microsoft signs it. The name and the publisher are the ones Partner Center has under Product identity.
 .DESCRIPTION
 Run scripts\pack.ps1 first: it takes the program from there. Needs the Windows SDK, for makeappx.exe and makepri.exe.
 .PARAMETER Name
-What Partner Center calls the app, under Product identity. Without it the file is one to try on a computer of one's own, after signing it.
+What Partner Center calls the app.
 .PARAMETER Publisher
-The publisher from the same page.
+Who signs it. To try the file on a computer of one's own, give the name in one's own certificate, such as CN=Trial, and sign it.
 .PARAMETER PublisherName
-The name people see, from the same page. The Store refuses a package where it is not written in the very same way.
+The name people see. The Store refuses a package where it is not written in the very same way.
 .PARAMETER Sdk
 The folder with the two programs, when they are not where the Windows SDK puts them.
 #>
@@ -21,9 +21,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-if (-not $Name) { $Name = "LinkoInsight.Windfall" }
-if (-not $Publisher) { $Publisher = "CN=Trial" }
-if (-not $PublisherName) { $PublisherName = "Linko Insight" }
+if (-not $Name) { $Name = "UseWindfall.Windfall" }
+if (-not $Publisher) { $Publisher = "CN=F46DB38B-4517-4610-B89B-6860FB63634B" }
+if (-not $PublisherName) { $PublisherName = "UseWindfall" }
 $root = Split-Path -Parent $PSScriptRoot
 $program = Join-Path $Out "program"
 if (-not (Test-Path (Join-Path $program "Windfall.exe"))) { throw "There is no program in $program. Run scripts\pack.ps1 first." }
@@ -32,6 +32,9 @@ if (-not $Sdk) {
     if (-not $Sdk) { throw "The Windows SDK was not found." }
 }
 [xml]$props = Get-Content (Join-Path $root "Directory.Build.props")
+# The Store takes no version that begins with 0, so the first number is one more there: 0.16.0 is 1.16.0 (learn.microsoft.com/windows/apps/publish/publish-your-app/msix/app-package-requirements, 27 December 2026).
+$version = [version]$props.Project.PropertyGroup.Version
+$version = "$($version.Major + 1).$($version.Minor).$($version.Build)"
 
 # What the program says is only of interest when it fails.
 function Run($tool, [string[]]$with) {
@@ -44,7 +47,7 @@ $icons = Join-Path $Out "store-icons"
 foreach ($made in $pack, $icons) { if (Test-Path $made) { Remove-Item -Recurse -Force $made } }
 Copy-Item $program $pack -Recurse
 $escape = { param($text) [Security.SecurityElement]::Escape($text) }
-$manifest = [IO.File]::ReadAllText((Join-Path $root "store\AppxManifest.xml")).Replace("@NAME@", (& $escape $Name)).Replace("@PUBLISHER@", (& $escape $Publisher)).Replace("@PUBLISHER_NAME@", (& $escape $PublisherName)).Replace("@VERSION@", $props.Project.PropertyGroup.Version)
+$manifest = [IO.File]::ReadAllText((Join-Path $root "store\AppxManifest.xml")).Replace("@NAME@", (& $escape $Name)).Replace("@PUBLISHER@", (& $escape $Publisher)).Replace("@PUBLISHER_NAME@", (& $escape $PublisherName)).Replace("@VERSION@", $version)
 [IO.File]::WriteAllText((Join-Path $pack "AppxManifest.xml"), $manifest)
 
 # The sizes Windows asks for: learn.microsoft.com/windows/apps/design/iconography/app-icon-construction. "Unplated" is what the taskbar shows, without a square behind it.

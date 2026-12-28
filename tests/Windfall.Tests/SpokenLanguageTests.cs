@@ -559,6 +559,85 @@ public sealed partial class VoiceSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task AConversationThatWentQuietWhileTheAssistantWorked_GoesOnWhenItHasAnswered()
+    {
+        if (_voice is null) return;
+        var (voice, loaded, open) = Slow();
+        using (voice)
+        {
+            loaded.SetResult(new Deaf());
+            var works = true;
+            (voice.IsBusy, voice.MayDoze) = (() => works, () => works);
+            voice.EndAfterSilence = TimeSpan.FromMilliseconds(300);
+
+            async Task DozeAsync()
+            {
+                await voice.StartSessionAsync();
+                for (var i = 0; i < 60 && voice.IsSessionActive; i++) await Task.Delay(100);
+                // They may be talking to others, and are not listened to.
+                Assert.False(voice.IsSessionActive);
+                Assert.Equal(0, open());
+            }
+            void HasAnswered(bool andGoesOn)
+            {
+                var unspoken = voice.Unspoken;
+                voice.GoOn();
+                Assert.Equal(andGoesOn, voice.IsSessionActive);
+                Assert.Equal(andGoesOn ? 1 : 0, open());
+                // That Windfall listens does not mean that anybody is there.
+                Assert.True(voice.Unspoken >= unspoken);
+            }
+
+            await DozeAsync();
+            // Something is shown in the middle of the work.
+            voice.KeepAwake();
+            Assert.False(voice.IsSessionActive);
+            HasAnswered(andGoesOn: true);
+
+            // They ended it themselves, while they were listened to and after.
+            voice.StopSession();
+            HasAnswered(andGoesOn: false);
+            await DozeAsync();
+            voice.StopSession();
+            HasAnswered(andGoesOn: false);
+            // They typed the next thing, or do not want to be listened to at all.
+            await DozeAsync();
+            voice.Write("And a hat");
+            HasAnswered(andGoesOn: false);
+            await DozeAsync();
+            await voice.SetWakeWordEnabledAsync(false);
+            HasAnswered(andGoesOn: false);
+
+            // It took so long that they have gone on with something else.
+            await DozeAsync();
+            var usual = voice.StaysFor;
+            voice.StaysFor = TimeSpan.FromMilliseconds(100);
+            HasAnswered(andGoesOn: false);
+            voice.StaysFor = usual;
+
+            // It went quiet when nothing was being done, and then it is over.
+            works = false;
+            await DozeAsync();
+            HasAnswered(andGoesOn: false);
+
+            // They stopped the work, by its name and from across the room.
+            works = true;
+            await voice.SetWakeWordEnabledAsync(true);
+            foreach (var stops in new[] { false, true })
+            {
+                voice.OnHeard("Hey Windfall.", Moment);
+                Assert.True(voice.IsSessionActive);
+                for (var i = 0; i < 60 && voice.IsSessionActive; i++) await Task.Delay(100);
+                Assert.False(voice.IsSessionActive);
+                if (stops) voice.OnHeard("Stop, Windfall!", Moment);
+                voice.GoOn();
+                Assert.Equal(!stops, voice.IsSessionActive);
+                voice.StopSession();
+            }
+        }
+    }
+
+    [Fact]
     public void Stop_IsHeardAlsoWhileAsleep_WhenTheNameIsSaid()
     {
         if (_voice is null) return;

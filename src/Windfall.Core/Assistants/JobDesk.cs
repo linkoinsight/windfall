@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Windfall.Core.Safety;
 
 namespace Windfall.Core.Assistants;
 
@@ -16,6 +17,17 @@ public sealed record Job(string Title, string Goal, string Folder, DateTimeOffse
 {
     [JsonIgnore]
     public bool IsWorking => State == JobState.Working;
+
+    /// <summary>What has been made, when there is one thing of it in the folder that can be opened and looked at.</summary>
+    [JsonIgnore]
+    public string? Made
+    {
+        get
+        {
+            try { return Directory.EnumerateFiles(Folder).Where(f => !Path.GetFileName(f).Equals("NOTES.md", StringComparison.OrdinalIgnoreCase)).Take(2).ToArray() is [var one] && RiskPolicyEngine.IsToLookAt(one) ? one : null; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+        }
+    }
 }
 
 /// <summary>
@@ -50,6 +62,8 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     private readonly List<PlanLimit> _let = [];
     // Done when the user says something while it rests, with what it is to be told.
     private TaskCompletionSource<string>? _resting;
+    // Nothing that can be opened was there when it began, and nothing has been told of since.
+    private volatile bool _waitsForFirst;
     // The user has said something after it was told to rest and before it did, without knowing of that. It does what they said first.
     private bool _hasMore;
 
@@ -79,6 +93,9 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
 
     /// <summary>It has said how it goes.</summary>
     public Action<Job>? Remarked { get; init; }
+
+    /// <summary>There is something in its folder to open and look at, while it goes on with the work. Told once.</summary>
+    public Action<Job>? HasFirst { get; init; }
 
     /// <summary>It has finished, or could not go on. Not told when the user stopped it.</summary>
     public Action<Job>? Ended { get; init; }
@@ -214,7 +231,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     private void Go(Job job, string request)
     {
         var going = _going = new CancellationTokenSource();
-        (_told, _resting, _hasMore) = (null, null, false);
+        (_told, _resting, _hasMore, _waitsForFirst) = (null, null, false, job.Made is null);
         // What it said last was about the time before this, such as that it rests.
         job = job with { Latest = "" };
         Wind(going);
@@ -457,7 +474,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         };
         client.Remarked += text => { if (Note(client, text) is { } now) Remarked?.Invoke(now); };
         client.Doing += what => { if (Latest is { Latest.Length: 0 }) Note(client, what); };
-        client.Stepped += step => { if (Latest is { } job) Followed?.Invoke(job, step); };
+        client.Stepped += step => { if (Latest is { } job) Followed?.Invoke(job, step); if (step.IsOver) LookForFirst(client); };
         lock (_gate)
         {
             // It can have been stopped while this was on its way.
@@ -466,6 +483,24 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         client.Dispose();
         going.Token.ThrowIfCancellationRequested();
         throw new ObjectDisposedException(nameof(JobDesk));
+    }
+
+    private void LookForFirst(AssistantClient from)
+    {
+        if (!_waitsForFirst || Latest is not { Made: { } made } job || !IsWhole(made)) return;
+        lock (_gate)
+        {
+            if (!_waitsForFirst || _going is null || _client != from) return;
+            _waitsForFirst = false;
+        }
+        HasFirst?.Invoke(job);
+    }
+
+    /// <summary>False while something still writes in it, such as a film that is being put together.</summary>
+    private static bool IsWhole(string file)
+    {
+        try { using var it = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read); return it.Length > 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
     /// <returns>How the job stands now, or null when it is another one's by now.</returns>

@@ -26,6 +26,8 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
     internal (int Files, int Ms) Limit { get; init; } = (200_000, 2500);
     /// <summary>A step that takes longer than this, and only names a folder, says nothing of who made or wrote in a file there: the user may be at work in it. What was moved or deleted there does not come from that, and nobody loses anything when it goes back.</summary>
     internal long Brief { get; init; } = 120 * Second;
+    /// <summary>As long as copies are made of what a step names. What there was no time for is not undone, and that is said.</summary>
+    internal long Keeps { get; init; } = Second;
     private static long Clock => DateTime.UtcNow.ToFileTimeUtc();
 
     /// <summary>A step of the assistant's has begun, is known better, is over, or was not to be. That is told on the only loop that reads from the assistant, so it is taken in its turn and nobody waits for it.
@@ -61,7 +63,7 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
             // Thousands of files are in the same folder.
             bool IsInNamed(string path) => Path.GetDirectoryName(path) is { } its && (folders.TryGetValue(its, out var known) ? known : folders[its] = NamesFolderOf(given, path));
             foreach (var file in _before.Values.Where(e => !e.IsFolder && !_kept.ContainsKey(e.Key) && (Names(given, e.Path) || IsInNamed(e.Path)) && !Secret.IsMatch(e.Path))
-                .OrderBy(e => Names(given, e.Path) ? 0 : e.Path.Count(c => c == '\\')).ToArray().TakeWhile(_ => Clock - looked < Second))
+                .OrderBy(e => Names(given, e.Path) ? 0 : e.Path.Count(c => c == '\\')).ToArray().TakeWhile(_ => Clock - looked < Keeps))
             {
                 // As the user has made it by now, and not as it was an hour ago. A link, what is encrypted, and what is in the cloud and not here are not copied.
                 if (FileIndex.At(file.Path) is not { IsFolder: false, Size: <= Large } now || _kept.Values.Sum(k => k.Size) + now.Size > MostBytes ||

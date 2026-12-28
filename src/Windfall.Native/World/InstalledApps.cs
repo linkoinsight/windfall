@@ -1,3 +1,4 @@
+using System.IO;
 using System.Runtime.InteropServices;
 using Windfall.Core.FastPath;
 using Windfall.Core.Safety;
@@ -9,10 +10,40 @@ public sealed class InstalledApps : IDisposable
 {
     private static readonly TimeSpan RefreshEvery = TimeSpan.FromMinutes(5);
     private readonly Timer _timer;
+    private readonly List<FileSystemWatcher> _menus = [];
     private volatile IReadOnlyList<KnownApp> _current = [];
     private volatile IReadOnlyList<KnownApp> _all = [];
 
-    public InstalledApps() => _timer = new Timer(_ => Refresh(), null, TimeSpan.Zero, RefreshEvery);
+    public InstalledApps()
+    {
+        _timer = new Timer(_ => Refresh(), null, TimeSpan.Zero, RefreshEvery);
+        // What was installed a moment ago is often to be opened next.
+        foreach (var folder in new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms }) Watch(Environment.GetFolderPath(folder));
+    }
+
+    private void Watch(string folder)
+    {
+        FileSystemWatcher? menu = null;
+        try
+        {
+            menu = new FileSystemWatcher(folder, "*.lnk") { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName };
+            menu.Created += (_, _) => Changed();
+            menu.Deleted += (_, _) => Changed();
+            menu.Renamed += (_, _) => Changed();
+            menu.Error += (_, _) => Changed();
+            menu.EnableRaisingEvents = true;
+            _menus.Add(menu);
+        }
+        // Then it is found within five minutes.
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { menu?.Dispose(); }
+
+        // Several come at once, and Windows takes a moment to list them.
+        void Changed()
+        {
+            try { _timer.Change(TimeSpan.FromSeconds(2), RefreshEvery); }
+            catch (ObjectDisposedException) { /* Windfall is closing. */ }
+        }
+    }
 
     public IReadOnlyList<KnownApp> Current => _current;
 
@@ -54,5 +85,9 @@ public sealed class InstalledApps : IDisposable
         finally { Marshal.FinalReleaseComObject(shell); }
     }
 
-    public void Dispose() => _timer.Dispose();
+    public void Dispose()
+    {
+        foreach (var menu in _menus) menu.Dispose();
+        _timer.Dispose();
+    }
 }

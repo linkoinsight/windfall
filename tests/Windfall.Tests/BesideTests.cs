@@ -114,10 +114,18 @@ public sealed class BesidePages : IAsyncLifetime
         ["/till-filter"] = """<title>Kassa</title><form onsubmit="p.textContent = 'Looked for ' + i.value; return false"><label>Min <input id="i"></label><button>Filter</button></form><input type="search" aria-label="Vad?" onkeydown="if (event.key === 'Enter') p.textContent = 'Found it'"><label>Name <input aria-label="Name"></label><p id="p"></p>""",
         ["/long"] = """<title>Agreement</title><dialog id="d"><p>Cookie policy and cookie settings.</p><p id="w"></p><p>This costs 900 kr a month.</p><p id="x"></p><a href="/new">Cookie policy</a> <a href="/new">Cookie settings</a><button onclick="d.close()">Approve</button></dialog><script>w.textContent = x.textContent = 'These are the terms that go with it. '.repeat(50); d.showModal()</script>""",
         ["/filter"] = """<title>"volvo v60" | Bilar | Köp på Marknad | Marknad</title><label>Min <input onkeydown="if (event.key === 'Enter') p.textContent = 'From ' + this.value"></label><p id="p"></p>""",
+        ["/table"] = """
+            <title>A table</title><form onsubmit="p.textContent = 'For ' + d.value + ' at ' + t.value + ', told ' + told; return false"><label>Date <input type="date" id="d" required onchange="told++"></label>
+            <label>Time <input type="time" id="t" required onchange="told++"></label><label>From <input type="datetime-local" id="f"></label><button>Find one</button></form><p id="p"></p><script>let told = 0</script>
+            """,
         ["/linked"] = """
             <title>Linked</title><style>.own{position:relative;height:60px;width:400px}.own input{position:absolute;left:0;top:0;width:40px;height:40px;opacity:0}label{display:block;margin-left:60px}</style>
             <div class="own"><input type="checkbox" id="t" onclick="p.textContent = this.checked ? 'It is ticked' : ''"><label for="t">I have read <a href="/new">the terms that go with it, all of them</a></label></div><p id="p"></p>
             """,
+        ["/stuck"] = """<title>Stuck</title><p>All there is to read.</p><script src="/never"></script>""",
+        ["/dead-end"] = """<title>Dead end</title><p>Still here.</p><a href="/never" target="_blank">In a tab</a><a href="/nothing">Nothing comes</a><form action="/send" method="post"><input name="n" value="1"><button>Look it up</button></form>""",
+        ["/slow"] = "<title>Slow</title><p>It took a while.</p>",
+        ["/hop-on"] = "<title>Hop</title><p>There in the end.</p>",
         ["/restless"] = """<title>Restless</title><p id="p">Waiting</p><p>Words that stay.</p><script>setInterval(() => p.style.color = p.style.color ? '' : 'red', 20); setInterval(() => p.textContent = Date.now(), 50)</script>"""
     };
 
@@ -125,6 +133,8 @@ public sealed class BesidePages : IAsyncLifetime
     private readonly string _folder = Directory.CreateTempSubdirectory("windfall-beside").FullName;
 
     public List<Question> Asked { get; } = [];
+    public AsyncLocal<string?> Step { get; } = new();
+    public string? AskedFor { get; private set; }
     public bool SaysYes { get; set; }
     public TimeSpan Thinks { get; set; }
     public ConcurrentQueue<WebView> Seen { get; } = [];
@@ -142,7 +152,7 @@ public sealed class BesidePages : IAsyncLifetime
 
     public WebBeside Make() => new(new RiskPolicyEngine(), new AuditLogger(Path.Combine(_folder, "audit.jsonl")), Profile)
     {
-        Asks = async (question, ct) => { Asked.Add(question); await Task.Delay(Thinks, ct); return SaysYes; },
+        Asks = async (question, ct) => { Asked.Add(question); AskedFor = Step.Value; await Task.Delay(Thinks, ct); return SaysYes; },
         IsStopped = () => IsStopped,
         Looks = view => { if (view is not null) { Interlocked.Increment(ref Pictures); Seen.Enqueue(view); } Latest = view; },
         Downloads = Downloads,
@@ -164,6 +174,14 @@ public sealed class BesidePages : IAsyncLifetime
         using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
         var path = (await reader.ReadLineAsync())?.Split(' ') is [_, var p, ..] ? p.Split('?')[0] : "/";
         while (await reader.ReadLineAsync() is { Length: > 0 }) { }
+        // A site that takes the call and never says a word.
+        if (path == "/never") { await Task.Delay(60_000); return; }
+        // One that takes its time over what it has been sent, and one that has nothing to say.
+        if (path == "/send") { await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 303 See Other\r\nLocation: /slow\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")); return; }
+        if (path == "/slow") await Task.Delay(17_000);
+        if (path == "/nothing") { await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")); return; }
+        if (path == "/hop") { await Task.Delay(6000); await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 302 Found\r\nLocation: /hop-on\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")); return; }
+        if (path == "/hop-on") await Task.Delay(6000);
         var isFile = path is "/report.pdf" or "/setup.exe" or "/bill.pdf" or "/twin.pdf";
         var body = Encoding.UTF8.GetBytes(isFile ? "What is in the file" : Pages.TryGetValue(path, out var page) ? $"<!doctype html><meta charset=utf-8>{page}" : "");
         var kind = isFile ? $"application/octet-stream\r\nContent-Disposition: attachment; filename=\"{path[1..]}\"" : "text/html; charset=utf-8";
@@ -281,6 +299,25 @@ public class BesideTests(BesidePages pages) : IClassFixture<BesidePages>
         var page = await OpenAsync("/filter");
         Assert.Contains("From 2023", (await DoAsync(new WebStep("type", Regex.Match(page.Text, @"\[(\d+)\] field") is var m ? int.Parse(m.Groups[1].Value) : 0, Text: "2023", Enter: true))).Text);
         Assert.Empty(pages.Asked);
+    }
+
+    [Fact]
+    public async Task ADateAndATime_AreFilledIn_ThoughNoWordsCanBePutThere()
+    {
+        if (!WebBeside.IsPossible) return;
+        var page = await OpenAsync("/table");
+        var done = await DoAsync(new WebStep("type", NumberOf(page, "Date"), Text: "2026-12-28"), new WebStep("type", NumberOf(page, "Time"), Text: "19:00"), new WebStep("type", NumberOf(page, "From"), Text: "2026-12-28 19:00"),
+            new WebStep("press", NumberOf(page, "Find one")));
+        Assert.Contains("For 2026-12-28 at 19:00, told 2", done.Text);
+        Assert.Contains("2026-12-28T19:00", done.Text);
+        // What it does not take is said, with how it is to be written, and what was there stays.
+        var wrong = await DoAsync(new WebStep("type", NumberOf(page, "Date"), Text: "tonight"));
+        Assert.False(wrong.Succeeded);
+        Assert.Contains("written like 2026-12-24", wrong.Text);
+        Assert.Contains("For 2026-12-28", (await DoAsync(new WebStep("press", NumberOf(page, "Find one")))).Text);
+        // And it can be emptied.
+        Assert.True((await DoAsync(new WebStep("type", NumberOf(page, "From"), Text: ""))).Succeeded);
+        Assert.DoesNotContain("T19:00", (await DoAsync(new WebStep("read"))).Text);
     }
 
     [Fact]
@@ -420,8 +457,11 @@ public class BesideTests(BesidePages pages) : IClassFixture<BesidePages>
         if (!WebBeside.IsPossible) return;
         var page = await OpenAsync("/asks");
         pages.SaysYes = false;
+        // The browser runs since an earlier step, and the box comes from the browser.
+        pages.Step.Value = "this step";
         Assert.Contains("Still here", (await DoAsync(new WebStep("press", NumberOf(page, "Clear")))).Text);
         Assert.Contains(pages.Asked, q => q.Why.Contains("Delete everything", StringComparison.Ordinal) || q.Text.Contains("Delete everything", StringComparison.Ordinal) || q.Code?.Contains("Delete everything", StringComparison.Ordinal) == true);
+        Assert.Equal("this step", pages.AskedFor);
     }
 
     [Fact]
@@ -792,6 +832,53 @@ public class BesideTests(BesidePages pages) : IClassFixture<BesidePages>
         clock.Restart();
         await OpenAsync("/again");
         Assert.InRange(clock.ElapsedMilliseconds, 0, 25_000);
+    }
+
+    [Fact]
+    public async Task ASiteThatNeverAnswersIsLeft_AndThePageBeforeStays()
+    {
+        if (!WebBeside.IsPossible) return;
+        await OpenAsync("/new");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var opened = await OpenAsync("/never");
+        Assert.False(opened.Succeeded);
+        Assert.Contains("localhost did not answer in time", opened.Text);
+        Assert.Contains("The new tab.", opened.Text);
+        // It was 30 seconds, and the browser was closed, with what was open in it.
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 16_000);
+
+        // The tab that was opened for it goes away with it.
+        var page = await OpenAsync("/dead-end");
+        clock.Restart();
+        var inTab = await DoAsync(new WebStep("press", NumberOf(page, "In a tab")));
+        Assert.True(clock.ElapsedMilliseconds < 23_000 && inTab.Text.Contains("never began to come") && inTab.Text.Contains("Still here."), $"{clock.Elapsed}: {inTab.Text}");
+
+        clock.Restart();
+        Assert.Contains("Still here.", (await DoAsync(new WebStep("press", NumberOf(inTab, "Nothing comes")))).Text);
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 8000);
+    }
+
+    [Fact]
+    public async Task ASiteThatIsOnlySlowGetsItsTime()
+    {
+        if (!WebBeside.IsPossible) return;
+        // What has been sent is not given up while the site is at it: it could be sent twice.
+        var sent = await DoAsync(new WebStep("press", NumberOf(await OpenAsync("/dead-end"), "Look it up")));
+        Assert.True(sent.Text.Contains("It took a while.") && !sent.Text.Contains("no answer"), sent.Text);
+        // Each step on the way is an answer, though all of them together take longer than one may.
+        var hopped = await OpenAsync("/hop");
+        Assert.True(hopped.Succeeded && hopped.Text.Contains("There in the end."), hopped.Text);
+    }
+
+    [Fact]
+    public async Task APartThatNeverComesDoesNotKeepThePage()
+    {
+        if (!WebBeside.IsPossible) return;
+        await OpenAsync("/new");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Contains("All there is to read.", (await OpenAsync("/stuck")).Text);
+        // It was 15 seconds.
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 11_000);
     }
 
     [Fact]

@@ -19,10 +19,13 @@ public sealed class SpeechListener : IDisposable
     private const int HeldUntilPause = Rate * 25, HeldAtMost = Rate * 50;
     private const int HeldPauseChunks = 8;
 
+    // A computer that cannot keep up with a conversation in the room is not made to.
+    private const int MostWaiting = 3;
+
     // While asleep only the beginning of what is said is looked at, for the wake phrase. A conversation in the room costs next to nothing.
     private static readonly int[] WakeLooks = [Rate * 12 / 10, Rate * 17 / 10, Rate * 23 / 10];
 
-    private sealed record Piece(long Utterance, float[] Samples, bool Final, int SpokenUntil, DateTime Begun, bool IsAtPause = false, Held? Held = null, bool IsLast = false);
+    private sealed record Piece(long Utterance, float[] Samples, bool Final, int SpokenUntil, DateTime Begun, bool IsAtPause = false, Held? Held = null, bool IsLast = false, bool IsLong = false);
 
     /// <summary>What has been said while the talk keys are held. The pieces are added by the worker only.</summary>
     private sealed class Held
@@ -193,12 +196,12 @@ public sealed class SpeechListener : IDisposable
 
     private void Finish(bool isLast = false)
     {
-        // Somebody talking to somebody else, past the point where the wake phrase would have been.
-        var ignored = _held is null && _wake && OnlyWakePhrase && _speech.Count > WakeLooks[^1] + Rate / 2;
-        var isSaid = _speaking && !ignored && _spokenUntil > ShortestSpeech;
+        // Past the point where the wake phrase would have been it is somebody talking to somebody else. But on a busy computer its beginning may not have been looked at yet.
+        var isLong = _held is null && _wake && OnlyWakePhrase && _speech.Count > WakeLooks[^1] + Rate / 2;
+        var isSaid = _speaking && !(isLong && (_settled == _utterance || _finished.Count >= MostWaiting)) && _spokenUntil > ShortestSpeech;
         if (isSaid || isLast)
         {
-            _finished.Enqueue(new Piece(_utterance, isSaid ? [.. _speech] : [], true, _spokenUntil, _begun, Held: _held, IsLast: isLast));
+            _finished.Enqueue(new Piece(_utterance, isSaid ? [.. _speech] : [], true, _spokenUntil, _begun, Held: _held, IsLast: isLast, IsLong: isLong));
             _work.Set();
         }
         _speaking = false;
@@ -247,7 +250,12 @@ public sealed class SpeechListener : IDisposable
     private void Handle(Piece piece)
     {
         if (piece.Samples.Length == 0 || IsForgotten(piece)) return;
-        var what = piece.Held is null && (OnlyWakePhrase || HearsWakePhrase) ? HeardFor.WakePhrase : piece.Final || piece.IsAtPause ? HeardFor.Use : HeardFor.Show;
+        if (piece.IsLong && OnlyWakePhrase)
+        {
+            var isLookedAt = _settled == piece.Utterance || (_known.Utterance == piece.Utterance && _known.Until >= WakeLooks[^1]);
+            if (isLookedAt || Wakes?.Invoke(_recognizer.Recognize(piece.Samples[..WakeLooks[^1]], HeardFor.WakePhrase)) != true) return;
+        }
+        var what = piece.Held is null && !piece.IsLong && (OnlyWakePhrase || HearsWakePhrase) ? HeardFor.WakePhrase : piece.Final || piece.IsAtPause ? HeardFor.Use : HeardFor.Show;
         // What was recognised at the pause is the whole sentence if nothing has been said since.
         var text = piece.Final && _known.Utterance == piece.Utterance && _known.Until >= piece.SpokenUntil + 1024 && _known.What == what
             ? _known.Text

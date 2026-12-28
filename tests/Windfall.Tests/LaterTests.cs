@@ -20,7 +20,7 @@ public sealed class LaterTests : IDisposable
     [Fact]
     public void AReminder_ComesAtItsTime_Once_AlsoWhenTheComputerWasOffThen()
     {
-        var (made, problem) = Store().Set(false, "Call Anna", "2026-12-26T08:00", null, Said, Now);
+        var (made, problem) = Store().Set(false, "Call \u0002Anna\u0004", "2026-12-26T08:00", null, Said, Now);
         Assert.Null(problem);
         Assert.Equal("Tomorrow 08:00", made!.When(Now));
 
@@ -212,6 +212,26 @@ public sealed class LaterTests : IDisposable
         Assert.DoesNotContain("do nothing twice", text);
         Assert.Contains("You told them: \"Only the sending is left.\"", AssistantPrompt.Then(what, what.Next, isSomeoneHere: true, "Only the sending is left."));
         Assert.Contains("do nothing twice", AssistantPrompt.Then(what, what.Next, isSomeoneHere: true, ""));
+    }
+
+    [Fact]
+    public void WhatNobodyWasThereToSayYesTo_IsGoneOnWithAndNotBegunAnew()
+    {
+        var later = Store();
+        var left = Arranged.ForWhenTheyAreBack(["Write the comment in the file under that post"], Now);
+        later.Keep(new Untold(Now, "Write the comment", "It is written and not sent.", left, IsBegun: true));
+        // "Do it now", an hour later and once more after that.
+        var again = later.Again(later.Again(left, Now.AddHours(1)), Now.AddHours(2));
+        Assert.True(again.IsLeft);
+        Assert.False(Store().Again(left with { Of = null, Id = 7 }, Now).IsLeft);
+        Assert.NotEqual(0, again.Id);
+        var text = AssistantPrompt.Then(again, Now.AddHours(2), isSomeoneHere: true, "It is written and not sent.");
+        Assert.Contains("\"Write the comment in the file under that post\"", text);
+        Assert.Contains("You told them: \"It is written and not sent.\"", text);
+        Assert.Contains("do nothing twice", text);
+        Assert.DoesNotContain("the time has come", text);
+        // Nothing is left out when it had not come to say anything.
+        Assert.DoesNotContain("You told them", AssistantPrompt.Then(again, Now, isSomeoneHere: true, ""));
     }
 
     [Fact]

@@ -223,24 +223,40 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
     /// <summary>Tells it something the user says while it works. It hears it as soon as the step it is on is done, and goes on from there.</summary>
     /// <param name="ct">The token of the request it is about.</param>
+    /// <param name="within">How long it may take before it has heard it, five seconds when nothing is said.</param>
+    /// <param name="cannotHear">True while it waits for an answer from the user, and hears nothing until then.</param>
+    /// <param name="isAsking">True while the time does not count, since it is the user it waits for.</param>
     /// <returns>False when it is not one that can be told, or has just finished. What was said is then a request like any other.</returns>
-    public async Task<bool> TellAsync(string text, CancellationToken ct = default)
+    public async Task<bool> TellAsync(string text, CancellationToken ct = default, TimeSpan? within = null, Func<bool>? cannotHear = null, Func<bool>? isAsking = null)
     {
         if (CanBeTold(ct) != true || ct.IsCancellationRequested || _connection is not { } connection || _conversation is not { } conversation) return false;
         // What it says next is about this, and not whether it is done.
         if (_turn is { IsAnswering: true } asked) asked.AskAgain();
         try
         {
-            var came = await connection.CallAsync("_session/steering", new JsonObject
+            var hears = connection.CallAsync("_session/steering", new JsonObject
             {
                 ["sessionId"] = conversation, ["prompt"] = new JsonArray(Text(text)), ["_meta"] = new JsonObject { ["steering"] = new JsonObject { ["idleBehavior"] = "promptRequired" } }
-            }, ct).WaitAsync(TimeSpan.FromSeconds(5), ct);
-            if (came.At("outcome").Text() == "injected") return true;
+            }, ct);
+            Forgive(hears);
+            var (began, most) = (Awake.Ms, (within ?? AMoment).TotalMilliseconds);
+            for (long? over = null; !hears.IsCompleted; await Task.WhenAny(hears, Task.Delay(100, ct)))
+            {
+                ct.ThrowIfCancellationRequested();
+                // A request that has ended hears no more, and neither does one that asks the user something.
+                if (_turn?.Stopped != ct || cannotHear?.Invoke() == true) over ??= Awake.Ms;
+                else over = null;
+                if (isAsking?.Invoke() == true) began = Awake.Ms;
+                if (Awake.Ms - began > most || Awake.Ms - over > AMoment.TotalMilliseconds) return false;
+            }
+            if ((await hears).At("outcome").Text() == "injected") return true;
         }
         catch (Exception ex) when (ex is AcpException or IOException or TimeoutException) { return false; }
         // It waits for something it has begun, and hears it as a request of its own.
         return _turn is { } waiting && waiting.Stopped == ct && waiting.Say(text);
     }
+
+    private static readonly TimeSpan AMoment = TimeSpan.FromSeconds(5);
 
     private static JsonObject Text(string text) => new() { ["type"] = "text", ["text"] = text };
 
@@ -834,8 +850,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 var isNew = !_steps.ContainsKey(update["toolCallId"].Text() ?? string.Empty);
                 var step = Keep(update);
                 if (!isNew) return null;
-                // Its own housekeeping is nothing to show.
-                return (step.Remark, step.Service is { } service ? service.What : step.IsWindfalls || step.Title.Length == 0 || step.Kind is "other" or "think" ? null : step.Title);
+                // Its own housekeeping is nothing to show, and "Terminal" tells nobody anything: what they asked for goes on being shown.
+                return (step.Remark, step.Service is { } service ? service.What : step.IsWindfalls || step.Title.Length == 0 || step.Kind is "other" or "think" or "execute" ? null : step.Title);
             }
         }
 

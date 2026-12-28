@@ -78,6 +78,21 @@ public sealed class UndoStore
         return SHFileOperationW(ref what) == 0 && what.IsAborted == 0 && FileIndex.At(path) is null ? true : throw new IOException();
     }
 
+    /// <summary>Explorer does not always see for itself what has come back: with 45 files at once the desktop stayed empty, as if they were lost. So it is told to look again.</summary>
+    public static void LookAgain(UndoRecord record)
+    {
+        const int hasNewContents = 0x1000;
+        const uint asPath = 0x5, asIdsAndSentNow = 0x3000;
+        foreach (var folder in record.Changes.SelectMany(c => new[] { c.Path, c.Now }).Select(Path.GetDirectoryName).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)) SHChangeNotify(hasNewContents, asPath, folder, 0);
+        // The desktop only listens to its own name, which is the empty one: everything else in Explorer is below it.
+        SHChangeNotify(hasNewContents, asIdsAndSentNow, new byte[2], 0);
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern void SHChangeNotify(int what, uint kind, string folder, nint none);
+    [DllImport("shell32.dll")]
+    private static extern void SHChangeNotify(int what, uint kind, byte[] folder, nint none);
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct Operation { public nint Window; public uint Func; public string From; public string? To; public ushort Flags; public int IsAborted; public nint Names; public string? Title; }
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
