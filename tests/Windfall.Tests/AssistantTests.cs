@@ -1386,6 +1386,13 @@ public sealed partial class AssistantTests : IDisposable
     }
 
     [Fact]
+    public void What_they_have_installed_keeps_its_version_unless_they_ask()
+    {
+        Assert.Contains("Unless they asked for it, leave the programs they have in the version they are", AssistantPrompt.WorkRules);
+        Assert.Contains("turn updates off in that profile before the first start", AssistantPrompt.WorkRules);
+    }
+
+    [Fact]
     public void What_lies_in_an_open_document_may_be_done_through_its_program_with_a_way_back()
     {
         // Forty steps of pressing for a pivot table, against one command of half a second (25 December 2026). Excel forgets what can be undone when it is told from outside.
