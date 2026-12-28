@@ -54,7 +54,12 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
     private WebPages _pages = null!;
     private readonly Lock _placing = new();
     private string? _watched;
+    // How long a site gets to answer when a page is opened. It is only asked for, and can be asked for again.
+    private const int MostToOpenMs = 10_000;
+
+    private readonly Lock _shots = new();
     private Shot? _latest;
+    private double _latestTaken;
     private int _fetches, _mayFetch, _isShowing, _boxes, _questions;
     private long _judgements;
     // While a step is being done, and when the user has said yes to it.
@@ -121,7 +126,12 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
 
     private void Show(Shot shot)
     {
-        _latest = shot;
+        // One that comes late is not to take the place of one that was taken after it.
+        lock (_shots)
+        {
+            if (shot.Taken < _latestTaken) return;
+            (_latest, _latestTaken) = (shot, shot.Taken);
+        }
         if (Looks is null || Interlocked.Exchange(ref _isShowing, 1) != 0) return;
         _ = Task.Run(async () =>
         {
@@ -129,11 +139,14 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
             {
                 while (Interlocked.Exchange(ref _latest, null) is { } last)
                 {
+                    var began = Environment.TickCount64;
                     // It has to be of the page that was asked, and not of the one before it.
                     if (await JudgeAsync(CancellationToken.None) is { IsPrivate: false } judged && judged.Visit == _pages.Visit && last.Taken > _pages.Since && !last.WasPrivate)
                         Looks?.Invoke(new WebView(Convert.FromBase64String(last.Data), SiteOf(judged.Address)));
-                    // Often enough to follow what happens.
+                    // Often enough to follow what happens, and seldom enough for the page to get most of the computer: what the user waits for is the work, not the picture.
+                    _pages.PaceMs = (int)Math.Clamp((Environment.TickCount64 - began) * 4, 150, 2000);
                     await Task.Delay(150);
+                    while (_isWorking && Environment.TickCount64 - began < _pages.PaceMs) await Task.Delay(50);
                 }
             }
             catch (DevToolsProblem) { /* It is not shown then. */ }
@@ -288,6 +301,18 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
             await _asking.ContinueWith(_ => { }, TaskScheduler.Default).WaitAsync(ct);
             await _pages.SettleAsync(mostMs, ct);
         }
+        if (_pages.TakeGivenUp() is not { } wasSending) return;
+        // A tab that was opened for it has nothing in it.
+        var isThere = !_pages.IsInNewTab;
+        if (!isThere)
+        {
+            var isEmpty = await _pages.IsEmptyAsync(ct) ?? (_pages.Address is "" or "about:blank" ? true : null);
+            var count = _pages.Count;
+            if (isEmpty == true && await _pages.CloseLatestAsync(ct)) await _pages.SettleAsync(1000, ct);
+            isThere = isEmpty == false || _pages.Count < count;
+        }
+        Note((wasSending ? "What was sent has had no answer. It may have gone through all the same: find out before anything is sent again, and tell the user if that cannot be seen."
+            : "The next page never began to come, so it was left.") + (isThere ? " This is still the one before." : ""));
     }
 
     // ---- The steps ----------------------------------------------------------------------------------------------------------------------------------------------
@@ -315,7 +340,34 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
     {
         Watch();
         var fetches = _fetches;
-        var came = await _pages.CallAsync("Page.navigate", new() { ["url"] = address }, ct);
+        _pages.Leave();
+        // It is answered when the page begins to come, and a site that is down never does. The one before stays then.
+        var going = _pages.CallAsync("Page.navigate", new() { ["url"] = address }, ct, 45_000);
+        _ = going.ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
+        var (isLeft, last) = (false, Environment.TickCount64 + WebPages.MostOfAllMs - 5000);
+        JsonObject came;
+        try
+        {
+            while (await Task.WhenAny(going, Task.Delay(100, ct)) != going)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (isLeft || (!_pages.IsAwayFor(MostToOpenMs) && Environment.TickCount64 < last)) continue;
+                isLeft = true;
+                await _pages.GiveUpAsync(ct);
+            }
+            came = await going;
+        }
+        catch
+        {
+            // It is not to come later, when something else is being done.
+            _pages.Stay();
+            _pages.TakeGivenUp();
+            if (_pages.Session is { } session) _ = tools.CallAsync("Page.stopLoading", null, session, default, 5000).ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
+            throw;
+        }
+        // There is another page only when there is something that loads it.
+        if (came["loaderId"] is null || (string?)came["errorText"] is { Length: > 0 }) _pages.Stay();
+        if (_pages.TakeGivenUp() is not null) throw new Refused($"{SiteOf(address)} did not answer in time, so it was left. Use another page if there is one. If it has to be this one, try it once more.");
         await SettleAsync(15_000, ct);
         // A file that is fetched is no page, and the one before stays.
         if ((string?)came["errorText"] is { Length: > 0 } wrong && !(wrong.Contains("ABORTED", StringComparison.Ordinal) && _fetches != fetches)) throw new Refused($"The page could not be opened ({wrong}).");
