@@ -980,7 +980,7 @@ public partial class App : Application, ISettingsHost
                     // Something else they said has begun a request and taken this along.
                     if (_said.IsTaken(mine)) return;
                     // Meant for the one that goes on now, and no other.
-                    tells = IsNo() ? Task.FromResult(Said.NotHeard) : _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now)), IsNo);
+                    tells = IsNo() ? Task.FromResult(Said.NotHeard) : _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now)), IsNo, () => !IsNo() && _talkAsks is not null);
                 }
                 finally { _oneBegins.Release(); }
 

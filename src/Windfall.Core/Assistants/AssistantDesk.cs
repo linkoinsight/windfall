@@ -84,7 +84,8 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
 
     /// <summary>Tells the assistant something while it works, so that it can answer or change what it does without beginning again.</summary>
     /// <param name="cannotHear">True while it waits for an answer from the user, and hears nothing until then.</param>
-    public async Task<Said> TellAsync(string text, Func<bool>? cannotHear = null)
+    /// <param name="isAsking">True while it asks the user something that was not there when this was said. As long as they think about it, this waits too.</param>
+    public async Task<Said> TellAsync(string text, Func<bool>? cannotHear = null, Func<bool>? isAsking = null)
     {
         CancellationTokenSource? request;
         lock (_gate) request = _request;
@@ -95,7 +96,7 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
             {
                 if (client?.CanBeTold(request.Token) is { } can)
                 {
-                    var isHeard = can && await client.TellAsync(text, request.Token, HearsWithin, cannotHear);
+                    var isHeard = can && await client.TellAsync(text, request.Token, HearsWithin, cannotHear, isAsking);
                     return request.IsCancellationRequested ? Said.Overtaken : isHeard ? Said.Heard : Said.NotHeard;
                 }
                 // What was asked is still on its way there: the screen is read, or a conversation is opened first. That is no reason to forget it for what is said now.
@@ -124,8 +125,9 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
         var mine = new CancellationTokenSource();
         CancellationTokenSource? before;
         lock (_gate) (before, _request, _askedOf) = (_request, mine, null);
-        begun?.Invoke();
+        // What it asked is over before anybody else has something to say about it.
         before?.Cancel();
+        begun?.Invoke();
         try
         {
             var client = Client(mine) ?? throw Missing(_choice());

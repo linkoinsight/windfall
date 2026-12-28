@@ -350,6 +350,23 @@ public sealed partial class AssistantTests : IDisposable
     }
 
     [Fact]
+    public async Task TheTimeTheUserThinksAboutAQuestion_IsNotCounted()
+    {
+        var (working, done, isAsking) = (new TaskCompletionSource(), new TaskCompletionSource(), true);
+        await using var client = Client(async (_, _, _) => { working.SetResult(); await done.Task; }, told: (_, _) => "injected", hears: new TaskCompletionSource().Task);
+        var answer = client.AskAsync(Ask("something long"));
+        await working.Task;
+        // Said just before a question came up. To give up now would take the question away while they read it.
+        var told = client.TellAsync("make it four", within: TimeSpan.FromSeconds(1), isAsking: () => Volatile.Read(ref isAsking));
+        await Task.Delay(2500);
+        Assert.False(told.IsCompleted);
+        Volatile.Write(ref isAsking, false);
+        Assert.False(await told.WaitAsync(TimeSpan.FromSeconds(20)));
+        done.SetResult();
+        await answer;
+    }
+
+    [Fact]
     public void SentencesThatWaitTogether_GoWithTheFirstThatBeginsARequest_AndNoneIsDoneTwiceOrLost()
     {
         // The work goes on, and three sentences could not be told to it: the first of them to begin anew takes all along.

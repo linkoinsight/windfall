@@ -220,8 +220,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     /// <param name="ct">The token of the request it is about.</param>
     /// <param name="within">How long it may take before it has heard it, five seconds when nothing is said.</param>
     /// <param name="cannotHear">True while it waits for an answer from the user, and hears nothing until then.</param>
+    /// <param name="isAsking">True while the time does not count, since it is the user it waits for.</param>
     /// <returns>False when it is not one that can be told, or has just finished. What was said is then a request like any other.</returns>
-    public async Task<bool> TellAsync(string text, CancellationToken ct = default, TimeSpan? within = null, Func<bool>? cannotHear = null)
+    public async Task<bool> TellAsync(string text, CancellationToken ct = default, TimeSpan? within = null, Func<bool>? cannotHear = null, Func<bool>? isAsking = null)
     {
         if (CanBeTold(ct) != true || ct.IsCancellationRequested || _connection is not { } connection || _conversation is not { } conversation) return false;
         // What it says next is about this, and not whether it is done.
@@ -240,6 +241,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 // A request that has ended hears no more, and neither does one that asks the user something.
                 if (_turn?.Stopped != ct || cannotHear?.Invoke() == true) over ??= Awake.Ms;
                 else over = null;
+                if (isAsking?.Invoke() == true) began = Awake.Ms;
                 if (Awake.Ms - began > most || Awake.Ms - over > AMoment.TotalMilliseconds) return false;
             }
             if ((await hears).At("outcome").Text() == "injected") return true;
