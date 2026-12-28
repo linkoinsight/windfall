@@ -119,7 +119,9 @@ public sealed class BesidePages : IAsyncLifetime
             <div class="own"><input type="checkbox" id="t" onclick="p.textContent = this.checked ? 'It is ticked' : ''"><label for="t">I have read <a href="/new">the terms that go with it, all of them</a></label></div><p id="p"></p>
             """,
         ["/stuck"] = """<title>Stuck</title><p>All there is to read.</p><script src="/never"></script>""",
-        ["/dead-end"] = """<title>Dead end</title><p>Still here.</p><a href="/never">Go on</a> <a href="/never" target="_blank">In a tab</a>""",
+        ["/dead-end"] = """<title>Dead end</title><p>Still here.</p><a href="/never" target="_blank">In a tab</a><a href="/nothing">Nothing comes</a><form action="/slow" method="post"><input name="n" value="1"><button>Look it up</button></form>""",
+        ["/slow"] = "<title>Slow</title><p>It took a while.</p>",
+        ["/hop-on"] = "<title>Hop</title><p>There in the end.</p>",
         ["/restless"] = """<title>Restless</title><p id="p">Waiting</p><p>Words that stay.</p><script>setInterval(() => p.style.color = p.style.color ? '' : 'red', 20); setInterval(() => p.textContent = Date.now(), 50)</script>"""
     };
 
@@ -168,6 +170,11 @@ public sealed class BesidePages : IAsyncLifetime
         while (await reader.ReadLineAsync() is { Length: > 0 }) { }
         // A site that takes the call and never says a word.
         if (path == "/never") { await Task.Delay(60_000); return; }
+        // One that takes its time over what it has been sent, and one that has nothing to say.
+        if (path == "/slow") await Task.Delay(17_000);
+        if (path == "/nothing") { await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")); return; }
+        if (path == "/hop") { await Task.Delay(6000); await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 302 Found\r\nLocation: /hop-on\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")); return; }
+        if (path == "/hop-on") await Task.Delay(6000);
         var isFile = path is "/report.pdf" or "/setup.exe" or "/bill.pdf" or "/twin.pdf";
         var body = Encoding.UTF8.GetBytes(isFile ? "What is in the file" : Pages.TryGetValue(path, out var page) ? $"<!doctype html><meta charset=utf-8>{page}" : "");
         var kind = isFile ? $"application/octet-stream\r\nContent-Disposition: attachment; filename=\"{path[1..]}\"" : "text/html; charset=utf-8";
@@ -811,17 +818,27 @@ public class BesideTests(BesidePages pages) : IClassFixture<BesidePages>
         // It was 30 seconds, and the browser was closed, with what was open in it.
         Assert.InRange(clock.ElapsedMilliseconds, 0, 16_000);
 
+        // The tab that was opened for it goes away with it.
         var page = await OpenAsync("/dead-end");
         clock.Restart();
-        var pressed = await DoAsync(new WebStep("press", NumberOf(page, "Go on")));
-        Assert.Contains("did not begin to come", pressed.Text);
-        Assert.Contains("Still here.", pressed.Text);
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 18_000);
+        var inTab = await DoAsync(new WebStep("press", NumberOf(page, "In a tab")));
+        Assert.True(clock.ElapsedMilliseconds < 23_000 && inTab.Text.Contains("never began to come") && inTab.Text.Contains("Still here."), $"{clock.Elapsed}: {inTab.Text}");
 
         clock.Restart();
-        var inTab = await DoAsync(new WebStep("press", NumberOf(pressed, "In a tab")));
-        Assert.True(clock.ElapsedMilliseconds < 20_000 && inTab.Text.Contains("Still here."), $"{clock.Elapsed}: {inTab.Text}");
-        Assert.Contains("The new tab.", (await OpenAsync("/new")).Text);
+        Assert.Contains("Still here.", (await DoAsync(new WebStep("press", NumberOf(inTab, "Nothing comes")))).Text);
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 8000);
+    }
+
+    [Fact]
+    public async Task ASiteThatIsOnlySlowGetsItsTime()
+    {
+        if (!WebBeside.IsPossible) return;
+        // What has been sent is not given up while the site is at it: it could be sent twice.
+        var sent = await DoAsync(new WebStep("press", NumberOf(await OpenAsync("/dead-end"), "Look it up")));
+        Assert.True(sent.Text.Contains("It took a while.") && !sent.Text.Contains("no answer"), sent.Text);
+        // Each step on the way is an answer, though all of them together take longer than one may.
+        var hopped = await OpenAsync("/hop");
+        Assert.True(hopped.Succeeded && hopped.Text.Contains("There in the end."), hopped.Text);
     }
 
     [Fact]
