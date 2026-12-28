@@ -80,6 +80,15 @@ public sealed class V071ImprovementsTests
         var withoutFocus = engine.Evaluate(step, null, ExplorerWindow, SafetyMode.TieredLive, new WindfallConfig(),
             new ActionContext(Focused: null));
         Assert.Equal("Delete removes whatever is selected.", withoutFocus.Reason);
+
+        // A whole window or a part of it is not what goes, though it is what has the keyboard.
+        foreach (var whole in new[] { "Pane", "Window" })
+        {
+            Assert.Equal("Delete removes whatever is selected.", engine.Evaluate(step, null, ExplorerWindow, SafetyMode.TieredLive, new WindfallConfig(),
+                new ActionContext(Focused: FocusedListItem with { ControlType = whole })).Reason);
+            Assert.Equal("Delete removes what is selected: “3 items”.", engine.Evaluate(step, null, ExplorerWindow, SafetyMode.TieredLive, new WindfallConfig(),
+                new ActionContext(Focused: FocusedListItem with { ControlType = whole }, SelectedCount: 3)).Reason);
+        }
     }
 
     [Theory]

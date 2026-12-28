@@ -30,8 +30,10 @@ public static partial class PlainWords
         var why = QuestionWords.TranslateReason(decision.Reason, pack);
         if (decision.Command is { Length: > 0 } command)
             return new(pack.Ask.RunCommand, why, pack.Yes.Run, IsSerious: true, AsWritten(command), Cancel: pack.Cancel, CancelIn: pack.CancelIn);
-        // What goes is what matters, and not the key it goes with. On a page in the background it is only known what has the keyboard, and that need not be what goes.
-        if (step.Kind == ActionKind.KeyCombo && !onSite && QuestionWords.Deleted(decision.Reason) is { Length: > 0 } deleted)
+        // On a page in the background it is only known what has the keyboard, and that need not be what goes.
+        if (onSite && QuestionWords.Deleted(decision.Reason) is not null) why = pack.Why["deleteSelected"];
+        // Anywhere else, what goes is what matters, and not the key it goes with.
+        else if (step.Kind == ActionKind.KeyCombo && QuestionWords.Deleted(decision.Reason) is { Length: > 0 } deleted)
         {
             // Whoever gave it its name may have wanted it to be read as something else.
             var name = AsWritten(Short(deleted, int.MaxValue));

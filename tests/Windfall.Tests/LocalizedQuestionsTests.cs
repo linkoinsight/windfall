@@ -196,7 +196,8 @@ public sealed class LocalizedQuestionsTests
         Assert.Equal("Delete “a.txt”?", Ask("a.txt", desktop with { Title = "" }).Text);
 
         // On a page in the background only what has the keyboard is known, and not that this is what goes.
-        Assert.StartsWith("Press Delete on ", PlainWords.Ask(step, null, Shop, new(RiskTier.Destructive, false, false, true, "Delete removes what is selected: “Refresh”."), onSite: true).Text);
+        var page = PlainWords.Ask(step, null, Shop, new(RiskTier.Destructive, false, false, true, "Delete removes what is selected: “Refresh”."), onSite: true);
+        Assert.Equal(("Press Delete on example.com?", "Delete removes whatever is selected."), (page.Text, page.Why));
 
         // Where it is not known what goes, the key is all there is to say.
         Assert.Equal("Press Delete?", PlainWords.Ask(step, null, desktop, new(RiskTier.Destructive, false, false, true, "Delete removes whatever is selected.")).Text);

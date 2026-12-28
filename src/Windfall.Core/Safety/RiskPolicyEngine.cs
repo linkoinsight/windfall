@@ -644,6 +644,8 @@ public sealed partial class RiskPolicyEngine
                 .Select(n => n.Trim())
                 .ToList();
         var count = Math.Max(selectedCount, names.Count);
+        // A whole window, or a part of it, is not what goes.
+        var focus = string.IsNullOrWhiteSpace(focused?.Name) || focused.ControlType is "Pane" or "Window" ? null : focused.Name.Trim();
 
         if (count >= 2 && names.Count >= 2)
             return count <= 3 && names.Count == count
@@ -652,12 +654,11 @@ public sealed partial class RiskPolicyEngine
         if (count >= 2 && names.Count == 1)
             return $"{names[0]}, +{count - 1} ({count})";
         if (count >= 2)
-            return string.IsNullOrWhiteSpace(focused?.Name) ? $"{count} items" : $"{focused.Name.Trim()}, +{count - 1} ({count})";
+            return focus is null ? $"{count} items" : $"{focus}, +{count - 1} ({count})";
         if (names.Count == 1)
             return names[0];
 
-        // A whole page or window is not what goes.
-        return string.IsNullOrWhiteSpace(focused?.Name) || focused.ControlType is "Document" or "Pane" or "Window" ? null : focused.Name.Trim();
+        return focus;
     }
 
     private static (RiskTier Tier, string Reason)? ClassifyKeys(string keys, WindowInfo? window, ActionContext context)
