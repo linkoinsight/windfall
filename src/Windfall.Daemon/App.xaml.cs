@@ -1394,14 +1394,15 @@ public partial class App : Application, ISettingsHost
         }
         // Whoever types needs something to press to answer.
         else if (_isWritten && _hasAsked) Answer(PlainWords.Short(said, 90), shown, mayReply: true);
+        else if (isInTheWay)
+        {
+            // One line, that goes by itself. With something to press it would be a card.
+            Say(Face.Done, (isShort ? text : PlainWords.Short(PlainWords.First(text), 70)).TrimEnd('.'));
+            if (!isShort || undo is not null) _ = TellAfterwardsAsync(PlainWords.Short(said, 90), shown, undo, _isWritten);
+        }
         else if (last is { Well: true } && isShort) Say(Face.Done, text.TrimEnd('.'), undo);
         else if (_saidNo && isShort) Say(Face.Notice, text);
         else if (last is { Well: false } && isShort) Say(Face.Trouble, text);
-        else if (isInTheWay)
-        {
-            Say(Face.Done, PlainWords.Short(PlainWords.First(text), 70).TrimEnd('.'));
-            if (!isShort || undo is not null) _ = TellAfterwardsAsync(PlainWords.Short(said, 90), shown, undo, _isWritten);
-        }
         else Dispatcher.BeginInvoke(() => _capsule.Answer(PlainWords.Short(said, 90), shown, TimeSpan.Zero, undo, mayReply: _isWritten));
     }
 
