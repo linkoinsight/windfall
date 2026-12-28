@@ -135,6 +135,13 @@ public sealed class HoldToWriteTests : IDisposable
         Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref stops) == 1, Patience));
     }
 
+    /// <summary>It may still come for a moment after the keys are let go. How long that takes is up to the computer.</summary>
+    private static async Task TheLastWordIsIn(VoiceSessionController voice)
+    {
+        for (var end = DateTime.UtcNow + Patience; !voice.IsHeldOver && DateTime.UtcNow < end;) await Task.Delay(20);
+        Assert.True(voice.IsHeldOver);
+    }
+
     [Fact]
     public async Task WhatIsSaidBeforeTheSpeechModelIsAwake_IsWrittenToo_AndNothingFromAfterwards()
     {
@@ -148,7 +155,7 @@ public sealed class HoldToWriteTests : IDisposable
         var hearing = voice.HearUntilAsync(letGo.Task, thenStop: true);
         mic().Speech(1.5);
         letGo.SetResult(true);
-        await Task.Delay(700);
+        await TheLastWordIsIn(voice);
         mic().Speech(4);
         loaded.SetResult(new Measuring(tenths => $"{tenths}"));
 
@@ -217,8 +224,7 @@ public sealed class HoldToWriteTests : IDisposable
         var hearing = voice.HearUntilAsync(letGo.Task, thenStop: false);
         mic().Speech(1.5);
         letGo.SetResult(true);
-        // The last word may still come for a moment after the keys are let go. How long that takes is up to the computer.
-        Assert.True(SpinWait.SpinUntil(() => voice.IsHeldOver, Patience));
+        await TheLastWordIsIn(voice);
         mic().Speech(1);
         mic().Quiet(1);
         finds.Set();
