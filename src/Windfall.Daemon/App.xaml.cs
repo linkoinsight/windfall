@@ -131,10 +131,11 @@ public partial class App : Application, ISettingsHost
     // The one that talks with the user has a question on the screen, and hears nothing until it is answered.
     private volatile Asks? _talkAsks;
 
-    /// <summary>A question that a request has asked, until that request is over.</summary>
-    private sealed record Asks(CancellationToken Request);
-
-    private bool TalkAsks => _talkAsks is { Request.IsCancellationRequested: false };
+    /// <summary>A question that a request has asked, until that request is over. The next one it asks is another, so no record.</summary>
+    private sealed class Asks(CancellationToken request)
+    {
+        public CancellationToken Request { get; } = request;
+    }
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -815,6 +816,9 @@ public partial class App : Application, ISettingsHost
     private async Task HandleVoiceUtteranceAsync(VoiceUtteranceEvent evt)
     {
         var clock = Stopwatch.StartNew();
+        // Known before anything takes time: a question that comes up afterwards is not what this is an answer to, and stands until they have answered it.
+        var asked = _talkAsks;
+        bool IsNo() => asked is { Request.IsCancellationRequested: false } && _talkAsks == asked;
         _hasAsked = false;
         _isWritten = evt.IsWritten;
         _spokenLanguage = SpokenLanguage.Detect(evt.Transcript, _spokenLanguage, UserLanguages.InWindows.Languages);
@@ -959,8 +963,6 @@ public partial class App : Application, ISettingsHost
         // one that waits for the user to answer a question: it hears nothing until then, and to talk of something else is a no.
         var isAnswer = _isOpen && (!evt.IsWritten || Environment.TickCount64 - Volatile.Read(ref _openedMs) < StaysOpen.TotalMilliseconds);
         SaidTogether.Sentence? mine = null;
-        // A question that comes up afterwards is not what this is an answer to: it waits until they have answered that one.
-        var isNo = TalkAsks;
         try
         {
             while (true)
@@ -973,12 +975,12 @@ public partial class App : Application, ISettingsHost
                 {
                     goingOn = _assistant.Stopping;
                     // Not what was arranged, which goes on by itself afterwards, nor what a question stands about, for this is a no to that.
-                    isMore = _assistant.IsBusy && !isNo && Volatile.Read(ref _work) is null or { Arranged: null };
+                    isMore = _assistant.IsBusy && !IsNo() && Volatile.Read(ref _work) is null or { Arranged: null };
                     mine ??= OnItsWay(evt.Transcript, goesOn: isAnswer || _assistant.IsBusy);
                     // Something else they said has begun a request and taken this along.
                     if (_said.IsTaken(mine)) return;
                     // Meant for the one that goes on now, and no other.
-                    tells = isNo && TalkAsks ? Task.FromResult(Said.NotHeard) : _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now)), () => isNo && TalkAsks);
+                    tells = IsNo() ? Task.FromResult(Said.NotHeard) : _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now)), IsNo);
                 }
                 finally { _oneBegins.Release(); }
 
@@ -993,7 +995,7 @@ public partial class App : Application, ISettingsHost
                     return;
                 }
 
-                Task asked;
+                Task asks;
                 var isHeld = true;
                 void Begun() { if (isHeld) { isHeld = false; _oneBegins.Release(); } }
                 await _oneBegins.WaitAsync();
@@ -1004,13 +1006,13 @@ public partial class App : Application, ISettingsHost
                     // Stopped by them, and not for something else they said.
                     if (said == Said.Overtaken && !isAnother) return;
                     // It began before this was said to it. This belongs there and does not take its place.
-                    if (isAnother && !(isNo && TalkAsks)) continue;
+                    if (isAnother && !IsNo()) continue;
                     var all = _said.Begin(mine, isCut: isMore && _assistant.IsBusy, goesOn: isAnswer);
                     NewRequest();
-                    asked = AskAssistantAsync(evt.Transcript, world, initialReading: worldRead, all: all, begun: Begun);
+                    asks = AskAssistantAsync(evt.Transcript, world, initialReading: worldRead, all: all, begun: Begun);
                 }
                 finally { Begun(); }
-                await asked;
+                await asks;
                 return;
             }
         }
