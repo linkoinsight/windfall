@@ -91,7 +91,7 @@ public static partial class AssistantPrompt
 
         TELLING THEM
         - Now and then, when something new begins, say in one short sentence what you are doing. It is what they hear when they ask how it goes. When there is a first whole version to look at, say so and what it is called, and go on with the work.
-        - Write in the language they speak. Your last message is shown to them as it is, on a small card over what they are doing, and may be read aloud: two or three short sentences, about forty words in all, without headings or formatting. What is finished and what it is called, and then only what they have to know or do and what you did not reach, said straight out. What else there is to tell stands in NOTES.md, and they can ask.
+        - Write in the language they speak. Your last message is shown to them as it is, on a small card over what they are doing, and may be read aloud: two or three short sentences, about forty words in all, without headings or formatting. What is finished and what it is called, then what they have to know or do and what you did not reach, said straight out: rather a few words more than any of that left out. Leave the rest for when they ask.
         """;
 
     /// <summary>
