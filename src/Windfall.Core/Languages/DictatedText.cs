@@ -7,12 +7,12 @@ namespace Windfall.Core.Languages;
 /// What was said, the way somebody would have written it: without "um", without the word that was begun twice, and without what they took back with "scratch that". It is done
 /// here, at once and without any AI, so it only touches what cannot be meant. Whoever wants it written better can ask for that.
 /// </summary>
-public static class DictatedText
+public static partial class DictatedText
 {
     /// <param name="Fillers">Sounds that are no words in that language. "Um" is one in English, and "one" in Portuguese.</param>
     /// <param name="Twice">Words that are never right twice in a row. "That that" and "nous nous" are, and so is what belongs to the word before it: "slå på på måndag".</param>
     /// <param name="AlsoWithComma">Those of them that are not right with a comma between them either. "Det är jag, jag kommer" is.</param>
-    /// <param name="TakeBack">Said as a sentence of its own, it takes back the one before.</param>
+    /// <param name="TakeBack">It takes back the sentence before, or as much of it as is said anew: "on Saturday, scratch that, on Sunday".</param>
     private sealed record Habits(string Fillers, string Twice, string AlsoWithComma, string? TakeBack = null);
 
     // Sounds that are no word anywhere.
@@ -60,13 +60,8 @@ public static class DictatedText
     private static string Tidied(string text, string language, string sounds)
     {
         var (filler, twice, takeBack) = Made.GetOrAdd((language, sounds), Make);
-        var tidy = text;
-        if (takeBack is not null)
-            // One at a time, the first one first: what is taken back can itself have come instead of something.
-            while (takeBack.Match(tidy) is { Success: true } back)
-                tidy = $"{UpToTheSentenceBefore(tidy[..back.Index])} {Begins}{tidy[(back.Index + back.Length)..]}";
-        var said = tidy;
-        tidy = filler.Replace(tidy, gone =>
+        var said = text;
+        var tidy = filler.Replace(text, gone =>
         {
             var before = said.AsSpan(0, gone.Index).TrimEnd();
             if (before.IsEmpty || before[^1] is '.' or '!' or '?' or '…' or Begins) return $" {(char.IsUpper(gone.Groups["sound"].Value[0]) ? Begins : ' ')}";
@@ -74,6 +69,7 @@ public static class DictatedText
             return $"{(gone.Value.Contains(',') ? ", " : " ")}{gone.Groups["end"].Value}";
         });
         tidy = twice.Replace(tidy, "${word}");
+        if (takeBack is not null) tidy = WithoutWhatWasTakenBack(tidy, takeBack);
         if (tidy == text) return text;
         // What the sentence begins with now has the capital letter of what is gone.
         tidy = Regex.Replace(tidy, $@"{Begins}[\s,;]*(\p{{L}}?)", m => m.Groups[1].Value.ToUpperInvariant());
@@ -85,11 +81,29 @@ public static class DictatedText
     // Stands where a sentence has lost its first word, until the next one has got its capital letter.
     private const char Begins = '\u0001';
 
-    private static string UpToTheSentenceBefore(string text)
+    private static string WithoutWhatWasTakenBack(string text, Regex takeBack)
     {
-        var end = text.TrimEnd().TrimEnd('.', '!', '?', '…', ',', ';', ':');
-        return end.LastIndexOfAny(['.', '!', '?', '…']) is >= 0 and var last ? end[..(last + 1)] : "";
+        // One at a time, the first one first: what is taken back can itself have come instead of something.
+        for (var from = 0; takeBack.Match(text, from) is { Success: true } back;)
+        {
+            var end = text[..back.Index].TrimEnd().TrimEnd('.', '!', '?', '…', ',', ';', ':', Begins);
+            var (sentence, rest) = (end.LastIndexOfAny(['.', '!', '?', '…']) + 1, text[(back.Index + back.Length)..].TrimStart(' ', Begins));
+            // What goes on with a word of the sentence before comes instead of that word and what followed it. What begins anew comes instead of all of it.
+            var word = FirstWord().Match(rest).Value;
+            var again = word.Length > 0 && char.IsLower(word[0])
+                ? Regex.Match(end[sentence..], $@"(?<![\p{{L}}\p{{N}}'’\-]){Regex.Escape(word)}(?![\p{{L}}\p{{N}}'’\-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.RightToLeft)
+                : Match.Empty;
+            // Nothing after it says that it was meant: "scratch that itch".
+            if (!again.Success && !back.Groups["end"].Success) { from = back.Index + back.Length; continue; }
+            var kept = again.Success ? end[sentence..(sentence + again.Index)] : "";
+            text = $"{end[..sentence]}{(kept.Trim().Length > 0 ? kept : $" {Begins}")}{rest}";
+            from = 0;
+        }
+        return text;
     }
+
+    [GeneratedRegex(@"^[\p{L}\p{N}'’\-]+")]
+    private static partial Regex FirstWord();
 
     private static (Regex Filler, Regex Twice, Regex? TakeBack) Make((string Language, string Sounds) of)
     {
@@ -101,6 +115,7 @@ public static class DictatedText
             // One in capitals is a name, such as ER.
             new Regex($@",?\s*(?<![\p{{L}}\p{{N}}'’\-])(?-i:(?!\p{{Lu}}{{2}}))(?<sound>{fillers})(?:[,\s]+(?:{fillers}))*(?![\p{{L}}\p{{N}}'’\-])(?:,|(?<end>[.!?…]+))?", how),
             new Regex(habits is null ? "(?!)" : $@"(?<![\p{{L}}\p{{N}}'’\-])(?:(?<word>{Any(habits.AlsoWithComma)})(?:,?\s+\k<word>)+|(?<word>{Any(habits.Twice)})(?:\s+\k<word>)+)(?![\p{{L}}\p{{N}}'’\-])", how),
-            habits?.TakeBack is { } back ? new Regex($@"(?<=^|[.,!?;…]\s*)(?:{back})(?=\s*(?:[.,!?;…]|$))[.,!?;…]*", how) : null);
+            // A sentence of its own is also one that has the capital letter and not the full stop before it.
+            habits?.TakeBack is { } back ? new Regex($@"(?:(?<=^|[.,!?;…{Begins}]\s*)(?:{back})|(?<=\s)(?-i:{string.Join('|', back.Split('|').Select(b => $"{char.ToUpperInvariant(b[0])}{b[1..]}"))}))(?:(?<end>[.,!?;…]+|\s*$)|(?=\s))", how) : null);
     }
 }
