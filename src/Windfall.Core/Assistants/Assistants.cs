@@ -13,9 +13,10 @@ namespace Windfall.Core.Assistants;
 /// <param name="Uses">A name and a value among its surroundings that have an adapter use the program the user already has, and not a copy it brings along.</param>
 /// <param name="Afresh">What an adapter is told in "_meta" when a conversation is opened, so that it comes without what the user has set up for other work.</param>
 /// <param name="AfreshForWork">The same for work that takes its time, with every tool it has.</param>
+/// <param name="SkillFolders">Where the person keeps the skills they have put in themselves, for one that does not bring them along (see <see cref="TheirSkills"/>).</param>
 /// <param name="Judges">What it calls the way of working where it judges by itself what is safe and asks about the rest, for those that have one.</param>
 public sealed record Assistant(string Id, string Name, string File, IReadOnlyList<string> Arguments, string? SignIn = null, (string Name, string Value)? AskFirst = null,
-    (string Name, string Value)? Uses = null, string? Afresh = null, string? AfreshForWork = null, string? Judges = null)
+    (string Name, string Value)? Uses = null, string? Afresh = null, string? AfreshForWork = null, string? Judges = null, IReadOnlyList<string>? SkillFolders = null)
 {
     /// <summary>True when it brings along what the user has connected to it, such as their mail.</summary>
     public bool HasServices => Afresh?.Contains("ToolSearch", StringComparison.Ordinal) == true;
@@ -28,7 +29,7 @@ public sealed record Assistant(string Id, string Name, string File, IReadOnlyLis
 public static class AssistantCatalog
 {
     private sealed record Known(string Id, string Name, string[] Commands, string[] Arguments, string? Needs = null, (string Name, string Value)? AskFirst = null, (string Name, Version Oldest)? Uses = null,
-        Func<bool, string>? Afresh = null, string? Judges = null);
+        Func<bool, string>? Afresh = null, string? Judges = null, Func<string[]>? SkillFolders = null);
 
     // Somebody's hooks, plugins and notes for writing code take seconds of every answer here, and say nothing about how to use a computer. What they have allowed there has not
     // been allowed here either. Windfall's own tools are judged by Windfall. The rest is judged by Claude Code (code.claude.com/docs/en/auto-mode-config), which has to know
@@ -87,7 +88,8 @@ public static class AssistantCatalog
         // The copy of Claude Code that comes with the adapter is looked through by Windows every time it is started, which is at every request: two and a half seconds, against
         // 20 ms for the user's own (measured on 23 December 2026). An older one than this can not be used by the adapter.
         new("claude", "Claude Code", ["npx"], ["-y", "@agentclientprotocol/claude-agent-acp@0.119.2"], Needs: "claude", Uses: ("CLAUDE_CODE_EXECUTABLE", new Version(2, 1, 327)),
-            Afresh: forWork => ClaudeAfresh(ClaudeSettings(), forWork), Judges: "auto"),
+            Afresh: forWork => ClaudeAfresh(ClaudeSettings(), forWork), Judges: "auto",
+            SkillFolders: () => [Path.Combine(Path.GetDirectoryName(ClaudeSettings())!, "skills"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".agents", "skills")]),
         new("gemini", "Gemini CLI", ["gemini"], ["--acp"]),
         // Unless told otherwise, these two do everything without asking.
         new("goose", "Goose", ["goose"], ["acp"], AskFirst: ("GOOSE_MODE", "approve")),
@@ -109,7 +111,7 @@ public static class AssistantCatalog
             {
                 var own = k.Known.Needs is { } needs ? Find(needs, folders) : k.File;
                 return new Assistant(k.Known.Id, k.Known.Name, k.File!, k.Known.Arguments, own, k.Known.AskFirst,
-                    k.Known.Uses is { } uses && Itself(own!, uses.Oldest) is { } program ? (uses.Name, program) : null, k.Known.Afresh?.Invoke(false), k.Known.Afresh?.Invoke(true), k.Known.Judges);
+                    k.Known.Uses is { } uses && Itself(own!, uses.Oldest) is { } program ? (uses.Name, program) : null, k.Known.Afresh?.Invoke(false), k.Known.Afresh?.Invoke(true), k.Known.Judges, k.Known.SkillFolders?.Invoke());
             })];
 
     /// <summary>The user's own Claude Code as a program, which npm hides behind a script, or null when it is too old or cannot be told.</summary>

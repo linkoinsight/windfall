@@ -185,13 +185,13 @@ public sealed partial class AssistantTests : IDisposable
     }
 
     private AssistantClient Client(Func<Actor, string, JsonObject, Task> play, JsonNode? options = null, string? model = null, int perConversation = 25, Assistant? who = null, bool seesPictures = true, bool needsSignIn = false, Task? wakes = null, TimeSpan? silence = null, JsonNode? modes = null, bool refuses = false,
-        Func<Actor, JsonObject, string>? told = null, bool takesRules = false, Func<JsonObject, bool>? isSignedOut = null, Task? hears = null) =>
+        Func<Actor, JsonObject, string>? told = null, bool takesRules = false, Func<JsonObject, bool>? isSignedOut = null, Task? hears = null, AssistantRole role = AssistantRole.Talk) =>
         new(who ?? Someone, "Windfall.Mcp.exe", _folder, model, perConversation, (_, _) =>
         {
             var actor = new Actor(async (a, p) => { await play(a, p["sessionId"]!.ToString(), p); return EndTurn.DeepClone(); }, options) { SeesPictures = seesPictures, NeedsSignIn = needsSignIn, Wakes = wakes ?? Task.CompletedTask, Modes = modes, Refuses = refuses, Told = told, Hears = hears ?? Task.CompletedTask, TakesRules = takesRules, IsSignedOut = isSignedOut };
             _started.Add(actor);
             return actor.Line;
-        }, silence);
+        }, silence, role);
 
     [Fact]
     public async Task EveryStep_IsToldOf_FromItsBeginningToItsEnd_SoThatItCanBeUndone()
@@ -569,6 +569,28 @@ public sealed partial class AssistantTests : IDisposable
         var options = opened["_meta"]!["claudeCode"]!["options"]!;
         Assert.Empty(options["settingSources"]!.AsArray());
         Assert.Equal(["question 1", "question 2"], _started[0].Sent("session/prompt").Select(TextOf));
+    }
+
+    [Theory]
+    [InlineData(AssistantRole.Work, true)]
+    [InlineData(AssistantRole.Talk, false)]
+    public async Task TheirOwnSkills_AreToldOf_OnlyInWorkThatTakesItsTime(AssistantRole role, bool isTold)
+    {
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(_folder, "skills", "cards")).FullName, "SKILL.md"), "---\nname: cards\ndescription: Birthday cards.\n---\n");
+        var who = Someone with { Afresh = """{"claudeCode":{}}""", AfreshForWork = """{"claudeCode":{}}""", SkillFolders = [Path.Combine(_folder, "skills")] };
+        await using var client = Client((a, c, _) => { a.Says(c, "Yes."); return Task.CompletedTask; }, who: who, takesRules: true, role: role);
+        await client.AskAsync(Ask("question 1"));
+        Assert.Equal(isTold, _started[0].Sent("session/new")[0]["systemPrompt"]!["content"]![0]!["text"]!.ToString().Contains("Birthday cards."));
+    }
+
+    [Fact]
+    public async Task OneWithTheirSettings_BringsTheirSkillsItself()
+    {
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(_folder, "skills", "cards")).FullName, "SKILL.md"), "---\nname: cards\ndescription: Birthday cards.\n---\n");
+        var who = Someone with { Afresh = """{"claudeCode":{}}""", AfreshForWork = """{"claudeCode":{}}""", SkillFolders = [Path.Combine(_folder, "skills")] };
+        await using var client = Client((a, c, _) => { a.Says(c, "Yes."); return Task.CompletedTask; }, who: who, takesRules: true, isSignedOut: opened => opened["_meta"] is not null, role: AssistantRole.Work);
+        await client.AskAsync(Ask("question 1"));
+        Assert.Equal([true, false], _started[0].Sent("session/new").Select(o => o["systemPrompt"]!["content"]![0]!["text"]!.ToString().Contains("Birthday cards.")));
     }
 
     [Fact]
