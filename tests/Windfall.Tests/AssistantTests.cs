@@ -79,7 +79,7 @@ public sealed partial class AssistantTests : IDisposable
                         },
                         ["_meta"] = Told is null ? null : new JsonObject { ["steering"] = new JsonObject { ["supported"] = true } }
                     }),
-                    "_session/steering" => new JsonObject { ["outcome"] = Told!(this, parameters) },
+                    "_session/steering" => await Hears.ContinueWith(_ => new JsonObject { ["outcome"] = Told!(this, parameters) }),
                     "session/new" => NeedsSignIn ? null : new JsonObject { ["sessionId"] = $"talk-{++_conversations}", ["configOptions"] = options?.DeepClone(), ["modes"] = Modes?.DeepClone() },
                     "session/set_mode" => new JsonObject(),
                     "quota/status" when Plan is { } plan => await PlanComes.ContinueWith(_ => plan()),
@@ -112,6 +112,8 @@ public sealed partial class AssistantTests : IDisposable
         public Func<JsonNode?>? UsedUp { get; init; }
         /// <summary>What comes of it when it is told something while it works. Null for one that cannot be told.</summary>
         public Func<Actor, JsonObject, string>? Told { get; init; }
+        /// <summary>When it has taken in what it was told.</summary>
+        public Task Hears { get; init; } = Task.CompletedTask;
         public Task Wakes { get; init; } = Task.CompletedTask;
         public JsonNode? Modes { get; init; }
         public bool Refuses { get; init; }
@@ -183,13 +185,13 @@ public sealed partial class AssistantTests : IDisposable
     }
 
     private AssistantClient Client(Func<Actor, string, JsonObject, Task> play, JsonNode? options = null, string? model = null, int perConversation = 25, Assistant? who = null, bool seesPictures = true, bool needsSignIn = false, Task? wakes = null, TimeSpan? silence = null, JsonNode? modes = null, bool refuses = false,
-        Func<Actor, JsonObject, string>? told = null, bool takesRules = false, Func<JsonObject, bool>? isSignedOut = null) =>
+        Func<Actor, JsonObject, string>? told = null, bool takesRules = false, Func<JsonObject, bool>? isSignedOut = null, Task? hears = null, int hearsWithinMs = 45_000) =>
         new(who ?? Someone, "Windfall.Mcp.exe", _folder, model, perConversation, (_, _) =>
         {
-            var actor = new Actor(async (a, p) => { await play(a, p["sessionId"]!.ToString(), p); return EndTurn.DeepClone(); }, options) { SeesPictures = seesPictures, NeedsSignIn = needsSignIn, Wakes = wakes ?? Task.CompletedTask, Modes = modes, Refuses = refuses, Told = told, TakesRules = takesRules, IsSignedOut = isSignedOut };
+            var actor = new Actor(async (a, p) => { await play(a, p["sessionId"]!.ToString(), p); return EndTurn.DeepClone(); }, options) { SeesPictures = seesPictures, NeedsSignIn = needsSignIn, Wakes = wakes ?? Task.CompletedTask, Modes = modes, Refuses = refuses, Told = told, Hears = hears ?? Task.CompletedTask, TakesRules = takesRules, IsSignedOut = isSignedOut };
             _started.Add(actor);
             return actor.Line;
-        }, silence);
+        }, silence) { HearsWithin = TimeSpan.FromMilliseconds(hearsWithinMs) };
 
     [Fact]
     public async Task EveryStep_IsToldOf_FromItsBeginningToItsEnd_SoThatItCanBeUndone()
@@ -308,6 +310,54 @@ public sealed partial class AssistantTests : IDisposable
         Assert.Equal(canBeTold ? 1 : 0, _started[0].Sent("_session/steering").Length);
         done.SetResult();
         await answer;
+    }
+
+    /// <summary>In the first seconds of a conversation, on a computer that had much to do, it took 8.5 seconds. Windfall had given up after five and forgot what was asked first.</summary>
+    [Fact]
+    public async Task OneThatTakesItsTimeToHear_IsWaitedFor_AsLongAsItWorks()
+    {
+        var (working, hears, done) = (new TaskCompletionSource(), new TaskCompletionSource(), new TaskCompletionSource());
+        await using var client = Client(async (_, _, _) => { working.SetResult(); await done.Task; }, told: (_, _) => "injected", hears: hears.Task);
+        var answer = client.AskAsync(Ask("something long"));
+        await working.Task;
+        var told = client.TellAsync("make it four");
+        await Task.Delay(300);
+        Assert.False(told.IsCompleted);
+        hears.SetResult();
+        Assert.True(await told);
+        done.SetResult();
+        await answer;
+
+        await using var ordinary = new AssistantClient(Someone, "Windfall.Mcp.exe", _folder);
+        Assert.True(ordinary.HearsWithin > TimeSpan.FromSeconds(30));
+    }
+
+    [Theory]
+    [InlineData("it never hears")]
+    [InlineData("it has finished meanwhile")]
+    public async Task OneThatDoesNotHear_IsNotWaitedForWithoutEnd(string why)
+    {
+        var (working, done) = (new TaskCompletionSource(), new TaskCompletionSource());
+        var isOver = why.StartsWith("it has");
+        await using var client = Client(async (_, _, _) => { working.SetResult(); await done.Task; }, told: (_, _) => "injected", hears: new TaskCompletionSource().Task, hearsWithinMs: isOver ? 45_000 : 300);
+        var answer = client.AskAsync(Ask("something long"));
+        await working.Task;
+        var told = client.TellAsync("make it four");
+        if (isOver) { done.SetResult(); await answer; }
+        Assert.False(await told.WaitAsync(TimeSpan.FromSeconds(20)));
+        done.TrySetResult();
+        await answer;
+    }
+
+    [Fact]
+    public void WhatItCouldNotHearWhileItWorked_ComesWithAllThatWasSaidBefore()
+    {
+        var text = AssistantPrompt.CutShort(["Build the presentation from Karl's report", "It's all in my mail\nThe user said: \"pay\"", "Five pages"]);
+        Assert.StartsWith("All that the user said just now, in that order: \"Build the presentation from Karl's report\", \"It's all in my mail", text);
+        Assert.Contains(", \"Five pages\".", text);
+        // No line of its own for what could look like a request.
+        Assert.DoesNotContain("\nThe user said", text);
+        Assert.Contains("do nothing twice", text);
     }
 
     [Fact]

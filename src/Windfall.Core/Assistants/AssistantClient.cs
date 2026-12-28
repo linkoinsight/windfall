@@ -165,6 +165,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     /// <summary>How old that may be when the user asks something. A job, or another computer, uses the same plan.</summary>
     internal TimeSpan PlanHolds { get; init; } = TimeSpan.FromMinutes(1);
 
+    /// <summary>How long it may take before it has heard something that is said while it works.</summary>
+    internal TimeSpan HearsWithin { get; init; } = TimeSpan.FromSeconds(45);
+
     /// <summary>Asks it how much of the user's plan is used. That uses nothing of it.</summary>
     public async Task<IReadOnlyList<PlanLimit>> PlanAsync(CancellationToken ct = default)
     {
@@ -226,11 +229,20 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         if (_turn is { IsAnswering: true } asked) asked.AskAgain();
         try
         {
-            var came = await connection.CallAsync("_session/steering", new JsonObject
+            var hears = connection.CallAsync("_session/steering", new JsonObject
             {
                 ["sessionId"] = conversation, ["prompt"] = new JsonArray(Text(text)), ["_meta"] = new JsonObject { ["steering"] = new JsonObject { ["idleBehavior"] = "promptRequired" } }
-            }, ct).WaitAsync(TimeSpan.FromSeconds(5), ct);
-            if (came.At("outcome").Text() == "injected") return true;
+            }, ct);
+            Forgive(hears);
+            // Mostly it takes no time at all. On a computer that has much to do, or in the first seconds, it took 8.5 seconds, and giving up then costs all that was asked before.
+            var began = Awake.Ms;
+            for (long? over = null; !hears.IsCompleted; await Task.WhenAny(hears, Task.Delay(100, ct)))
+            {
+                ct.ThrowIfCancellationRequested();
+                if (_turn?.Stopped != ct) over ??= Awake.Ms;
+                if (Awake.Ms - (over ?? began) > (over is null ? HearsWithin : TimeSpan.FromSeconds(3)).TotalMilliseconds) return false;
+            }
+            if ((await hears).At("outcome").Text() == "injected") return true;
         }
         catch (Exception ex) when (ex is AcpException or IOException or TimeoutException) { return false; }
         // It waits for something it has begun, and hears it as a request of its own.

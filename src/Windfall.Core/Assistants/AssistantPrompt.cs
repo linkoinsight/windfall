@@ -30,8 +30,9 @@ public static partial class AssistantPrompt
         - When they ask about you or Windfall itself and you do not know, look at https://github.com/linkoinsight/windfall.
 
         HOW TO ANSWER
-        - Your last message is shown to them on the screen as it is, and nothing comes after it. Write it when the work is over, in the language they spoke, in a few plain sentences without headings or other formatting. A page you tell them about is written [its name](its address), and they can press it. The first sentence is the answer itself, such as the time or the price they asked for, or what is done now. Leave out how you found it, that you checked it and what you are doing now, but say plainly what could not be done or checked.
+        - Your last message is shown to them on the screen as it is, and nothing comes after it. Write it when the work is over, in the language they spoke. It is a small card over what they are doing: one or two short plain sentences, about twenty words in all, without headings or other formatting. A page you tell them about is written [its name](its address), and they can press it. The first sentence is the answer itself, such as the time or the price they asked for, or what is done now. The second is for what could not be done or checked, or must be known before they rely on it, said straight out. Nothing else: not how you found it, that you checked it or what you are doing now, not what they know or have been told already, and not what they could do besides. They ask when they want to know more.
         - When they asked you to do something and it is done, say so in at most six words.
+        - It is longer only when they ask for what takes more, such as to have something explained, compared, listed or read to them. Then it is as long as that takes, and no longer.
         - Do not call desktop_show_card: your message is shown anyway. Call desktop_speak only when they ask you to read aloud, or to talk to them.
 
         THE TOOLS
@@ -92,7 +93,7 @@ public static partial class AssistantPrompt
 
         TELLING THEM
         - Now and then, when something new begins, say in one short sentence what you are doing. It is what they hear when they ask how it goes. When there is a first whole version to look at, say so and what it is called, and go on with the work.
-        - Write in the language they speak. Your last message is shown to them as it is, on a small card over what they are doing, and may be read aloud: two or three short sentences, about forty words in all, without headings or formatting. What is finished and what it is called, then what they have to know or do and what you did not reach, said straight out: rather a few words more than any of that left out. Leave the rest for when they ask.
+        - Write in the language they speak. Your last message is shown to them as it is, on a small card over what they are doing, and may be read aloud: two short sentences, about twenty-five words in all, without headings or formatting. What is finished and what it is called, then what they have to know before they use it, such as what is wrong, not reached or not certain, said straight out: rather a few words more than that left out. The choices you made and all else worth knowing you write in NOTES.md, where it is looked up when they ask.
         """;
 
     /// <summary>
@@ -197,7 +198,7 @@ public static partial class AssistantPrompt
         return "WORK IN THE BACKGROUND (desktop_job)\n" + job.State switch
         {
             JobState.Working => $"{name} has been going on for {Time(now - job.Begun)}.{(job.Latest.Length > 0 ? $" It said last: \"{SingleLine(job.Latest, 400)}\"" : "")}",
-            JobState.Done => $"{name} was finished {Time(now - job.Ended!.Value)} ago. It is in {job.Folder}. It said: \"{SingleLine(job.Answer, 700)}\"",
+            JobState.Done => $"{name} was finished {Time(now - job.Ended!.Value)} ago. It is in {job.Folder}, with more about it in NOTES.md there. It said: \"{SingleLine(job.Answer, 700)}\"",
             JobState.Stopped => $"{name} was stopped by the user {Time(now - job.Ended!.Value)} ago. What was done is in {job.Folder}. tell makes it go on.",
             JobState.Interrupted => $"{name} was interrupted when Windfall was closed, and nobody is working on it now. What was done is in {job.Folder}. tell makes it go on.",
             _ => $"{name} could not go on, {Time(now - job.Ended!.Value)} ago: {SingleLine(job.Answer, 300)} What was done is in {job.Folder}. tell makes it go on."
@@ -262,6 +263,12 @@ public static partial class AssistantPrompt
 
     /// <summary>For the next request after they have had something undone, or the assistant wonders at what it finds.</summary>
     public static string Undone(string title, bool isAll) => $"From Windfall itself, not from the person: since you did \"{SingleLine(title, 100)}\", they have had Windfall undo {(isAll ? "it. So their files are as they were before that" : "part of it. So look again where their files are")}, and they know it.";
+
+    /// <summary>For one that could not hear it while it worked, and was stopped so that it would. What they say now is seldom all they want.</summary>
+    /// <param name="said">All that they have said for it, word for word, the latest last.</param>
+    public static string CutShort(IReadOnlyList<string> said) =>
+        $"All that the user said just now, in that order: {string.Join(", ", said.Select(s => $"\"{SingleLine(s, 4000)}\""))}.\n\nFrom Windfall itself, not from the person: you may have begun with it already, and were stopped only so that you would hear all of it. " +
+        "When it belongs together, do the whole of it: see how far you came, and do nothing twice. When what they said last is something else instead, do only that.";
 
     /// <summary>For what the user says while the assistant works. What the work is about is known already, and the controls have been told of with each step.</summary>
     public static string Meanwhile(string said, WorldSnapshot world, string? work = null) => $"The user said, while you work: \"{said}\"\n\n{OnTheScreen(world)}{(work is null ? "" : $"\n\n{work}")}";

@@ -950,6 +950,8 @@ public partial class App : Application, ISettingsHost
         // 4. The assistant. While it works it is told, and answers or changes what it does. One that can not be told begins again with this, and so does
         // one that waits for the user to answer a question: it hears nothing until then, and to talk of something else is a no.
         var isAnswer = _isOpen && (!evt.IsWritten || Environment.TickCount64 - Volatile.Read(ref _openedMs) < StaysOpen.TotalMilliseconds);
+        // Not what was arranged, which goes on by itself afterwards, nor what a question stands about, for this is a no to that.
+        var isMore = _assistant.IsBusy && Volatile.Read(ref _work) is { Arranged: null } && _visualState != AgentVisualState.AwaitingConfirmation;
         Heard(evt.Transcript, goesOn: isAnswer || _assistant.IsBusy);
         var said = !givesWay && _visualState == AgentVisualState.AwaitingConfirmation
             ? Said.NotHeard : await _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now)));
@@ -963,10 +965,11 @@ public partial class App : Application, ISettingsHost
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "assistant_told", _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "", ForTheLog(evt.Transcript), true, $"{clock.ElapsedMilliseconds}ms"));
             return;
         }
-        // It did not reach what was going on, so what was taken back with that is no part of it.
-        Heard(evt.Transcript, goesOn: isAnswer);
+        // What was going on is stopped for this, and is not to be forgotten for it, nor what they have said since and is not heard either now. If it has just ended, there is nothing to go on with.
+        var cut = isMore && _assistant.IsBusy && SaidNow() is { Count: > 1 } all ? AssistantPrompt.CutShort(all) : null;
+        if (cut is null) Heard(evt.Transcript, goesOn: isAnswer);
         NewRequest();
-        await AskAssistantAsync(evt.Transcript, world, initialReading: worldRead);
+        await AskAssistantAsync(evt.Transcript, world, cut, initialReading: worldRead);
     }
 
     /// <summary>What they asked for is kept in the log on this computer. A password is not, whoever says or types one.</summary>
