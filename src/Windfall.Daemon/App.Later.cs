@@ -205,7 +205,9 @@ public partial class App
     }
 
     /// <summary>What came of something that was arranged. It waits until there is somebody to read it.</summary>
-    private void Hold(Arranged what, string text, bool isLeft = false) => _later.Keep(new Untold(DateTime.Now, PlainWords.Short(what.Asked, 90), text, isLeft ? what : null, isLeft));
+    // It is written down, for Windows may have started again before they are back. A password it read out to them is not.
+    private void Hold(Arranged what, string text, bool isLeft = false) => _later.Keep(new Untold(DateTime.Now, PlainWords.Short(what.Asked, 90),
+        text.Length > 0 && !SecretFields.MayHold(text) ? text : isLeft ? "This needs your yes, and you were away." : "It is done.", isLeft ? what : null, isLeft));
 
     private void LogLater(string action, Arranged what, string how) => _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, action, _safetyMode.ToString(), "", "", what.Text, true, how));
 

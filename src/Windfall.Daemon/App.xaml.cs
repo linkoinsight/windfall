@@ -123,8 +123,10 @@ public partial class App : Application, ISettingsHost
     /// <param name="Arranged">What it is, when it was asked for before, for now.</param>
     private sealed record Work(string Text, Arranged? Arranged = null)
     {
-        /// <summary>Whether something in it takes a yes and nobody was there to give it. They are asked again when they are back.</summary>
-        public volatile bool IsLeft;
+        /// <summary>What they had said for it when something in it took a yes and nobody was there to give it. They are asked again when they are back, and what they say then is no part of it.</summary>
+        public volatile IReadOnlyList<string>? Left;
+
+        public bool IsLeft => Left is not null;
     }
 
     // The request a step belongs to, when it is one of the assistant's that talks with the user. A program of its own that asks for something at the same time has none.
@@ -1300,8 +1302,8 @@ public partial class App : Application, ISettingsHost
             // Something else has been asked since, and that is what the screen is for now.
             if (Interlocked.CompareExchange(ref _work, null, work) != work) return HowItEnded.Answered;
             // They had gone when it took their yes. It is told like any other answer, and once more when they are back, with a button that goes on with it.
-            if (work.IsLeft && arranged is null && shown is null && !_hasGuided && SaidNow() is { Count: > 0 } words && !words.Any(SecretFields.MayHold))
-                Hold(Arranged.ForWhenTheyAreBack(words, DateTime.Now), PlainWords.Reading(reply.Text, links: true) is { Length: > 0 } left ? left : "This needs your yes, and you were away.", isLeft: true);
+            if (work.Left is { Count: > 0 } words && arranged is null && shown is null && !_hasGuided && !words.Any(SecretFields.MayHold))
+                Hold(Arranged.ForWhenTheyAreBack(words, DateTime.Now), PlainWords.Reading(reply.Text, links: true), isLeft: true);
             // Nobody waits for that when there is much to look through. It can be undone all the same.
             if (arranged is null || asked is not null) Show(name, asked ?? said, reply, rescue, await Task.WhenAny(changes, Task.Delay(400)) == changes && await changes is { Changes.Count: > 0 } it ? ("Undo", () => _ = UndoAsync(it)) : null);
             else
@@ -1490,7 +1492,7 @@ public partial class App : Application, ISettingsHost
     /// <summary>Asks on the screen and waits for the answer. What has been stopped already is not asked about.</summary>
     private async Task<bool> AskOnScreenAsync(Question question, bool forJob, CancellationToken ct, bool orLater = false)
     {
-        var asker = _stepOf.Value;
+        var asker = forJob ? null : _stepOf.Value;
         // Known before it can be seen, so that what is said in between is not missed.
         using var job = forJob ? CancellationTokenSource.CreateLinkedTokenSource(ct, _jobs.Stopping) : null;
         if (job is not null)
@@ -1532,7 +1534,7 @@ public partial class App : Application, ISettingsHost
 
         bool LeaveIt()
         {
-            asker!.IsLeft = true;
+            asker!.Left ??= SaidNow();
             return false;
         }
     }

@@ -61,7 +61,7 @@ public partial class App
         (req.Role is null ? req.Method == IpcMethods.MemoryForget : req.Role != nameof(AssistantRole.Talk) || !_assistant.IsBusy)
             ? "Only the assistant that talks with the user can do that. The user can do it in Windfall's settings."
         : req.Role is null && _assistant.IsBusy ? "Windfall is busy with something the user asked for. Try again when that is done."
-        : req.Role is not null && Volatile.Read(ref _work) is { Arranged: not null } ? "They have not said anything just now, so there is nothing to remember or forget."
+        : req.Role is not null && Volatile.Read(ref _work) is { Arranged.IsLeft: false } ? "They have not said anything just now, so there is nothing to remember or forget."
         : _safetyMode == SafetyMode.DryRun ? AssistantPrompt.OnlyTells
         : null;
 
