@@ -1408,6 +1408,8 @@ public partial class App : Application, ISettingsHost
             if (forJob && !await SomeoneAsync(orLater ? question.Text : null, ct)) return false;
             // What was arranged for a time when nobody is there does the rest and leaves this for them, for nothing else could be done until they come.
             if (!forJob && IsArrangedAndAlone) return LeaveIt();
+            // It may have stopped listening while it worked. Whoever is asked something in a conversation says yes, and not the name first.
+            if (!forJob) await Task.WhenAny(_voice.GoOn(), Task.Delay(500, ct));
             var answer = await Dispatcher.InvokeAsync(() => ct.IsCancellationRequested || _inputGuard.IsEmergencyStopped
                 ? (Asked: false, Task: Task.FromResult(false))
                 : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page, question.Cancel, question.CancelIn, SayYes, question.All)));
