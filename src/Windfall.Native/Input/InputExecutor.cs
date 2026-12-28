@@ -1037,6 +1037,8 @@ public sealed partial class InputExecutor
         var text = LiveElementReader.NearbyText(handle, out var inTime);
         // A slow program is no reason to ask the user about "OK" in what lies open and plain to read.
         if (!inTime && OldControls.WordsIn(top) is { } kept) (text, inTime) = (kept, true);
+        // Nor in any other. A few seconds more cost less than a question, which is a no when nobody is there to answer it.
+        if (!inTime) text = LiveElementReader.NearbyText(handle, out inTime, 4000);
         return context with { NearbyText = text, NearbyUnknown = !inTime };
     }
 

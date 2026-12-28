@@ -343,7 +343,7 @@ public static class LiveElementReader
 
     /// <summary>The words around a button, so that "OK" can be read together with the question it answers.</summary>
     /// <param name="inTime">False when the program was too slow to answer, so that nothing is known about the question.</param>
-    public static string? NearbyText(AutomationElement element, out bool inTime) => Bounded(() =>
+    public static string? NearbyText(AutomationElement element, out bool inTime, int withinMs = 1500) => Bounded(() =>
     {
         var current = element;
         string? found = null;
@@ -375,7 +375,7 @@ public static class LiveElementReader
             }
         }
         return found;
-    }, 1500, out inTime);
+    }, withinMs, out inTime);
 
     /// <summary>All that is written in the window, also further down. Null when it takes too long to say, or is more than anybody reads.</summary>
     public static string? AllWordsIn(nint window) => Bounded(() =>
