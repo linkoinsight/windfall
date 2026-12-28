@@ -55,8 +55,8 @@ public partial class CapsuleWindow : Window
     private bool _serious;
     private string? _aloud;
     private TaskCompletionSource<bool>? _question;
-    // The open question and what its button says, for the thread that hears the user.
-    private volatile Tuple<Task<bool>, string>? _open;
+    // The open question, what its button says and the name of what it is about, for the thread that hears the user.
+    private volatile Tuple<Task<bool>, string, string?>? _open;
     private DateTime _askedAt, _opened;
     private string _reason = "";
     private Point? _spot;
@@ -297,7 +297,8 @@ public partial class CapsuleWindow : Window
     /// <param name="about">The page in the background that it is about, which then has to be seen.</param>
     /// <param name="aloud">What the user can say instead of pressing the button, when they can be heard. What is serious always takes a click.</param>
     /// <param name="all">A button for saying yes to the rest of the same thing too, and what is to be done before that yes is given.</param>
-    public Task<bool> AskAsync(string question, string reason, string yes = "Go ahead", bool serious = false, string? code = null, WebView? about = null, string cancel = "Cancel", string? cancelIn = null, string? aloud = null, (string Label, Action Do)? all = null)
+    /// <param name="named">The name of what will be pressed, which is a yes too when it is said.</param>
+    public Task<bool> AskAsync(string question, string reason, string yes = "Go ahead", bool serious = false, string? code = null, WebView? about = null, string cancel = "Cancel", string? cancelIn = null, string? aloud = null, (string Label, Action Do)? all = null, string? named = null)
     {
         // Stopped is stopped, and "Resume" stays where it is.
         if (IsStopped?.Invoke() == true) return Task.FromResult(false);
@@ -312,7 +313,7 @@ public partial class CapsuleWindow : Window
         (_reason, _yes, _cancel, _cancelIn, _serious, _code, _about) = (reason, yes, string.IsNullOrWhiteSpace(cancel) ? "Cancel" : cancel, string.IsNullOrWhiteSpace(cancelIn) ? "Cancels itself in {0} s" : cancelIn, serious, code, about);
         _aloud = serious ? null : aloud;
         _all = all;
-        _open = Tuple.Create(_question.Task, yes);
+        _open = Tuple.Create(_question.Task, yes, named);
         _ending = null;
         _askedAt = _opened = DateTime.UtcNow;
         _later.Stop();
@@ -431,7 +432,20 @@ public partial class CapsuleWindow : Window
     /// <param name="languages">The languages they can have said it in, or null for all of them.</param>
     public bool Hear(string said, DateTime begun, IEnumerable<string>? languages = null)
     {
-        if (_open is not (var question, var button) || YesOrNo.Read(said, button, languages) is not { } yes) return false;
+        if (_open is not (var question, var button, var named) || (YesOrNo.Read(said, button, languages) ?? (YesOrNo.IsNamed(said, named) ? true : null)) is not { } yes) return false;
+        Answer(question, yes, begun);
+        return true;
+    }
+
+    /// <summary>The same when Windfall only waits for its name: then nothing but the name of what will be pressed is an answer.</summary>
+    public bool HearName(string said, DateTime begun)
+    {
+        if (_open is not (var question, _, var named) || !YesOrNo.IsNamed(said, named)) return false;
+        Answer(question, true, begun);
+        return true;
+    }
+
+    private void Answer(Task<bool> question, bool yes, DateTime begun) =>
         Dispatcher.BeginInvoke(() =>
         {
             if (_question?.Task != question) return;
@@ -440,8 +454,6 @@ public partial class CapsuleWindow : Window
             // It was heard, and this one takes a click: the button says so.
             else Second.BeginAnimation(OpacityProperty, new DoubleAnimation(0.3, 1, TimeSpan.FromMilliseconds(260)) { RepeatBehavior = new RepeatBehavior(3), FillBehavior = FillBehavior.Stop });
         });
-        return true;
-    }
 
     /// <summary>Closes the question with a no. Safe to call at any time.</summary>
     public void Deny() => Reply(false);

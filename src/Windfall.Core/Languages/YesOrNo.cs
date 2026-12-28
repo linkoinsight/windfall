@@ -32,15 +32,21 @@ public static class YesOrNo
         var answers = Phrases.Where(l => spoken is null || spoken.Contains(l.Key)).Select(l => Read(words, l.Value)).Where(a => a is not null).Distinct().ToArray();
         // "Ne" is no in most places and yes in none, but where two languages do not agree nobody can tell which was meant.
         if (answers is [var one]) return one;
-        // "Send" was heard as "sand", and the letter was not sent.
         return answers.Length == 0 && SoundsLike(string.Join(' ', words), string.Join(' ', Goodbyes.Split(button))) ? true : null;
     }
 
-    // Only a vowel is another one. A word needs enough else to be known by: "it" and "at" are not the same.
+    /// <summary>Whether the name of a button can be said instead of yes. Not when it is a word that anybody in the room may happen to say, as "OK" is.</summary>
+    public static bool CanBeSaid(string? name) => Goodbyes.Split(name) is { Length: > 0 and <= 4 } words && words.Sum(w => w.Length) >= 4 && Read(name) is null;
+
+    /// <summary>Whether that is the name of the button and nothing else.</summary>
+    public static bool IsNamed(string? said, string? name) =>
+        CanBeSaid(name) && (string.Join(' ', Goodbyes.Split(said)), string.Join(' ', Goodbyes.Split(name))) is var (words, label) && (words == label || SoundsLike(words, label));
+
+    // "Send" was heard as "sand", and the letter was not sent. One vowel can be another, when there is enough else to know the word by.
     private static bool SoundsLike(string said, string button)
     {
         static bool IsVowel(char c) => "aeiou".Contains(c);
-        return said.Length == button.Length && button.Count(c => char.IsLetter(c) && !IsVowel(c)) >= 3 && said.Zip(button).All(c => c.First == c.Second || (IsVowel(c.First) && IsVowel(c.Second)));
+        return said.Length == button.Length && button.Count(c => char.IsLetter(c) && !IsVowel(c)) >= 3 && said.Zip(button).Where(c => c.First != c.Second).ToArray() is [var (a, b)] && IsVowel(a) && IsVowel(b);
     }
 
     private static bool? Read(string[] words, (string[] Words, Says Says)[] phrases)

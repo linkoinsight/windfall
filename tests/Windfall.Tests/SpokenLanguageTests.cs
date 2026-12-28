@@ -509,6 +509,13 @@ public sealed partial class VoiceSessionTests : IDisposable
         }
         Assert.Equal(["yes.", "Yes", "Ja"], answers);
 
+        // Without the name, the button's own is an answer and a yes from somebody else is not.
+        var named = new List<string>();
+        _voice.AnswersByName = (said, _) => { if (!YesOrNo.IsNamed(said, "Send")) return false; named.Add(said); return true; };
+        foreach (var said in new[] { "Yes.", "Send.", "Send it to Karl." }) _voice.OnHeard(said, Moment);
+        Assert.False(_voice.IsSessionActive);
+        Assert.Equal((3, "Send."), (answers.Count, Assert.Single(named)));
+
         // In the middle of a conversation it goes on.
         _voice.OnHeard("Hey Windfall.", Moment);
         _voice.OnHeard("Yes.", Moment);

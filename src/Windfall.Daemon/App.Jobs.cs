@@ -170,9 +170,12 @@ public partial class App
     // How many ended jobs the user has not been told about yet.
     private int _untold;
 
+    private int _jobsEnded;
+
     private async Task TellEndAsync(Job job)
     {
         Interlocked.Increment(ref _untold);
+        Interlocked.Increment(ref _jobsEnded);
         try { await TellAsync(job); }
         finally { Interlocked.Decrement(ref _untold); }
     }
@@ -193,10 +196,13 @@ public partial class App
         }
         var shown = PlainWords.Reading(job.Answer, links: true);
         if (await Task.WhenAny(_jobIsOver, Task.Delay(400)) is Task<Windfall.Core.Undo.UndoRecord?> { Result: { } record } && record.Changes.Any(c => !c.Path.StartsWith(job.Folder, StringComparison.OrdinalIgnoreCase))) shown += "\n\nFiles of your own were changed too. Say “undo the last job” to have them back as they were.";
-        if (_tts.Enabled && shown.Length > 0) _tts.SpeakAsync(AnswerLinks.Read(shown));
         _hasAsked = false;
         _voice.KeepAwake();
-        _ = Dispatcher.BeginInvoke(() => _capsule.Answer(job.Title, shown.Length > 0 ? shown.Trim() : "It is finished.", TimeSpan.FromSeconds(30), ("Open", () => Open(Made(job)))));
+        _ = Dispatcher.BeginInvoke(() =>
+        {
+            if (_tts.Enabled && shown.Length > 0) _tts.SpeakAsync(AnswerLinks.Read(shown));
+            _capsule.Answer(job.Title, shown.Length > 0 ? shown.Trim() : "It is finished.", TimeSpan.FromSeconds(30), ("Open", () => Open(Made(job))));
+        });
     }
 
     /// <summary>What came of the work: the finished thing when there is one of it, and otherwise the folder with all of it.</summary>
@@ -207,7 +213,8 @@ public partial class App
     /// <summary>Whoever can use it already need not wait for the best it can be.</summary>
     private async Task TellFirstAsync(Job job)
     {
-        bool IsGoingOn() => _jobs.Latest is { IsWorking: true, Made: not null } now && now.Begun == job.Begun;
+        var ended = Volatile.Read(ref _jobsEnded);
+        bool IsGoingOn() => _jobs.Latest is { IsWorking: true, Made: not null } now && now.Begun == job.Begun && Volatile.Read(ref _jobsEnded) == ended;
         // The last thing to be done can be to write it. Then there is no better version coming, and the end is told of instead.
         await Task.Delay(TimeSpan.FromSeconds(20));
         while (IsGoingOn() && !MayTell) await Task.Delay(500);
@@ -215,7 +222,7 @@ public partial class App
         _ = Dispatcher.BeginInvoke(() =>
         {
             // What tells of the end comes this way too, after it.
-            if (!IsGoingOn()) return;
+            if (!IsGoingOn() || !MayTell || _inputGuard.IsEmergencyStopped) return;
             _remarkedAtMs = Environment.TickCount64;
             if (_tts.Enabled) _tts.SpeakAsync(text);
             _voice.KeepAwake();
