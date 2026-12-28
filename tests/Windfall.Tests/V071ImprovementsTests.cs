@@ -63,9 +63,8 @@ public sealed class V071ImprovementsTests
 
         var en = PlainWords.Ask(step, null, ExplorerWindow, decision, "en");
         var sv = PlainWords.Ask(step, null, ExplorerWindow, decision, "sv");
-        Assert.Contains(expectedLabel, en.Why, StringComparison.Ordinal);
-        Assert.Contains(expectedLabel, sv.Why, StringComparison.Ordinal);
-        Assert.Equal(QuestionWords.Format(QuestionWords.For("sv").Why["deleteNamed"], expectedLabel), sv.Why);
+        Assert.StartsWith($"Delete “{expectedLabel}”", en.Text, StringComparison.Ordinal);
+        Assert.StartsWith($"Ta bort ”{expectedLabel}”", sv.Text, StringComparison.Ordinal);
     }
 
     [Fact]

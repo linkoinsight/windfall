@@ -30,6 +30,13 @@ public static partial class PlainWords
         var why = QuestionWords.TranslateReason(decision.Reason, pack);
         if (decision.Command is { Length: > 0 } command)
             return new(pack.Ask.RunCommand, why, pack.Yes.Run, IsSerious: true, AsWritten(command), Cancel: pack.Cancel, CancelIn: pack.CancelIn);
+        if (step.Kind == ActionKind.KeyCombo && QuestionWords.Deleted(decision.Reason) is { } deleted)
+        {
+            // What goes is what matters, and not the key it goes with. The reason says the same once more, so it is only needed for a name too long to be shown whole.
+            var name = Short(deleted, 60);
+            return new(QuestionWords.Format(pack.Ask.DeleteNamed, name, Place(window, pack, onSite)), string.Join('\n', new[] { name == deleted ? null : why, said }.OfType<string>()),
+                pack.Yes.Delete, IsSerious: true, Cancel: pack.Cancel, CancelIn: pack.CancelIn);
+        }
         if (said is not null) why = $"{why}\n{said}";
         var yes = Yes(step, element, pack);
         // On a background page the button itself is in the picture and its name in the question, so repeating its label on the button would be a riddle.
@@ -204,7 +211,7 @@ public static partial class PlainWords
     private static string Question(ActionStep step, UiElementNode? element, WindowInfo? window, QuestionWords.Pack pack, bool onSite)
     {
         var name = element is { Name.Length: > 0 } ? element.Name : step.TargetName;
-        var place = Program(window) is { } program ? QuestionWords.Format(onSite ? pack.OnSite : pack.InPlace, program) : string.Empty;
+        var place = Place(window, pack, onSite);
         return step.Kind switch
         {
             ActionKind.TypeText or ActionKind.SetValueOrType => QuestionWords.Format(pack.Ask.Type, Short(step.EffectiveText, 60), place),
@@ -229,6 +236,9 @@ public static partial class PlainWords
         };
     }
 
+    private static string Place(WindowInfo? window, QuestionWords.Pack pack, bool onSite) =>
+        Program(window) is { } program ? QuestionWords.Format(onSite ? pack.OnSite : pack.InPlace, program) : string.Empty;
+
     // The name is only what the one who asks calls it. What is started is the address, so that is what has to be seen unless the two agree.
     private static string AppName(ActionStep step, string fallback = "this program")
     {
@@ -248,7 +258,8 @@ public static partial class PlainWords
     /// <summary>The program's own name, which Windows programs put last in the title, after the document or the page.</summary>
     public static string? Program(WindowInfo? window)
     {
-        if (window is null) return null;
+        // The desktop is called "Program Manager" where nobody sees it.
+        if (window is null or { Title: "Program Manager" }) return null;
         var last = window.Title.Split([" - ", " – ", " — ", " | "], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
         return Short(string.IsNullOrWhiteSpace(last) ? window.ProcessName : last, 32);
     }
