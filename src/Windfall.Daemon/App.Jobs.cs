@@ -190,11 +190,12 @@ public partial class App
             Say(Face.Trouble, $"“{job.Title}” could not go on. {text}", ("Try again", () => { if (_safetyMode == SafetyMode.DryRun) Say(Face.Notice, "Windfall is set to do nothing now"); else _jobs.GoOn(); RefreshTray(); }));
             return;
         }
-        if (await Task.WhenAny(_jobIsOver, Task.Delay(400)) is Task<Windfall.Core.Undo.UndoRecord?> { Result: { } record } && record.Changes.Any(c => !c.Path.StartsWith(job.Folder, StringComparison.OrdinalIgnoreCase))) text += "\n\nFiles of your own were changed too. Say “undo the last job” to have them back as they were.";
-        if (_tts.Enabled && text.Length > 0) _tts.SpeakAsync(text);
+        var shown = PlainWords.Reading(job.Answer, links: true);
+        if (await Task.WhenAny(_jobIsOver, Task.Delay(400)) is Task<Windfall.Core.Undo.UndoRecord?> { Result: { } record } && record.Changes.Any(c => !c.Path.StartsWith(job.Folder, StringComparison.OrdinalIgnoreCase))) shown += "\n\nFiles of your own were changed too. Say “undo the last job” to have them back as they were.";
+        if (_tts.Enabled && shown.Length > 0) _tts.SpeakAsync(AnswerLinks.Read(shown));
         _hasAsked = false;
         _voice.KeepAwake();
-        _ = Dispatcher.BeginInvoke(() => _capsule.Answer(job.Title, text.Length > 0 ? text : "It is finished.", TimeSpan.FromSeconds(30), ("Open", () => Open(Made(job)))));
+        _ = Dispatcher.BeginInvoke(() => _capsule.Answer(job.Title, shown.Length > 0 ? shown.Trim() : "It is finished.", TimeSpan.FromSeconds(30), ("Open", () => Open(Made(job)))));
     }
 
     /// <summary>What came of the work: the finished thing when there is one of it, and otherwise the folder with all of it.</summary>

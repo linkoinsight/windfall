@@ -139,7 +139,7 @@ public static partial class PlainWords
     }
 
     /// <summary>With the characters that cannot be seen, some of which make a text look like another one.</summary>
-    internal static string AsWritten(string text) =>
+    public static string AsWritten(string text) =>
         string.Concat(text.Replace("\r\n", "\n").Select(c => c is not ('\n' or '\t') && CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.Format or UnicodeCategory.Control or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator ? $"\\u{(int)c:X4}" : c.ToString()));
 
     /// <summary>Why something could not be done, without what is only meant for an assistant: how many milliseconds it took, and what to try next.</summary>
@@ -268,23 +268,19 @@ public static partial class PlainWords
         return Short(string.IsNullOrWhiteSpace(last) ? window.ProcessName : last, 32);
     }
 
-    /// <summary>An answer as a person would read it: the signs a model writes for headings, bold text, code and links are taken out.</summary>
-    public static string Reading(string answer)
+    /// <summary>An answer as a person would read it: the signs a model writes for headings, bold text and code are taken out, and of a link there is its name.</summary>
+    /// <param name="links">Whether the links are kept for the card, where they can be pressed (<see cref="AnswerLinks"/>).</param>
+    public static string Reading(string answer, bool links = false) => AnswerLinks.Around(CodeFence().Replace(answer.ReplaceLineEndings("\n"), string.Empty), links, text =>
     {
-        var text = CodeFence().Replace(answer.ReplaceLineEndings("\n"), string.Empty);
-        text = Link().Replace(text, "$1");
         text = Heading().Replace(text, string.Empty);
         text = Bullet().Replace(text, "$1• ");
         text = Bold().Replace(text, "$2");
         text = Code().Replace(text, "$1");
         return EmptyLines().Replace(text, "\n\n").Trim();
-    }
+    });
 
     [GeneratedRegex(@"^[ \t]*```.*\n?", RegexOptions.Multiline)]
     private static partial Regex CodeFence();
-
-    [GeneratedRegex(@"!?\[([^\]\n]+)\]\([^)\s]+\)")]
-    private static partial Regex Link();
 
     [GeneratedRegex(@"^#{1,6}[ \t]+", RegexOptions.Multiline)]
     private static partial Regex Heading();

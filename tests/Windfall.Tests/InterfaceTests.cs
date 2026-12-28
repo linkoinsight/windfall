@@ -1,5 +1,7 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Threading;
 using Windfall.Core.Formatting;
 using Windfall.Core.Models;
@@ -22,6 +24,26 @@ public sealed class InterfaceTests
     {
         Assert.Equal("Today\n\n• Lunch with Anna at 12\n• See the plan\n\ngit status", PlainWords.Reading("## Today\r\n\r\n\r\n* **Lunch** with Anna at `12`\r\n- See [the plan](https://example.com/plan)\r\n\r\n```bash\r\ngit status\r\n```"));
         Assert.Equal("2 * 3 * 4 = 24, and my_file_name stays", PlainWords.Reading("2 * 3 * 4 = 24, and my_file_name stays"));
+    }
+
+    [Theory]
+    // By its name, which is what is read aloud, and copied with its address.
+    [InlineData("See [the **plan**](https://example.com/plan).", "See the plan.", "See the plan (https://example.com/plan).")]
+    // One without a name says where it goes, and not all of a long address. What ends the sentence is not a part of it.
+    [InlineData("It is at https://www.allrecipes.com/recipe/26434/lentil-soup-iii-with-much-more/, for 8.", "It is at allrecipes.com, for 8.", "It is at https://www.allrecipes.com/recipe/26434/lentil-soup-iii-with-much-more/, for 8.")]
+    [InlineData("(https://github.com/linkoinsight/windfall)", "(github.com/linkoinsight/windfall)", "(https://github.com/linkoinsight/windfall)")]
+    [InlineData("**<https://example.com/a__b__c>**!", "example.com/a__b__c!", "https://example.com/a__b__c!")]
+    [InlineData("[Her](https://en.wikipedia.org/wiki/Her_(film)) is good", "Her is good", "Her (https://en.wikipedia.org/wiki/Her_%28film%29) is good")]
+    // A name that is an address itself is not believed.
+    [InlineData("[paypal.com](https://evil.example/login)", "evil.example/login", "https://evil.example/login")]
+    // What cannot be opened in the browser is no link, and nor is one with a sign-in in it.
+    [InlineData("[Plan](C:\\plan.docx) and [run](javascript:alert(1)) and [bank](https://bank.com@evil.example/)", "Plan and run and bank", "Plan and run and bank")]
+    [InlineData("Nothing [1] here (yet).", "Nothing [1] here (yet).", "Nothing [1] here (yet).")]
+    public void ALinkInAnAnswer_HasAName_AndGoesWhereItSays(string answer, string read, string copied)
+    {
+        var marked = PlainWords.Reading(answer, links: true);
+        Assert.Equal((read, read, copied), (PlainWords.Reading(answer), AnswerLinks.Read(marked), AnswerLinks.ToCopy(marked)));
+        Assert.All(AnswerLinks.Parts(marked).Where(p => p.Link is not null), p => Assert.Contains(p.Link!.Scheme, new[] { "http", "https" }));
     }
 
     [Fact]
@@ -506,6 +528,26 @@ public sealed partial class CapsuleOnRealWindowTests
         capsule.Say(Face.Hearing, "and tomorrow");
         Assert.Equal(Face.Hearing, capsule.Face);
         await Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task ALinkInAnAnswer_CanBePressed_AndNowhereElse() => OnScreen(async capsule =>
+    {
+        Uri? opened = null;
+        capsule.LinkClicked += link => opened = link;
+        Hyperlink[] Links() => [.. capsule.Body.Children.OfType<TextBlock>().SelectMany(b => b.Inlines).OfType<Hyperlink>()];
+
+        capsule.Answer("Soups", PlainWords.Reading("[Lentil soup](https://example.com/soup) is the easiest.", links: true), TimeSpan.Zero);
+        Links().Single().DoClick();
+        Assert.Equal("https://example.com/soup", opened?.AbsoluteUri);
+
+        // What a question gives as its reason can come from anybody.
+        var question = capsule.AskAsync("Really?", "[Safe](https://evil.example/)");
+        Assert.Empty(Links());
+        capsule.Deny();
+        Assert.False(await question);
+        // And it is still there for them afterwards.
+        Assert.Single(Links());
     });
 
     [Fact]

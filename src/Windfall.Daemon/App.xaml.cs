@@ -443,6 +443,7 @@ public partial class App : Application, ISettingsHost
         _capsule.LeafClicked += () => _ = Task.Run(ToggleListeningAsync);
         _capsule.TypeClicked += () => _ = Task.Run(() => TypeAsync());
         _capsule.Tried += words => _ = Task.Run(() => SentAsync(words));
+        _capsule.LinkClicked += link => Open(link.AbsoluteUri);
         _capsule.TypeHint = $"Type instead ({TypeKeysText})";
         _capsule.Sized += () => _typing?.MakeRoom(_capsule.Taken);
         // An answer to a question they had about a step leaves the step where it is.
@@ -1227,7 +1228,7 @@ public partial class App : Application, ISettingsHost
             // Asked something in the middle of what was arranged, the assistant has answered that too, and they are there to hear it.
             // What is left takes a button.
             var asked = arranged is null || _isLeft ? null : _askedMeanwhile;
-            if (arranged is { } done && asked is null) Hold(done.What, reply.Text.Length > 0 ? PlainWords.Reading(reply.Text) : _lastDone?.What ?? "It is done.", _isLeft);
+            if (arranged is { } done && asked is null) Hold(done.What, reply.Text.Length > 0 ? PlainWords.Reading(reply.Text, links: true) : _lastDone?.What ?? "It is done.", _isLeft);
             // Something else has been asked since, and that is what the screen is for now.
             if (Interlocked.CompareExchange(ref _work, null, work) != work) return HowItEnded.Answered;
             // Nobody waits for that when there is much to look through. It can be undone all the same.
@@ -1293,13 +1294,13 @@ public partial class App : Application, ISettingsHost
         Volatile.Write(ref _openedMs, Environment.TickCount64);
         _visualState = isUp ? AgentVisualState.GuideMode : RestingState;
         _voice.KeepAwake();
-        var text = PlainWords.Reading(reply.Text);
+        var (text, shown) = (PlainWords.Reading(reply.Text), PlainWords.Reading(reply.Text, links: true));
         if (_tts.Enabled && text.Length > 0 && !reply.ShowedAnswer && !_hasRead) _tts.SpeakAsync(text);
         // The guide is on the screen already, and what was arranged is told when it has gone.
         if (guiding) return;
         // Nothing is remembered behind their back.
         var changed = ChangedNow();
-        var all = string.Join("\n\n", new[] { text, changed?.Text ?? "" }.Where(t => t.Length > 0));
+        var all = string.Join("\n\n", new[] { shown, changed?.Text ?? "" }.Where(t => t.Length > 0));
         // They get to see what was arranged when they are back, if they have gone.
         if (IsSomeoneHere && ShowArranged(all, changed?.TakeBack.Do)) return;
         if (changed is var (told, takeBack))
@@ -1321,7 +1322,8 @@ public partial class App : Application, ISettingsHost
             Say(Face.Done, $"{headline}. {body}", ("Save the new way?", () => SaveHealedRoutine(rescue.Routine, rescue.Name, updated)));
             return;
         }
-        var isShort = text.Length <= 70 && !text.Contains('\n');
+        // A link can only be pressed on the card.
+        var isShort = text.Length <= 70 && !text.Contains('\n') && shown == text;
         if (text.Length == 0)
         {
             if (_saidNo) Say(Face.Notice, "Nothing was done");
@@ -1329,11 +1331,11 @@ public partial class App : Application, ISettingsHost
             else Say(Face.Trouble, $"{name} had no answer. Try asking in another way.");
         }
         // Whoever types needs something to press to answer.
-        else if (_isWritten && _hasAsked) Answer(PlainWords.Short(said, 90), text, mayReply: true);
+        else if (_isWritten && _hasAsked) Answer(PlainWords.Short(said, 90), shown, mayReply: true);
         else if (last is { Well: true } && isShort) Say(Face.Done, text.TrimEnd('.'), undo);
         else if (_saidNo && isShort) Say(Face.Notice, text);
         else if (last is { Well: false } && isShort) Say(Face.Trouble, text);
-        else Dispatcher.BeginInvoke(() => _capsule.Answer(PlainWords.Short(said, 90), text, TimeSpan.Zero, undo, mayReply: _isWritten));
+        else Dispatcher.BeginInvoke(() => _capsule.Answer(PlainWords.Short(said, 90), shown, TimeSpan.Zero, undo, mayReply: _isWritten));
     }
 
     private byte[]? Photograph()
@@ -1962,9 +1964,8 @@ public partial class App : Application, ISettingsHost
                         return new IpcResponse(req.Id, false, null, "HudCardRequest requires body text.");
 
                     _hasAsked = Questions.IsAsked(card.Body) || Questions.IsAsked(card.Title ?? "");
-                    var reading = PlainWords.Reading(card.Body);
-                    Answer(card.Title, reading, card.DurationMs, mayReply: true);
-                    if (_tts.Enabled) _tts.SpeakAsync(reading);
+                    Answer(card.Title, PlainWords.Reading(card.Body, links: true), card.DurationMs, mayReply: true);
+                    if (_tts.Enabled) _tts.SpeakAsync(PlainWords.Reading(card.Body));
                     return new IpcResponse(req.Id, true, new JsonObject { ["shown"] = true });
                 }
 

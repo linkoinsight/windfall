@@ -162,7 +162,7 @@ public partial class App
             });
             else _hasAsked = _isOpen = Questions.IsAsked(one.Text);
             // It can be shown again to somebody who had gone, and is not told aloud twice.
-            if (_tts.Enabled && !FullScreen.IsShown && _toldAloud != one) _tts.SpeakAsync(one.Text);
+            if (_tts.Enabled && !FullScreen.IsShown && _toldAloud != one) _tts.SpeakAsync(AnswerLinks.Read(one.Text));
             _toldAloud = one;
             _voice.KeepAwake();
             _capsule.Answer(one.Title, one.Text, doIt is null ? ForReading : WithButton, doIt, _card);

@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Windfall.Core.Formatting;
 using Windfall.Core.Languages;
 using Windfall.Core.Models;
 using Windfall.Native.Uia;
@@ -209,6 +210,9 @@ public partial class CapsuleWindow : Window
     /// <summary>One of the things that were offered to try, as it would have been said.</summary>
     public event Action<string>? Tried;
 
+    /// <summary>A link in an answer was pressed.</summary>
+    public event Action<Uri>? LinkClicked;
+
     /// <summary>Whether somebody who is new here has something to choose from just now. It is not covered by what can wait.</summary>
     public bool IsOffering => Face == Face.Notice && _tries is not null;
     /// <summary>It takes up more or less room than it did.</summary>
@@ -282,7 +286,7 @@ public partial class CapsuleWindow : Window
         if (_question is not null) { _unread = (title, body, atLeast, help, topic); return; }
         (_help, _topic) = (help, topic);
         Draw(Face.Answer, string.IsNullOrWhiteSpace(title) ? "Windfall" : title.Trim(), body.Trim());
-        StayFor(TimeSpan.FromSeconds(Math.Min(60, Math.Max(ReadingTime(body).TotalSeconds, atLeast.TotalSeconds))));
+        StayFor(TimeSpan.FromSeconds(Math.Min(60, Math.Max(ReadingTime(AnswerLinks.Read(body)).TotalSeconds, atLeast.TotalSeconds))));
     }
 
     /// <summary>Asks, and waits for an answer. Esc, a minute without one, or a newer question is a no.</summary>
@@ -742,9 +746,21 @@ public partial class CapsuleWindow : Window
 
         void Add(string text, string colour)
         {
-            var block = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = Face == Face.Answer ? 14 : 13, LineHeight = Face == Face.Answer ? 20 : 19, Margin = new Thickness(0, Body.Children.Count == 0 ? 0 : 9, 8, 0) };
+            var block = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Face == Face.Answer ? 14 : 13, LineHeight = Face == Face.Answer ? 20 : 19, Margin = new Thickness(0, Body.Children.Count == 0 ? 0 : 9, 8, 0) };
             block.SetResourceReference(TextBlock.ForegroundProperty, colour);
+            if (Face != Face.Answer) block.Text = text;
+            else
+                foreach (var (words, link) in AnswerLinks.Parts(text)) block.Inlines.Add(link is null ? new Run(words) : Pressable(words, link));
             Body.Children.Add(block);
+        }
+
+        Hyperlink Pressable(string words, Uri link)
+        {
+            // Where it goes can be seen before it is pressed: the name is what somebody else calls it.
+            var pressable = new Hyperlink(new Run(words)) { Focusable = false, ToolTip = PlainWords.Short(PlainWords.AsWritten(link.AbsoluteUri), 120) };
+            pressable.SetResourceReference(TextElement.ForegroundProperty, "Leaf");
+            pressable.Click += (_, _) => LinkClicked?.Invoke(link);
+            return pressable;
         }
     }
 
@@ -996,7 +1012,7 @@ public partial class CapsuleWindow : Window
     private void OnFirst(object sender, RoutedEventArgs e)
     {
         if (Face == Face.Question) { Deny(); return; }
-        try { System.Windows.Clipboard.SetText(BodyText); First.Content = "Copied"; }
+        try { System.Windows.Clipboard.SetText(AnswerLinks.ToCopy(BodyText)); First.Content = "Copied"; }
         catch (ExternalException) { /* Another program has the clipboard open. The button is still there. */ }
     }
 
