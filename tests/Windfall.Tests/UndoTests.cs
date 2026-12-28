@@ -35,7 +35,8 @@ public sealed class UndoTests : IDisposable
 
     private string Kept => _folder + "-kept";
 
-    private UndoTrail Begin(string? own = null, params string[] more) => new("Sort my files", _store.NewFolder(), ["", _desktop, _documents, .. more], own);
+    // With all the time it needs: these are about what is undone, and the computer they run on can be a very slow one.
+    private UndoTrail Begin(string? own = null, params string[] more) => new("Sort my files", _store.NewFolder(), ["", _desktop, _documents, .. more], own) { Limit = (200_000, 60_000), Keeps = 60 * TimeSpan.TicksPerSecond };
 
     /// <summary>What an assistant does: it names it first, and then it happens.</summary>
     private void Step(UndoTrail trail, string command, Action does)
@@ -289,10 +290,10 @@ public sealed class UndoTests : IDisposable
     {
         using var goOn = new ManualResetEventSlim();
         // The desktop has been looked at, and the next one takes its time.
-        IEnumerable<string> Slowly() { yield return _desktop; goOn.Wait(5000); yield return _documents; }
+        IEnumerable<string> Slowly() { yield return _desktop; goOn.Wait(30_000); yield return _documents; }
         var trail = new UndoTrail("x", _store.NewFolder(), Slowly());
         var keeping = Task.Run(() => trail.Before("1", """{"command":"echo > ~/Desktop/Ny.txt"}"""));
-        await Task.Delay(500);
+        await Task.Delay(2000);
         // Claude Code has given up on it by now, and goes on.
         OnDesktop("Ny.txt", "made");
         await Task.Delay(500);

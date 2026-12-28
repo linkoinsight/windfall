@@ -129,7 +129,12 @@ public partial class App : Application, ISettingsHost
     private readonly AsyncLocal<CancellationTokenSource?> _quick = new();
     private CancellationTokenSource? _quickAsks;
     // The one that talks with the user has a question on the screen, and hears nothing until it is answered.
-    private volatile bool _talkAsks;
+    private volatile Asks? _talkAsks;
+
+    /// <summary>A question that a request has asked, until that request is over.</summary>
+    private sealed record Asks(CancellationToken Request);
+
+    private bool TalkAsks => _talkAsks is { Request.IsCancellationRequested: false };
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -954,23 +959,30 @@ public partial class App : Application, ISettingsHost
         // one that waits for the user to answer a question: it hears nothing until then, and to talk of something else is a no.
         var isAnswer = _isOpen && (!evt.IsWritten || Environment.TickCount64 - Volatile.Read(ref _openedMs) < StaysOpen.TotalMilliseconds);
         SaidTogether.Sentence? mine = null;
+        // A question that comes up afterwards is not what this is an answer to: it waits until they have answered that one.
+        var isNo = TalkAsks;
         try
         {
             while (true)
             {
                 CancellationToken goingOn;
                 bool isMore;
+                Task<Said> tells;
                 await _oneBegins.WaitAsync();
                 try
                 {
                     goingOn = _assistant.Stopping;
                     // Not what was arranged, which goes on by itself afterwards, nor what a question stands about, for this is a no to that.
-                    isMore = _assistant.IsBusy && !_talkAsks && Volatile.Read(ref _work) is null or { Arranged: null };
+                    isMore = _assistant.IsBusy && !isNo && Volatile.Read(ref _work) is null or { Arranged: null };
                     mine ??= OnItsWay(evt.Transcript, goesOn: isAnswer || _assistant.IsBusy);
+                    // Something else they said has begun a request and taken this along.
+                    if (_said.IsTaken(mine)) return;
+                    // Meant for the one that goes on now, and no other.
+                    tells = isNo && TalkAsks ? Task.FromResult(Said.NotHeard) : _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now)), () => isNo && TalkAsks);
                 }
                 finally { _oneBegins.Release(); }
 
-                var said = _talkAsks ? Said.NotHeard : await _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now)), () => _talkAsks);
+                var said = await tells;
                 if (said == Said.Heard)
                 {
                     _askedMeanwhile = evt.Transcript;
@@ -987,14 +999,13 @@ public partial class App : Application, ISettingsHost
                 await _oneBegins.WaitAsync();
                 try
                 {
-                    // Something else they said has begun a request and taken this along.
                     if (_said.IsTaken(mine)) return;
                     var isAnother = _assistant.IsBusy && _assistant.Stopping != goingOn;
                     // Stopped by them, and not for something else they said.
                     if (said == Said.Overtaken && !isAnother) return;
                     // It began before this was said to it. This belongs there and does not take its place.
-                    if (isAnother && !_talkAsks) continue;
-                    var all = _said.Begin(mine, isCut: isMore && _assistant.IsBusy && !_talkAsks, goesOn: isAnswer);
+                    if (isAnother && !(isNo && TalkAsks)) continue;
+                    var all = _said.Begin(mine, isCut: isMore && _assistant.IsBusy, goesOn: isAnswer);
                     NewRequest();
                     asked = AskAssistantAsync(evt.Transcript, world, initialReading: worldRead, all: all, begun: Begun);
                 }
@@ -1446,8 +1457,8 @@ public partial class App : Application, ISettingsHost
         }
         var quick = _quick.Value;
         if (quick is not null) Volatile.Write(ref _quickAsks, quick);
-        var isTalk = !forJob && quick is null;
-        if (isTalk) _talkAsks = true;
+        var talk = !forJob && quick is null ? new Asks(ct) : null;
+        if (talk is not null) _talkAsks = talk;
         try
         {
             // The work in the background can wait for somebody to come, and gives way to what the user asks for then.
@@ -1471,7 +1482,7 @@ public partial class App : Application, ISettingsHost
         catch (OperationCanceledException) when (forJob) { return false; }
         finally
         {
-            if (isTalk) _talkAsks = false;
+            if (talk is not null) Interlocked.CompareExchange(ref _talkAsks, null, talk);
             if (quick is not null) Interlocked.CompareExchange(ref _quickAsks, null, quick);
             if (job is not null) Interlocked.CompareExchange(ref _jobAsks, null, job);
         }
