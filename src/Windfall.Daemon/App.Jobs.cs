@@ -52,6 +52,7 @@ public partial class App
             Known = () => _memory.FormatCompactPromptHeader(),
             Remarked = RemarkOnJob,
             Followed = FollowJob,
+            HasFirst = job => _ = TellFirstAsync(job),
             Ended = job => _ = TellEndAsync(job)
         };
     }
@@ -182,7 +183,7 @@ public partial class App
         _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "job_ended", _safetyMode.ToString(), "", "", job.Title, job.State == JobState.Done, $"{(job.Ended - job.Begun)?.TotalMinutes:F0} min"));
         _ = Dispatcher.BeginInvoke(() => { RefreshTray(); Look.IsInRecordings = false; });
         // It is told when there is somebody to read it, and not in the middle of something else.
-        while (!IsSomeoneHere || _card is not null || _assistant.IsBusy || _visualState is AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode) await Task.Delay(500);
+        while (!MayTell) await Task.Delay(500);
         if (_jobs.Latest is not { IsWorking: false } last || last.Begun != job.Begun || last.Ended != job.Ended) return;
         var text = PlainWords.Reading(job.Answer);
         if (job.State != JobState.Done)
@@ -199,10 +200,21 @@ public partial class App
     }
 
     /// <summary>What came of the work: the finished thing when there is one of it, and otherwise the folder with all of it.</summary>
-    private static string Made(Job job)
+    private static string Made(Job job) => job.Made ?? job.Folder;
+
+    private bool MayTell => IsSomeoneHere && _card is null && !_assistant.IsBusy && _visualState is not (AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode);
+
+    /// <summary>Whoever can use it already need not wait for the best it can be.</summary>
+    private async Task TellFirstAsync(Job job)
     {
-        try { return Directory.EnumerateFiles(job.Folder).Where(f => !Path.GetFileName(f).Equals("NOTES.md", StringComparison.OrdinalIgnoreCase)).Take(2).ToArray() is [var one] && RiskPolicyEngine.IsToLookAt(one) ? one : job.Folder; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return job.Folder; }
+        bool IsGoingOn() => _jobs.Latest is { IsWorking: true, Made: not null } now && now.Begun == job.Begun;
+        while (IsGoingOn() && !MayTell) await Task.Delay(500);
+        if (!IsGoingOn()) return;
+        const string text = "There is a first version to try. I am still making it better.";
+        _remarkedAtMs = Environment.TickCount64;
+        if (_tts.Enabled) _tts.SpeakAsync(text);
+        _voice.KeepAwake();
+        _ = Dispatcher.BeginInvoke(() => _capsule.Answer(job.Title, text, TimeSpan.FromSeconds(30), ("Open", () => Open(Made(job)))));
     }
 
     /// <summary>

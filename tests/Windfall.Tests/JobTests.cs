@@ -14,13 +14,13 @@ public sealed partial class AssistantTests
 
     private JobDesk Desk(Func<Actor, string, JsonObject, Task> play, Action<Job>? ended = null, Func<Actor, JsonObject, string>? told = null, bool takesRules = true, JsonNode? modes = null,
         Func<string, OutsideStep, CancellationToken, Task<bool>>? mayDo = null, TimeSpan? pause = null, TimeSpan? longest = null, Assistant? who = null, List<string>? heard = null,
-        Func<JsonNode>? plan = null, Func<JsonNode?>? usedUp = null, string models = Models, Func<string>? known = null, List<string>? course = null) =>
+        Func<JsonNode>? plan = null, Func<JsonNode?>? usedUp = null, string models = Models, Func<string>? known = null, List<string>? course = null, Action<Job>? first = null) =>
         new("Windfall.Mcp.exe", Path.Combine(_folder, "jobs"), Path.Combine(_folder, "data", "job.json"), () => new AssistantChoice(null, null, null), _ => who ?? Worker, (_, _) =>
         {
             var actor = new Actor(async (a, p) => { await play(a, p["sessionId"]!.ToString(), p); return EndTurn.DeepClone(); }, plan is null ? null : JsonNode.Parse(models)) { Told = told, TakesRules = takesRules, Modes = modes, Plan = plan, UsedUp = usedUp };
             _started.Add(actor);
             return actor.Line;
-        }, pause ?? TimeSpan.FromMilliseconds(1), longest, TimeSpan.FromMilliseconds(100)) { Ended = ended, MayDo = mayDo, MayJudge = () => true, Known = known, Remarked = job => heard?.Add(job.Latest),
+        }, pause ?? TimeSpan.FromMilliseconds(1), longest, TimeSpan.FromMilliseconds(100)) { Ended = ended, MayDo = mayDo, MayJudge = () => true, Known = known, Remarked = job => heard?.Add(job.Latest), HasFirst = first,
             Followed = (job, step) => course?.Add(step is null ? $"{job.State}" : step.IsOver ? "stepped" : "steps") };
 
     [Fact]
@@ -74,6 +74,45 @@ public sealed partial class AssistantTests
         await working.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.True(desk.Stop());
         Assert.Equal(["Working", "steps", "stepped", "Stopped"], course);
+    }
+
+    [Fact]
+    public async Task TheFirstThingToOpen_IsToldOfOnce_WhileTheWorkGoesOn()
+    {
+        var (firsts, course, ended, n) = (new List<(string? Made, bool IsWorking)>(), new List<string>(), 0, 0);
+        async Task Step(Actor a, string c)
+        {
+            a.Tell(c, Call($"{++n}", kind: "execute"));
+            a.Tell(c, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = $"{n}", ["status"] = "completed" });
+            await Until(() => course.Count(s => s == "stepped") == n);
+            await Task.Delay(50);
+        }
+        JobDesk desk = null!;
+        await using var _ = desk = Desk(async (a, c, _) =>
+        {
+            var folder = desk.Latest!.Folder;
+            if (n == 0)
+            {
+                File.WriteAllText(Path.Combine(folder, "NOTES.md"), "The plan");
+                Directory.CreateDirectory(Path.Combine(folder, "work"));
+                File.WriteAllText(Path.Combine(folder, "work", "trial.html"), "not yet");
+                await Step(a, c);
+                // It is still being written.
+                using (var half = new StreamWriter(Path.Combine(folder, "The game.html"))) { half.Write("<p>"); half.Flush(); await Step(a, c); }
+                firsts.Add(("nothing before this", true));
+                await Step(a, c);
+            }
+            File.WriteAllText(Path.Combine(folder, "The game.html"), "<p>better");
+            await Step(a, c);
+            a.Says(c, "Ready.");
+        }, _ => ended++, course: course, first: job => firsts.Add((Path.GetFileName(job.Made), job.IsWorking)));
+        desk.Begin("Game", "Make a game", []);
+        await Until(() => ended == 1);
+        Assert.Equal([("nothing before this", true), ("The game.html", true)], firsts);
+        // What they have had in their hands already is no first version.
+        await desk.TellAsync("Make it harder", []);
+        await Until(() => ended == 2);
+        Assert.Equal((5, 2), (n, firsts.Count));
     }
 
     [Fact]
