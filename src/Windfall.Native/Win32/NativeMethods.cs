@@ -276,6 +276,10 @@ public static class NativeMethods
     [DllImport("user32.dll")]
     public static extern bool EnumChildWindows(nint hWndParent, EnumWindowsProc lpEnumFunc, nint lParam);
 
+    /// <returns>0 when there is no such file where Windows looks for programs.</returns>
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "SearchPathW", SetLastError = true)]
+    public static extern uint SearchPath(string? lpPath, string lpFileName, string? lpExtension, uint nBufferLength, StringBuilder? lpBuffer, nint lpFilePart);
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern nint FindWindowEx(nint hWndParent, nint hWndChildAfter, string? lpszClass, string? lpszWindow);
 
