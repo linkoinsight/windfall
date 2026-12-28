@@ -8,13 +8,22 @@ internal static class ProgramFiles
 {
     private static readonly string[] Endings = [".exe", ".com", ".bat", ".cmd"];
 
-    public static bool IsKnown(string name)
+    public static bool IsKnown(string name) => IsKnown(name, Environment.GetEnvironmentVariable("PATH"));
+
+    internal static bool IsKnown(string name, string? path)
     {
         if (name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return false;
         string[] files = Endings.Any(e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase)) ? [name] : [.. Endings.Select(e => name + e)];
         return IsListed(Registry.CurrentUser, files[0]) || IsListed(Registry.LocalMachine, files[0]) ||
-               (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(f => f.Trim('"')).Where(Path.IsPathFullyQualified)
+               (path ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(f => f.Trim('"')).Where(IsHere)
                .Any(folder => files.Any(file => File.Exists(Path.Combine(folder, file))));
+    }
+
+    // A folder on the network can take its time to say that it is gone.
+    private static bool IsHere(string folder)
+    {
+        try { return Path.IsPathFullyQualified(folder) && !folder.StartsWith(@"\\", StringComparison.Ordinal) && new DriveInfo(folder).DriveType is DriveType.Fixed; }
+        catch (Exception ex) when (ex is ArgumentException or IOException) { return false; }
     }
 
     private static bool IsListed(RegistryKey root, string file)

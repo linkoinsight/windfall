@@ -108,6 +108,25 @@ public sealed class GeneralAbilityTests
     [InlineData("what?", false)]
     public void WhatWindowsStartsByItsFile_IsKnown(string name, bool isKnown) => Assert.Equal(isKnown, Windfall.Native.World.ProgramFiles.IsKnown(name));
 
+    [Fact]
+    public void APathWithFoldersThatAreGone_StillFindsWhatIsThere()
+    {
+        var folder = Directory.CreateTempSubdirectory("windfall-path").FullName;
+        File.WriteAllText(Path.Combine(folder, "some-tool3.12.exe"), "");
+        // What the Store puts there has no size and no contents of its own ("wt.exe").
+        var aliases = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps");
+        try
+        {
+            var path = $@"Q:\gone;\\no-such-computer\programs;;not-a-place;""{folder}"";{aliases}";
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            Assert.True(Windfall.Native.World.ProgramFiles.IsKnown("some-tool3.12", path));
+            Assert.False(Windfall.Native.World.ProgramFiles.IsKnown("some-tool3", path));
+            Assert.InRange(watch.ElapsedMilliseconds, 0, 1500);
+            if (Directory.Exists(aliases)) Assert.All(Directory.EnumerateFiles(aliases, "*.exe").Take(5), f => Assert.True(Windfall.Native.World.ProgramFiles.IsKnown(Path.GetFileNameWithoutExtension(f), path), f));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
     [Theory]
     [InlineData("Windows PowerShell", RiskTier.Elevated)]
     [InlineData("Uninstall Thing", RiskTier.Destructive)]
