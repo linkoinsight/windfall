@@ -119,7 +119,7 @@ public sealed class BesidePages : IAsyncLifetime
             <div class="own"><input type="checkbox" id="t" onclick="p.textContent = this.checked ? 'It is ticked' : ''"><label for="t">I have read <a href="/new">the terms that go with it, all of them</a></label></div><p id="p"></p>
             """,
         ["/stuck"] = """<title>Stuck</title><p>All there is to read.</p><script src="/never"></script>""",
-        ["/dead-end"] = """<title>Dead end</title><p>Still here.</p><a href="/never" target="_blank">In a tab</a><a href="/nothing">Nothing comes</a><form action="/slow" method="post"><input name="n" value="1"><button>Look it up</button></form>""",
+        ["/dead-end"] = """<title>Dead end</title><p>Still here.</p><a href="/never" target="_blank">In a tab</a><a href="/nothing">Nothing comes</a><form action="/send" method="post"><input name="n" value="1"><button>Look it up</button></form>""",
         ["/slow"] = "<title>Slow</title><p>It took a while.</p>",
         ["/hop-on"] = "<title>Hop</title><p>There in the end.</p>",
         ["/restless"] = """<title>Restless</title><p id="p">Waiting</p><p>Words that stay.</p><script>setInterval(() => p.style.color = p.style.color ? '' : 'red', 20); setInterval(() => p.textContent = Date.now(), 50)</script>"""
@@ -171,6 +171,7 @@ public sealed class BesidePages : IAsyncLifetime
         // A site that takes the call and never says a word.
         if (path == "/never") { await Task.Delay(60_000); return; }
         // One that takes its time over what it has been sent, and one that has nothing to say.
+        if (path == "/send") { await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 303 See Other\r\nLocation: /slow\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")); return; }
         if (path == "/slow") await Task.Delay(17_000);
         if (path == "/nothing") { await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")); return; }
         if (path == "/hop") { await Task.Delay(6000); await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 302 Found\r\nLocation: /hop-on\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")); return; }
@@ -813,7 +814,7 @@ public class BesideTests(BesidePages pages) : IClassFixture<BesidePages>
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var opened = await OpenAsync("/never");
         Assert.False(opened.Succeeded);
-        Assert.Contains("localhost did not answer in 10 seconds", opened.Text);
+        Assert.Contains("localhost did not answer in time", opened.Text);
         Assert.Contains("The new tab.", opened.Text);
         // It was 30 seconds, and the browser was closed, with what was open in it.
         Assert.InRange(clock.ElapsedMilliseconds, 0, 16_000);

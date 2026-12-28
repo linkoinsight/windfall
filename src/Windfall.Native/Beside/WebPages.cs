@@ -35,8 +35,11 @@ internal sealed class WebPages(DevTools tools)
         public bool IsAsking { get; set; }
         /// <summary>When something came last, of whatever there is on the page.</summary>
         public long CameAt { get; set; }
-        /// <summary>It has gone silent in the middle of coming.</summary>
-        public bool IsSilent => IsLoading && ReadAt is null && Environment.TickCount64 - CameAt > 4000;
+        /// <summary>The page itself, without all that belongs to it: its number, and whether all of it has come.</summary>
+        public string? Document { get; set; }
+        public bool HasDocument { get; set; }
+        /// <summary>All of the page itself has come, and it waits for something in it that says nothing.</summary>
+        public bool IsSilent => IsLoading && ReadAt is null && HasDocument && Environment.TickCount64 - CameAt > 4000;
         /// <summary>An advertisement that never comes does not keep the page from being used.</summary>
         public bool IsToBeWaitedFor => IsLoading && !(ReadAt is { } at && Environment.TickCount64 - at > (Waiting.Count == 0 ? 2000 : 5000));
         public bool IsNew { get; set; } = true;
@@ -50,8 +53,8 @@ internal sealed class WebPages(DevTools tools)
 
     // How long a site gets for each step on the way to a page before it is given up: one that something was sent to gets as long as there is, for that is not to be sent twice.
     private const int MostAwayMs = 15_000, MostSendingMs = 40_000;
-    // Some assistants give up on a tool after a minute.
-    private const int MostOfAllMs = 45_000;
+    /// <summary>How long all of it may take, whatever the site does. Some assistants give up on a tool after a minute.</summary>
+    public const int MostOfAllMs = 45_000;
 
     private readonly Lock _gate = new();
     private readonly List<Page> _pages = [];
@@ -308,7 +311,7 @@ internal sealed class WebPages(DevTools tools)
     {
         // A page that sends itself on to the next one, over and over, is not waited for either.
         var (until, end, last) = (Environment.TickCount64 + mostMs, Environment.TickCount64 + mostMs + 2500, Environment.TickCount64 + MostOfAllMs);
-        var (isThere, isNew, moves) = (false, false, 0);
+        var (isThere, isNew, wasAway, moves) = (false, false, false, 0);
         // Something in it may never come, such as a script of somebody else's. What is there can be read all the same, once there is something.
         var (isEnough, askedAt) = (false, 0L);
         await Task.Delay(60, ct);
@@ -320,24 +323,28 @@ internal sealed class WebPages(DevTools tools)
             // The page before can be asked nothing while another is on its way.
             if (isAway)
             {
-                if (IsAwayFor(isSending ? MostSendingMs : MostAwayMs) || Environment.TickCount64 > last) await GiveUpAsync(ct);
+                var isOver = Environment.TickCount64 > last;
+                if (isOver || IsAwayFor(isSending ? MostSendingMs : MostAwayMs)) await GiveUpAsync(ct);
                 else await Task.Delay(40, ct);
-                (until, end) = (Math.Max(until, Environment.TickCount64 + 1000), Math.Max(end, Environment.TickCount64 + 5000));
+                if (isOver) return;
+                // One that took long to begin gets as long as any other to come.
+                (wasAway, until, end) = (true, Math.Max(until, Environment.TickCount64 + 1000), Math.Max(end, Environment.TickCount64 + 8000));
                 continue;
             }
-            if (isSilent && !isEnough && Environment.TickCount64 - askedAt > 1000)
-            {
-                askedAt = Environment.TickCount64;
-                isEnough = await AskAsync("document.title.length > 0 && !!document.body && document.body.innerText.trim().length > 0", ct);
-            }
-            if (isEnough) isLoading = false;
             if (HasMoved())
             {
                 if (++moves > 6) return;
                 isNew = true;
                 (isThere, isEnough) = (false, false);
-                until = Math.Min(end, Math.Max(until, Environment.TickCount64 + 2500));
+                until = Math.Min(end, Math.Max(until, Environment.TickCount64 + (wasAway ? 8000 : 2500)));
+                wasAway = false;
             }
+            else if (isSilent && !isEnough && Environment.TickCount64 - askedAt > 1000)
+            {
+                askedAt = Environment.TickCount64;
+                isEnough = await AskAsync("document.title.length > 0 && !!document.body && document.body.innerText.trim().length > 0", ct);
+            }
+            if (isEnough) isLoading = false;
             if (!isLoading && !isThere) { isThere = true; until = Math.Min(until, Environment.TickCount64 + 2500); }
             if (isLoading || (isFetching && until - Environment.TickCount64 > 900)) { await Task.Delay(40, ct); continue; }
             try
@@ -436,7 +443,7 @@ internal sealed class WebPages(DevTools tools)
                     if (_pages.FirstOrDefault(p => p.Session == session) is { } page && (string?)with["frameId"] == page.Target)
                     {
                         page.IsLoading = what == "Page.frameStartedLoading";
-                        if (page.IsLoading) { page.Waiting.Clear(); page.IsNew = true; page.ReadAt = null; page.CameAt = Environment.TickCount64; }
+                        if (page.IsLoading) { page.Waiting.Clear(); page.IsNew = true; page.ReadAt = null; page.CameAt = Environment.TickCount64; page.HasDocument = false; }
                         // It was a file, or it came to nothing.
                         else page.AwaySince = null;
                     }
@@ -450,12 +457,22 @@ internal sealed class WebPages(DevTools tools)
                     {
                         sends.Page.Waiting.Add((string)with["requestId"]!);
                         // A site that sends one on to the next, as when one signs in, has answered each time.
-                        if (sends.Page.AwaySince is not null && (string?)with["type"] == "Document" && (string?)with["frameId"] == sends.Page.Target)
-                            (sends.Page.AwaySince, sends.Page.IsSending) = (Environment.TickCount64, (string?)with["request"]?["method"] is not ("GET" or "HEAD" or null));
+                        if ((string?)with["type"] == "Document" && (string?)with["frameId"] == sends.Page.Target)
+                        {
+                            (sends.Page.Document, sends.Page.HasDocument) = ((string)with["requestId"]!, false);
+                            if (sends.Page.AwaySince is not null) sends.Page.AwaySince = Environment.TickCount64;
+                            // What was sent first has been sent, wherever it leads to.
+                            sends.Page.IsSending |= (string?)with["request"]?["method"] is not ("GET" or "HEAD" or null);
+                        }
                     }
                 break;
             case "Network.loadingFinished" or "Network.loadingFailed" when session is not null:
-                lock (_gate) if (_owners.TryGetValue(session, out var got)) got.Page.Waiting.Remove((string)with["requestId"]!);
+                lock (_gate)
+                    if (_owners.TryGetValue(session, out var got))
+                    {
+                        got.Page.Waiting.Remove((string)with["requestId"]!);
+                        got.Page.HasDocument |= (string)with["requestId"]! == got.Page.Document;
+                    }
                 break;
             case "Page.javascriptDialogClosed" when session is not null:
                 lock (_gate)

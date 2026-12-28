@@ -303,9 +303,10 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
         }
         if (_pages.TakeGivenUp() is not { } wasSending) return;
         // A tab that was opened for it has nothing in it.
-        if (_pages.IsInNewTab && await _pages.IsEmptyAsync(ct) && await _pages.CloseLatestAsync(ct)) await _pages.SettleAsync(1000, ct);
-        Note(wasSending ? "What was sent has had no answer, and this is still the page before. It may have gone through all the same: find out before anything is sent again, and tell the user if that cannot be seen."
-            : "The next page never began to come, so it was left. This is still the one before.");
+        var isThere = !_pages.IsInNewTab || !await _pages.IsEmptyAsync(ct);
+        if (!isThere && (isThere = await _pages.CloseLatestAsync(ct))) await _pages.SettleAsync(1000, ct);
+        Note((wasSending ? "What was sent has had no answer. It may have gone through all the same: find out before anything is sent again, and tell the user if that cannot be seen."
+            : "The next page never began to come, so it was left.") + (isThere ? " This is still the one before." : ""));
     }
 
     // ---- The steps ----------------------------------------------------------------------------------------------------------------------------------------------
@@ -337,18 +338,30 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
         // It is answered when the page begins to come, and a site that is down never does. The one before stays then.
         var going = _pages.CallAsync("Page.navigate", new() { ["url"] = address }, ct, 45_000);
         _ = going.ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
-        var isLeft = false;
-        while (await Task.WhenAny(going, Task.Delay(100, ct)) != going)
+        var (isLeft, last) = (false, Environment.TickCount64 + WebPages.MostOfAllMs - 5000);
+        JsonObject came;
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            if (isLeft || !_pages.IsAwayFor(MostToOpenMs)) continue;
-            isLeft = true;
-            await _pages.GiveUpAsync(ct);
+            while (await Task.WhenAny(going, Task.Delay(100, ct)) != going)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (isLeft || (!_pages.IsAwayFor(MostToOpenMs) && Environment.TickCount64 < last)) continue;
+                isLeft = true;
+                await _pages.GiveUpAsync(ct);
+            }
+            came = await going;
         }
-        var came = await going;
+        catch
+        {
+            // It is not to come later, when something else is being done.
+            _pages.Stay();
+            _pages.TakeGivenUp();
+            if (_pages.Session is { } session) _ = tools.CallAsync("Page.stopLoading", null, session, default, 5000).ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
+            throw;
+        }
         // There is another page only when there is something that loads it.
         if (came["loaderId"] is null || (string?)came["errorText"] is { Length: > 0 }) _pages.Stay();
-        if (_pages.TakeGivenUp() is not null) throw new Refused($"{SiteOf(address)} did not answer in {MostToOpenMs / 1000} seconds, so it was left. Use another page if there is one. If it has to be this one, try it once more.");
+        if (_pages.TakeGivenUp() is not null) throw new Refused($"{SiteOf(address)} did not answer in time, so it was left. Use another page if there is one. If it has to be this one, try it once more.");
         await SettleAsync(15_000, ct);
         // A file that is fetched is no page, and the one before stays.
         if ((string?)came["errorText"] is { Length: > 0 } wrong && !(wrong.Contains("ABORTED", StringComparison.Ordinal) && _fetches != fetches)) throw new Refused($"The page could not be opened ({wrong}).");
