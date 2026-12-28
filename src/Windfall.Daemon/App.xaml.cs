@@ -203,7 +203,8 @@ public partial class App : Application, ISettingsHost
             ComingModel = () => SpeechModel.Better(_config.SpeechLanguages, UserLanguages.InWindows),
             IsName = said => !_dictation.IsActive && (_macros.MatchVoiceTrigger(said) ?? _macros.MatchStarted(said)) is not null,
             EndAfterSilence = TimeSpan.FromSeconds(_config.EndSessionAfterSeconds),
-            IsBusy = () => _assistant?.IsBusy == true || _visualState is AgentVisualState.Thinking or AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode,
+            IsBusy = () => _assistant?.IsBusy == true || Volatile.Read(ref _routine) is not null || _visualState is AgentVisualState.Thinking or AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode,
+            IsWaiting = () => _visualState is AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode,
             HasAsked = () => _hasAsked,
             IsDictating = () => _dictation.IsActive,
             Answers = (said, begun) => _capsule.Hear(said, begun, [_spokenLanguage, "en", .. UserLanguages.InWindows.Languages])
@@ -302,7 +303,9 @@ public partial class App : Application, ISettingsHost
         _executor.ConfirmationHandler = (_, _, question, ct) => AskOnScreenAsync(question, _executor.IsActingForWork, ct, orLater: true);
         _executor.StateChangedHandler = (state, text) =>
         {
-            _visualState = After(state, _visualState, _assistant.IsBusy, RestingState);
+            // What has been taken back ends while the next thing is already being thought about.
+            if (state == AgentVisualState.Idle && _visualState is not (AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation)) return;
+            _visualState = state;
             if (state != AgentVisualState.Acting) return;
             // What is done on the screen has nothing to do with the page in the background.
             if (_besideNow == 0) { _seen = null; _ = Dispatcher.BeginInvoke(() => _capsule.ShowPage(null)); }
@@ -452,15 +455,6 @@ public partial class App : Application, ISettingsHost
 
         SystemEvents.UserPreferenceChanged += OnLooksChanged;
     }
-
-    /// <summary>
-    /// What Windfall is doing when something on the screen has begun or ended. One step that is done is not the end of the work: whoever thinks goes on thinking, and Windfall
-    /// goes on listening. What has been taken back ends while the next thing is already being thought about.
-    /// </summary>
-    internal static AgentVisualState After(AgentVisualState told, AgentVisualState now, bool isThinking, AgentVisualState resting) =>
-        told != AgentVisualState.Idle ? told
-        : now is not (AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation) ? now
-        : isThinking ? AgentVisualState.Thinking : resting;
 
     private AgentVisualState RestingState => _voice.IsSessionActive ? AgentVisualState.Listening : AgentVisualState.Idle;
 
@@ -957,7 +951,7 @@ public partial class App : Application, ISettingsHost
         var isAnswer = _isOpen && (!evt.IsWritten || Environment.TickCount64 - Volatile.Read(ref _openedMs) < StaysOpen.TotalMilliseconds);
         Heard(evt.Transcript, goesOn: isAnswer || _assistant.IsBusy);
         var said = !givesWay && _visualState == AgentVisualState.AwaitingConfirmation
-            ? Said.NotHeard : await _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now), isHeard: !evt.IsWritten));
+            ? Said.NotHeard : await _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now)));
         if (said == Said.Overtaken) return;
         if (said == Said.Heard)
         {
@@ -1291,11 +1285,11 @@ public partial class App : Application, ISettingsHost
         var isUp = _visualState == AgentVisualState.GuideMode;
         // Somebody quick has done the step before the assistant had ended its turn.
         var guiding = isUp || _hasGuided;
+        // First of all: a conversation that is taken up again knows of no question.
+        _voice.KeepAwake();
         // Known before Windfall counts as ready for the answer to it.
         _hasAsked = _isOpen = Questions.IsAsked(reply.Text) || (reply.ShowedAnswer && _hasAsked);
         Volatile.Write(ref _openedMs, Environment.TickCount64);
-        // First, so that a silence as long as the work does not end the conversation in the moment between.
-        _voice.KeepAwake();
         _visualState = isUp ? AgentVisualState.GuideMode : RestingState;
         var text = PlainWords.Reading(reply.Text);
         if (_tts.Enabled && text.Length > 0 && !reply.ShowedAnswer && !_hasRead) _tts.SpeakAsync(text);

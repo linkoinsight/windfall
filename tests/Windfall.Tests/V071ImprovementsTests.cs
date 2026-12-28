@@ -103,14 +103,6 @@ public sealed class V071ImprovementsTests
     }
 
     [Fact]
-    public void WhatIsHeardInTheMiddleOfTheWork_MayBeForSomebodyElse_ButNotWhatIsTyped()
-    {
-        var world = new WorldSnapshot(DateTimeOffset.UtcNow, null, [], null, null, []);
-        Assert.Contains("for somebody else", AssistantPrompt.Meanwhile("Dinner is ready", world));
-        Assert.DoesNotContain("for somebody else", AssistantPrompt.Meanwhile("And a hat", world, isHeard: false));
-    }
-
-    [Fact]
     public void WhatAssistantsAreTold_HoldsNoRecipesForSingleTasks()
     {
         // 0.7.1 told them about the length of the Run box and how to count in a text, after two tasks of a test had gone wrong. What goes wrong is to be told by the outcome when it happens.

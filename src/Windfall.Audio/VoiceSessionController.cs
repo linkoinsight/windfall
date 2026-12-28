@@ -65,6 +65,8 @@ public sealed class VoiceSessionController : IDisposable
     private float[] _chunk = new float[512];
     private int _chunkFill;
     private long _lastActivity = Environment.TickCount64, _spokenAt;
+    // Nobody said anything while Windfall worked, and the conversation goes on when it is done.
+    private volatile bool _dozes;
     private volatile bool _sessionActive, _starting, _wakeWordEnabled, _wokenNow, _disposed;
     // The talk keys are held; and they have come up, so that nothing more is part of what was said.
     private volatile bool _isHeld, _isHeldOver;
@@ -89,8 +91,14 @@ public sealed class VoiceSessionController : IDisposable
     /// </summary>
     public TimeSpan UnloadAfterIdle { get; set; } = TimeSpan.FromMinutes(3);
 
-    /// <summary>Tells whether Windfall is in the middle of something, so that the session is not ended under it.</summary>
+    /// <summary>Tells whether Windfall is in the middle of something. What is said then is about that, and when it is over there may be more to say.</summary>
     public Func<bool>? IsBusy { get; set; }
+
+    /// <summary>Tells whether something on the screen waits for what the user says or does, so that the session is not ended under it.</summary>
+    public Func<bool>? IsWaiting { get; set; }
+
+    /// <summary>For how long a conversation can be taken up again, or something waits to be answered. After that they have gone on with something else, and may be talking to others.</summary>
+    internal TimeSpan StaysFor { get; set; } = TimeSpan.FromMinutes(3);
 
     /// <summary>Tells whether the last thing Windfall said was a question, so that "no thanks" and "that's all" can be the answer to it.</summary>
     public Func<bool>? HasAsked { get; set; }
@@ -363,6 +371,7 @@ public sealed class VoiceSessionController : IDisposable
 
     private void Wake()
     {
+        _dozes = false;
         Spoken();
         // Told as it is now: the user may have ended it again in the same moment.
         var active = _sessionActive;
@@ -375,7 +384,7 @@ public sealed class VoiceSessionController : IDisposable
     {
         lock (_micGate)
         {
-            _starting = false;
+            _starting = _dozes = false;
             if (!_sessionActive) return;
             _sessionActive = false;
         }
@@ -698,6 +707,8 @@ public sealed class VoiceSessionController : IDisposable
     /// <summary>What somebody has typed to Windfall. It means what it means when it is said: stop, yes, no, and everything else.</summary>
     public void Write(string text)
     {
+        // Whoever types does not wait to be listened to.
+        _dozes = false;
         if (!_wakePhrase.TryAddressed(text, out var said)) said = text.Trim();
         if (said.Length > 0) Understand(said, text, woken: false, addressed: false, TimeSpan.Zero, DateTime.UtcNow, isWritten: true);
     }
@@ -778,13 +789,23 @@ public sealed class VoiceSessionController : IDisposable
             return;
         }
         if (EndAfterSilence <= TimeSpan.Zero || _isHeld) return;
-        // Something that never answers, or a user pausing between dictated sentences, must not drop the microphone immediately or keep it open for ever.
-        if (_listener?.IsSpeaking == true || ((IsBusy?.Invoke() == true || IsDictating?.Invoke() == true) && quietFor < TimeSpan.FromMinutes(3))) return;
-        if (quietFor > EndAfterSilence) StopSession();
+        // A question that is never answered, or a user pausing between dictated sentences, must not drop the microphone immediately or keep it open for ever.
+        if (_listener?.IsSpeaking == true || ((IsWaiting?.Invoke() == true || IsDictating?.Invoke() == true) && quietFor < StaysFor)) return;
+        if (quietFor <= EndAfterSilence) return;
+        // Whoever is silent while Windfall works may be talking to others, so it does not listen on. They are listened to again when it has answered.
+        var isAtWork = IsBusy?.Invoke() == true;
+        StopSession();
+        _dozes = isAtWork;
     }
 
-    /// <summary>Starts the silence over, for when Windfall has just answered.</summary>
-    public void KeepAwake() => Touch();
+    /// <summary>For when Windfall has just answered: the silence starts over, and a conversation that went quiet while it worked goes on. "Draw a cat", and a minute later "give it a hat".</summary>
+    public void KeepAwake()
+    {
+        Touch();
+        if (!_dozes) return;
+        _dozes = false;
+        if (Unspoken < StaysFor) _ = StartSessionAsync();
+    }
 
     private void EmitOrHold(string transcript, bool woken, TimeSpan duration)
     {

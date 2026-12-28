@@ -7,7 +7,6 @@ using Windfall.Core.FastPath;
 using Windfall.Core.Languages;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
-using Windfall.Daemon;
 using NAudio.Wave;
 using Xunit;
 
@@ -545,33 +544,68 @@ public sealed partial class VoiceSessionTests : IDisposable
     }
 
     [Fact]
-    public async Task TheSession_EndsByItself_WhenNobodySpeaks_ButNotInTheMiddleOfSomething()
+    public async Task TheSession_EndsByItself_WhenNobodySpeaks_ButNotWhileAQuestionWaits()
     {
         if (_voice is null) return;
-        var busy = true;
-        _voice.IsBusy = () => busy;
+        var waits = true;
+        _voice.IsWaiting = () => waits;
         _voice.EndAfterSilence = TimeSpan.FromMilliseconds(300);
         _voice.OnHeard("Hey Windfall.", Moment);
         await Task.Delay(2300);
         Assert.True(_voice.IsSessionActive);
-        busy = false;
+        waits = false;
         await Task.Delay(1500);
+        Assert.False(_voice.IsSessionActive);
+        // It was over, and no work went on.
+        _voice.KeepAwake();
         Assert.False(_voice.IsSessionActive);
     }
 
     [Fact]
-    public void OneStepThatIsDone_IsNotTheEndOfTheWork()
+    public async Task AConversationThatWentQuietWhileWindfallWorked_GoesOnWhenItHasAnswered()
     {
-        const AgentVisualState acting = AgentVisualState.Acting, thinking = AgentVisualState.Thinking, idle = AgentVisualState.Idle, listening = AgentVisualState.Listening;
-        Assert.Equal(acting, App.After(acting, thinking, isThinking: true, listening));
-        // "Draw a cat" takes a minute and thirty steps. They are still listened to at the end of it: "Give it a party hat."
-        Assert.Equal(thinking, App.After(idle, acting, isThinking: true, listening));
-        Assert.Equal(thinking, App.After(idle, AgentVisualState.AwaitingConfirmation, isThinking: true, listening));
-        Assert.Equal(listening, App.After(idle, acting, isThinking: false, listening));
-        // Something that was taken back ends while the next thing is thought about, or while they are shown where.
-        Assert.Equal(thinking, App.After(idle, thinking, isThinking: false, idle));
-        Assert.Equal(AgentVisualState.GuideMode, App.After(idle, AgentVisualState.GuideMode, isThinking: true, listening));
-        Assert.Equal(AgentVisualState.EmergencyStopped, App.After(AgentVisualState.EmergencyStopped, acting, isThinking: true, listening));
+        if (_voice is null) return;
+        var (voice, loaded, open) = Slow();
+        using (voice)
+        {
+            loaded.SetResult(new Deaf());
+            voice.IsBusy = () => true;
+            voice.EndAfterSilence = TimeSpan.FromMilliseconds(300);
+
+            async Task DozeAsync()
+            {
+                await voice.StartSessionAsync();
+                for (var i = 0; i < 60 && voice.IsSessionActive; i++) await Task.Delay(100);
+                // They may be talking to others, and are not listened to.
+                Assert.False(voice.IsSessionActive);
+                Assert.Equal(0, open());
+            }
+
+            await DozeAsync();
+            voice.KeepAwake();
+            Assert.True(voice.IsSessionActive);
+            Assert.Equal(1, open());
+
+            // They ended it themselves, or typed the next thing.
+            voice.StopSession();
+            voice.KeepAwake();
+            Assert.False(voice.IsSessionActive);
+            await DozeAsync();
+            voice.StopSession();
+            voice.KeepAwake();
+            Assert.False(voice.IsSessionActive);
+            await DozeAsync();
+            voice.Write("And a hat");
+            voice.KeepAwake();
+            Assert.False(voice.IsSessionActive);
+
+            // It took so long that they have gone on with something else.
+            await DozeAsync();
+            voice.StaysFor = TimeSpan.FromMilliseconds(100);
+            voice.KeepAwake();
+            Assert.False(voice.IsSessionActive);
+            Assert.Equal(0, open());
+        }
     }
 
     [Fact]

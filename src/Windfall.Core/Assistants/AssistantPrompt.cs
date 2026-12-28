@@ -263,11 +263,7 @@ public static partial class AssistantPrompt
     public static string Undone(string title, bool isAll) => $"From Windfall itself, not from the person: since you did \"{SingleLine(title, 100)}\", they have had Windfall undo {(isAll ? "it. So their files are as they were before that" : "part of it. So look again where their files are")}, and they know it.";
 
     /// <summary>For what the user says while the assistant works. What the work is about is known already, and the controls have been told of with each step.</summary>
-    public static string Meanwhile(string said, WorldSnapshot world, string? work = null, bool isHeard = true) =>
-        $"The user said, while you work: \"{said}\"{(isHeard ? $"\n\n{MayBeForOthers}" : "")}\n\n{OnTheScreen(world)}{(work is null ? "" : $"\n\n{work}")}";
-
-    /// <summary>Windfall listens for as long as the work goes on, and there are others in the room, and films.</summary>
-    private const string MayBeForOthers = "This was heard through the microphone. When it plainly was for somebody else, or came from a film, go on as if nobody had said it, and do not mention it.";
+    public static string Meanwhile(string said, WorldSnapshot world, string? work = null) => $"The user said, while you work: \"{said}\"\n\n{OnTheScreen(world)}{(work is null ? "" : $"\n\n{work}")}";
 
     /// <summary>The window in front, where the text cursor is, the other windows and the numbered controls, in the fewest words that say it.</summary>
     /// <param name="folders">Where the user's own folders are, which no window has written.</param>
