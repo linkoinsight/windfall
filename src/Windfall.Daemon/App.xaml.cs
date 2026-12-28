@@ -1355,8 +1355,8 @@ public partial class App : Application, ISettingsHost
         _visualState = isUp ? AgentVisualState.GuideMode : RestingState;
         _voice.KeepAwake();
         var (text, shown) = (PlainWords.Reading(reply.Text), PlainWords.Reading(reply.Text, links: true));
-        // They asked to look at something, and now it fills the screen: a card would lie over it, and others may be looking and listening too.
-        var isInTheWay = !_wasFilled && !_hasAsked && FullScreen.IsShown;
+        // They asked to look at something, and now it fills the screen: a card would lie over it, and others may be looking and listening too. What went wrong is told at once all the same.
+        var isInTheWay = !_wasFilled && !_hasAsked && !_saidNo && _lastDone is not { Well: false } && FullScreen.IsShown;
         if (_tts.Enabled && text.Length > 0 && !reply.ShowedAnswer && !_hasRead) _tts.SpeakAsync(isInTheWay ? PlainWords.First(text) : text);
         // The guide is on the screen already, and what was arranged is told when it has gone.
         if (guiding) return;
@@ -1400,18 +1400,26 @@ public partial class App : Application, ISettingsHost
         else if (isInTheWay)
         {
             Say(Face.Done, PlainWords.Short(PlainWords.First(text), 70).TrimEnd('.'));
-            _ = TellAfterwardsAsync(PlainWords.Short(said, 90), shown[PlainWords.First(shown).Length..].Trim(), undo);
+            if (!isShort || undo is not null) _ = TellAfterwardsAsync(PlainWords.Short(said, 90), shown, undo, _isWritten);
         }
         else Dispatcher.BeginInvoke(() => _capsule.Answer(PlainWords.Short(said, 90), shown, TimeSpan.Zero, undo, mayReply: _isWritten));
     }
 
-    /// <summary>The rest of an answer, when what fills the screen is over. Not when they have gone on to something else by then.</summary>
-    private async Task TellAfterwardsAsync(string title, string rest, (string, Action)? undo)
+    /// <summary>The whole answer, when what fills the screen is over and somebody is there. Not when they have gone on to something else by then, or stopped everything.</summary>
+    private async Task TellAfterwardsAsync(string title, string shown, (string, Action)? undo, bool mayReply)
     {
-        var since = Volatile.Read(ref _movedOnMs);
-        while (FullScreen.IsShown) await Task.Delay(500);
-        if (Volatile.Read(ref _movedOnMs) != since || (rest.Length == 0 && undo is null)) return;
-        _ = Dispatcher.BeginInvoke(() => _capsule.Answer(title, rest, TimeSpan.Zero, undo));
+        var (since, halt) = (Volatile.Read(ref _movedOnMs), _halt.Token);
+        bool IsStill() => Volatile.Read(ref _movedOnMs) == since && !halt.IsCancellationRequested;
+        bool MayShow() => MayTell && !FullScreen.IsShown;
+        bool Shows()
+        {
+            if (!IsStill() || !MayShow()) return false;
+            _capsule.Answer(title, shown, TimeSpan.Zero, undo, mayReply: mayReply);
+            return true;
+        }
+        // Its first sentence is on the screen just now, and can be read there.
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        while (IsStill() && !(MayShow() && await Dispatcher.InvokeAsync(Shows))) await Task.Delay(500);
     }
 
     private byte[]? Photograph()

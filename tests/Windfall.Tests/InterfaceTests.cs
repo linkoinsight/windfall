@@ -555,6 +555,9 @@ public sealed partial class CapsuleOnRealWindowTests
         // What is said while something they asked to see fills the screen. The rest comes when it is over.
         Assert.Equal("Your slideshow is running.", PlainWords.First("Your slideshow is running. Susan wants the slides before 13:00."));
         Assert.Equal("The meeting is at 13.00 today.", PlainWords.First("The meeting is at 13.00 today. It is in room no. 4."));
+        Assert.Equal("Here are the slides for Dr. Lind.", PlainWords.First("Here are the slides for Dr. Lind. They are six."));
+        Assert.Equal("It has notes, e.g. on Karl's report.", PlainWords.First("It has notes, e.g. on Karl's report. The rest is as before."));
+        Assert.Equal("It is OK.", PlainWords.First("It is OK. The rest comes later."));
         Assert.Equal("Is it on?", PlainWords.First("Is it on?\nPress F5."));
         Assert.Equal("One line", PlainWords.First("One line\nand another."));
         Assert.Equal("", PlainWords.First(""));

@@ -301,8 +301,8 @@ public static partial class PlainWords
     /// <summary>The first sentence of a text, as it stands there.</summary>
     public static string First(string text) => FirstSentence().Match(text) is { Success: true } first ? first.Value : text;
 
-    // "13.00" and "no. 4" do not end one.
-    [GeneratedRegex(@"\A\s*\S(?:[^\n]*?[.!?…]+[""”»')]*(?=\s+[\p{Lu}¿¡""“«(]|\s*(?:\n|\z))|[^\n]*)")]
+    // "13.00", "no. 4" and "Dr. Lind" do not end one.
+    [GeneratedRegex(@"\A\s*\S(?:[^\n]*?(?<!\b(?:\p{Lu}\p{Ll}?|Mrs|e\.g|i\.e))[.!?…]+[""”»')]*(?=\s+[\p{Lu}¿¡""“«(]|\s*(?:\n|\z))|[^\n]*)")]
     private static partial Regex FirstSentence();
 
     public static string Short(string text, int max)
