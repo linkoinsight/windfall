@@ -364,6 +364,7 @@ public sealed partial class AssistantTests
         Assert.Contains("you are woken the moment", AssistantPrompt.WorkRulesForOneThatIsWoken);
         Assert.DoesNotContain("you wait for it", AssistantPrompt.WorkRulesForOneThatIsWoken);
         Assert.Contains("you wait for it", AssistantPrompt.WorkRules);
+        Assert.Contains("write into those settings that updates are off", AssistantPrompt.WorkRules);
         Assert.DoesNotContain("WAITING", AssistantPrompt.WorkRules);
     }
 
