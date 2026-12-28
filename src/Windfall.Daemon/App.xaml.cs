@@ -128,6 +128,8 @@ public partial class App : Application, ISettingsHost
     // The quick command that is being done, for what is called on its way, and the one whose question is on the screen.
     private readonly AsyncLocal<CancellationTokenSource?> _quick = new();
     private CancellationTokenSource? _quickAsks;
+    // The one that talks with the user has a question on the screen, and hears nothing until it is answered.
+    private volatile bool _talkAsks;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -822,7 +824,8 @@ public partial class App : Application, ISettingsHost
         // A routine that is waiting for something gives way to what the user asks for now.
         TakeBack(ref _routine);
         // To talk of something else while a quick command asks is a no to it.
-        var givesWay = TakeBack(ref _quickAsks) | TakeBack(ref _jobAsks);
+        TakeBack(ref _quickAsks);
+        TakeBack(ref _jobAsks);
 
         if (_dictation.IsActive)
         {
@@ -950,45 +953,61 @@ public partial class App : Application, ISettingsHost
         // 4. The assistant. While it works it is told, and answers or changes what it does. One that can not be told begins again with this, and so does
         // one that waits for the user to answer a question: it hears nothing until then, and to talk of something else is a no.
         var isAnswer = _isOpen && (!evt.IsWritten || Environment.TickCount64 - Volatile.Read(ref _openedMs) < StaysOpen.TotalMilliseconds);
-        while (true)
+        SaidTogether.Sentence? mine = null;
+        try
         {
-            var goingOn = _assistant.Stopping;
-            // Not what was arranged, which goes on by itself afterwards, nor what a question stands about, for this is a no to that.
-            var isMore = _assistant.IsBusy && !IsAsking() && Volatile.Read(ref _work) is null or { Arranged: null };
-            Heard(evt.Transcript, goesOn: isAnswer || _assistant.IsBusy);
-            var said = !givesWay && IsAsking()
-                ? Said.NotHeard : await _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now)), IsAsking);
-            if (said == Said.Overtaken) return;
-            if (said == Said.Heard)
+            while (true)
             {
-                _askedMeanwhile = evt.Transcript;
-                _hasRead = false;
-                // Seen at once, since the answer has to wait for the step it is on.
-                Remark($"“{PlainWords.Short(evt.Transcript, 90)}”");
-                _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "assistant_told", _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "", ForTheLog(evt.Transcript), true, $"{clock.ElapsedMilliseconds}ms"));
+                CancellationToken goingOn;
+                bool isMore;
+                await _oneBegins.WaitAsync();
+                try
+                {
+                    goingOn = _assistant.Stopping;
+                    // Not what was arranged, which goes on by itself afterwards, nor what a question stands about, for this is a no to that.
+                    isMore = _assistant.IsBusy && !_talkAsks && Volatile.Read(ref _work) is null or { Arranged: null };
+                    mine ??= OnItsWay(evt.Transcript, goesOn: isAnswer || _assistant.IsBusy);
+                }
+                finally { _oneBegins.Release(); }
+
+                var said = _talkAsks ? Said.NotHeard : await _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now)), () => _talkAsks);
+                if (said == Said.Heard)
+                {
+                    _askedMeanwhile = evt.Transcript;
+                    _hasRead = false;
+                    // Seen at once, since the answer has to wait for the step it is on.
+                    Remark($"“{PlainWords.Short(evt.Transcript, 90)}”");
+                    _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "assistant_told", _safetyMode.ToString(), world.ActiveWindow?.Title ?? "", world.ActiveWindow?.ProcessName ?? "", ForTheLog(evt.Transcript), true, $"{clock.ElapsedMilliseconds}ms"));
+                    return;
+                }
+
+                Task asked;
+                var isHeld = true;
+                void Begun() { if (isHeld) { isHeld = false; _oneBegins.Release(); } }
+                await _oneBegins.WaitAsync();
+                try
+                {
+                    // Something else they said has begun a request and taken this along.
+                    if (_said.IsTaken(mine)) return;
+                    var isAnother = _assistant.IsBusy && _assistant.Stopping != goingOn;
+                    // Stopped by them, and not for something else they said.
+                    if (said == Said.Overtaken && !isAnother) return;
+                    // It began before this was said to it. This belongs there and does not take its place.
+                    if (isAnother && !_talkAsks) continue;
+                    var all = _said.Begin(mine, isCut: isMore && _assistant.IsBusy && !_talkAsks, goesOn: isAnswer);
+                    NewRequest();
+                    asked = AskAssistantAsync(evt.Transcript, world, initialReading: worldRead, all: all, begun: Begun);
+                }
+                finally { Begun(); }
+                await asked;
                 return;
             }
-            Task asked;
-            // Each thing that is said comes here by itself, and several can have waited for the same.
-            await _oneBegins.WaitAsync();
-            try
-            {
-                // Something else they said was quicker and is being done now. This belongs to it, and does not take its place.
-                if (_assistant.IsBusy && _assistant.Stopping != goingOn && !IsAsking()) continue;
-                // What was going on is stopped for this, and is not to be forgotten for it, nor what they have said since and is not heard either now. If it has just ended, there is nothing to go on with.
-                var all = isMore && _assistant.IsBusy && !IsAsking() && SaidNow() is { Count: > 1 } several ? several : null;
-                if (all is null) Heard(evt.Transcript, goesOn: isAnswer);
-                NewRequest();
-                asked = AskAssistantAsync(evt.Transcript, world, initialReading: worldRead, all: all);
-            }
-            finally { _oneBegins.Release(); }
-            await asked;
-            return;
         }
-
-        bool IsAsking() => _visualState == AgentVisualState.AwaitingConfirmation;
+        // However it ended, nobody is to wait for it.
+        finally { if (mine is not null) _said.Take(mine); }
     }
 
+    // Held for a moment by what is said, one at a time, until it is on its way to the assistant or has become a request that others can be told to.
     private readonly SemaphoreSlim _oneBegins = new(1, 1);
 
     /// <summary>What they asked for is kept in the log on this computer. A password is not, whoever says or types one.</summary>
@@ -1201,7 +1220,8 @@ public partial class App : Application, ISettingsHost
     /// <param name="arranged">What was asked for before, for now, and what was said of it when it was begun once already.</param>
     /// <param name="shown">What is said instead when they have done a step they were shown (<see cref="AssistantPrompt.Shown"/>).</param>
     /// <param name="all">All they have said for it, when it takes the place of what they said before (<see cref="AssistantPrompt.CutShort"/>).</param>
-    private async Task<HowItEnded> AskAssistantAsync(string said, WorldSnapshot world, string? more = null, RoutineRescue? rescue = null, TimeSpan initialReading = default, (Arranged What, string? Before)? arranged = null, string? shown = null, IReadOnlyList<string>? all = null)
+    /// <param name="begun">Called as soon as what else they say can be told to this one.</param>
+    private async Task<HowItEnded> AskAssistantAsync(string said, WorldSnapshot world, string? more = null, RoutineRescue? rescue = null, TimeSpan initialReading = default, (Arranged What, string? Before)? arranged = null, string? shown = null, IReadOnlyList<string>? all = null, Action? begun = null)
     {
         (_askedNow, _isNextStep) = (said, shown is not null);
         var clock = Stopwatch.StartNew();
@@ -1232,7 +1252,7 @@ public partial class App : Application, ISettingsHost
             using var reading = _timings.Measure(TaskTimeKind.ReadingScreen);
             // Few controls to read means that what matters is drawn and not described. Of a private window there is nothing to see.
             var controls = world.ActiveUiTree is { } tree && (tree.Elements.Count > 0 || tree.RanOutOfTime) ? UiTreeFormatter.ToCompactText(tree) : null;
-            var picture = world.ActiveWindow is { IsPrivacyExcluded: false } && (Questions.IsAboutLooks(said) || world.ActiveUiTree is not { Elements.Count: >= 6, RanOutOfTime: false }) ? Photograph() : null;
+            var picture = world.ActiveWindow is { IsPrivacyExcluded: false } && (Questions.IsAboutLooks(whole) || world.ActiveUiTree is not { Elements.Count: >= 6, RanOutOfTime: false }) ? Photograph() : null;
             var request = AssistantPrompt.Request(said, world, _memory.FormatCompactPromptHeader(), controls, picture is not null, [.. _macros.ListAll().Select(m => MacroStore.Phrases(m)[0])],
                 AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now), arranged is { } then ? AssistantPrompt.Then(then.What, DateTime.Now, IsSomeoneHere, then.Before) : all is not null ? AssistantPrompt.CutShort(all) : shown);
             return new AssistantRequest(request + (more is null ? "" : $"\n\n{more}"), AssistantPrompt.Rules, thought, picture, EarlierTalk());
@@ -1243,7 +1263,7 @@ public partial class App : Application, ISettingsHost
 
         try
         {
-            var (name, reply) = await _assistant.AskAsync(Make);
+            var (name, reply) = await _assistant.AskAsync(Make, begun);
             var changes = _isOver = EndAsync(trail, reply.Acted);
             timing.Complete("answered", true, assistant: name);
             Log("assistant_answered", true, $"{name}, {thought}{(_saidNo && _safetyMode == SafetyMode.DryRun ? Windfall.Core.Audit.Activity.OnlyTold : reply.Acted ? ", acted" : "")}");
@@ -1426,6 +1446,8 @@ public partial class App : Application, ISettingsHost
         }
         var quick = _quick.Value;
         if (quick is not null) Volatile.Write(ref _quickAsks, quick);
+        var isTalk = !forJob && quick is null;
+        if (isTalk) _talkAsks = true;
         try
         {
             // The work in the background can wait for somebody to come, and gives way to what the user asks for then.
@@ -1449,6 +1471,7 @@ public partial class App : Application, ISettingsHost
         catch (OperationCanceledException) when (forJob) { return false; }
         finally
         {
+            if (isTalk) _talkAsks = false;
             if (quick is not null) Interlocked.CompareExchange(ref _quickAsks, null, quick);
             if (job is not null) Interlocked.CompareExchange(ref _jobAsks, null, job);
         }

@@ -191,7 +191,7 @@ public partial class App
         NewRequest();
         (_isLeft, _askedMeanwhile) = (false, null);
         _spokenLanguage = SpokenLanguage.Detect(what.Asked, _spokenLanguage, UserLanguages.InWindows.Languages);
-        lock (_said) { _said.Clear(); _said.AddRange(what.Said); }
+        _said.Replace(what.Said);
         _doing = DoAsync();
 
         async Task DoAsync()

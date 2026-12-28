@@ -117,12 +117,14 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
 
     /// <summary>Asks. Something asked while an answer is on its way takes its place.</summary>
     /// <param name="make">Puts the request together. Done when it can already be stopped, so that a stop while the screen is being read is not lost.</param>
+    /// <param name="begun">Called as soon as it can be told something, and before anything takes time.</param>
     /// <exception cref="OperationCanceledException">It was stopped, or something else was asked.</exception>
-    public async Task<(string Name, AssistantReply Reply)> AskAsync(Func<AssistantRequest> make)
+    public async Task<(string Name, AssistantReply Reply)> AskAsync(Func<AssistantRequest> make, Action? begun = null)
     {
         var mine = new CancellationTokenSource();
         CancellationTokenSource? before;
         lock (_gate) (before, _request, _askedOf) = (_request, mine, null);
+        begun?.Invoke();
         before?.Cancel();
         try
         {

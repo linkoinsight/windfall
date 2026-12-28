@@ -27,8 +27,7 @@ public partial class App
 
     // What was said lately and what came of it, for a conversation that begins afresh. Never written down.
     private readonly Queue<(DateTimeOffset At, string Said, string Answered)> _talk = new();
-    // What was said to the assistant about what it works on now, word for word. It goes with the work that is handed over: only that is what the user has asked for.
-    private readonly List<string> _said = [];
+    private readonly SaidTogether _said = new();
     // Whether the assistant has asked something that has not been answered yet.
     private volatile bool _isOpen;
 
@@ -250,18 +249,16 @@ public partial class App
     }
 
     /// <param name="goesOn">Whether it answers what the assistant asked, or was said while it worked. Anything else is a new request, and what was wanted before is no part of it.</param>
-    private void Heard(string said, bool goesOn)
+    private void Heard(string said, bool goesOn) => _said.Take(OnItsWay(said, goesOn));
+
+    /// <summary>It counts as said, and nobody has heard it yet.</summary>
+    private SaidTogether.Sentence OnItsWay(string said, bool goesOn)
     {
         _isOpen = false;
-        lock (_said)
-        {
-            if (!goesOn) _said.Clear();
-            if (_said.Count == 0 || _said[^1] != said) _said.Add(said);
-            if (_said.Count > 20) _said.RemoveAt(0);
-        }
+        return _said.Add(said, goesOn);
     }
 
-    private IReadOnlyList<string> SaidNow() { lock (_said) return [.. _said]; }
+    private IReadOnlyList<string> SaidNow() => _said.Now;
 
     private void Remember(string said, string answered)
     {

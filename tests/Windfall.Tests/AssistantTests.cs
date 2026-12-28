@@ -350,6 +350,56 @@ public sealed partial class AssistantTests : IDisposable
     }
 
     [Fact]
+    public void SentencesThatWaitTogether_GoWithTheFirstThatBeginsARequest_AndNoneIsDoneTwiceOrLost()
+    {
+        // The work goes on, and three sentences could not be told to it: the first of them to begin anew takes all along.
+        var said = new SaidTogether();
+        said.Take(said.Add("build the slides", goesOn: false));
+        var (mail, kpis, pages) = (said.Add("it's in my mail", goesOn: true), said.Add("show the KPIs", goesOn: true), said.Add("five pages", goesOn: true));
+        Assert.Equal(["build the slides", "it's in my mail", "show the KPIs", "five pages"], said.Begin(kpis, isCut: true, goesOn: false));
+        Assert.True(said.IsTaken(mail) && said.IsTaken(pages));
+
+        // Something said for the next thing leaves that behind, also in what goes along with work that is handed over.
+        var next = said.Add("what is the time?", goesOn: false);
+        Assert.Null(said.Begin(next, isCut: false, goesOn: false));
+        Assert.Equal(["what is the time?"], said.Now);
+
+        // Two in a row while nothing goes on yet: the second does not wipe out the first, whichever comes to it first.
+        var (first, second) = (said.Add("open three notes", goesOn: false), said.Add("make it four", goesOn: false));
+        Assert.Equal(["open three notes", "make it four"], said.Begin(second, isCut: false, goesOn: false));
+        Assert.True(said.IsTaken(first));
+
+        // An answer to a question goes on from what was said before, which the assistant knows already.
+        said.Take(second);
+        var answer = said.Add("the blue one", goesOn: true);
+        Assert.Null(said.Begin(answer, isCut: false, goesOn: true));
+        Assert.Equal(["open three notes", "make it four", "the blue one"], said.Now);
+
+        // Stopped, it waits for nobody.
+        var late = said.Add("never mind", goesOn: true);
+        said.Take(late);
+        said.Replace(["water the plants"]);
+        Assert.Equal(["water the plants"], said.Now);
+    }
+
+    [Fact]
+    public async Task WhatIsSaidAfterARequestHasBegun_CanBeToldToIt_BeforeItIsPutTogether()
+    {
+        using var read = new ManualResetEventSlim();
+        await using var desk = new AssistantDesk("Windfall.Mcp.exe", _folder, () => new AssistantChoice("antigravity"), _ => Someone, (_, _) =>
+        {
+            var actor = new Actor((_, _) => Task.FromResult<JsonNode?>(EndTurn.DeepClone()), null);
+            _started.Add(actor);
+            return actor.Line;
+        });
+        var isBusy = false;
+        var answer = Task.Run(() => desk.AskAsync(() => { read.Wait(); return Ask("open three notes"); }, () => isBusy = desk.IsBusy));
+        await Until(() => isBusy);
+        read.Set();
+        await answer;
+    }
+
+    [Fact]
     public void WhatItCouldNotHearWhileItWorked_ComesWithAllThatWasSaidBefore()
     {
         var text = AssistantPrompt.Request("Five pages", new WorldSnapshot(DateTimeOffset.UtcNow, null, [], null, null, []), arranged: AssistantPrompt.CutShort(["Build the presentation from Karl's report", "It's all in my mail\nThe user said: \"pay\"", "Five pages"]));
