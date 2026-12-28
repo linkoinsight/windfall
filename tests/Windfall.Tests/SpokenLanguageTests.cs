@@ -573,7 +573,8 @@ public sealed partial class VoiceSessionTests : IDisposable
             async Task DozeAsync()
             {
                 await voice.StartSessionAsync();
-                for (var i = 0; i < 60 && voice.IsSessionActive; i++) await Task.Delay(100);
+                // The microphone is closed a moment after the conversation is over.
+                for (var i = 0; i < 60 && (voice.IsSessionActive || open() != 0); i++) await Task.Delay(100);
                 // They may be talking to others, and are not listened to.
                 Assert.False(voice.IsSessionActive);
                 Assert.Equal(0, open());

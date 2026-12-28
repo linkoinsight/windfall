@@ -341,29 +341,34 @@ public static partial class AssistantPrompt
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
     };
 
-    private static string SingleLine(string text, int max)
+    internal static string SingleLine(string text, int max)
     {
-        var plain = Clean(text, keepLines: false);
-        return plain.Length <= max ? plain : plain[..(max - 1)] + "…";
+        return Cut(Clean(text, keepLines: false), max);
     }
+
+    // Never in the middle of a character that takes two places, such as a smiley.
+    private static string Cut(string plain, int max) => plain.Length <= max ? plain : plain[..(char.IsHighSurrogate(plain[max - 2]) ? max - 2 : max - 1)] + "…";
 
     private static string PlainText(string text, int max)
     {
         // Indent continuation lines so multi-line text on the screen can never start a column-0 "The user said:" directive.
-        var plain = Clean(text, keepLines: true).Replace("\n", "\n  ");
-        return plain.Length <= max ? plain : plain[..(max - 1)] + "…";
+        return Cut(Clean(text, keepLines: true).Replace("\n", "\n  "), max);
     }
 
     private static string Clean(string text, bool keepLines)
     {
         var sb = new StringBuilder(text.Length);
-        foreach (var ch in text.Replace("\r\n", "\n").Replace('\r', '\n'))
+        // Whole characters, or letters that nobody can see (U+E0000 and on) would come along.
+        foreach (var rune in text.Replace("\r\n", "\n").Replace('\r', '\n').EnumerateRunes())
         {
-            if (ch == '\n') { sb.Append(keepLines ? '\n' : ' '); continue; }
-            if (ch == '\t') { sb.Append(keepLines ? '\t' : ' '); continue; }
-            if (CharUnicodeInfo.GetUnicodeCategory(ch) is UnicodeCategory.Format or UnicodeCategory.Control)
-                continue;
-            sb.Append(ch);
+            if (rune.Value == '\t') { sb.Append(keepLines ? '\t' : ' '); continue; }
+            switch (Rune.GetUnicodeCategory(rune))
+            {
+                case var _ when rune.Value == '\n':
+                case UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator: sb.Append(keepLines ? '\n' : ' '); break;
+                case UnicodeCategory.Format or UnicodeCategory.Control: break;
+                default: sb.Append(rune); break;
+            }
         }
         return sb.ToString().Trim();
     }
