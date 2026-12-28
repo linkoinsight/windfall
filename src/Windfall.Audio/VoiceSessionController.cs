@@ -108,12 +108,6 @@ public sealed class VoiceSessionController : IDisposable
     /// <summary>Whether what was said, and when (UTC) somebody began to say it, answers a question that is on the screen. Then there is nothing more to do with it.</summary>
     public Func<string, DateTime, bool>? Answers { get; set; }
 
-    /// <summary>
-    /// The same for what is said when nobody is in a conversation with Windfall, and it only waits for its name. A yes can come from a film or be meant for somebody else, but
-    /// hardly the name of the button that is asked about.
-    /// </summary>
-    public Func<string, DateTime, bool>? AnswersByName { get; set; }
-
     /// <summary>True while continuous offline voice typing is active: everything spoken is passed through verbatim until a stop phrase is heard.</summary>
     public Func<bool>? IsDictating { get; set; }
 
@@ -692,11 +686,7 @@ public sealed class VoiceSessionController : IDisposable
             if (!_wakeWordEnabled) return;
             // Stopping has to work from across the room, also when nobody has said "hey" first.
             if (IsNamedStop(text, _wakePhrase)) { Stop(text); return; }
-            if (!_wakePhrase.TryStrip(text, out _))
-            {
-                if (AnswersByName?.Invoke(text, begun) == true) Spoken();
-                return;
-            }
+            if (!_wakePhrase.TryStrip(text, out _)) return;
             woken = true;
             WakeWordTriggered?.Invoke(text);
             _sessionActive = true;

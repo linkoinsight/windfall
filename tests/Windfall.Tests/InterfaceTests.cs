@@ -96,9 +96,6 @@ public sealed class InterfaceTests
     {
         var question = PlainWords.Ask(new ActionStep(kind, ElementId: 7), Button(name), Mail, new RiskDecision(RiskTier.Destructive, false, false, true, "Because."));
         Assert.Equal((yes, "Because.", true), (question.Yes, question.Why, question.IsSerious));
-        Assert.Equal(yes == name ? name : null, question.Named);
-        // Beside the screen the name is in the question and in the picture, and the button says something else. It can be said all the same.
-        Assert.Equal(question.Named, PlainWords.Ask(new ActionStep(kind, ElementId: 7), Button(name), Mail, new RiskDecision(RiskTier.Destructive, false, false, true, "Because."), onSite: true).Named);
     }
 
     [Fact]

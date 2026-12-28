@@ -790,20 +790,6 @@ public sealed partial class AssistantTests
     public void YesAndNo_AreHeard_AndNothingElseIsTakenForThem(string said, string? button, bool? means) => Assert.Equal(means, YesOrNo.Read(said, button));
 
     [Theory]
-    [InlineData("Send.", "Send", true)]
-    [InlineData("Sand", "Send", true)]
-    [InlineData("book table", "Book table", true)]
-    [InlineData("Skicka!", "Skicka", true)]
-    [InlineData("Send it", "Send", false)]
-    [InlineData("Yes.", "Send", false)]
-    // What anybody in the room, or in a film, may say.
-    [InlineData("OK", "OK", false)]
-    [InlineData("Yes", "Yes", false)]
-    [InlineData("Go", "Go", false)]
-    [InlineData("", "", false)]
-    public void TheNameOfTheButton_IsAYes_WhenNobodyElseWouldSayIt(string said, string? name, bool isIt) => Assert.Equal(isIt, YesOrNo.IsNamed(said, name));
-
-    [Theory]
     [InlineData("Tak", "da-DK", null)]
     [InlineData("Tak", "pl-PL", true)]
     [InlineData("Då", "sv-SE", null)]

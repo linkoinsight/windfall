@@ -35,13 +35,6 @@ public static class YesOrNo
         return answers.Length == 0 && SoundsLike(string.Join(' ', words), string.Join(' ', Goodbyes.Split(button))) ? true : null;
     }
 
-    /// <summary>Whether the name of a button can be said instead of yes. Not when it is a word that anybody in the room may happen to say, as "OK" is.</summary>
-    public static bool CanBeSaid(string? name) => Goodbyes.Split(name) is { Length: > 0 and <= 4 } words && words.Sum(w => w.Length) >= 4 && Read(name) is null;
-
-    /// <summary>Whether that is the name of the button and nothing else.</summary>
-    public static bool IsNamed(string? said, string? name) =>
-        CanBeSaid(name) && (string.Join(' ', Goodbyes.Split(said)), string.Join(' ', Goodbyes.Split(name))) is var (words, label) && (words == label || SoundsLike(words, label));
-
     // "Send" was heard as "sand", and the letter was not sent. One vowel can be another, when there is enough else to know the word by.
     private static bool SoundsLike(string said, string button)
     {

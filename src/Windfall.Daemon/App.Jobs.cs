@@ -200,7 +200,7 @@ public partial class App
         _voice.KeepAwake();
         _ = Dispatcher.BeginInvoke(() =>
         {
-            if (_tts.Enabled && shown.Length > 0) _tts.SpeakAsync(AnswerLinks.Read(shown));
+            if (_tts.Enabled && shown.Length > 0 && !_inputGuard.IsEmergencyStopped) _tts.SpeakAsync(AnswerLinks.Read(shown));
             _capsule.Answer(job.Title, shown.Length > 0 ? shown.Trim() : "It is finished.", TimeSpan.FromSeconds(30), ("Open", () => Open(Made(job))));
         });
     }

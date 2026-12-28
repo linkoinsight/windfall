@@ -18,9 +18,6 @@ public sealed record Question(string Text, string Why, string Yes, bool IsSeriou
 {
     /// <summary>A second way to say yes, that goes for the rest of the same thing too: what the button says, and what it does before the yes is given.</summary>
     public (string Label, Action Do)? All { get; init; }
-
-    /// <summary>The name of the very button it is about, which can be said instead of yes. Null when it is about something else, or the button has no name to say.</summary>
-    public string? Named { get; init; }
 }
 
 /// <summary>Says what a step is the way a person would, for the question on the screen.</summary>
@@ -48,23 +45,7 @@ public static partial class PlainWords
         var yes = Yes(step, element, pack);
         // On a background page the button itself is in the picture and its name in the question, so repeating its label on the button would be a riddle.
         if (onSite && element is not null && yes == element.Name.Trim()) yes = pack.Yes.Press;
-        return new(Question(step, element, window, pack, onSite), why, yes, decision.TakesClick || decision.Tier == RiskTier.Destructive, Cancel: pack.Cancel, CancelIn: pack.CancelIn)
-        {
-            Named = Named(step, element, pack) is { } own && YesOrNo.CanBeSaid(own) ? own : null
-        };
-    }
-
-    private static string? Named(ActionStep step, UiElementNode? element, QuestionWords.Pack pack)
-    {
-        if (step.Kind is ActionKind.TypeText or ActionKind.SetValueOrType or ActionKind.KeyCombo or ActionKind.OpenUrl or ActionKind.LaunchApp or ActionKind.OpenOrFocusApp or
-            ActionKind.Drag or ActionKind.DrawPath or ActionKind.Scroll or ActionKind.FocusWindow or ActionKind.SnapWindow) return null;
-        var name = (element is { Name.Length: > 0 } ? element.Name : step.TargetName ?? string.Empty).Trim();
-        // Two buttons that both say "Cancel" (or its translation) would be a riddle.
-        return name.Length is > 1 and <= 20 && !name.Contains('\n') &&
-               !name.Equals("Cancel", StringComparison.OrdinalIgnoreCase) &&
-               !name.Equals(pack.Cancel, StringComparison.OrdinalIgnoreCase)
-            ? name
-            : null;
+        return new(Question(step, element, window, pack, onSite), why, yes, decision.TakesClick || decision.Tier == RiskTier.Destructive, Cancel: pack.Cancel, CancelIn: pack.CancelIn);
     }
 
     private static string Yes(ActionStep step, UiElementNode? element, QuestionWords.Pack pack)
@@ -78,7 +59,13 @@ public static partial class PlainWords
             case ActionKind.DrawPath: return pack.Yes.GoAhead;
             case ActionKind.Scroll or ActionKind.FocusWindow or ActionKind.SnapWindow: return pack.Yes.GoAhead;
         }
-        return Named(step, element, pack) ?? pack.Yes.Press;
+        var name = (element is { Name.Length: > 0 } ? element.Name : step.TargetName ?? string.Empty).Trim();
+        // Two buttons that both say "Cancel" (or its translation) would be a riddle.
+        return name.Length is > 1 and <= 20 && !name.Contains('\n') &&
+               !name.Equals("Cancel", StringComparison.OrdinalIgnoreCase) &&
+               !name.Equals(pack.Cancel, StringComparison.OrdinalIgnoreCase)
+            ? name
+            : pack.Yes.Press;
     }
 
     /// <summary>
