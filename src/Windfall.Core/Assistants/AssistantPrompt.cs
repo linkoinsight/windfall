@@ -343,15 +343,16 @@ public static partial class AssistantPrompt
 
     internal static string SingleLine(string text, int max)
     {
-        var plain = Clean(text, keepLines: false);
-        return plain.Length <= max ? plain : plain[..(max - 1)] + "…";
+        return Cut(Clean(text, keepLines: false), max);
     }
+
+    // Never in the middle of a character that takes two places, such as a smiley.
+    private static string Cut(string plain, int max) => plain.Length <= max ? plain : plain[..(char.IsHighSurrogate(plain[max - 2]) ? max - 2 : max - 1)] + "…";
 
     private static string PlainText(string text, int max)
     {
         // Indent continuation lines so multi-line text on the screen can never start a column-0 "The user said:" directive.
-        var plain = Clean(text, keepLines: true).Replace("\n", "\n  ");
-        return plain.Length <= max ? plain : plain[..(max - 1)] + "…";
+        return Cut(Clean(text, keepLines: true).Replace("\n", "\n  "), max);
     }
 
     private static string Clean(string text, bool keepLines)
