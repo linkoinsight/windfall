@@ -544,32 +544,30 @@ public sealed partial class VoiceSessionTests : IDisposable
     }
 
     [Fact]
-    public async Task TheSession_EndsByItself_WhenNobodySpeaks_ButNotWhileAQuestionWaits()
+    public async Task TheSession_EndsByItself_WhenNobodySpeaks_ButNotInTheMiddleOfSomething()
     {
         if (_voice is null) return;
-        var waits = true;
-        _voice.IsWaiting = () => waits;
+        var busy = true;
+        _voice.IsBusy = () => busy;
         _voice.EndAfterSilence = TimeSpan.FromMilliseconds(300);
         _voice.OnHeard("Hey Windfall.", Moment);
         await Task.Delay(2300);
         Assert.True(_voice.IsSessionActive);
-        waits = false;
+        busy = false;
         await Task.Delay(1500);
-        Assert.False(_voice.IsSessionActive);
-        // It was over, and no work went on.
-        _voice.KeepAwake();
         Assert.False(_voice.IsSessionActive);
     }
 
     [Fact]
-    public async Task AConversationThatWentQuietWhileWindfallWorked_GoesOnWhenItHasAnswered()
+    public async Task AConversationThatWentQuietWhileTheAssistantWorked_GoesOnWhenItHasAnswered()
     {
         if (_voice is null) return;
         var (voice, loaded, open) = Slow();
         using (voice)
         {
             loaded.SetResult(new Deaf());
-            voice.IsBusy = () => true;
+            var works = true;
+            (voice.IsBusy, voice.MayDoze) = (() => works, () => works);
             voice.EndAfterSilence = TimeSpan.FromMilliseconds(300);
 
             async Task DozeAsync()
@@ -580,31 +578,45 @@ public sealed partial class VoiceSessionTests : IDisposable
                 Assert.False(voice.IsSessionActive);
                 Assert.Equal(0, open());
             }
+            void HasAnswered(bool andGoesOn)
+            {
+                voice.GoOn();
+                Assert.Equal(andGoesOn, voice.IsSessionActive);
+                Assert.Equal(andGoesOn ? 1 : 0, open());
+            }
 
             await DozeAsync();
+            // Something is shown in the middle of the work.
             voice.KeepAwake();
-            Assert.True(voice.IsSessionActive);
-            Assert.Equal(1, open());
+            Assert.False(voice.IsSessionActive);
+            HasAnswered(andGoesOn: true);
 
-            // They ended it themselves, or typed the next thing.
+            // They ended it themselves, while they were listened to and after.
             voice.StopSession();
-            voice.KeepAwake();
-            Assert.False(voice.IsSessionActive);
+            HasAnswered(andGoesOn: false);
             await DozeAsync();
             voice.StopSession();
-            voice.KeepAwake();
-            Assert.False(voice.IsSessionActive);
+            HasAnswered(andGoesOn: false);
+            // They stopped the work, typed the next thing, or do not want to be listened to at all.
             await DozeAsync();
+            voice.OnHeard("Stop, Windfall!", Moment);
             voice.Write("And a hat");
-            voice.KeepAwake();
-            Assert.False(voice.IsSessionActive);
+            HasAnswered(andGoesOn: false);
+            await DozeAsync();
+            await voice.SetWakeWordEnabledAsync(false);
+            HasAnswered(andGoesOn: false);
 
             // It took so long that they have gone on with something else.
             await DozeAsync();
+            var usual = voice.StaysFor;
             voice.StaysFor = TimeSpan.FromMilliseconds(100);
-            voice.KeepAwake();
-            Assert.False(voice.IsSessionActive);
-            Assert.Equal(0, open());
+            HasAnswered(andGoesOn: false);
+            voice.StaysFor = usual;
+
+            // It went quiet when nothing was being done, and then it is over.
+            works = false;
+            await DozeAsync();
+            HasAnswered(andGoesOn: false);
         }
     }
 

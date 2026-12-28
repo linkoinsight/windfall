@@ -203,8 +203,8 @@ public partial class App : Application, ISettingsHost
             ComingModel = () => SpeechModel.Better(_config.SpeechLanguages, UserLanguages.InWindows),
             IsName = said => !_dictation.IsActive && (_macros.MatchVoiceTrigger(said) ?? _macros.MatchStarted(said)) is not null,
             EndAfterSilence = TimeSpan.FromSeconds(_config.EndSessionAfterSeconds),
-            IsBusy = () => _assistant?.IsBusy == true || Volatile.Read(ref _routine) is not null || _visualState is AgentVisualState.Thinking or AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode,
-            IsWaiting = () => _visualState is AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode,
+            IsBusy = () => _visualState is AgentVisualState.Thinking or AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode,
+            MayDoze = () => _assistant?.IsBusy == true && !_dictation.IsActive && _visualState is not (AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode),
             HasAsked = () => _hasAsked,
             IsDictating = () => _dictation.IsActive,
             Answers = (said, begun) => _capsule.Hear(said, begun, [_spokenLanguage, "en", .. UserLanguages.InWindows.Languages])
@@ -1285,12 +1285,14 @@ public partial class App : Application, ISettingsHost
         var isUp = _visualState == AgentVisualState.GuideMode;
         // Somebody quick has done the step before the assistant had ended its turn.
         var guiding = isUp || _hasGuided;
-        // First of all: a conversation that is taken up again knows of no question.
-        _voice.KeepAwake();
+        var hasAsked = reply.ShowedAnswer && _hasAsked;
+        // First of all: a conversation that begins knows of no question.
+        _voice.GoOn();
         // Known before Windfall counts as ready for the answer to it.
-        _hasAsked = _isOpen = Questions.IsAsked(reply.Text) || (reply.ShowedAnswer && _hasAsked);
+        _hasAsked = _isOpen = Questions.IsAsked(reply.Text) || hasAsked;
         Volatile.Write(ref _openedMs, Environment.TickCount64);
         _visualState = isUp ? AgentVisualState.GuideMode : RestingState;
+        _voice.KeepAwake();
         var text = PlainWords.Reading(reply.Text);
         if (_tts.Enabled && text.Length > 0 && !reply.ShowedAnswer && !_hasRead) _tts.SpeakAsync(text);
         // The guide is on the screen already, and what was arranged is told when it has gone.

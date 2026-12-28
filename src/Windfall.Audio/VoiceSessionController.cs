@@ -65,7 +65,7 @@ public sealed class VoiceSessionController : IDisposable
     private float[] _chunk = new float[512];
     private int _chunkFill;
     private long _lastActivity = Environment.TickCount64, _spokenAt;
-    // Nobody said anything while Windfall worked, and the conversation goes on when it is done.
+    // It went quiet while the assistant worked, and goes on when that has answered.
     private volatile bool _dozes;
     private volatile bool _sessionActive, _starting, _wakeWordEnabled, _wokenNow, _disposed;
     // The talk keys are held; and they have come up, so that nothing more is part of what was said.
@@ -91,13 +91,15 @@ public sealed class VoiceSessionController : IDisposable
     /// </summary>
     public TimeSpan UnloadAfterIdle { get; set; } = TimeSpan.FromMinutes(3);
 
-    /// <summary>Tells whether Windfall is in the middle of something. What is said then is about that, and when it is over there may be more to say.</summary>
+    /// <summary>Tells whether Windfall is in the middle of something, so that the session is not ended under it.</summary>
     public Func<bool>? IsBusy { get; set; }
 
-    /// <summary>Tells whether something on the screen waits for what the user says or does, so that the session is not ended under it.</summary>
-    public Func<bool>? IsWaiting { get; set; }
+    /// <summary>
+    /// Tells whether the assistant is at work and nothing waits for the user. Whoever is silent then may be talking to others, so they are not listened to for longer than otherwise.
+    /// </summary>
+    public Func<bool>? MayDoze { get; set; }
 
-    /// <summary>For how long a conversation can be taken up again, or something waits to be answered. After that they have gone on with something else, and may be talking to others.</summary>
+    /// <summary>For how long something waits to be answered, or a conversation can be taken up again. After that they have gone on with something else.</summary>
     internal TimeSpan StaysFor { get; set; } = TimeSpan.FromMinutes(3);
 
     /// <summary>Tells whether the last thing Windfall said was a question, so that "no thanks" and "that's all" can be the answer to it.</summary>
@@ -380,11 +382,16 @@ public sealed class VoiceSessionController : IDisposable
         SessionStateChanged?.Invoke(active);
     }
 
-    public void StopSession()
+    public void StopSession() => StopSession(dozes: false);
+
+    private void StopSession(bool dozes)
     {
         lock (_micGate)
         {
-            _starting = _dozes = false;
+            // Somebody has spoken, or been answered, in the same moment.
+            if (dozes && Quiet <= EndAfterSilence) return;
+            _starting = false;
+            _dozes = dozes && _sessionActive;
             if (!_sessionActive) return;
             _sessionActive = false;
         }
@@ -403,6 +410,7 @@ public sealed class VoiceSessionController : IDisposable
         _wakeWordEnabled = enabled;
         if (!enabled)
         {
+            _dozes = false;
             StopMicUnlessNeeded();
             // Free the ~700 MB speech model right away when the wake word is switched off and no session is active.
             TryUnloadIfIdle();
@@ -766,6 +774,7 @@ public sealed class VoiceSessionController : IDisposable
 
     private void Stop(string said)
     {
+        _dozes = false;
         _tts.Stop();
         DropHeld();
         LocalStopWordTriggered?.Invoke(said);
@@ -775,9 +784,11 @@ public sealed class VoiceSessionController : IDisposable
 
     private void Spoken() => Volatile.Write(ref _spokenAt, _lastActivity = Environment.TickCount64);
 
+    private TimeSpan Quiet => TimeSpan.FromMilliseconds(Environment.TickCount64 - _lastActivity);
+
     private void EndIfQuiet()
     {
-        var quietFor = TimeSpan.FromMilliseconds(Environment.TickCount64 - _lastActivity);
+        var quietFor = Quiet;
         if (!_sessionActive)
         {
             // When the wake word is off and nobody has spoken for a while, unload Parakeet to return ~700 MB to Windows.
@@ -789,22 +800,25 @@ public sealed class VoiceSessionController : IDisposable
             return;
         }
         if (EndAfterSilence <= TimeSpan.Zero || _isHeld) return;
-        // A question that is never answered, or a user pausing between dictated sentences, must not drop the microphone immediately or keep it open for ever.
-        if (_listener?.IsSpeaking == true || ((IsWaiting?.Invoke() == true || IsDictating?.Invoke() == true) && quietFor < StaysFor)) return;
-        if (quietFor <= EndAfterSilence) return;
-        // Whoever is silent while Windfall works may be talking to others, so it does not listen on. They are listened to again when it has answered.
-        var isAtWork = IsBusy?.Invoke() == true;
-        StopSession();
-        _dozes = isAtWork;
+        // Something that never answers, or a user pausing between dictated sentences, must not drop the microphone immediately or keep it open for ever.
+        var dozes = MayDoze?.Invoke() == true;
+        if (_listener?.IsSpeaking == true || (!dozes && (IsBusy?.Invoke() == true || IsDictating?.Invoke() == true) && quietFor < StaysFor)) return;
+        if (quietFor > EndAfterSilence) StopSession(dozes);
     }
 
-    /// <summary>For when Windfall has just answered: the silence starts over, and a conversation that went quiet while it worked goes on. "Draw a cat", and a minute later "give it a hat".</summary>
-    public void KeepAwake()
+    /// <summary>Starts the silence over, for when Windfall has just answered.</summary>
+    public void KeepAwake() => Touch();
+
+    /// <summary>The assistant has answered, and a conversation that went quiet while it worked goes on. "Draw a cat", and a minute later "give it a hat".</summary>
+    public void GoOn()
     {
-        Touch();
-        if (!_dozes) return;
-        _dozes = false;
-        if (Unspoken < StaysFor) _ = StartSessionAsync();
+        lock (_micGate)
+        {
+            if (!_dozes) return;
+            _dozes = false;
+        }
+        // Not after minutes, nor when there is something to fetch first.
+        if (Unspoken < StaysFor && (_listener is not null || _isModelOnDisk())) _ = StartSessionAsync();
     }
 
     private void EmitOrHold(string transcript, bool woken, TimeSpan duration)
