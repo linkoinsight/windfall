@@ -84,6 +84,7 @@ public sealed class DictatedTextTests
         Assert.Equal("Jag ser er.", DictatedText.Tidy("Jag ser er.", "en", ["sv", "en"]));
         Assert.Equal("Green.", DictatedText.Tidy("Blue. Scratch that. Green.", "en", ["pt", "en"]));
         Assert.Equal("Green.", DictatedText.Tidy("Blue. Um, scratch that. Green.", "en", ["pt", "en"]));
+        Assert.Equal("Green.", DictatedText.Tidy("Blue. Um scratch that. Green.", "en", ["de", "en"]));
         Assert.Equal("Meet at six.", DictatedText.Tidy("Meet at five. Er, scratch that. Meet at six.", "en", ["sv", "en"]));
         Assert.Equal("", DictatedText.Tidy("Meet at five. Scratch that, um.", "en", ["de", "en"]));
         Assert.Equal("I'm ready.", DictatedText.Tidy("Uh, I'm I'm ready.", "en", ["de", "en"]));

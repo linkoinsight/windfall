@@ -44,13 +44,13 @@ public static partial class DictatedText
         var text = spoken?.Trim() ?? "";
         if (text.Length == 0) return text;
         var sounds = All.GetValueOrDefault(language)?.Fillers ?? "";
-        var tidy = Tidied(text, language, sounds);
+        var (tidy, isTakenBack) = Tidied(text, language, sounds);
         // English is also what it is taken for when nobody can tell. Whoever has one of those languages as well has to have said something that is English and nothing else.
         if (language != "en") return tidy;
         var known = theirs.Select(SpokenLanguage.Normalize).ToHashSet(StringComparer.Ordinal);
         // Somebody who says "scratch that" speaks English, also when nothing is left of it.
-        if (!WordsElsewhere.Any(IsOneOfTheirs) || Made[(language, sounds)].TakeBack!.IsMatch(text) || tidy.Length > 0 && known.All(l => SpokenLanguage.Detect(tidy, l) == "en")) return tidy;
-        return Tidied(text, language, string.Join(' ', sounds.Split(' ').Except(WordsElsewhere.Where(IsOneOfTheirs).Select(w => w.Sound))));
+        if (!WordsElsewhere.Any(IsOneOfTheirs) || isTakenBack || tidy.Length > 0 && known.All(l => SpokenLanguage.Detect(tidy, l) == "en")) return tidy;
+        return Tidied(text, language, string.Join(' ', sounds.Split(' ').Except(WordsElsewhere.Where(IsOneOfTheirs).Select(w => w.Sound)))).Text;
 
         bool IsOneOfTheirs((string Sound, string In) word) => word.In.Split(' ').Any(known.Contains);
     }
@@ -58,7 +58,7 @@ public static partial class DictatedText
     // "Um acht", "Er hat Zeit", "Det er bra", "Er is koffie", "Jag ser er".
     private static readonly (string Sound, string In)[] WordsElsewhere = [("um", "de pt"), ("er", "de nl sv no da")];
 
-    private static string Tidied(string text, string language, string sounds)
+    private static (string Text, bool IsTakenBack) Tidied(string text, string language, string sounds)
     {
         var (filler, twice, takeBack) = Made.GetOrAdd((language, sounds), Make);
         var said = text;
@@ -70,13 +70,15 @@ public static partial class DictatedText
             return $"{(gone.Value.Contains(',') ? ", " : " ")}{gone.Groups["end"].Value}";
         });
         tidy = twice.Replace(tidy, "${word}");
+        var all = tidy;
         if (takeBack is not null) tidy = WithoutWhatWasTakenBack(tidy, takeBack);
-        if (tidy == text) return text;
+        var isTakenBack = tidy != all;
+        if (tidy == text) return (text, false);
         // What the sentence begins with now has the capital letter of what is gone.
         tidy = Regex.Replace(tidy, $@"{Begins}[\s,;]*(\p{{L}}?)", m => m.Groups[1].Value.ToUpperInvariant());
         tidy = Regex.Replace(Regex.Replace(tidy, @"[\s,]+([.!?…])|\s+([,;:])", "$1$2"), @"\s{2,}", " ").Trim().TrimStart(',', ';').TrimStart();
         // Nothing but a full stop is nothing.
-        return tidy.Any(char.IsLetterOrDigit) ? tidy : "";
+        return (tidy.Any(char.IsLetterOrDigit) ? tidy : "", isTakenBack);
     }
 
     // Stands where a sentence has lost its first word, until the next one has got its capital letter.

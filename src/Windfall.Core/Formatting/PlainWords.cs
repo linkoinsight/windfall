@@ -270,8 +270,9 @@ public static partial class PlainWords
 
     /// <summary>An answer as a person would read it: the signs a model writes for headings, bold text and code are taken out, and of a link there is its name.</summary>
     /// <param name="links">Whether the links are kept for the card, where they can be pressed (<see cref="AnswerLinks"/>).</param>
-    public static string Reading(string answer, bool links = false) => AnswerLinks.Around(CodeFence().Replace(answer.ReplaceLineEndings("\n"), string.Empty), links, text =>
+    public static string Reading(string answer, bool links = false) => AnswerLinks.Around(answer.ReplaceLineEndings("\n"), links, text =>
     {
+        text = CodeFence().Replace(text, string.Empty);
         text = Heading().Replace(text, string.Empty);
         text = Bullet().Replace(text, "$1• ");
         text = Bold().Replace(text, "$2");

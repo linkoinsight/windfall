@@ -286,7 +286,8 @@ public partial class CapsuleWindow : Window
         if (_question is not null) { _unread = (title, body, atLeast, help, topic); return; }
         (_help, _topic) = (help, topic);
         Draw(Face.Answer, string.IsNullOrWhiteSpace(title) ? "Windfall" : title.Trim(), body.Trim());
-        StayFor(TimeSpan.FromSeconds(Math.Min(60, Math.Max(ReadingTime(AnswerLinks.Read(body)).TotalSeconds, atLeast.TotalSeconds))));
+        // Links are to be chosen among, and not only read.
+        StayFor(TimeSpan.FromSeconds(Math.Min(60, Math.Max(ReadingTime(AnswerLinks.Read(body)).TotalSeconds, Math.Max(atLeast.TotalSeconds, AnswerLinks.Has(body) ? 40 : 0)))));
     }
 
     /// <summary>Asks, and waits for an answer. Esc, a minute without one, or a newer question is a no.</summary>
@@ -757,7 +758,7 @@ public partial class CapsuleWindow : Window
         Hyperlink Pressable(string words, Uri link)
         {
             // Where it goes can be seen before it is pressed: the name is what somebody else calls it.
-            var pressable = new Hyperlink(new Run(words)) { Focusable = false, ToolTip = PlainWords.Short(PlainWords.AsWritten(link.AbsoluteUri), 120) };
+            var pressable = new Hyperlink(new Run(words)) { Focusable = false, ToolTip = new TextBlock { Text = AnswerLinks.Where(link), TextWrapping = TextWrapping.Wrap, MaxWidth = 420 } };
             pressable.SetResourceReference(TextElement.ForegroundProperty, "Leaf");
             pressable.Click += (_, _) => LinkClicked?.Invoke(link);
             return pressable;
@@ -998,7 +999,7 @@ public partial class CapsuleWindow : Window
     {
         _pointerOver = false;
         // Somebody who has just read it needs a moment, not the whole time over again.
-        if (_later.IsEnabled && Face is Face.Answer) StayFor(TimeSpan.FromSeconds(3));
+        if (_later.IsEnabled && Face is Face.Answer) StayFor(TimeSpan.FromSeconds(AnswerLinks.Has(BodyText) ? 30 : 3));
     }
 
     private void OnTrail(object sender, RoutedEventArgs e)
