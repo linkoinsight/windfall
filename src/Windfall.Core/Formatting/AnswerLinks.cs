@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Windfall.Core.Formatting;
@@ -14,7 +16,7 @@ public static partial class AnswerLinks
     internal static string Around(string answer, bool isMarked, Func<string, string> tidy)
     {
         var links = new List<string>();
-        var text = Written().Replace(string.Concat(answer.Where(c => c is not (Begins or Goes or Ends))), found =>
+        var text = Written().Replace(WithoutMarks(answer), found =>
         {
             var name = found.Groups["name"].Value;
             // A command with an address in it is to be read as it is.
@@ -25,7 +27,7 @@ public static partial class AnswerLinks
             name = PlainWords.AsWritten(PlainWords.Short(tidy(name), 200));
             if (name.Length == 0 || Address().IsMatch(name)) name = Short(uri);
             // One that speaks of another site than the one it goes to says which that is.
-            else if (Site().Matches(name).Any(s => !$".{uri.IdnHost}".EndsWith($".{s.Value}", StringComparison.OrdinalIgnoreCase))) name = $"{name} ({WithoutWww(uri)})";
+            else if (Site().Matches(AsSeen(name)).Any(s => !$".{uri.IdnHost}".EndsWith($".{s.Value}", StringComparison.OrdinalIgnoreCase))) name = $"{name} ({WithoutWww(uri)})";
             links.Add(isMarked ? $"{Begins}{name}{Goes}{uri.AbsoluteUri}{Ends}" : name);
             return $"{Begins}{links.Count - 1}{Ends}{(isBare ? given[address.Length..] : "")}";
         });
@@ -44,6 +46,9 @@ public static partial class AnswerLinks
         }
         if (at < marked.Length) yield return (marked[at..], null);
     }
+
+    /// <summary>For what is shown as an answer and was not read as one.</summary>
+    public static string WithoutMarks(string text) => string.Concat(text.Where(c => c is not (Begins or Goes or Ends)));
 
     public static bool Has(string marked) => marked.Contains(Goes);
 
@@ -67,6 +72,9 @@ public static partial class AnswerLinks
         return address;
     }
 
+    // Some signs lie on top of the one before them and are not seen, and some dots are only like one.
+    private static string AsSeen(string name) => string.Concat(name.Normalize(NormalizationForm.FormKC).Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
+
     private static string WithoutWww(Uri uri) => uri.IdnHost.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? uri.IdnHost[4..] : uri.IdnHost;
 
     // "allrecipes.com" says where it goes, and the rest of a long address nothing.
@@ -77,7 +85,7 @@ public static partial class AnswerLinks
     }
 
     // Code first, unless it is an address and nothing else.
-    [GeneratedRegex(@"(?<code>^[ \t]*```[\s\S]*?(?:^[ \t]*```|\z)|`(?!https?://[^\s`]+`)[^`\n]+`)|!?\[(?<name>(?:[^\[\]\n]|\[[^\[\]\n]*\])+)\]\((?<url>[^()\s]*(?:\([^()\s]*\)[^()\s]*)*)(?:\s+""[^""\n]*"")?\)|<(?<bare>https?://[^\s<>]+)>|(?<bare>https?://[^\s<>""“”‘’«»`|\[\]]+)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+    [GeneratedRegex(@"(?<code>^[ \t]*```[\s\S]*?(?:^[ \t]*```|\z)|(?!`https?://[^\s`]+`)`[^`\n]+`)|`(?<bare>https?://[^\s`]+)`|!?\[(?<name>(?:[^\[\]\n]|\[[^\[\]\n]*\])+)\]\((?<url>[^()\s]*(?:\([^()\s]*\)[^()\s]*)*)(?:\s+""[^""\n]*"")?\)|<(?<bare>https?://[^\s<>]+)>|(?<bare>https?://[^\s<>""“”‘’«»`|\[\]]+)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
     private static partial Regex Written();
 
     [GeneratedRegex("\u0002(?<name>[^\u0002\u0003\u0004]*)\u0003(?<url>[^\u0002\u0003\u0004]*)\u0004")]
@@ -86,7 +94,7 @@ public static partial class AnswerLinks
     [GeneratedRegex("\u0002([0-9]+)\u0004")]
     private static partial Regex Taken();
 
-    [GeneratedRegex(@"^(?:https?://\S+|(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}\.?(?::\d+)?(?:[/?#]\S*)?)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:https?://|(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}/)\S*$", RegexOptions.IgnoreCase)]
     private static partial Regex Address();
 
     [GeneratedRegex(@"(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}")]

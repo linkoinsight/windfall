@@ -40,9 +40,13 @@ public sealed class InterfaceTests
     // A command is left as it is, and an address in code signs is an address.
     [InlineData("Run `curl https://example.com/a?b=c`.", "Run curl https://example.com/a?b=c.", "Run curl https://example.com/a?b=c.")]
     [InlineData("```\ncurl https://example.com/a?b=c\n```", "curl https://example.com/a?b=c", "curl https://example.com/a?b=c")]
+    [InlineData("See `https://example.com/a` and run `curl https://example.com/b?c=d`, or [this](https://example.com/e) and `ls`.", "See example.com/a and run curl https://example.com/b?c=d, or this and ls.", "See https://example.com/a and run curl https://example.com/b?c=d, or this (https://example.com/e) and ls.")]
     [InlineData("It is `https://example.com/a`", "It is example.com/a", "It is https://example.com/a")]
     // A name that is an address itself is not believed.
-    [InlineData("[paypal.com](https://evil.example/login)", "evil.example/login", "https://evil.example/login")]
+    [InlineData("[https://paypal.com/login](https://evil.example/login)", "evil.example/login", "https://evil.example/login")]
+    [InlineData("[paypal.com](https://evil.example/login)", "paypal.com (evil.example)", "paypal.com (evil.example) (https://evil.example/login)")]
+    [InlineData("[paypal.c\u034Fom](https://evil.example/login)", "paypal.c\u034Fom (evil.example)", "paypal.c\u034Fom (evil.example) (https://evil.example/login)")]
+    [InlineData("[budget.xlsx](https://example.com/d/1)", "budget.xlsx (example.com)", "budget.xlsx (example.com) (https://example.com/d/1)")]
     [InlineData("[paypal.com (official)](https://evil.example/login)", "paypal.com (official) (evil.example)", "paypal.com (official) (evil.example) (https://evil.example/login)")]
     [InlineData("[Allrecipes.com: soup](https://www.allrecipes.com/soup)", "Allrecipes.com: soup", "Allrecipes.com: soup (https://www.allrecipes.com/soup)")]
     [InlineData("[Log in](https://\u0430pple.com/)", "Log in", "Log in (https://\u0430pple.com/)")]

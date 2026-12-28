@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Windfall.Core.Formatting;
 
 namespace Windfall.Core.Assistants;
 
@@ -76,6 +77,7 @@ public sealed partial class LaterStore(string path)
     public (Arranged? Made, string? Problem) Set(bool isWork, string? text, string? at, string? every, IReadOnlyList<string> said, DateTime now)
     {
         if (string.IsNullOrWhiteSpace(text)) return (null, "text is missing: what they are to hear, or what you are to do then.");
+        text = AnswerLinks.WithoutMarks(text);
         if (text.Trim().Length > Longest) return (null, "text is too long to be shown to them. Say it in a few sentences.");
         if (ReadEvery(every) is not { } again) return (null, "every is left out for once, or is hour, day, weekday, week, month, year or a number of them, such as \"20 minutes\".");
         if (isWork && again.Unit == "minute" && again.Count < BetweenWork.TotalMinutes) return (null, "Work can be done every 30 minutes at the most, or it uses up their plan.");
