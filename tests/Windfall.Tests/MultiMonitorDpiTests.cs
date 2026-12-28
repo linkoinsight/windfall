@@ -105,6 +105,8 @@ public sealed class MultiMonitorDpiTests
         Assert.Equal((2354d, 617d), OverlayWindow.LabelAt(new Rect(2530, 650, 28, 28), words, right));
         // At the left edge, and at the top of a screen that lies lower than the one beside it.
         Assert.Equal((1286d, 141d), OverlayWindow.LabelAt(new Rect(1277, 107, 28, 28), words, right));
+        // Something as tall as the screen has no room above it and none below.
+        Assert.Equal((6d, 687d), OverlayWindow.LabelAt(new Rect(0, 0, 300, 720), words, left));
     }
 
     [Fact]

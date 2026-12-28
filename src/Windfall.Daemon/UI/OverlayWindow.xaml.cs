@@ -216,7 +216,8 @@ public partial class OverlayWindow : Window
 
     /// <summary>Above what it belongs to, or below when there is no room, and never over the edge of the screen: what is small and hard to find often lies in a corner.</summary>
     internal static (double Left, double Top) LabelAt(Rect mark, Size label, Rect screen) =>
-        (Math.Max(screen.Left + 6, Math.Min(mark.Left, screen.Right - label.Width - 6)), mark.Top - screen.Top >= 36 ? mark.Top - 33 : mark.Bottom + 6);
+        (Math.Max(screen.Left + 6, Math.Min(mark.Left, screen.Right - label.Width - 6)),
+            mark.Top - screen.Top >= 36 ? mark.Top - 33 : Math.Min(mark.Bottom + 6, screen.Bottom - label.Height - 6));
 
     /// <summary>The screen that has most of it.</summary>
     private ScreenRect ScreenWith(ScreenRect bounds)
