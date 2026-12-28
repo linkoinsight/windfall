@@ -303,8 +303,14 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
         }
         if (_pages.TakeGivenUp() is not { } wasSending) return;
         // A tab that was opened for it has nothing in it.
-        var isThere = !_pages.IsInNewTab || !await _pages.IsEmptyAsync(ct);
-        if (!isThere && (isThere = await _pages.CloseLatestAsync(ct))) await _pages.SettleAsync(1000, ct);
+        var isThere = !_pages.IsInNewTab;
+        if (!isThere)
+        {
+            var isEmpty = await _pages.IsEmptyAsync(ct) ?? (_pages.Address is "" or "about:blank" ? true : null);
+            var count = _pages.Count;
+            if (isEmpty == true && await _pages.CloseLatestAsync(ct)) await _pages.SettleAsync(1000, ct);
+            isThere = isEmpty == false || _pages.Count < count;
+        }
         Note((wasSending ? "What was sent has had no answer. It may have gone through all the same: find out before anything is sent again, and tell the user if that cannot be seen."
             : "The next page never began to come, so it was left.") + (isThere ? " This is still the one before." : ""));
     }

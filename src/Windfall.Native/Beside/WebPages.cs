@@ -101,13 +101,13 @@ internal sealed class WebPages(DevTools tools)
         Stay();
     }
 
-    /// <summary>Whether there is nothing at all in the page.</summary>
-    public async Task<bool> IsEmptyAsync(CancellationToken ct) => await AskAsync("!document.body || document.body.childElementCount === 0 && !document.body.innerText.trim()", ct);
+    /// <summary>Whether there is nothing at all in the page, or null when it does not answer.</summary>
+    public async Task<bool?> IsEmptyAsync(CancellationToken ct) => await AskAsync("!document.body || document.body.childElementCount === 0 && !document.body.innerText.trim()", ct);
 
-    private async Task<bool> AskAsync(string what, CancellationToken ct)
+    private async Task<bool?> AskAsync(string what, CancellationToken ct)
     {
-        try { return (await RunAsync(await MainAsync(2000, ct), what, ct, 2000)) is JsonValue value && value.TryGetValue(out bool isSo) && isSo; }
-        catch (DevToolsProblem) { return false; }
+        try { return (await RunAsync(await MainAsync(2000, ct), what, ct, 2000)) is JsonValue value && value.TryGetValue(out bool isSo) ? isSo : null; }
+        catch (DevToolsProblem) { return null; }
     }
 
     /// <summary>The page itself, without what sits in it.</summary>
@@ -342,7 +342,7 @@ internal sealed class WebPages(DevTools tools)
             else if (isSilent && !isEnough && Environment.TickCount64 - askedAt > 1000)
             {
                 askedAt = Environment.TickCount64;
-                isEnough = await AskAsync("document.title.length > 0 && !!document.body && document.body.innerText.trim().length > 0", ct);
+                isEnough = await AskAsync("document.title.length > 0 && !!document.body && document.body.innerText.trim().length > 0", ct) == true;
             }
             if (isEnough) isLoading = false;
             if (!isLoading && !isThere) { isThere = true; until = Math.Min(until, Environment.TickCount64 + 2500); }
