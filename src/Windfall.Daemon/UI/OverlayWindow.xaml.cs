@@ -205,9 +205,12 @@ public partial class OverlayWindow : Window
             var label = new Border { Child = words, CornerRadius = new CornerRadius(13), Padding = new Thickness(11, 4, 11, 5), BorderThickness = new Thickness(1), Opacity = now ? 1 : 0.45 };
             label.SetResourceReference(Border.BackgroundProperty, "Surface");
             label.SetResourceReference(Border.BorderBrushProperty, "Line");
+            // It gets its letters from the window, and is as wide as it will be only when it is in there.
+            Put(label, 0, 0);
             label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             var (left, top) = LabelAt(new Rect(x, y, w, h), label.DesiredSize, ToCanvasDip(ScreenWith(step.Bounds), _screen, dpiX, dpiY));
-            Put(label, left, top);
+            Canvas.SetLeft(label, left);
+            Canvas.SetTop(label, top);
         }
     }
 
