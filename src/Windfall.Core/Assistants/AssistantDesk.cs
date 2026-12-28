@@ -76,8 +76,15 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
     /// <summary>Starts the program in the background. Nobody waits for it, so what goes wrong is told when something is asked.</summary>
     public void GetReady() => _ = Task.Run(ModelsAsync);
 
+    /// <summary>
+    /// How long it may take before it has heard something that is said while it works. Mostly that takes no time at all. In the first seconds, on a computer that had much to do,
+    /// it took 8.5 seconds, and giving up then costs all that was asked before.
+    /// </summary>
+    internal TimeSpan HearsWithin { get; init; } = TimeSpan.FromSeconds(45);
+
     /// <summary>Tells the assistant something while it works, so that it can answer or change what it does without beginning again.</summary>
-    public async Task<Said> TellAsync(string text)
+    /// <param name="cannotHear">True while it waits for an answer from the user, and hears nothing until then.</param>
+    public async Task<Said> TellAsync(string text, Func<bool>? cannotHear = null)
     {
         CancellationTokenSource? request;
         lock (_gate) request = _request;
@@ -88,7 +95,7 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
             {
                 if (client?.CanBeTold(request.Token) is { } can)
                 {
-                    var isHeard = can && await client.TellAsync(text, request.Token);
+                    var isHeard = can && await client.TellAsync(text, request.Token, HearsWithin, cannotHear);
                     return request.IsCancellationRequested ? Said.Overtaken : isHeard ? Said.Heard : Said.NotHeard;
                 }
                 // What was asked is still on its way there: the screen is read, or a conversation is opened first. That is no reason to forget it for what is said now.

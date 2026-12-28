@@ -165,9 +165,6 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     /// <summary>How old that may be when the user asks something. A job, or another computer, uses the same plan.</summary>
     internal TimeSpan PlanHolds { get; init; } = TimeSpan.FromMinutes(1);
 
-    /// <summary>How long it may take before it has heard something that is said while it works.</summary>
-    internal TimeSpan HearsWithin { get; init; } = TimeSpan.FromSeconds(45);
-
     /// <summary>Asks it how much of the user's plan is used. That uses nothing of it.</summary>
     public async Task<IReadOnlyList<PlanLimit>> PlanAsync(CancellationToken ct = default)
     {
@@ -221,8 +218,10 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
     /// <summary>Tells it something the user says while it works. It hears it as soon as the step it is on is done, and goes on from there.</summary>
     /// <param name="ct">The token of the request it is about.</param>
+    /// <param name="within">How long it may take before it has heard it, five seconds when nothing is said.</param>
+    /// <param name="cannotHear">True while it waits for an answer from the user, and hears nothing until then.</param>
     /// <returns>False when it is not one that can be told, or has just finished. What was said is then a request like any other.</returns>
-    public async Task<bool> TellAsync(string text, CancellationToken ct = default)
+    public async Task<bool> TellAsync(string text, CancellationToken ct = default, TimeSpan? within = null, Func<bool>? cannotHear = null)
     {
         if (CanBeTold(ct) != true || ct.IsCancellationRequested || _connection is not { } connection || _conversation is not { } conversation) return false;
         // What it says next is about this, and not whether it is done.
@@ -234,13 +233,14 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 ["sessionId"] = conversation, ["prompt"] = new JsonArray(Text(text)), ["_meta"] = new JsonObject { ["steering"] = new JsonObject { ["idleBehavior"] = "promptRequired" } }
             }, ct);
             Forgive(hears);
-            // Mostly it takes no time at all. On a computer that has much to do, or in the first seconds, it took 8.5 seconds, and giving up then costs all that was asked before.
-            var began = Awake.Ms;
+            var (began, most) = (Awake.Ms, (within ?? AMoment).TotalMilliseconds);
             for (long? over = null; !hears.IsCompleted; await Task.WhenAny(hears, Task.Delay(100, ct)))
             {
                 ct.ThrowIfCancellationRequested();
-                if (_turn?.Stopped != ct) over ??= Awake.Ms;
-                if (Awake.Ms - (over ?? began) > (over is null ? HearsWithin : TimeSpan.FromSeconds(3)).TotalMilliseconds) return false;
+                // A request that has ended hears no more, and neither does one that asks the user something.
+                if (_turn?.Stopped != ct || cannotHear?.Invoke() == true) over ??= Awake.Ms;
+                else over = null;
+                if (Awake.Ms - began > most || Awake.Ms - over > AMoment.TotalMilliseconds) return false;
             }
             if ((await hears).At("outcome").Text() == "injected") return true;
         }
@@ -248,6 +248,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         // It waits for something it has begun, and hears it as a request of its own.
         return _turn is { } waiting && waiting.Stopped == ct && waiting.Say(text);
     }
+
+    private static readonly TimeSpan AMoment = TimeSpan.FromSeconds(5);
 
     private static JsonObject Text(string text) => new() { ["type"] = "text", ["text"] = text };
 
