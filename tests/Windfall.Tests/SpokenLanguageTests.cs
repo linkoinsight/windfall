@@ -7,6 +7,7 @@ using Windfall.Core.FastPath;
 using Windfall.Core.Languages;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
+using Windfall.Daemon;
 using NAudio.Wave;
 using Xunit;
 
@@ -556,6 +557,21 @@ public sealed partial class VoiceSessionTests : IDisposable
         busy = false;
         await Task.Delay(1500);
         Assert.False(_voice.IsSessionActive);
+    }
+
+    [Fact]
+    public void OneStepThatIsDone_IsNotTheEndOfTheWork()
+    {
+        const AgentVisualState acting = AgentVisualState.Acting, thinking = AgentVisualState.Thinking, idle = AgentVisualState.Idle, listening = AgentVisualState.Listening;
+        Assert.Equal(acting, App.After(acting, thinking, isThinking: true, listening));
+        // "Draw a cat" takes a minute and thirty steps. They are still listened to at the end of it: "Give it a party hat."
+        Assert.Equal(thinking, App.After(idle, acting, isThinking: true, listening));
+        Assert.Equal(thinking, App.After(idle, AgentVisualState.AwaitingConfirmation, isThinking: true, listening));
+        Assert.Equal(listening, App.After(idle, acting, isThinking: false, listening));
+        // Something that was taken back ends while the next thing is thought about, or while they are shown where.
+        Assert.Equal(thinking, App.After(idle, thinking, isThinking: false, idle));
+        Assert.Equal(AgentVisualState.GuideMode, App.After(idle, AgentVisualState.GuideMode, isThinking: true, listening));
+        Assert.Equal(AgentVisualState.EmergencyStopped, App.After(AgentVisualState.EmergencyStopped, acting, isThinking: true, listening));
     }
 
     [Fact]
