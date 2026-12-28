@@ -102,6 +102,9 @@ public sealed class VoiceSessionController : IDisposable
     /// <summary>For how long something waits to be answered, or a conversation can be taken up again. After that they have gone on with something else.</summary>
     internal TimeSpan StaysFor { get; set; } = TimeSpan.FromMinutes(3);
 
+    /// <summary>The keys were let go and the last word is in: what is heard now is not listened to until the words are found.</summary>
+    internal bool IsHeldOver => _isHeldOver;
+
     /// <summary>Tells whether the last thing Windfall said was a question, so that "no thanks" and "that's all" can be the answer to it.</summary>
     public Func<bool>? HasAsked { get; set; }
 
