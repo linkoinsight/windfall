@@ -119,18 +119,21 @@ internal sealed class WebPages(DevTools tools)
         return new Part(session!, frame, world, 0, 0);
     }
 
+    /// <summary>The first answer comes when the browser has started, which takes its time on a computer that is busy or slow. One that cannot start closes at once, and is not waited for.</summary>
+    private const int StartMs = 45_000;
+
     /// <param name="fetched">Where files are put until it is clear whether they are wanted.</param>
     public async Task BeginAsync(string fetched, CancellationToken ct)
     {
         tools.Happened = Take;
         var only = new JsonArray(new JsonObject { ["type"] = "page" });
-        await tools.CallAsync("Target.setAutoAttach", new() { ["autoAttach"] = true, ["waitForDebuggerOnStart"] = false, ["flatten"] = true, ["filter"] = only }, ct: ct);
+        await tools.CallAsync("Target.setAutoAttach", new() { ["autoAttach"] = true, ["waitForDebuggerOnStart"] = false, ["flatten"] = true, ["filter"] = only }, ct: ct, patienceMs: StartMs);
         await tools.CallAsync("Target.setDiscoverTargets", new() { ["discover"] = true, ["filter"] = only.DeepClone() }, ct: ct);
         await tools.CallAsync("Browser.setDownloadBehavior", new() { ["behavior"] = "allowAndName", ["downloadPath"] = fetched, ["eventsEnabled"] = true }, ct: ct);
         foreach (var name in new[] { "clipboard-read", "clipboard-write" })
             try { await tools.CallAsync("Browser.setPermission", new() { ["permission"] = new JsonObject { ["name"] = name }, ["setting"] = "denied" }, ct: ct); }
             catch (DevToolsProblem) { /* Not every browser has both. */ }
-        for (var i = 0; i < 250 && !IsReady; i++) await Task.Delay(20, ct);
+        for (var i = 0; i < 750 && !IsReady && !tools.IsOver; i++) await Task.Delay(20, ct);
         if (Session is null) throw new DevToolsProblem("The browser opened no page.");
     }
 
