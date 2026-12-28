@@ -114,6 +114,10 @@ public sealed class BesidePages : IAsyncLifetime
         ["/till-filter"] = """<title>Kassa</title><form onsubmit="p.textContent = 'Looked for ' + i.value; return false"><label>Min <input id="i"></label><button>Filter</button></form><input type="search" aria-label="Vad?" onkeydown="if (event.key === 'Enter') p.textContent = 'Found it'"><label>Name <input aria-label="Name"></label><p id="p"></p>""",
         ["/long"] = """<title>Agreement</title><dialog id="d"><p>Cookie policy and cookie settings.</p><p id="w"></p><p>This costs 900 kr a month.</p><p id="x"></p><a href="/new">Cookie policy</a> <a href="/new">Cookie settings</a><button onclick="d.close()">Approve</button></dialog><script>w.textContent = x.textContent = 'These are the terms that go with it. '.repeat(50); d.showModal()</script>""",
         ["/filter"] = """<title>"volvo v60" | Bilar | Köp på Marknad | Marknad</title><label>Min <input onkeydown="if (event.key === 'Enter') p.textContent = 'From ' + this.value"></label><p id="p"></p>""",
+        ["/table"] = """
+            <title>A table</title><form onsubmit="p.textContent = 'For ' + d.value + ' at ' + t.value + ', told ' + told; return false"><label>Date <input type="date" id="d" required onchange="told++"></label>
+            <label>Time <input type="time" id="t" required onchange="told++"></label><label>From <input type="datetime-local" id="f"></label><button>Find one</button></form><p id="p"></p><script>let told = 0</script>
+            """,
         ["/linked"] = """
             <title>Linked</title><style>.own{position:relative;height:60px;width:400px}.own input{position:absolute;left:0;top:0;width:40px;height:40px;opacity:0}label{display:block;margin-left:60px}</style>
             <div class="own"><input type="checkbox" id="t" onclick="p.textContent = this.checked ? 'It is ticked' : ''"><label for="t">I have read <a href="/new">the terms that go with it, all of them</a></label></div><p id="p"></p>
@@ -293,6 +297,25 @@ public class BesideTests(BesidePages pages) : IClassFixture<BesidePages>
         var page = await OpenAsync("/filter");
         Assert.Contains("From 2023", (await DoAsync(new WebStep("type", Regex.Match(page.Text, @"\[(\d+)\] field") is var m ? int.Parse(m.Groups[1].Value) : 0, Text: "2023", Enter: true))).Text);
         Assert.Empty(pages.Asked);
+    }
+
+    [Fact]
+    public async Task ADateAndATime_AreFilledIn_ThoughNoWordsCanBePutThere()
+    {
+        if (!WebBeside.IsPossible) return;
+        var page = await OpenAsync("/table");
+        var done = await DoAsync(new WebStep("type", NumberOf(page, "Date"), Text: "2026-12-28"), new WebStep("type", NumberOf(page, "Time"), Text: "19:00"), new WebStep("type", NumberOf(page, "From"), Text: "2026-12-28 19:00"),
+            new WebStep("press", NumberOf(page, "Find one")));
+        Assert.Contains("For 2026-12-28 at 19:00, told 2", done.Text);
+        Assert.Contains("2026-12-28T19:00", done.Text);
+        // What it does not take is said, with how it is to be written, and what was there stays.
+        var wrong = await DoAsync(new WebStep("type", NumberOf(page, "Date"), Text: "tonight"));
+        Assert.False(wrong.Succeeded);
+        Assert.Contains("written like 2026-12-24", wrong.Text);
+        Assert.Contains("For 2026-12-28", (await DoAsync(new WebStep("press", NumberOf(page, "Find one")))).Text);
+        // And it can be emptied.
+        Assert.True((await DoAsync(new WebStep("type", NumberOf(page, "From"), Text: ""))).Succeeded);
+        Assert.DoesNotContain("T19:00", (await DoAsync(new WebStep("read"))).Text);
     }
 
     [Fact]

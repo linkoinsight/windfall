@@ -395,8 +395,10 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
         Watch();
         var page = await ClickAsync(it, part, n, ct);
         if ((bool?)await _pages.RunAsync(part, $"windfall.select({n})", ct) != true || _pages.PageOf(part.Session) != page) throw new Refused($"“{Short(it.Name, 60)}” went away when it was pressed.");
-        if (text.Length > 0) await tools.CallAsync("Input.insertText", new() { ["text"] = text }, page, ct, WithQuestionMs);
-        else await SendKeyAsync("Delete", page, ct);
+        var set = await _pages.RunAsync(part, $"windfall.set({n}, {JsonSerializer.Serialize(text)})", ct, WithQuestionMs);
+        if ((string?)set?["like"] is { } like) throw new Refused($"“{Short(it.Name, 60)}” does not take that. It has to be written like {like}.");
+        if (set is null && text.Length > 0) await tools.CallAsync("Input.insertText", new() { ["text"] = text }, page, ct, WithQuestionMs);
+        else if (set is null) await SendKeyAsync("Delete", page, ct);
         await SettleAsync(2500, ct);
 
         var now = await LookAsync(part, n, ct);

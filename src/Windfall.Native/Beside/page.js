@@ -261,6 +261,19 @@
     return true;
   };
 
+  // A field that the browser has a picker for takes no words that are put in it, only a value written its own way.
+  const written = { date: '2026-12-24', time: '14:30', 'datetime-local': '2026-12-24T14:30', month: '2026-12', week: '2026-W52' };
+  // null is that it is a field like any other, and is typed in.
+  W.set = (n, text) => {
+    const e = find(n), like = e?.tagName === 'INPUT' && !e.readOnly ? written[e.type] : null;
+    if (!like) return null;
+    const before = e.value;
+    e.value = text = text.trim().replace(/^(\d{4}-\d\d-\d\d) (?=\d)/, '$1T');
+    if (text && !e.value) { e.value = before; return { like }; }
+    if (e.value !== before) for (const kind of ['input', 'change']) e.dispatchEvent(new Event(kind, { bubbles: true }));
+    return {};
+  };
+
   // Asked of the page around, about a part that has a page of its own in it.
   W.lies = (part, x, y) => topAt(x, y) === part;
   W.hasKeyboard = part => active() === part;
