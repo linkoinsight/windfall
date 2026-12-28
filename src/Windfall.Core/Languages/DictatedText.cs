@@ -48,7 +48,8 @@ public static partial class DictatedText
         // English is also what it is taken for when nobody can tell. Whoever has one of those languages as well has to have said something that is English and nothing else.
         if (language != "en") return tidy;
         var known = theirs.Select(SpokenLanguage.Normalize).ToHashSet(StringComparer.Ordinal);
-        if (!WordsElsewhere.Any(IsOneOfTheirs) || tidy.Length > 0 && known.All(l => SpokenLanguage.Detect(tidy, l) == "en")) return tidy;
+        // Somebody who says "scratch that" speaks English, also when nothing is left of it.
+        if (!WordsElsewhere.Any(IsOneOfTheirs) || Made[(language, sounds)].TakeBack!.IsMatch(text) || tidy.Length > 0 && known.All(l => SpokenLanguage.Detect(tidy, l) == "en")) return tidy;
         return Tidied(text, language, string.Join(' ', sounds.Split(' ').Except(WordsElsewhere.Where(IsOneOfTheirs).Select(w => w.Sound))));
 
         bool IsOneOfTheirs((string Sound, string In) word) => word.In.Split(' ').Any(known.Contains);
@@ -86,7 +87,7 @@ public static partial class DictatedText
         // One at a time, the first one first: what is taken back can itself have come instead of something.
         for (var from = 0; takeBack.Match(text, from) is { Success: true } back;)
         {
-            var end = text[..back.Index].TrimEnd(' ', '.', '!', '?', '…', ',', ';', ':', Begins);
+            var end = text[..back.Index].TrimEnd(' ', '\n', '\r', '\t', '\u00A0', '.', '!', '?', '…', ',', ';', ':', Begins);
             var (sentence, rest) = (end.LastIndexOfAny(['.', '!', '?', '…']) + 1, text[(back.Index + back.Length)..].TrimStart());
             // What goes on with a word of the sentence before comes instead of that word and what followed it. What begins anew comes instead of all of it.
             var word = FirstWord().Match(rest).Value;
