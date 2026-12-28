@@ -13,25 +13,27 @@ public static partial class DictatedText
     /// <param name="Twice">Words that are never right twice in a row. "That that" and "nous nous" are, and so is what belongs to the word before it: "slå på på måndag".</param>
     /// <param name="AlsoWithComma">Those of them that are not right with a comma between them either. "Det är jag, jag kommer" is.</param>
     /// <param name="TakeBack">It takes back the sentence before, or as much of it as is said anew: "on Saturday, scratch that, on Sunday".</param>
-    private sealed record Habits(string Fillers, string Twice, string AlsoWithComma, string? TakeBack = null);
+    /// <param name="Before">What stands before the same words when they are something to do, and not taken back: "ask her to scratch that".</param>
+    private sealed record Habits(string Fillers, string Twice, string AlsoWithComma, string? TakeBack = null, string Before = "");
 
     // Sounds that are no word anywhere.
     private const string Everywhere = "uhm umm uhh ehm erm ähm öhm øhm euh hmm";
 
     private static readonly Dictionary<string, Habits> All = new(StringComparer.Ordinal)
     {
-        ["en"] = new("um uh er", "the an i and but i'm it's to of we if they", "the an i and but i'm it's", "scratch that|strike that"),
-        ["sv"] = new("öh äh eh hm", "och att men jag vi en", "och att men", "stryk det där|stryk det"),
-        ["no"] = new("øh æh eh hm", "og å men jeg vi en", "og å men", "stryk det"),
-        ["da"] = new("øh æh eh hm", "og at men jeg vi en", "og at men", "slet det|stryg det"),
-        ["de"] = new("äh öh hm", "und ich ein eine wir", "und", "streich das|streiche das"),
-        ["nl"] = new("eh uh hm", "en ik een we wij", "en", "schrap dat"),
-        ["fr"] = new("heu hum", "je et mais le les un une avec", "je et mais", "efface ça|raye ça"),
-        ["es"] = new("ehh mmm", "y el pero yo un una con", "y el pero", "borra eso|tacha eso"),
-        ["it"] = new("ehh mmm", "e il ma io un una con", "e il", "cancella questo|cancella quello"),
-        ["pt"] = new("hum hã", "e mas eu um uma com", "e mas", "apaga isso|risca isso"),
-        ["fi"] = new("öö ööh öh", "ja että mutta minä me", "ja että mutta", "pyyhi se"),
-        ["pl"] = new("yyy eee hm", "i że ja my", "i że", "skreśl to")
+        ["en"] = new("um uh er", "the an i and but i'm it's to of we if they", "the an i and but i'm it's", "scratch that|strike that",
+            "to and or but then also just please not never don't didn't do does did can can't could couldn't will won't would wouldn't shall should shouldn't must may might let lets let's i you he she we they it who that i'll you'll we'll they'll i'd you'd we'd they'd"),
+        ["sv"] = new("öh äh eh hm", "och att men jag vi en", "och att men", "stryk det där|stryk det", "och eller men så då sedan sen bara inte snälla"),
+        ["no"] = new("øh æh eh hm", "og å men jeg vi en", "og å men", "stryk det", "og eller men så da bare ikke"),
+        ["da"] = new("øh æh eh hm", "og at men jeg vi en", "og at men", "slet det|stryg det", "og eller men så da bare ikke"),
+        ["de"] = new("äh öh hm", "und ich ein eine wir", "und", "streich das|streiche das", "und oder aber dann bitte nur nicht ich"),
+        ["nl"] = new("eh uh hm", "en ik een we wij", "en", "schrap dat", "en of maar dan niet ik"),
+        ["fr"] = new("heu hum", "je et mais le les un une avec", "je et mais", "efface ça|raye ça", "et ou mais puis alors je il elle on ne qui"),
+        ["es"] = new("ehh mmm", "y el pero yo un una con", "y el pero", "borra eso|tacha eso", "y o pero luego no él ella que"),
+        ["it"] = new("ehh mmm", "e il ma io un una con", "e il", "cancella questo|cancella quello", "e o ma poi non lui lei che"),
+        ["pt"] = new("hum hã", "e mas eu um uma com", "e mas", "apaga isso|risca isso", "e ou mas depois não ele ela que"),
+        ["fi"] = new("öö ööh öh", "ja että mutta minä me", "ja että mutta", "pyyhi se", "ja tai mutta sitten"),
+        ["pl"] = new("yyy eee hm", "i że ja my", "i że", "skreśl to", "i lub ale potem nie")
     };
 
     private static readonly ConcurrentDictionary<(string Language, string Sounds), (Regex Filler, Regex Twice, Regex? TakeBack)> Made = new();
@@ -97,8 +99,12 @@ public static partial class DictatedText
             var again = word.Length > 0 && char.IsLower(word[0]) && (back.Groups["end"].Success || word.Length <= 3)
                 ? Regex.Match(end[sentence..], $@"(?<![\p{{L}}\p{{N}}'’\-]){Regex.Escape(word)}(?![\p{{L}}\p{{N}}'’\-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.RightToLeft)
                 : Match.Empty;
+            // Said in one breath, with nothing that parts it from what comes before, it may be what somebody does: "can the cat scratch that". Only when a few words are plainly said anew is it meant:
+            // "on Saturday scratch that on Sunday", or a sentence that begins as it did the first time.
+            var isMeant = !back.Groups["breath"].Success || !back.Groups["end"].Value.Any(c => c is '.' or '!' or '?' or '…') &&
+                (again.Success ? end[(sentence + again.Index)..].Count(c => c == ' ') < 4 : TwoWords().Match(rest) is { Success: true } two && end[sentence..].TrimStart().StartsWith(two.Value, StringComparison.OrdinalIgnoreCase));
             // Nothing after it says that it was meant: "scratch that itch".
-            if (!again.Success && !back.Groups["end"].Success) { from = back.Index + back.Length; continue; }
+            if (!isMeant || !again.Success && !back.Groups["end"].Success && !back.Groups["breath"].Success) { from = back.Index + back.Length; continue; }
             var kept = again.Success ? end[sentence..(sentence + again.Index)] : "";
             text = $"{end[..sentence]}{(kept.Trim().Length > 0 ? kept : $" {Begins}")}{rest}";
             from = 0;
@@ -108,6 +114,9 @@ public static partial class DictatedText
 
     [GeneratedRegex(@"^[\p{L}\p{N}'’\-]+")]
     private static partial Regex FirstWord();
+
+    [GeneratedRegex(@"^[\p{L}\p{N}'’\-]+ [\p{L}\p{N}'’\-]+ ")]
+    private static partial Regex TwoWords();
 
     private static (Regex Filler, Regex Twice, Regex? TakeBack) Make((string Language, string Sounds) of)
     {
@@ -120,6 +129,6 @@ public static partial class DictatedText
             new Regex($@",?\s*(?<![\p{{L}}\p{{N}}'’\-])(?-i:(?!\p{{Lu}}{{2}}))(?<sound>{fillers})(?:[,\s]+(?:{fillers}))*(?![\p{{L}}\p{{N}}'’\-])(?:,|(?<end>[.!?…]+))?", how),
             new Regex(habits is null ? "(?!)" : $@"(?<![\p{{L}}\p{{N}}'’\-])(?:(?<word>{Any(habits.AlsoWithComma)})(?:,?\s+\k<word>)+|(?<word>{Any(habits.Twice)})(?:\s+\k<word>)+)(?![\p{{L}}\p{{N}}'’\-])", how),
             // A sentence of its own is also one that has the capital letter and not the full stop before it.
-            habits?.TakeBack is { } back ? new Regex($@"(?:(?<=^|[.,!?;…{Begins}]\s*)(?:{back})|(?<=\s)(?-i:{string.Join('|', back.Split('|').Select(b => $"{char.ToUpperInvariant(b[0])}{b[1..]}"))}))(?:(?<end>(?:\s*[.,!?;…])+|\s*$)|(?=\s))", how) : null);
+            habits?.TakeBack is { } back ? new Regex($@"(?:(?<=^|[.,!?;…{Begins}]\s*)(?:{back})|(?<=\s)(?-i:{string.Join('|', back.Split('|').Select(b => $"{char.ToUpperInvariant(b[0])}{b[1..]}"))})|(?<breath>(?<=[\p{{L}}\p{{N}}]\s+)(?<!(?<![\p{{L}}\p{{N}}'’\-])(?:{Any(habits.Before)})\s+)(?:{back})))(?:(?<end>(?:\s*[.,!?;…])+|\s*$)|(?=\s))", how) : null);
     }
 }
