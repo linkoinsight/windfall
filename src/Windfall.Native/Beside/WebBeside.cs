@@ -168,10 +168,10 @@ public sealed class WebBeside(RiskPolicyEngine risk, AuditLogger audit, string f
         var hands = new WebHands(browser.Tools, risk, audit) { Asks = AskForStepAsync, IsStopped = () => IsStopped?.Invoke() == true, QuestionLanguage = () => QuestionLanguage?.Invoke() ?? "en", Now = (mode, config), Folders = (Path.Combine(folder, "windfall-fetched"), Downloads), Made = Made };
         hands.Looks = view => Looks?.Invoke(view);
         try { await hands.BeginAsync(ct); }
-        catch (DevToolsProblem)
+        catch (DevToolsProblem ex)
         {
             browser.Dispose();
-            throw new Refused("Windfall's own browser did not start. It may be open in a window already: then that window has to be closed first.");
+            throw new Refused(ex.IsLate ? "Windfall's own browser takes too long to start: the computer is busy. Try once more in a moment." : "Windfall's own browser did not start. It may be open in a window already: then that window has to be closed first.");
         }
         catch { browser.Dispose(); throw; }
         (_browser, _hands) = (browser, hands);
