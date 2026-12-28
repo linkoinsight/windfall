@@ -31,7 +31,16 @@ public static class YesOrNo
         var spoken = languages?.Select(l => SpokenLanguage.Normalize(l)).ToHashSet();
         var answers = Phrases.Where(l => spoken is null || spoken.Contains(l.Key)).Select(l => Read(words, l.Value)).Where(a => a is not null).Distinct().ToArray();
         // "Ne" is no in most places and yes in none, but where two languages do not agree nobody can tell which was meant.
-        return answers is [var one] ? one : null;
+        if (answers is [var one]) return one;
+        // "Send" was heard as "sand", and the letter was not sent.
+        return answers.Length == 0 && SoundsLike(string.Join(' ', words), string.Join(' ', Goodbyes.Split(button))) ? true : null;
+    }
+
+    // Only a vowel is another one. A word needs enough else to be known by: "it" and "at" are not the same.
+    private static bool SoundsLike(string said, string button)
+    {
+        static bool IsVowel(char c) => "aeiou".Contains(c);
+        return said.Length == button.Length && button.Count(c => char.IsLetter(c) && !IsVowel(c)) >= 3 && said.Zip(button).All(c => c.First == c.Second || (IsVowel(c.First) && IsVowel(c.Second)));
     }
 
     private static bool? Read(string[] words, (string[] Words, Says Says)[] phrases)

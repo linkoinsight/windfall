@@ -765,6 +765,13 @@ public sealed partial class AssistantTests
     [InlineData("Ja tack", null, true)]
     [InlineData("Kör det", "Kör det", true)]
     [InlineData("Let it", "Let it", true)]
+    // Heard with another vowel than was said. A word that is another word is not that.
+    [InlineData("Sand.", "Send", true)]
+    [InlineData("Sand", null, null)]
+    [InlineData("End", "Send", null)]
+    [InlineData("Spend", "Send", null)]
+    [InlineData("Bay", "Buy", null)]
+    [InlineData("Send it to Karl too", "Send", null)]
     [InlineData("No", null, false)]
     [InlineData("nej tack", null, false)]
     [InlineData("no thanks", null, false)]
