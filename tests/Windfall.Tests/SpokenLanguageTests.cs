@@ -581,7 +581,7 @@ public sealed partial class VoiceSessionTests : IDisposable
             void HasAnswered(bool andGoesOn)
             {
                 var unspoken = voice.Unspoken;
-                _ = voice.GoOn();
+                voice.GoOn();
                 Assert.Equal(andGoesOn, voice.IsSessionActive);
                 Assert.Equal(andGoesOn ? 1 : 0, open());
                 // That Windfall listens does not mean that anybody is there.
@@ -630,7 +630,7 @@ public sealed partial class VoiceSessionTests : IDisposable
                 for (var i = 0; i < 60 && voice.IsSessionActive; i++) await Task.Delay(100);
                 Assert.False(voice.IsSessionActive);
                 if (stops) voice.OnHeard("Stop, Windfall!", Moment);
-                _ = voice.GoOn();
+                voice.GoOn();
                 Assert.Equal(!stops, voice.IsSessionActive);
                 voice.StopSession();
             }

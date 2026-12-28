@@ -811,22 +811,20 @@ public sealed class VoiceSessionController : IDisposable
     public void KeepAwake() => Touch();
 
     /// <summary>The assistant has answered, and a conversation that went quiet while it worked goes on. "Draw a cat", and a minute later "give it a hat".</summary>
-    /// <returns>Done when it listens again, or when it is not going to.</returns>
-    public Task GoOn()
+    public void GoOn()
     {
         lock (_micGate)
         {
             Touch();
-            if (!_dozes) return Task.CompletedTask;
+            if (!_dozes) return;
             _dozes = false;
         }
         // Not after minutes, nor when there is something to fetch first.
-        if (Unspoken >= StaysFor || (_listener is null && !_isModelOnDisk())) return Task.CompletedTask;
+        if (Unspoken >= StaysFor || (_listener is null && !_isModelOnDisk())) return;
         var spokenAt = Volatile.Read(ref _spokenAt);
-        var starts = StartSessionAsync();
+        _ = StartSessionAsync();
         // Nobody has said anything, and they may have gone. What is kept until they are back is not to be shown to an empty room.
         Volatile.Write(ref _spokenAt, spokenAt);
-        return starts;
     }
 
     private void EmitOrHold(string transcript, bool woken, TimeSpan duration)

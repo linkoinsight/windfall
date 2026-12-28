@@ -270,7 +270,7 @@
     const before = e.value;
     e.value = text = text.trim().replace(/^(\d{4}-\d\d-\d\d) (?=\d)/, '$1T');
     if (text && !e.value) { e.value = before; return { like }; }
-    if (e.value !== before) for (const kind of ['input', 'change']) e.dispatchEvent(new Event(kind, { bubbles: true }));
+    if (e.value !== before) for (const kind of ['input', 'change']) e.dispatchEvent(new Event(kind, { bubbles: true, composed: kind === 'input' }));
     return {};
   };
 

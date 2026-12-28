@@ -208,13 +208,19 @@ public partial class App
     private async Task TellFirstAsync(Job job)
     {
         bool IsGoingOn() => _jobs.Latest is { IsWorking: true, Made: not null } now && now.Begun == job.Begun;
+        // The last thing to be done can be to write it. Then there is no better version coming, and the end is told of instead.
+        await Task.Delay(TimeSpan.FromSeconds(20));
         while (IsGoingOn() && !MayTell) await Task.Delay(500);
-        if (!IsGoingOn()) return;
         const string text = "There is a first version to try. I am still making it better.";
-        _remarkedAtMs = Environment.TickCount64;
-        if (_tts.Enabled) _tts.SpeakAsync(text);
-        _voice.KeepAwake();
-        _ = Dispatcher.BeginInvoke(() => _capsule.Answer(job.Title, text, TimeSpan.FromSeconds(30), ("Open", () => Open(Made(job)))));
+        _ = Dispatcher.BeginInvoke(() =>
+        {
+            // What tells of the end comes this way too, after it.
+            if (!IsGoingOn()) return;
+            _remarkedAtMs = Environment.TickCount64;
+            if (_tts.Enabled) _tts.SpeakAsync(text);
+            _voice.KeepAwake();
+            _capsule.Answer(job.Title, text, TimeSpan.FromSeconds(30), ("Open", () => Open(Made(job))));
+        });
     }
 
     /// <summary>

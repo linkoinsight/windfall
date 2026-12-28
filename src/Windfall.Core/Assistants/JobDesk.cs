@@ -63,7 +63,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     // Done when the user says something while it rests, with what it is to be told.
     private TaskCompletionSource<string>? _resting;
     // Nothing that can be opened was there when it began, and nothing has been told of since.
-    private bool _waitsForFirst;
+    private volatile bool _waitsForFirst;
     // The user has said something after it was told to rest and before it did, without knowing of that. It does what they said first.
     private bool _hasMore;
 
