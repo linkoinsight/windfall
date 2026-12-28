@@ -23,16 +23,19 @@ public sealed class InstalledApps : IDisposable
 
     private void Watch(string folder)
     {
+        FileSystemWatcher? menu = null;
         try
         {
-            var menu = new FileSystemWatcher(folder, "*.lnk") { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName };
-            _menus.Add(menu);
+            menu = new FileSystemWatcher(folder, "*.lnk") { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName };
             menu.Created += (_, _) => Changed();
             menu.Deleted += (_, _) => Changed();
             menu.Renamed += (_, _) => Changed();
+            menu.Error += (_, _) => Changed();
             menu.EnableRaisingEvents = true;
+            _menus.Add(menu);
         }
-        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { /* Then it is found within five minutes. */ }
+        // Then it is found within five minutes.
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { menu?.Dispose(); }
 
         // Several come at once, and Windows takes a moment to list them.
         void Changed()

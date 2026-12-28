@@ -1170,13 +1170,15 @@ public sealed partial class InputExecutor
         // Asked for by its address, it still is what the menu calls it.
         if ((all ?? apps)?.FirstOrDefault(a => a.Address.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } there) return step with { InStartMenu = there.Name };
         if (name.IndexOfAny([':', '\\', '/', '"']) >= 0) return step;
-        return KnownApp.Find(name, apps) is { } app && (name.Contains(' ') || Letters.Fold(name) == Letters.Fold(app.Name) || (HasWord(app.Name, name) && !(isFile ?? ProgramFiles.IsKnown)(name)))
-            ? step with { AppOrTitle = app.Address, TargetName = string.IsNullOrWhiteSpace(step.TargetName) ? app.Name : step.TargetName, InStartMenu = app.Name }
-            : step;
+        if (KnownApp.Find(name, apps) is not { } app) return step;
+        var isItsName = name.Contains(' ') || Letters.Fold(name) == Letters.Fold(app.Name);
+        // "Blender" is called "Blender 5.3" in the menu. Windows does not know that word, and can take more than a minute to say so.
+        if (!isItsName && (!HasWord(app.Name, name) || (isFile ?? ProgramFiles.IsKnown)(name))) return step;
+        // Its window, when it is open already, is found by the word that was asked for: the version is seldom in the title.
+        return step with { AppOrTitle = app.Address, TargetName = string.IsNullOrWhiteSpace(step.TargetName) ? isItsName ? app.Name : name : step.TargetName, InStartMenu = app.Name };
     }
 
-    // "Blender" is called "Blender 5.3" in the menu. Windows does not know that word, and can take more than a minute to say so.
-    private static bool HasWord(string inMenu, string word) => $" {Letters.Fold(Letters.Plain(inMenu))}".Contains($" {Letters.Fold(Letters.Plain(word))}", StringComparison.Ordinal);
+    private static bool HasWord(string inMenu, string word) => $" {Letters.Fold(Letters.Plain(inMenu))} ".Contains($" {Letters.Fold(Letters.Plain(word))} ", StringComparison.Ordinal);
 
     /// <summary>"Ctrl+K Ctrl+T" is two shortcuts, one after the other, and "Alt+H B" the way to a button on a ribbon. Each is judged and pressed by itself.</summary>
     internal static IReadOnlyList<ActionStep> OneShortcutAtATime(IReadOnlyList<ActionStep> steps) =>
