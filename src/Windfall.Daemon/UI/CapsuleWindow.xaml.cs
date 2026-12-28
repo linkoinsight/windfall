@@ -538,8 +538,8 @@ public partial class CapsuleWindow : Window
         var ending = left.TotalSeconds < 15 ? string.Format(CultureInfo.InvariantCulture, _cancelIn, Math.Ceiling(left.TotalSeconds)) : null;
         if (ending == _ending) return;
         _ending = ending;
-        BodyPlace.Visibility = Visibility.Visible;
         Write(_reason, ending);
+        BodyPlace.Visibility = Body.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private string? _ending;

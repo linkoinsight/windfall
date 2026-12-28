@@ -656,7 +656,8 @@ public sealed partial class RiskPolicyEngine
         if (names.Count == 1)
             return names[0];
 
-        return string.IsNullOrWhiteSpace(focused?.Name) ? null : focused.Name.Trim();
+        // A whole page or window is not what goes.
+        return string.IsNullOrWhiteSpace(focused?.Name) || focused.ControlType is "Document" or "Pane" or "Window" ? null : focused.Name.Trim();
     }
 
     private static (RiskTier Tier, string Reason)? ClassifyKeys(string keys, WindowInfo? window, ActionContext context)

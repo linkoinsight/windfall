@@ -30,12 +30,14 @@ public static partial class PlainWords
         var why = QuestionWords.TranslateReason(decision.Reason, pack);
         if (decision.Command is { Length: > 0 } command)
             return new(pack.Ask.RunCommand, why, pack.Yes.Run, IsSerious: true, AsWritten(command), Cancel: pack.Cancel, CancelIn: pack.CancelIn);
-        if (step.Kind == ActionKind.KeyCombo && QuestionWords.Deleted(decision.Reason) is { } deleted)
+        // What goes is what matters, and not the key it goes with. On a page in the background it is only known what has the keyboard, and that need not be what goes.
+        if (step.Kind == ActionKind.KeyCombo && !onSite && QuestionWords.Deleted(decision.Reason) is { Length: > 0 } deleted)
         {
-            // What goes is what matters, and not the key it goes with. The reason says the same once more, so it is only needed for a name too long to be shown whole.
-            var name = Short(deleted, 60);
-            return new(QuestionWords.Format(pack.Ask.DeleteNamed, name, Place(window, pack, onSite)), string.Join('\n', new[] { name == deleted ? null : why, said }.OfType<string>()),
-                pack.Yes.Delete, IsSerious: true, Cancel: pack.Cancel, CancelIn: pack.CancelIn);
+            // Whoever gave it its name may have wanted it to be read as something else.
+            var name = AsWritten(Short(deleted, int.MaxValue));
+            // One too long for the headline stands whole below it, with how many there are.
+            var (text, reason) = name.Length <= 60 ? (QuestionWords.Format(pack.Ask.DeleteNamed, name, Place(window, pack, onSite)), null) : (pack.Ask.Delete, QuestionWords.Format(pack.Why["deleteNamed"], name));
+            return new(text, string.Join('\n', new[] { reason, said }.OfType<string>()), pack.Yes.Delete, IsSerious: true, Cancel: pack.Cancel, CancelIn: pack.CancelIn);
         }
         if (said is not null) why = $"{why}\n{said}";
         var yes = Yes(step, element, pack);
@@ -258,8 +260,8 @@ public static partial class PlainWords
     /// <summary>The program's own name, which Windows programs put last in the title, after the document or the page.</summary>
     public static string? Program(WindowInfo? window)
     {
-        // The desktop is called "Program Manager" where nobody sees it.
-        if (window is null or { Title: "Program Manager" }) return null;
+        // The desktop has no name, or is called "Program Manager" where nobody sees it.
+        if (window is null || (window.Title is "" or "Program Manager" && window.ProcessName.Equals("explorer", StringComparison.OrdinalIgnoreCase))) return null;
         var last = window.Title.Split([" - ", " – ", " — ", " | "], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
         return Short(string.IsNullOrWhiteSpace(last) ? window.ProcessName : last, 32);
     }

@@ -185,9 +185,18 @@ public sealed class LocalizedQuestionsTests
         Assert.StartsWith("Ta bort ”budget OLD.xlsx” i ", Ask("budget OLD.xlsx", Mail, "sv").Text);
         Assert.Equal("They said so.", Ask("budget OLD.xlsx", desktop, said: "They said so.").Why);
 
-        // One that is too long for the headline is still shown whole.
+        // One that is too long for the headline is shown whole below it, with how many there are.
         var many = string.Join(", ", Enumerable.Range(1, 3).Select(i => $"a very long name for a file number {i}.xlsx")) + " (3)";
-        Assert.Contains(many, Ask(many, desktop).Why);
+        Assert.Equal(("Delete this?", $"Delete removes what is selected: “{many}”."), (Ask(many, desktop).Text, Ask(many, desktop).Why));
+
+        // A name made to be read as something else is shown as it is written, on one line.
+        Assert.Equal("Delete “a\\u202Exlsx.exe Nothing is lost”?", Ask("a\u202Exlsx.exe\n\nNothing is lost", desktop).Text);
+
+        // The desktop has two windows, and one of them has no name at all.
+        Assert.Equal("Delete “a.txt”?", Ask("a.txt", desktop with { Title = "" }).Text);
+
+        // On a page in the background only what has the keyboard is known, and not that this is what goes.
+        Assert.StartsWith("Press Delete on ", PlainWords.Ask(step, null, Shop, new(RiskTier.Destructive, false, false, true, "Delete removes what is selected: “Refresh”."), onSite: true).Text);
 
         // Where it is not known what goes, the key is all there is to say.
         Assert.Equal("Press Delete?", PlainWords.Ask(step, null, desktop, new(RiskTier.Destructive, false, false, true, "Delete removes whatever is selected.")).Text);
