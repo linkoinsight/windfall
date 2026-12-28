@@ -31,7 +31,7 @@ public sealed partial class VoiceSessionTests
         Assert.False(_voice.IsSessionActive);
         // One that sounds unfinished is waited for when it is said. Enter has been pressed after this one.
         _voice.Write("  Put the letter in ");
-        Assert.True(await _arrived.WaitAsync(400));
+        Assert.True(await _arrived.WaitAsync(1200)); // Said, it is waited for in 1.35 seconds.
         _voice.Write("Hey Windfall, open Spotify");
         Assert.True(await _arrived.WaitAsync(2000));
         await Task.Delay(50);

@@ -81,23 +81,24 @@ public static partial class DictatedText
         return (tidy.Any(char.IsLetterOrDigit) ? tidy : "", isTakenBack);
     }
 
-    // What a day, a time or a place is said anew with, and what stands before "scratch that" when it is something to do: "ask her to scratch that on Monday".
-    private static readonly HashSet<string> SaidAnew = new("on at in to for from by with".Split(' '), StringComparer.Ordinal);
-    private static readonly HashSet<string> Doers = new(("to and or but then also just please not never do does did can could will would shall should must may might cannot " +
-        "let lets let's i you he she we they it who that which").Split(' '), StringComparer.OrdinalIgnoreCase);
+    // What a day, a time, a place or somebody is said anew with, and how a time is said.
+    private static readonly HashSet<string> SaidAnew = new("on at in to for from by with until before after".Split(' '), StringComparer.Ordinal);
+    private static readonly HashSet<string> Times = new(("one two three four five six seven eight nine ten eleven twelve fifteen twenty thirty forty fifty half quarter past o'clock o’clock am pm noon midnight " +
+        "today tomorrow").Split(' '), StringComparer.Ordinal);
 
     /// <summary>
-    /// Whether "scratch that" takes something back though nothing parts it from what comes before: "on Saturday scratch that on Sunday". Somebody may as well be talking of a cat, and what is taken out of
-    /// their text by mistake is worse than what is left in, so it is only this.
+    /// Whether "scratch that" takes something back though nothing parts it from what comes before. Somebody may as well be talking of a cat, and what is taken out of their text by mistake is worse than
+    /// what is left in, so it is only this: a name, a day or a time that is said anew, "on Saturday scratch that on Sunday".
     /// </summary>
-    /// <param name="before">The sentence as far as "scratch that".</param>
-    /// <param name="word">The word that comes after it.</param>
-    private static bool IsMeantInOneBreath(string before, string word)
+    /// <param name="gone">What was said after the word that is said again.</param>
+    /// <param name="rest">What comes after "scratch that", from that word on.</param>
+    private static bool IsSaidAnew(string word, string gone, string rest)
     {
-        var said = before.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (said.Length < 3 || !SaidAnew.Contains(word) || Doers.Contains(said[^1]) || said[^1].EndsWith("ly", StringComparison.Ordinal) || said[^1].Contains('\'') || said[^1].Contains('’')) return false;
-        // One to three words back, and not the first of the sentence.
-        return Array.LastIndexOf(said, word) is > 0 and var at && said.Length - 1 - at is >= 1 and <= 3;
+        var said = gone.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return SaidAnew.Contains(word) && said.Length is >= 1 and <= 4 && said.All(IsNameOrTime) && IsNameOrTime(FirstWord().Match(rest[word.Length..].TrimStart()).Value);
+
+        // "I" is nobody's name.
+        static bool IsNameOrTime(string said) => said.Length > 0 && (char.IsDigit(said[0]) || said.Length > 1 && char.IsUpper(said[0]) || Times.Contains(said));
     }
 
     // Stands where a sentence has lost its first word, until the next one has got its capital letter.
@@ -113,13 +114,12 @@ public static partial class DictatedText
             // What goes on with a word of the sentence before comes instead of that word and what followed it. What begins anew comes instead of all of it.
             var word = FirstWord().Match(rest).Value;
             var isInOneBreath = back.Groups["breath"].Success;
-            if (isInOneBreath && !IsMeantInOneBreath(end[sentence..], word)) { from = back.Index + back.Length; continue; }
             // Where nothing parts the two, a longer word is more likely what is to be scratched: "strike that clause".
             var again = word.Length > 0 && char.IsLower(word[0]) && (back.Groups["end"].Success || isInOneBreath || word.Length <= 3)
                 ? Regex.Match(end[sentence..], $@"(?<![\p{{L}}\p{{N}}'’\-]){Regex.Escape(word)}(?![\p{{L}}\p{{N}}'’\-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.RightToLeft)
                 : Match.Empty;
             // Nothing after it says that it was meant: "scratch that itch".
-            if (!again.Success && (isInOneBreath || !back.Groups["end"].Success)) { from = back.Index + back.Length; continue; }
+            if (isInOneBreath ? !again.Success || !IsSaidAnew(word, end[(sentence + again.Index + again.Length)..], rest) : !again.Success && !back.Groups["end"].Success) { from = back.Index + back.Length; continue; }
             var kept = again.Success ? end[sentence..(sentence + again.Index)] : "";
             text = $"{end[..sentence]}{(kept.Trim().Length > 0 ? kept : $" {Begins}")}{rest}";
             from = 0;
@@ -141,6 +141,6 @@ public static partial class DictatedText
             new Regex($@",?\s*(?<![\p{{L}}\p{{N}}'’\-])(?-i:(?!\p{{Lu}}{{2}}))(?<sound>{fillers})(?:[,\s]+(?:{fillers}))*(?![\p{{L}}\p{{N}}'’\-])(?:,|(?<end>[.!?…]+))?", how),
             new Regex(habits is null ? "(?!)" : $@"(?<![\p{{L}}\p{{N}}'’\-])(?:(?<word>{Any(habits.AlsoWithComma)})(?:,?\s+\k<word>)+|(?<word>{Any(habits.Twice)})(?:\s+\k<word>)+)(?![\p{{L}}\p{{N}}'’\-])", how),
             // A sentence of its own is also one that has the capital letter and not the full stop before it.
-            habits?.TakeBack is { } back ? new Regex($@"(?:(?<=^|[.,!?;…{Begins}]\s*)(?:{back})|(?<=\s)(?-i:{string.Join('|', back.Split('|').Select(b => $"{char.ToUpperInvariant(b[0])}{b[1..]}"))}))(?:(?<end>(?:\s*[.,!?;…])+|\s*$)|(?=\s)){(of.Language == "en" ? $@"|(?<breath>(?<=[\p{{L}}\p{{N}}]\s)(?:{back})(?:,(?=\s)|(?=\s)))" : "")}", how) : null);
+            habits?.TakeBack is { } back ? new Regex($@"(?:(?<=^|[.,!?;…{Begins}]\s*)(?:{back})|(?<=\s)(?-i:{string.Join('|', back.Split('|').Select(b => $"{char.ToUpperInvariant(b[0])}{b[1..]}"))}))(?:(?<end>(?:\s*[.,!?;…])+|\s*$)|(?=\s)){(of.Language == "en" ? @"|(?<breath>(?<=[\p{L}\p{N}]\s+)scratch that(?:,(?=\s)|(?=\s)))" : "")}", how) : null);
     }
 }
