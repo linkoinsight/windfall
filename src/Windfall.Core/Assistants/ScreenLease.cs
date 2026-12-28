@@ -40,6 +40,8 @@ public sealed class ScreenLease(Func<CancellationToken, Task<bool>> ask, Func<Ti
     private readonly Lock _gate = new();
     private Question? _question;
     private bool _has, _isToldTaken;
+    // Counted up when a piece of work is over: what still waited for it gets nothing of the next one's.
+    private int _works;
     // When they said yes, as long as it has not been used.
     private (DateTimeOffset At, long SeenMs)? _yes;
     private DateTimeOffset _until;
@@ -51,23 +53,17 @@ public sealed class ScreenLease(Func<CancellationToken, Task<bool>> ask, Func<Ti
     /// <returns>Why the screen cannot be used now, or null.</returns>
     public async Task<string?> TakeAsync(bool mustAsk, CancellationToken ct)
     {
-        TimeSpan patience;
-        lock (_gate) patience = _isToldTaken ? AfterOthers : _moment;
-        for (var waited = TimeSpan.Zero; isTaken(); waited += TimeSpan.FromMilliseconds(250))
-        {
-            if (waited >= patience)
-            {
-                lock (_gate) _isToldTaken = true;
-                return InUse;
-            }
-            await Task.Delay(250, ct);
-        }
+        int work;
+        lock (_gate) work = _works;
         while (true)
         {
+            // Looked at anew after a yes as well: the screen may be needed for something else by now.
+            if (await IsStillTakenAsync(ct)) return InUse;
             Question question;
             bool isTold;
             lock (_gate)
             {
+                if (_works != work || ct.IsCancellationRequested) return DidNot;
                 _isToldTaken = false;
                 // Whoever types or clicks somewhere between two steps has gone on with their own work.
                 if (_has && usedAtMs() > _seenMs) GiveBack(_now() + InPeace);
@@ -77,6 +73,8 @@ public sealed class ScreenLease(Func<CancellationToken, Task<bool>> ask, Func<Ti
                 _yes = null;
                 if (isYes || !mustAsk || (_question is null && untouched() >= Away))
                 {
+                    // They may have chosen just now not to be asked. Then the question that stands has nothing left to ask.
+                    DropQuestion();
                     (_has, _seenMs) = (true, Environment.TickCount64);
                     return null;
                 }
@@ -90,9 +88,25 @@ public sealed class ScreenLease(Func<CancellationToken, Task<bool>> ask, Func<Ti
                 lock (_gate) question.IsTold = true;
                 return IsAsked;
             }
-            // After a yes, or when they have left, it is looked at anew: the screen may be needed for something else by now.
-            lock (_gate) if (question.IsNo || ct.IsCancellationRequested) return DidNot;
+            lock (_gate) if (question.IsNo) return DidNot;
         }
+    }
+
+    /// <summary>Waits while something else has the screen: a moment the first time, longer when the work has been told and comes back.</summary>
+    private async Task<bool> IsStillTakenAsync(CancellationToken ct)
+    {
+        TimeSpan patience;
+        lock (_gate) patience = _isToldTaken ? AfterOthers : _moment;
+        for (var waited = TimeSpan.Zero; isTaken(); waited += TimeSpan.FromMilliseconds(250))
+        {
+            if (waited >= patience)
+            {
+                lock (_gate) _isToldTaken = true;
+                return true;
+            }
+            await Task.Delay(250, ct);
+        }
+        return false;
     }
 
     // Called with the gate held.
@@ -139,15 +153,28 @@ public sealed class ScreenLease(Func<CancellationToken, Task<bool>> ask, Func<Ti
     private void GiveBack(DateTimeOffset until)
     {
         (_has, _until, _yes, _isToldTaken) = (false, until, null, false);
-        if (_question is not { } question) return;
-        // It is about something that is no longer so.
-        (question.IsNo, _question) = (true, null);
-        _ = question.Over.CancelAsync();
+        if (DropQuestion() is { } question) question.IsNo = true;
+    }
+
+    // Called with the gate held. The question is about something that is no longer so, and goes away.
+    private Question? DropQuestion()
+    {
+        var question = _question;
+        _question = null;
+        _ = question?.Over.CancelAsync();
+        return question;
     }
 
     /// <summary>The user has taken it back.</summary>
     public void TakenBack() { lock (_gate) GiveBack(_now() + InPeace); }
 
     /// <summary>The work is over.</summary>
-    public void Release() { lock (_gate) GiveBack(default); }
+    public void Release()
+    {
+        lock (_gate)
+        {
+            _works++;
+            GiveBack(default);
+        }
+    }
 }
