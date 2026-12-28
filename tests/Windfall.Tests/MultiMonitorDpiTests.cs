@@ -7,7 +7,9 @@ using Windfall.Native.Input;
 using Windfall.Native.Uia;
 using Windfall.Native.Win32;
 using Xunit;
+using Rect = System.Windows.Rect;
 using WpfPoint = System.Windows.Point;
+using WpfSize = System.Windows.Size;
 
 namespace Windfall.Tests;
 
@@ -89,6 +91,20 @@ public sealed class MultiMonitorDpiTests
             Assert.Equal(target.Width, renderedW, precision: 4);
             Assert.Equal(target.Height, renderedH, precision: 4);
         }
+    }
+
+    [Fact]
+    public void TheWordsAtAMark_StayOnTheScreenItIsOn()
+    {
+        Rect left = new(0, 0, 1280, 720), right = new(1280, 100, 1280, 720);
+        var words = new WpfSize(200, 27);
+        // In the middle they begin where the mark does, above it.
+        Assert.Equal((400d, 267d), OverlayWindow.LabelAt(new Rect(400, 300, 28, 28), words, left));
+        // The button for a new layer, in the lower right corner of a photo program.
+        Assert.Equal((1074d, 617d), OverlayWindow.LabelAt(new Rect(1140, 650, 28, 28), words, left));
+        Assert.Equal((2354d, 617d), OverlayWindow.LabelAt(new Rect(2530, 650, 28, 28), words, right));
+        // At the left edge, and at the top of a screen that lies lower than the one beside it.
+        Assert.Equal((1286d, 141d), OverlayWindow.LabelAt(new Rect(1277, 107, 28, 28), words, right));
     }
 
     [Fact]

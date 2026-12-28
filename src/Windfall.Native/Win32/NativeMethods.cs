@@ -444,6 +444,9 @@ public static class NativeMethods
     public static extern nint MonitorFromWindow(nint hwnd, uint dwFlags);
 
     [DllImport("user32.dll")]
+    public static extern nint MonitorFromRect(ref RECT lprc, uint dwFlags);
+
+    [DllImport("user32.dll")]
     public static extern bool GetMonitorInfo(nint hMonitor, ref MONITORINFO lpmi);
 
     [DllImport("user32.dll")]

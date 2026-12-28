@@ -394,15 +394,16 @@ public sealed class VoiceSessionController : IDisposable
             _dozes = dozes && _sessionActive;
             if (!_sessionActive) return;
             _sessionActive = false;
+            // All of it before the next session can begin, which an answer does in the same moment.
+            lock (_audioGate) _pendingAudio = null;
+            if (_listener is { } listener) listener.OnlyWakePhrase = true;
         }
         Touch();
-        lock (_audioGate) _pendingAudio = null;
         LetHeldGo();
-        if (_listener is { } listener) listener.OnlyWakePhrase = true;
         StopMicUnlessNeeded();
         // The next time it is the one that was chosen, now that nobody is speaking.
         if (IsWithEarlierModel) TryUnloadIfIdle();
-        SessionStateChanged?.Invoke(false);
+        if (!_sessionActive) SessionStateChanged?.Invoke(false);
     }
 
     public async Task SetWakeWordEnabledAsync(bool enabled)
