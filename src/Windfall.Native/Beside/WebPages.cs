@@ -27,8 +27,12 @@ internal sealed class WebPages(DevTools tools)
         public bool IsLoading { get; set; }
         /// <summary>When all of the page itself had come, though pictures and parts may still be on their way.</summary>
         public long? ReadAt { get; set; }
-        /// <summary>An advertisement that never comes does not keep the page from being used.</summary>
-        public bool IsToBeWaitedFor => IsLoading && !(ReadAt is { } at && Environment.TickCount64 - at > (Waiting.Count == 0 ? 2000 : 5000));
+        /// <summary>Since when another page is on its way in its place, of which nothing has come yet. Until then it is still the one before, and that can be asked nothing.</summary>
+        public long? AwaySince { get; set; }
+        /// <summary>When something came last, of whatever there is on the page.</summary>
+        public long CameAt { get; set; }
+        /// <summary>An advertisement that never comes does not keep the page from being used, and neither does a site that has gone silent in the middle of it.</summary>
+        public bool IsToBeWaitedFor => IsLoading && !(ReadAt is { } at && Environment.TickCount64 - at > (Waiting.Count == 0 ? 2000 : 5000)) && Environment.TickCount64 - CameAt < MostSilentMs;
         public bool IsNew { get; set; } = true;
         public bool IsReady { get; set; }
         public string Address { get; set; } = "";
@@ -37,6 +41,12 @@ internal sealed class WebPages(DevTools tools)
         // Parts from other sites: which frame each is, who it sits in, and in which frame there.
         public Dictionary<string, (string Frame, string Parent, string? Within)> Guests { get; } = [];
     }
+
+    // A page that has begun to come has it all within that, or something in it never will.
+    private const int MostSilentMs = 4000;
+
+    /// <summary>How long a site gets to begin to answer.</summary>
+    public const int MostAwayMs = 10_000;
 
     private readonly Lock _gate = new();
     private readonly List<Page> _pages = [];
@@ -54,6 +64,21 @@ internal sealed class WebPages(DevTools tools)
 
     /// <summary>A picture of the page, and when it was taken.</summary>
     public Action<string, double>? Frame { get; set; }
+
+    /// <summary>How long to wait between pictures. Each costs the computer something, and the page is to have most of it.</summary>
+    public int PaceMs { get; set; }
+
+    /// <summary>Whether a page that was on its way never began to come, and was given up. Asked once.</summary>
+    public bool TakeGivenUp() { lock (_gate) { var was = _hasGivenUp; _hasGivenUp = false; return was; } }
+
+    private bool _hasGivenUp;
+
+    /// <summary>Gives up a page that is on its way. The one before stays, and can be used again.</summary>
+    public async Task GiveUpAsync(CancellationToken ct)
+    {
+        lock (_gate) { _hasGivenUp = true; if (_pages.Count > 0) _pages[^1].AwaySince = null; }
+        await CallAsync("Page.stopLoading", null, ct, 5000);
+    }
 
     /// <param name="fetched">Where files are put until it is clear whether they are wanted.</param>
     public async Task BeginAsync(string fetched, CancellationToken ct)
@@ -252,7 +277,15 @@ internal sealed class WebPages(DevTools tools)
         while (Environment.TickCount64 < until)
         {
             bool isLoading, isFetching;
-            lock (_gate) (isLoading, isFetching) = _pages.Count > 0 ? (_pages[^1].IsToBeWaitedFor, _pages[^1].Waiting.Count > 0) : (false, false);
+            long? away;
+            lock (_gate) (isLoading, isFetching, away) = _pages.Count > 0 ? (_pages[^1].IsToBeWaitedFor, _pages[^1].Waiting.Count > 0 && Environment.TickCount64 - _pages[^1].CameAt < MostSilentMs, _pages[^1].AwaySince) : (false, false, null);
+            if (away is { } since)
+            {
+                if (Environment.TickCount64 - since > MostAwayMs) { await GiveUpAsync(ct); continue; }
+                (until, end) = (Math.Max(until, Environment.TickCount64 + 1000), Math.Max(end, Environment.TickCount64 + 5000));
+                await Task.Delay(40, ct);
+                continue;
+            }
             if (HasMoved())
             {
                 if (++moves > 6) return;
@@ -294,6 +327,8 @@ internal sealed class WebPages(DevTools tools)
 
     private void Take(string what, JsonObject with, string? session)
     {
+        if (session is not null && what.StartsWith("Network.", StringComparison.Ordinal))
+            lock (_gate) if (_owners.TryGetValue(session, out var its)) its.Page.CameAt = Environment.TickCount64;
         switch (what)
         {
             case "Target.attachedToTarget":
@@ -346,13 +381,21 @@ internal sealed class WebPages(DevTools tools)
                 lock (_gate)
                     if (_owners.TryGetValue(session, out var went) && _pages.Count > 0 && _pages[^1] == went.Page)
                         Moved(isAnother: session == went.Page.Session && with["frame"]!["parentId"] is null);
+                lock (_gate)
+                    if (with["frame"]!["parentId"] is null && _pages.FirstOrDefault(p => p.Session == session) is { } came) (came.AwaySince, came.CameAt) = (null, Environment.TickCount64);
+                break;
+            // Within one and the same page nothing has to come.
+            case "Page.frameStartedNavigating" when session is not null && ((string?)with["navigationType"])?.Contains("SameDocument", StringComparison.OrdinalIgnoreCase) != true:
+                lock (_gate) if (_pages.FirstOrDefault(p => p.Session == session) is { } goes && (string?)with["frameId"] == goes.Target) goes.AwaySince = Environment.TickCount64;
                 break;
             case "Page.frameStartedLoading" or "Page.frameStoppedLoading" when session is not null:
                 lock (_gate)
                     if (_pages.FirstOrDefault(p => p.Session == session) is { } page && (string?)with["frameId"] == page.Target)
                     {
                         page.IsLoading = what == "Page.frameStartedLoading";
-                        if (page.IsLoading) { page.Waiting.Clear(); page.IsNew = true; page.ReadAt = null; }
+                        if (page.IsLoading) { page.Waiting.Clear(); page.IsNew = true; page.ReadAt = null; page.CameAt = Environment.TickCount64; }
+                        // It was a file, or it came to nothing.
+                        else page.AwaySince = null;
                     }
                 break;
             case "Page.domContentEventFired" when session is not null:
@@ -374,7 +417,8 @@ internal sealed class WebPages(DevTools tools)
                 Fetched?.Invoke((string)with["guid"]!, (string?)with["state"] == "completed");
                 break;
             case "Page.screencastFrame" when session is not null:
-                _ = tools.CallAsync("Page.screencastFrameAck", new() { ["sessionId"] = (int)with["sessionId"]! }, session).ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
+                // The next one is not sent before this one is answered for.
+                _ = Task.Delay(PaceMs).ContinueWith(_ => tools.CallAsync("Page.screencastFrameAck", new() { ["sessionId"] = (int)with["sessionId"]! }, session), TaskScheduler.Default).Unwrap().ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
                 if (session == Session) Frame?.Invoke((string)with["data"]!, (double?)with["metadata"]?["timestamp"] ?? 0);
                 break;
         }

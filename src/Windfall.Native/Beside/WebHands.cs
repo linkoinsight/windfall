@@ -129,11 +129,14 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
             {
                 while (Interlocked.Exchange(ref _latest, null) is { } last)
                 {
+                    var began = Environment.TickCount64;
                     // It has to be of the page that was asked, and not of the one before it.
                     if (await JudgeAsync(CancellationToken.None) is { IsPrivate: false } judged && judged.Visit == _pages.Visit && last.Taken > _pages.Since && !last.WasPrivate)
                         Looks?.Invoke(new WebView(Convert.FromBase64String(last.Data), SiteOf(judged.Address)));
-                    // Often enough to follow what happens.
+                    // Often enough to follow what happens, and seldom enough for the page to get most of the computer: what the user waits for is the work, not the picture.
+                    _pages.PaceMs = (int)Math.Clamp((Environment.TickCount64 - began) * 4, 150, 3000);
                     await Task.Delay(150);
+                    while (_isWorking && Environment.TickCount64 - began < _pages.PaceMs) await Task.Delay(50);
                 }
             }
             catch (DevToolsProblem) { /* It is not shown then. */ }
@@ -288,6 +291,10 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
             await _asking.ContinueWith(_ => { }, TaskScheduler.Default).WaitAsync(ct);
             await _pages.SettleAsync(mostMs, ct);
         }
+        if (!_pages.TakeGivenUp()) return;
+        // A tab that was opened for it has nothing in it.
+        if (_pages.IsInNewTab && _pages.Address is ("" or "about:blank") && await _pages.CloseLatestAsync(ct)) await _pages.SettleAsync(1000, ct);
+        Note($"The next page did not begin to come in {WebPages.MostAwayMs / 1000} seconds, so it was left. This is still the one before.");
     }
 
     // ---- The steps ----------------------------------------------------------------------------------------------------------------------------------------------
@@ -315,7 +322,16 @@ internal sealed partial class WebHands(DevTools tools, RiskPolicyEngine risk, Au
     {
         Watch();
         var fetches = _fetches;
-        var came = await _pages.CallAsync("Page.navigate", new() { ["url"] = address }, ct);
+        // It is answered when the page begins to come, and a site that is down never does. The one before stays then.
+        var going = _pages.CallAsync("Page.navigate", new() { ["url"] = address }, ct, WebPages.MostAwayMs + 10_000);
+        if (await Task.WhenAny(going, Task.Delay(WebPages.MostAwayMs, ct)) != going)
+        {
+            ct.ThrowIfCancellationRequested();
+            await _pages.GiveUpAsync(ct);
+            _pages.TakeGivenUp();
+            throw new Refused($"{SiteOf(address)} did not answer in {WebPages.MostAwayMs / 1000} seconds, so it was left. Use another page if there is one. If it has to be this one, try it once more.");
+        }
+        var came = await going;
         await SettleAsync(15_000, ct);
         // A file that is fetched is no page, and the one before stays.
         if ((string?)came["errorText"] is { Length: > 0 } wrong && !(wrong.Contains("ABORTED", StringComparison.Ordinal) && _fetches != fetches)) throw new Refused($"The page could not be opened ({wrong}).");

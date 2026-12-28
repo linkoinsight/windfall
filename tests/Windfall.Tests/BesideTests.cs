@@ -118,6 +118,8 @@ public sealed class BesidePages : IAsyncLifetime
             <title>Linked</title><style>.own{position:relative;height:60px;width:400px}.own input{position:absolute;left:0;top:0;width:40px;height:40px;opacity:0}label{display:block;margin-left:60px}</style>
             <div class="own"><input type="checkbox" id="t" onclick="p.textContent = this.checked ? 'It is ticked' : ''"><label for="t">I have read <a href="/new">the terms that go with it, all of them</a></label></div><p id="p"></p>
             """,
+        ["/stuck"] = """<title>Stuck</title><p>All there is to read.</p><script src="/never"></script>""",
+        ["/dead-end"] = """<title>Dead end</title><p>Still here.</p><a href="/never">Go on</a> <a href="/never" target="_blank">In a tab</a>""",
         ["/restless"] = """<title>Restless</title><p id="p">Waiting</p><p>Words that stay.</p><script>setInterval(() => p.style.color = p.style.color ? '' : 'red', 20); setInterval(() => p.textContent = Date.now(), 50)</script>"""
     };
 
@@ -164,6 +166,8 @@ public sealed class BesidePages : IAsyncLifetime
         using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
         var path = (await reader.ReadLineAsync())?.Split(' ') is [_, var p, ..] ? p.Split('?')[0] : "/";
         while (await reader.ReadLineAsync() is { Length: > 0 }) { }
+        // A site that takes the call and never says a word.
+        if (path == "/never") { await Task.Delay(60_000); return; }
         var isFile = path is "/report.pdf" or "/setup.exe" or "/bill.pdf" or "/twin.pdf";
         var body = Encoding.UTF8.GetBytes(isFile ? "What is in the file" : Pages.TryGetValue(path, out var page) ? $"<!doctype html><meta charset=utf-8>{page}" : "");
         var kind = isFile ? $"application/octet-stream\r\nContent-Disposition: attachment; filename=\"{path[1..]}\"" : "text/html; charset=utf-8";
@@ -792,6 +796,43 @@ public class BesideTests(BesidePages pages) : IClassFixture<BesidePages>
         clock.Restart();
         await OpenAsync("/again");
         Assert.InRange(clock.ElapsedMilliseconds, 0, 25_000);
+    }
+
+    [Fact]
+    public async Task ASiteThatNeverAnswersIsLeft_AndThePageBeforeStays()
+    {
+        if (!WebBeside.IsPossible) return;
+        await OpenAsync("/new");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var opened = await OpenAsync("/never");
+        Assert.False(opened.Succeeded);
+        Assert.Contains("localhost did not answer in 10 seconds", opened.Text);
+        Assert.Contains("The new tab.", opened.Text);
+        // It was 30 seconds, and the browser was closed, with what was open in it.
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 16_000);
+
+        var page = await OpenAsync("/dead-end");
+        clock.Restart();
+        var pressed = await DoAsync(new WebStep("press", NumberOf(page, "Go on")));
+        Assert.Contains("did not begin to come", pressed.Text);
+        Assert.Contains("Still here.", pressed.Text);
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 18_000);
+
+        clock.Restart();
+        var inTab = await DoAsync(new WebStep("press", NumberOf(pressed, "In a tab")));
+        Assert.True(clock.ElapsedMilliseconds < 20_000 && inTab.Text.Contains("Still here."), $"{clock.Elapsed}: {inTab.Text}");
+        Assert.Contains("The new tab.", (await OpenAsync("/new")).Text);
+    }
+
+    [Fact]
+    public async Task APartThatNeverComesDoesNotKeepThePage()
+    {
+        if (!WebBeside.IsPossible) return;
+        await OpenAsync("/new");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Contains("All there is to read.", (await OpenAsync("/stuck")).Text);
+        // It was 15 seconds.
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 11_000);
     }
 
     [Fact]
