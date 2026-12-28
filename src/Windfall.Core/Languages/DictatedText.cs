@@ -21,7 +21,7 @@ public static partial class DictatedText
     private static readonly Dictionary<string, Habits> All = new(StringComparer.Ordinal)
     {
         ["en"] = new("um uh er", "the an i and but i'm it's to of we if they", "the an i and but i'm it's", "scratch that|strike that"),
-        ["sv"] = new("öh äh eh hm", "och att men jag vi en", "och att men", "stryk det|stryk det där"),
+        ["sv"] = new("öh äh eh hm", "och att men jag vi en", "och att men", "stryk det där|stryk det"),
         ["no"] = new("øh æh eh hm", "og å men jeg vi en", "og å men", "stryk det"),
         ["da"] = new("øh æh eh hm", "og at men jeg vi en", "og at men", "slet det|stryg det"),
         ["de"] = new("äh öh hm", "und ich ein eine wir", "und", "streich das|streiche das"),
@@ -86,11 +86,12 @@ public static partial class DictatedText
         // One at a time, the first one first: what is taken back can itself have come instead of something.
         for (var from = 0; takeBack.Match(text, from) is { Success: true } back;)
         {
-            var end = text[..back.Index].TrimEnd().TrimEnd('.', '!', '?', '…', ',', ';', ':', Begins);
-            var (sentence, rest) = (end.LastIndexOfAny(['.', '!', '?', '…']) + 1, text[(back.Index + back.Length)..].TrimStart(' ', Begins));
+            var end = text[..back.Index].TrimEnd(' ', '.', '!', '?', '…', ',', ';', ':', Begins);
+            var (sentence, rest) = (end.LastIndexOfAny(['.', '!', '?', '…']) + 1, text[(back.Index + back.Length)..].TrimStart());
             // What goes on with a word of the sentence before comes instead of that word and what followed it. What begins anew comes instead of all of it.
             var word = FirstWord().Match(rest).Value;
-            var again = word.Length > 0 && char.IsLower(word[0])
+            // Where nothing parts the two, a longer word is more likely what is to be scratched: "strike that clause".
+            var again = word.Length > 0 && char.IsLower(word[0]) && (back.Groups["end"].Success || word.Length <= 3)
                 ? Regex.Match(end[sentence..], $@"(?<![\p{{L}}\p{{N}}'’\-]){Regex.Escape(word)}(?![\p{{L}}\p{{N}}'’\-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.RightToLeft)
                 : Match.Empty;
             // Nothing after it says that it was meant: "scratch that itch".
@@ -116,6 +117,6 @@ public static partial class DictatedText
             new Regex($@",?\s*(?<![\p{{L}}\p{{N}}'’\-])(?-i:(?!\p{{Lu}}{{2}}))(?<sound>{fillers})(?:[,\s]+(?:{fillers}))*(?![\p{{L}}\p{{N}}'’\-])(?:,|(?<end>[.!?…]+))?", how),
             new Regex(habits is null ? "(?!)" : $@"(?<![\p{{L}}\p{{N}}'’\-])(?:(?<word>{Any(habits.AlsoWithComma)})(?:,?\s+\k<word>)+|(?<word>{Any(habits.Twice)})(?:\s+\k<word>)+)(?![\p{{L}}\p{{N}}'’\-])", how),
             // A sentence of its own is also one that has the capital letter and not the full stop before it.
-            habits?.TakeBack is { } back ? new Regex($@"(?:(?<=^|[.,!?;…{Begins}]\s*)(?:{back})|(?<=\s)(?-i:{string.Join('|', back.Split('|').Select(b => $"{char.ToUpperInvariant(b[0])}{b[1..]}"))}))(?:(?<end>[.,!?;…]+|\s*$)|(?=\s))", how) : null);
+            habits?.TakeBack is { } back ? new Regex($@"(?:(?<=^|[.,!?;…{Begins}]\s*)(?:{back})|(?<=\s)(?-i:{string.Join('|', back.Split('|').Select(b => $"{char.ToUpperInvariant(b[0])}{b[1..]}"))}))(?:(?<end>(?:\s*[.,!?;…])+|\s*$)|(?=\s))", how) : null);
     }
 }
