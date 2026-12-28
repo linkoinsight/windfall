@@ -580,9 +580,12 @@ public sealed partial class VoiceSessionTests : IDisposable
             }
             void HasAnswered(bool andGoesOn)
             {
+                var unspoken = voice.Unspoken;
                 voice.GoOn();
                 Assert.Equal(andGoesOn, voice.IsSessionActive);
                 Assert.Equal(andGoesOn ? 1 : 0, open());
+                // That Windfall listens does not mean that anybody is there.
+                Assert.True(voice.Unspoken >= unspoken);
             }
 
             await DozeAsync();
@@ -597,9 +600,8 @@ public sealed partial class VoiceSessionTests : IDisposable
             await DozeAsync();
             voice.StopSession();
             HasAnswered(andGoesOn: false);
-            // They stopped the work, typed the next thing, or do not want to be listened to at all.
+            // They typed the next thing, or do not want to be listened to at all.
             await DozeAsync();
-            voice.OnHeard("Stop, Windfall!", Moment);
             voice.Write("And a hat");
             HasAnswered(andGoesOn: false);
             await DozeAsync();
@@ -617,6 +619,21 @@ public sealed partial class VoiceSessionTests : IDisposable
             works = false;
             await DozeAsync();
             HasAnswered(andGoesOn: false);
+
+            // They stopped the work, by its name and from across the room.
+            works = true;
+            await voice.SetWakeWordEnabledAsync(true);
+            foreach (var stops in new[] { false, true })
+            {
+                voice.OnHeard("Hey Windfall.", Moment);
+                Assert.True(voice.IsSessionActive);
+                for (var i = 0; i < 60 && voice.IsSessionActive; i++) await Task.Delay(100);
+                Assert.False(voice.IsSessionActive);
+                if (stops) voice.OnHeard("Stop, Windfall!", Moment);
+                voice.GoOn();
+                Assert.Equal(!stops, voice.IsSessionActive);
+                voice.StopSession();
+            }
         }
     }
 

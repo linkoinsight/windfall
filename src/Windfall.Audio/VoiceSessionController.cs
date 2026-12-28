@@ -814,11 +814,16 @@ public sealed class VoiceSessionController : IDisposable
     {
         lock (_micGate)
         {
+            Touch();
             if (!_dozes) return;
             _dozes = false;
         }
         // Not after minutes, nor when there is something to fetch first.
-        if (Unspoken < StaysFor && (_listener is not null || _isModelOnDisk())) _ = StartSessionAsync();
+        if (Unspoken >= StaysFor || (_listener is null && !_isModelOnDisk())) return;
+        var spokenAt = Volatile.Read(ref _spokenAt);
+        _ = StartSessionAsync();
+        // Nobody has said anything, and they may have gone. What is kept until they are back is not to be shown to an empty room.
+        Volatile.Write(ref _spokenAt, spokenAt);
     }
 
     private void EmitOrHold(string transcript, bool woken, TimeSpan duration)
