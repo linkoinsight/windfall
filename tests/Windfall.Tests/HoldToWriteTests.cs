@@ -209,14 +209,17 @@ public sealed class HoldToWriteTests : IDisposable
     public async Task WhatIsSaidWhileTheWordsAreFound_IsNotListenedTo()
     {
         if (_tts is null) return;
+        using var looks = new ManualResetEventSlim();
         using var finds = new ManualResetEventSlim();
-        var (voice, mic, asked) = Listening(Task.FromResult<ISpeechRecognizer>(new Measuring(tenths => { finds.Wait(Patience); return $"{tenths}"; })));
+        var (voice, mic, asked) = Listening(Task.FromResult<ISpeechRecognizer>(new Measuring(tenths => { looks.Set(); finds.Wait(Patience); return $"{tenths}"; })));
         using var owned = voice;
         await voice.StartSessionAsync();
         var letGo = new TaskCompletionSource<bool>();
         var hearing = voice.HearUntilAsync(letGo.Task, thenStop: false);
         mic().Speech(1.5);
         letGo.SetResult(true);
+        // The last word may still come for a moment after the keys are let go, and how long that takes is up to the computer: what is looked for has to be on its way.
+        Assert.True(looks.Wait(Patience));
         await Task.Delay(700);
         mic().Speech(1);
         mic().Quiet(1);
