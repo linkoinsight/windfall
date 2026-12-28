@@ -552,6 +552,12 @@ public sealed partial class CapsuleOnRealWindowTests
         foreach (var before in new[] { 197, 198, 199 })
             Assert.EndsWith("…", PlainWords.Reading($"[{new string('a', before)}😀{new string('b', 9)}](https://example.com/)"));
         Assert.Equal("aaa…", PlainWords.Short("aaa😀bbb", 5));
+        // What is said while something they asked to see fills the screen. The rest comes when it is over.
+        Assert.Equal("Your slideshow is running.", PlainWords.First("Your slideshow is running. Susan wants the slides before 13:00."));
+        Assert.Equal("The meeting is at 13.00 today.", PlainWords.First("The meeting is at 13.00 today. It is in room no. 4."));
+        Assert.Equal("Is it on?", PlainWords.First("Is it on?\nPress F5."));
+        Assert.Equal("One line", PlainWords.First("One line\nand another."));
+        Assert.Equal("", PlainWords.First(""));
     }
 
     [Fact]

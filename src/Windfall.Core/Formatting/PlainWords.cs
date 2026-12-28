@@ -298,6 +298,13 @@ public static partial class PlainWords
     [GeneratedRegex(@"\n[ \t]*\n(?:[ \t]*\n)+")]
     private static partial Regex EmptyLines();
 
+    /// <summary>The first sentence of a text, as it stands there.</summary>
+    public static string First(string text) => FirstSentence().Match(text) is { Success: true } first ? first.Value : text;
+
+    // "13.00" and "no. 4" do not end one.
+    [GeneratedRegex(@"\A\s*\S(?:[^\n]*?[.!?…]+[""”»')]*(?=\s+[\p{Lu}¿¡""“«(]|\s*(?:\n|\z))|[^\n]*)")]
+    private static partial Regex FirstSentence();
+
     public static string Short(string text, int max)
     {
         var line = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));

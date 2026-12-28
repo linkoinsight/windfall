@@ -130,6 +130,8 @@ public partial class App : Application, ISettingsHost
     private CancellationTokenSource? _quickAsks;
     // The one that talks with the user has a question on the screen, and hears nothing until it is answered.
     private volatile Asks? _talkAsks;
+    // Whether something filled the whole screen when they asked.
+    private bool _wasFilled;
 
     /// <summary>A question that a request has asked, until that request is over. The next one it asks is another, so no record.</summary>
     private sealed class Asks(CancellationToken request)
@@ -1254,6 +1256,7 @@ public partial class App : Application, ISettingsHost
             _visualState = AgentVisualState.Thinking;
             _lastDone = null;
             _saidNo = _hasGuided = _hasRead = false;
+            _wasFilled = FullScreen.IsShown;
             if (_tts.Enabled) HaveVoice(isAsked: false);
             _tts.GetReady();
             Volatile.Write(ref _work, work);
@@ -1352,7 +1355,9 @@ public partial class App : Application, ISettingsHost
         _visualState = isUp ? AgentVisualState.GuideMode : RestingState;
         _voice.KeepAwake();
         var (text, shown) = (PlainWords.Reading(reply.Text), PlainWords.Reading(reply.Text, links: true));
-        if (_tts.Enabled && text.Length > 0 && !reply.ShowedAnswer && !_hasRead) _tts.SpeakAsync(text);
+        // They asked to look at something, and now it fills the screen: a card would lie over it, and others may be looking and listening too.
+        var isInTheWay = !_wasFilled && !_hasAsked && FullScreen.IsShown;
+        if (_tts.Enabled && text.Length > 0 && !reply.ShowedAnswer && !_hasRead) _tts.SpeakAsync(isInTheWay ? PlainWords.First(text) : text);
         // The guide is on the screen already, and what was arranged is told when it has gone.
         if (guiding) return;
         // Nothing is remembered behind their back.
@@ -1392,7 +1397,21 @@ public partial class App : Application, ISettingsHost
         else if (last is { Well: true } && isShort) Say(Face.Done, text.TrimEnd('.'), undo);
         else if (_saidNo && isShort) Say(Face.Notice, text);
         else if (last is { Well: false } && isShort) Say(Face.Trouble, text);
+        else if (isInTheWay)
+        {
+            Say(Face.Done, PlainWords.Short(PlainWords.First(text), 70).TrimEnd('.'));
+            _ = TellAfterwardsAsync(PlainWords.Short(said, 90), shown[PlainWords.First(shown).Length..].Trim(), undo);
+        }
         else Dispatcher.BeginInvoke(() => _capsule.Answer(PlainWords.Short(said, 90), shown, TimeSpan.Zero, undo, mayReply: _isWritten));
+    }
+
+    /// <summary>The rest of an answer, when what fills the screen is over. Not when they have gone on to something else by then.</summary>
+    private async Task TellAfterwardsAsync(string title, string rest, (string, Action)? undo)
+    {
+        var since = Volatile.Read(ref _movedOnMs);
+        while (FullScreen.IsShown) await Task.Delay(500);
+        if (Volatile.Read(ref _movedOnMs) != since || (rest.Length == 0 && undo is null)) return;
+        _ = Dispatcher.BeginInvoke(() => _capsule.Answer(title, rest, TimeSpan.Zero, undo));
     }
 
     private byte[]? Photograph()
