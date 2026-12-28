@@ -301,6 +301,8 @@ public static partial class PlainWords
     public static string Short(string text, int max)
     {
         var line = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return line.Length <= max ? line : line[..(max - 1)].TrimEnd() + "…";
+        if (line.Length <= max) return line;
+        // An emoji is two characters, and half of one is no text.
+        return line[..(char.IsHighSurrogate(line[max - 2]) ? max - 2 : max - 1)].TrimEnd() + "…";
     }
 }

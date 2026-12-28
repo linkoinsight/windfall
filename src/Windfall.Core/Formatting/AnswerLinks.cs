@@ -73,7 +73,8 @@ public static partial class AnswerLinks
     }
 
     // Some signs lie on top of the one before them and are not seen, and some dots are only like one.
-    private static string AsSeen(string name) => string.Concat(name.Normalize(NormalizationForm.FormKC).Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
+    private static string AsSeen(string name) => string.Concat(string.Concat(name.EnumerateRunes()).Normalize(NormalizationForm.FormKC)
+        .EnumerateRunes().Where(r => Rune.GetUnicodeCategory(r) is not (UnicodeCategory.NonSpacingMark or UnicodeCategory.Format)));
 
     private static string WithoutWww(Uri uri) => uri.IdnHost.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? uri.IdnHost[4..] : uri.IdnHost;
 

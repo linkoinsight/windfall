@@ -46,6 +46,7 @@ public sealed class InterfaceTests
     [InlineData("[https://paypal.com/login](https://evil.example/login)", "evil.example/login", "https://evil.example/login")]
     [InlineData("[paypal.com](https://evil.example/login)", "paypal.com (evil.example)", "paypal.com (evil.example) (https://evil.example/login)")]
     [InlineData("[paypal.c\u034Fom](https://evil.example/login)", "paypal.c\u034Fom (evil.example)", "paypal.c\u034Fom (evil.example) (https://evil.example/login)")]
+    [InlineData("[paypal.c\U000E0100om](https://evil.example/login)", "paypal.c\U000E0100om (evil.example)", "paypal.c\U000E0100om (evil.example) (https://evil.example/login)")]
     [InlineData("[budget.xlsx](https://example.com/d/1)", "budget.xlsx (example.com)", "budget.xlsx (example.com) (https://example.com/d/1)")]
     [InlineData("[paypal.com (official)](https://evil.example/login)", "paypal.com (official) (evil.example)", "paypal.com (official) (evil.example) (https://evil.example/login)")]
     [InlineData("[Allrecipes.com: soup](https://www.allrecipes.com/soup)", "Allrecipes.com: soup", "Allrecipes.com: soup (https://www.allrecipes.com/soup)")]
@@ -544,6 +545,14 @@ public sealed partial class CapsuleOnRealWindowTests
         Assert.Equal(Face.Hearing, capsule.Face);
         await Task.CompletedTask;
     });
+
+    [Fact]
+    public void ALongName_IsNotCutInTheMiddleOfAnEmoji()
+    {
+        foreach (var before in new[] { 197, 198, 199 })
+            Assert.EndsWith("…", PlainWords.Reading($"[{new string('a', before)}😀{new string('b', 9)}](https://example.com/)"));
+        Assert.Equal("aaa…", PlainWords.Short("aaa😀bbb", 5));
+    }
 
     [Fact]
     public Task ALinkInAnAnswer_CanBePressed_AndNowhereElse() => OnScreen(async capsule =>
