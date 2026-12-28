@@ -75,6 +75,8 @@ public sealed class DictatedTextTests
     [InlineData("en", "I told him to always scratch that to be safe.")]
     [InlineData("en", "If you talk to Anna scratch that to avoid confusion.")]
     [InlineData("en", "On Monday let Anna scratch that on Tuesday.")]
+    [InlineData("en", "If we hear from Anna, I'll scratch that from Friday's agenda.")]
+    [InlineData("en", "When it comes from Anna I’ll scratch that from Friday's agenda.")]
     [InlineData("en", "Have someone from legal strike that from the contract.")]
     [InlineData("en", "It's hard for me so I scratch that so Emma can see it.")]
     [InlineData("en", "Because cats scratch that, cats aren't allowed inside.")]

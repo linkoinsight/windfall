@@ -97,8 +97,9 @@ public static partial class DictatedText
         var said = gone.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return SaidAnew.Contains(word) && said.Length is >= 1 and <= 4 && said.All(IsNameOrTime) && IsNameOrTime(FirstWord().Match(rest[word.Length..].TrimStart()).Value);
 
-        // "I" is nobody's name.
-        static bool IsNameOrTime(string said) => said.Length > 0 && (char.IsDigit(said[0]) || said.Length > 1 && char.IsUpper(said[0]) || Times.Contains(said));
+        // "I" and "I'll" are nobody's name, and what comes after a comma is no part of it.
+        static bool IsNameOrTime(string said) => said.Length > 0 && !said.EndsWith(',') &&
+            (char.IsDigit(said[0]) || said.Length > 1 && char.IsUpper(said[0]) && !(said[0] == 'I' && said[1] is '\'' or '’') || Times.Contains(said));
     }
 
     // Stands where a sentence has lost its first word, until the next one has got its capital letter.
