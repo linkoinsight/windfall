@@ -343,7 +343,24 @@ public static class LiveElementReader
 
     /// <summary>The words around a button, so that "OK" can be read together with the question it answers.</summary>
     /// <param name="inTime">False when the program was too slow to answer, so that nothing is known about the question.</param>
-    public static string? NearbyText(AutomationElement element, out bool inTime) => Bounded(() =>
+    /// <param name="otherwise">Another way to know it, for a program that is slow. When there is none either, it gets a few seconds more: they cost less than asking the user, whose silence is a no.</param>
+    public static string? NearbyText(AutomationElement element, out bool inTime, Func<string?>? otherwise = null)
+    {
+        var read = Task.Run(() =>
+        {
+            try { return ReadNearby(element); }
+            catch { return null; }
+        });
+        inTime = read.Wait(1500);
+        if (!inTime && otherwise is not null)
+        {
+            if (otherwise() is { } known) { inTime = true; return known; }
+            inTime = read.Wait(4000);
+        }
+        return inTime ? read.Result : null;
+    }
+
+    private static string? ReadNearby(AutomationElement element)
     {
         var current = element;
         string? found = null;
@@ -375,7 +392,7 @@ public static class LiveElementReader
             }
         }
         return found;
-    }, 1500, out inTime);
+    }
 
     /// <summary>All that is written in the window, also further down. Null when it takes too long to say, or is more than anybody reads.</summary>
     public static string? AllWordsIn(nint window) => Bounded(() =>

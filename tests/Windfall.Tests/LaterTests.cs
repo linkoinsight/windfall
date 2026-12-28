@@ -20,7 +20,7 @@ public sealed class LaterTests : IDisposable
     [Fact]
     public void AReminder_ComesAtItsTime_Once_AlsoWhenTheComputerWasOffThen()
     {
-        var (made, problem) = Store().Set(false, "Call Anna", "2026-12-26T08:00", null, Said, Now);
+        var (made, problem) = Store().Set(false, "Call \u0002Anna\u0004", "2026-12-26T08:00", null, Said, Now);
         Assert.Null(problem);
         Assert.Equal("Tomorrow 08:00", made!.When(Now));
 

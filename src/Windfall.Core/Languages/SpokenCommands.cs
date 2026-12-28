@@ -53,6 +53,33 @@ public static class SpokenCommands
     /// <summary>The languages with everyday commands of their own, as two-letter codes.</summary>
     public static IEnumerable<string> Languages => All.Keys;
 
+    // What the small English speech model makes of "undo that" about one time in ten (ten voices, 27 December 2026).
+    private const string UndoThatHeardAs = "under that";
+    // What people say first when they change their minds. The speech model often writes no comma after it. Not "no" or "non": in Spanish and Italian that is "do not".
+    private static readonly HashSet<string> SecondThoughts = new(StringComparer.Ordinal) { "actually", "hm", "hmm", "um", "uh", "oh", "ah", "wait", "ok", "okay", "oops", "sorry", "well", "nej", "nä", "oj", "hoppsan", "vänta", "nein", "nee", "nei" };
+    // One or two letters from "undo" in their language, and something else: "ändra det" is change it, and "no deshacer eso" is do not.
+    private static readonly HashSet<string> NotUndo = new(StringComparer.Ordinal) { "redo", "ändra", "no", "non" };
+
+    /// <summary>Whether they want something undone, and what. "Hm, undo that" and "Nej, ångra det" are taken for it too.</summary>
+    /// <returns>Not sure where the words may have been heard wrong: then it is only meant when there is something to undo.</returns>
+    public static (string? What, bool IsSure) WhatToUndo(string? transcript)
+    {
+        if (string.IsNullOrWhiteSpace(transcript)) return (null, false);
+        if (Whole(transcript) is { What: not null } all) return all;
+        // What comes first is three words at the most: with a pause after them, or all of them some of those above.
+        var (words, isSecondThought) = (Letters.Words(transcript), true);
+        for (var first = 1; first <= 3 && first < words.Count; first++)
+        {
+            var end = words[first - 1].End;
+            isSecondThought &= SecondThoughts.Contains(words[first - 1].Text);
+            if ((isSecondThought || transcript.IndexOfAny([',', '.', '!', ';'], end, words[first].Start - end) >= 0) && Whole(transcript[end..]) is { What: not null } its) return its;
+        }
+        return (null, false);
+
+        static (string? What, bool IsSure) Whole(string said) => Meaning(said) is { } what and (UndoThat or UndoLast) ? (what, true) :
+            string.Join(' ', WithoutCourtesy(Letters.Words(said)).Select(w => w.Text)) == UndoThatHeardAs ? (UndoThat, false) : (null, false);
+    }
+
     /// <summary>What a whole sentence means, such as "stop" for "avbryt", or null when it is none of the everyday ones.</summary>
     /// <param name="strict">True where a word that merely sounds alike must not count.</param>
     public static string? Meaning(string? transcript, bool strict = false)
@@ -74,7 +101,8 @@ public static class SpokenCommands
         // A letter or two heard wrong in a longer phrase, as long as no other phrase is nearly as close.
         var most = folded.Length / 8;
         if (most > 2) most = 2;
-        var near = Sentences.Select(s => (s.Meaning, Distance: Letters.Distance(folded, s.Folded, most + 1))).Where(s => s.Distance <= most + 1).ToArray();
+        var isNoUndo = NotUndo.Contains(said.Split(' ')[0]);
+        var near = Sentences.Where(s => !isNoUndo || s.Meaning is not (UndoThat or UndoLast)).Select(s => (s.Meaning, Distance: Letters.Distance(folded, s.Folded, most + 1))).Where(s => s.Distance <= most + 1).ToArray();
         if (near.Length == 0) return null;
         var best = near.Min(s => s.Distance);
         return best <= most ? Only(near.Where(s => s.Distance <= best + 1).Select(s => s.Meaning)) : null;

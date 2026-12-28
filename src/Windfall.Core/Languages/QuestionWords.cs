@@ -19,7 +19,7 @@ public static class QuestionWords
         string Drag, string PointHere, string PointAt, string Scroll,
         string SwitchWindow, string MinimizeWindow, string MaximizeWindow, string RestoreWindow, string MoveWindow,
         string Wait, string ClickHere, string Press,
-        string OpenAddress, string Search, string Read, string Edit, string Delete, string Move, string Other, string SignIn, string UseScreen, string Remember);
+        string OpenAddress, string Search, string Read, string Edit, string Delete, string DeleteNamed, string Move, string Other, string SignIn, string UseScreen, string Remember);
 
     /// <summary>What an undo does, each said for one and for more than one. Where a language has more than two ways to count, the number stands last, after a colon.</summary>
     public sealed record UndoWords(string Ask, string Yes, string[] Back, string[] New, string[] Left);
@@ -89,7 +89,7 @@ public static class QuestionWords
             return Format(pack.Why["nearbyUnknown"], unknownLabel);
         if (TwoBetween(reason, "“", "” answers a question about “", "”.") is var (label, word))
             return Format(pack.Why["answersAbout"], label, word);
-        if (Between(reason, "Delete removes what is selected: “", "”.") is { } selectedName)
+        if (Deleted(reason) is { } selectedName)
             return Format(pack.Why["deleteNamed"], selectedName);
         if (Between(reason, "It opens in ", ", which is not a browser Windfall knows.") is { } browser)
             return Format(pack.Why["unknownBrowser"], browser);
@@ -100,6 +100,9 @@ public static class QuestionWords
 
         return reason;
     }
+
+    /// <summary>What the Delete key takes away, when that is known.</summary>
+    internal static string? Deleted(string reason) => Between(reason, "Delete removes what is selected: “", "”.");
 
     private static string? Between(string text, string start, string end) =>
         text.Length >= start.Length + end.Length &&

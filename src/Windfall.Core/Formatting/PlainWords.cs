@@ -30,6 +30,17 @@ public static partial class PlainWords
         var why = QuestionWords.TranslateReason(decision.Reason, pack);
         if (decision.Command is { Length: > 0 } command)
             return new(pack.Ask.RunCommand, why, pack.Yes.Run, IsSerious: true, AsWritten(command), Cancel: pack.Cancel, CancelIn: pack.CancelIn);
+        // On a page in the background it is only known what has the keyboard, and that need not be what goes.
+        if (onSite && QuestionWords.Deleted(decision.Reason) is not null) why = pack.Why["deleteSelected"];
+        // Anywhere else, what goes is what matters, and not the key it goes with.
+        else if (step.Kind == ActionKind.KeyCombo && QuestionWords.Deleted(decision.Reason) is { Length: > 0 } deleted)
+        {
+            // Whoever gave it its name may have wanted it to be read as something else.
+            var name = AsWritten(Short(deleted, int.MaxValue));
+            // One too long for the headline stands whole below it, with how many there are.
+            var (text, reason) = name.Length <= 60 ? (QuestionWords.Format(pack.Ask.DeleteNamed, name, Place(window, pack, onSite)), null) : (pack.Ask.Delete, QuestionWords.Format(pack.Why["deleteNamed"], name));
+            return new(text, string.Join('\n', new[] { reason, said }.OfType<string>()), pack.Yes.Delete, IsSerious: true, Cancel: pack.Cancel, CancelIn: pack.CancelIn);
+        }
         if (said is not null) why = $"{why}\n{said}";
         var yes = Yes(step, element, pack);
         // On a background page the button itself is in the picture and its name in the question, so repeating its label on the button would be a riddle.
@@ -128,7 +139,7 @@ public static partial class PlainWords
     }
 
     /// <summary>With the characters that cannot be seen, some of which make a text look like another one.</summary>
-    internal static string AsWritten(string text) =>
+    public static string AsWritten(string text) =>
         string.Concat(text.Replace("\r\n", "\n").Select(c => c is not ('\n' or '\t') && CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.Format or UnicodeCategory.Control or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator ? $"\\u{(int)c:X4}" : c.ToString()));
 
     /// <summary>Why something could not be done, without what is only meant for an assistant: how many milliseconds it took, and what to try next.</summary>
@@ -204,7 +215,7 @@ public static partial class PlainWords
     private static string Question(ActionStep step, UiElementNode? element, WindowInfo? window, QuestionWords.Pack pack, bool onSite)
     {
         var name = element is { Name.Length: > 0 } ? element.Name : step.TargetName;
-        var place = Program(window) is { } program ? QuestionWords.Format(onSite ? pack.OnSite : pack.InPlace, program) : string.Empty;
+        var place = Place(window, pack, onSite);
         return step.Kind switch
         {
             ActionKind.TypeText or ActionKind.SetValueOrType => QuestionWords.Format(pack.Ask.Type, Short(step.EffectiveText, 60), place),
@@ -229,6 +240,9 @@ public static partial class PlainWords
         };
     }
 
+    private static string Place(WindowInfo? window, QuestionWords.Pack pack, bool onSite) =>
+        Program(window) is { } program ? QuestionWords.Format(onSite ? pack.OnSite : pack.InPlace, program) : string.Empty;
+
     // The name is only what the one who asks calls it. What is started is the address, so that is what has to be seen unless the two agree.
     private static string AppName(ActionStep step, string fallback = "this program")
     {
@@ -248,28 +262,26 @@ public static partial class PlainWords
     /// <summary>The program's own name, which Windows programs put last in the title, after the document or the page.</summary>
     public static string? Program(WindowInfo? window)
     {
-        if (window is null) return null;
+        // The desktop has no name, or is called "Program Manager" where nobody sees it.
+        if (window is null || (window.Title is "" or "Program Manager" && window.ProcessName.Equals("explorer", StringComparison.OrdinalIgnoreCase))) return null;
         var last = window.Title.Split([" - ", " – ", " — ", " | "], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
         return Short(string.IsNullOrWhiteSpace(last) ? window.ProcessName : last, 32);
     }
 
-    /// <summary>An answer as a person would read it: the signs a model writes for headings, bold text, code and links are taken out.</summary>
-    public static string Reading(string answer)
+    /// <summary>An answer as a person would read it: the signs a model writes for headings, bold text and code are taken out, and of a link there is its name.</summary>
+    /// <param name="links">Whether the links are kept for the card, where they can be pressed (<see cref="AnswerLinks"/>).</param>
+    public static string Reading(string answer, bool links = false) => AnswerLinks.Around(answer.ReplaceLineEndings("\n"), links, text =>
     {
-        var text = CodeFence().Replace(answer.ReplaceLineEndings("\n"), string.Empty);
-        text = Link().Replace(text, "$1");
+        text = CodeFence().Replace(text, string.Empty);
         text = Heading().Replace(text, string.Empty);
         text = Bullet().Replace(text, "$1• ");
         text = Bold().Replace(text, "$2");
         text = Code().Replace(text, "$1");
         return EmptyLines().Replace(text, "\n\n").Trim();
-    }
+    });
 
     [GeneratedRegex(@"^[ \t]*```.*\n?", RegexOptions.Multiline)]
     private static partial Regex CodeFence();
-
-    [GeneratedRegex(@"!?\[([^\]\n]+)\]\([^)\s]+\)")]
-    private static partial Regex Link();
 
     [GeneratedRegex(@"^#{1,6}[ \t]+", RegexOptions.Multiline)]
     private static partial Regex Heading();
@@ -286,9 +298,18 @@ public static partial class PlainWords
     [GeneratedRegex(@"\n[ \t]*\n(?:[ \t]*\n)+")]
     private static partial Regex EmptyLines();
 
+    /// <summary>The first sentence of a text, as it stands there.</summary>
+    public static string First(string text) => FirstSentence().Match(text) is { Success: true } first ? first.Value : text;
+
+    // "13.00", "no. 4" and "Dr. Lind" do not end one.
+    [GeneratedRegex(@"\A\s*\S(?:[^\n]*?(?<!\b(?:\p{Lu}\p{Ll}?|Mrs|e\.g|i\.e))[.!?…]+[""”»')]*(?=\s+[\p{Lu}¿¡""“«(]|\s*(?:\n|\z))|[^\n]*)")]
+    private static partial Regex FirstSentence();
+
     public static string Short(string text, int max)
     {
         var line = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return line.Length <= max ? line : line[..(max - 1)].TrimEnd() + "…";
+        if (line.Length <= max) return line;
+        // An emoji is two characters, and half of one is no text.
+        return line[..(char.IsHighSurrogate(line[max - 2]) ? max - 2 : max - 1)].TrimEnd() + "…";
     }
 }

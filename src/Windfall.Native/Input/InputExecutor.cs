@@ -1034,9 +1034,8 @@ public sealed partial class InputExecutor
         if (node is null || handle is null) return context;
         if (!(RiskLexicon.IsPlainYes(node.Name) || RiskLexicon.IsApproval(node.Name)))
             return LiveElementReader.IsPressable(node.ControlType) && RiskLexicon.MatchLabel(node.Name, anywhereWhenLong: true) is { Tier: RiskTier.Destructive } ? context with { Around = LiveElementReader.NearbyText(handle, out _) } : context;
-        var text = LiveElementReader.NearbyText(handle, out var inTime);
         // A slow program is no reason to ask the user about "OK" in what lies open and plain to read.
-        if (!inTime && OldControls.WordsIn(top) is { } kept) (text, inTime) = (kept, true);
+        var text = LiveElementReader.NearbyText(handle, out var inTime, () => OldControls.WordsIn(top));
         return context with { NearbyText = text, NearbyUnknown = !inTime };
     }
 

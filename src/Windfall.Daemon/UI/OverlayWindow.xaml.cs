@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -8,6 +9,7 @@ using Windfall.Core.Assistants;
 using Windfall.Core.Models;
 using Windfall.Native.Win32;
 using Rectangle = System.Windows.Shapes.Rectangle;
+using Size = System.Windows.Size;
 
 namespace Windfall.Daemon.UI;
 
@@ -203,9 +205,27 @@ public partial class OverlayWindow : Window
             var label = new Border { Child = words, CornerRadius = new CornerRadius(13), Padding = new Thickness(11, 4, 11, 5), BorderThickness = new Thickness(1), Opacity = now ? 1 : 0.45 };
             label.SetResourceReference(Border.BackgroundProperty, "Surface");
             label.SetResourceReference(Border.BorderBrushProperty, "Line");
-            // Above what it belongs to, or below when there is no room.
-            Put(label, Math.Max(6, x), y >= 36 ? y - 33 : y + h + 6);
+            // It gets its letters from the window, and is as wide as it will be only when it is in there.
+            Put(label, 0, 0);
+            label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var (left, top) = LabelAt(new Rect(x, y, w, h), label.DesiredSize, ToCanvasDip(ScreenWith(step.Bounds), _screen, dpiX, dpiY));
+            Canvas.SetLeft(label, left);
+            Canvas.SetTop(label, top);
         }
+    }
+
+    /// <summary>Above what it belongs to, or below when there is no room, and never over the edge of the screen: what is small and hard to find often lies in a corner.</summary>
+    internal static (double Left, double Top) LabelAt(Rect mark, Size label, Rect screen) =>
+        (Math.Max(screen.Left + 6, Math.Min(mark.Left, screen.Right - label.Width - 6)),
+            mark.Top - screen.Top >= 36 ? mark.Top - 33 : Math.Min(mark.Bottom + 6, screen.Bottom - label.Height - 6));
+
+    /// <summary>The screen that has most of it.</summary>
+    private ScreenRect ScreenWith(ScreenRect bounds)
+    {
+        var rect = new NativeMethods.RECT { Left = bounds.X, Top = bounds.Y, Right = bounds.X + bounds.Width, Bottom = bounds.Y + bounds.Height };
+        var info = new NativeMethods.MONITORINFO { cbSize = Marshal.SizeOf<NativeMethods.MONITORINFO>() };
+        return NativeMethods.GetMonitorInfo(NativeMethods.MonitorFromRect(ref rect, NativeMethods.MONITOR_DEFAULTTONEAREST), ref info)
+            ? new ScreenRect(info.rcMonitor.Left, info.rcMonitor.Top, info.rcMonitor.Right - info.rcMonitor.Left, info.rcMonitor.Bottom - info.rcMonitor.Top) : _screen;
     }
 
     /// <summary>What stands at a mark. An assistant that has numbered its marks by itself does not get them numbered twice.</summary>

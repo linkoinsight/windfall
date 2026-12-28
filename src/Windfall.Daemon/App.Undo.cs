@@ -55,15 +55,17 @@ public partial class App
     /// <returns>False when it was not about that, and what they said means what it always does.</returns>
     private async Task<bool> UndoesAsync(string said)
     {
-        var meaning = SpokenCommands.Meaning(said);
-        if (meaning is not (SpokenCommands.UndoThat or SpokenCommands.UndoLast)) return false;
+        var (meaning, isSure) = SpokenCommands.WhatToUndo(said);
+        var isWritten = _isWritten;
+        // What is written has not been heard wrong.
+        if (meaning is null || (!isSure && isWritten)) return false;
         // What was stopped a moment ago is still being looked at.
         await Task.WhenAny(Task.WhenAll(_isOver, _jobIsOver), Task.Delay(4000));
-        var (used, typed) = _isWritten ? _handsBefore : (_inputGuard.UsedAtMs, _inputGuard.TypedAtMs);
+        var (used, typed) = isWritten ? _handsBefore : (_inputGuard.UsedAtMs, _inputGuard.TypedAtMs);
         var just = _justDone is { } it && it.Item2 >= Math.Max(typed, Math.Max(Volatile.Read(ref _movedOnMs), Volatile.Read(ref _dictatedMs))) ? it : null;
         // Only the assistant can put back what it did on the screen, and only as long as nobody else has done anything there.
         var isOnScreen = meaning == SpokenCommands.UndoThat && just is { Item1: null } && used <= just.Item2 && TickCount64 - just.Item2 < 120_000;
-        if (meaning == SpokenCommands.UndoThat && just?.Item1 is null && !isOnScreen) return false;
+        if (just?.Item1 is null && (!isSure || (meaning == SpokenCommands.UndoThat && !isOnScreen))) return false;
         Heard(said, goesOn: isOnScreen);
         NewRequest();
         if (isOnScreen) { await AskAssistantAsync(said, _worldModel.ForceRefreshNow()); return true; }
@@ -93,7 +95,12 @@ public partial class App
             if (ask.IsCancellationRequested) return;
             if (!isYes || WhyNot() is not null) { Say(Face.Notice, WhyNot() ?? "Nothing was undone"); return; }
             Say(Face.Working, "Putting it back");
-            var came = await Task.Run(() => new Undoing(record, path => UndoStore.ToRecycleBin(path, _capsule.Handle)).Run(ask.Token));
+            var came = await Task.Run(() =>
+            {
+                var its = new Undoing(record, path => UndoStore.ToRecycleBin(path, _capsule.Handle)).Run(ask.Token);
+                if (its.Done > 0) UndoStore.LookAgain(record);
+                return its;
+            });
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, came.Done > 0 ? "action_executed" : "action_failed", _safetyMode.ToString(), "", "", $"Undone: {came.Done} put back, {came.Theirs} left, {came.Rest.Count} not reached", came.Done > 0, ""));
             if (came.Done > 0) _undone = AssistantPrompt.Undone(record.Title, came is { Theirs: 0, Rest.Count: 0 } && record.Left == 0);
             var rest = came.Rest.Count > 0 ? record with { Changes = came.Rest } : null;

@@ -76,8 +76,16 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
     /// <summary>Starts the program in the background. Nobody waits for it, so what goes wrong is told when something is asked.</summary>
     public void GetReady() => _ = Task.Run(ModelsAsync);
 
+    /// <summary>
+    /// How long it may take before it has heard something that is said while it works. Mostly that takes no time at all. In the first seconds, on a computer that had much to do,
+    /// it took 8.5 seconds, and giving up then costs all that was asked before.
+    /// </summary>
+    internal TimeSpan HearsWithin { get; init; } = TimeSpan.FromSeconds(45);
+
     /// <summary>Tells the assistant something while it works, so that it can answer or change what it does without beginning again.</summary>
-    public async Task<Said> TellAsync(string text)
+    /// <param name="cannotHear">True while it waits for an answer from the user, and hears nothing until then.</param>
+    /// <param name="isAsking">True while it asks the user something that was not there when this was said. As long as they think about it, this waits too.</param>
+    public async Task<Said> TellAsync(string text, Func<bool>? cannotHear = null, Func<bool>? isAsking = null)
     {
         CancellationTokenSource? request;
         lock (_gate) request = _request;
@@ -88,7 +96,7 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
             {
                 if (client?.CanBeTold(request.Token) is { } can)
                 {
-                    var isHeard = can && await client.TellAsync(text, request.Token);
+                    var isHeard = can && await client.TellAsync(text, request.Token, HearsWithin, cannotHear, isAsking);
                     return request.IsCancellationRequested ? Said.Overtaken : isHeard ? Said.Heard : Said.NotHeard;
                 }
                 // What was asked is still on its way there: the screen is read, or a conversation is opened first. That is no reason to forget it for what is said now.
@@ -110,13 +118,16 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
 
     /// <summary>Asks. Something asked while an answer is on its way takes its place.</summary>
     /// <param name="make">Puts the request together. Done when it can already be stopped, so that a stop while the screen is being read is not lost.</param>
+    /// <param name="begun">Called as soon as it can be told something, and before anything takes time.</param>
     /// <exception cref="OperationCanceledException">It was stopped, or something else was asked.</exception>
-    public async Task<(string Name, AssistantReply Reply)> AskAsync(Func<AssistantRequest> make)
+    public async Task<(string Name, AssistantReply Reply)> AskAsync(Func<AssistantRequest> make, Action? begun = null)
     {
         var mine = new CancellationTokenSource();
         CancellationTokenSource? before;
         lock (_gate) (before, _request, _askedOf) = (_request, mine, null);
+        // What it asked is over before anybody else has something to say about it.
         before?.Cancel();
+        begun?.Invoke();
         try
         {
             var client = Client(mine) ?? throw Missing(_choice());
