@@ -1466,7 +1466,7 @@ public partial class App : Application, ISettingsHost
         {
             _visualState = AgentVisualState.AwaitingConfirmation;
             try { return await AskOnScreenAsync(question, after is null, ct); }
-            finally { if (_visualState == AgentVisualState.AwaitingConfirmation) _visualState = after ?? (_assistant.IsBusy ? AgentVisualState.Thinking : RestingState); }
+            finally { if (_visualState == AgentVisualState.AwaitingConfirmation) _visualState = after ?? (_assistant.IsBusy ? AgentVisualState.Thinking : _besideNow > 0 ? AgentVisualState.Acting : RestingState); }
         }, ct);
         if (!yes && after is not null && !ct.IsCancellationRequested) _saidNo = true;
         return yes;
@@ -1665,7 +1665,8 @@ public partial class App : Application, ISettingsHost
         if (isFirst && !_inputGuard.IsEmergencyStopped && !(forJob && _assistant.IsBusy))
         {
             _besideWhat = what;
-            _visualState = AgentVisualState.Acting;
+            // A question may stand meanwhile, and goes on doing so.
+            if (_visualState != AgentVisualState.AwaitingConfirmation) _visualState = AgentVisualState.Acting;
             Say(Face.Working, what);
         }
         WebResult? result = null;
@@ -1687,7 +1688,7 @@ public partial class App : Application, ISettingsHost
             }
             else if (!stopping.IsCancellationRequested && !_inputGuard.IsEmergencyStopped)
             {
-                _visualState = RestingState;
+                if (_visualState != AgentVisualState.AwaitingConfirmation) _visualState = RestingState;
                 if (!forJob) _voice.KeepAwake();
                 // An app that uses Windfall looks at one page after the other, and thinks in between. That is one piece of work to whoever sees it.
                 // After a no, or when it could not be done, there is nothing more to see. While the user signs in, it goes on saying so.
