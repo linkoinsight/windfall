@@ -94,7 +94,20 @@
         <Border Style="{StaticResource Group}">
             <StackPanel>
                 <DockPanel Style="{StaticResource Row}">
-                    <ComboBox x:Name="Who" Style="{StaticResource Choice}" AutomationProperties.Name="AI assistant" SelectionChanged="OnWho"/>
+                    <ComboBox x:Name="Who" Style="{StaticResource Choice}" AutomationProperties.Name="AI assistant" SelectionChanged="OnWho">
+                        <ComboBox.GroupStyle>
+                            <GroupStyle HidesIfEmpty="True">
+                                <GroupStyle.HeaderTemplate>
+                                    <DataTemplate>
+                                        <TextBlock x:Name="Where" Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource Soft}" Margin="12,8,12,2"/>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Name}" Value=""><Setter TargetName="Where" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </GroupStyle.HeaderTemplate>
+                            </GroupStyle>
+                        </ComboBox.GroupStyle>
+                    </ComboBox>
                     <TextBlock x:Name="OnlyOne" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{DynamicResource Soft}" Visibility="Collapsed"/>
                     <StackPanel Style="{StaticResource Text}">
                         <TextBlock Text="AI assistant"/>
