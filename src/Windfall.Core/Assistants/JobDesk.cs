@@ -38,6 +38,11 @@ public sealed record Job(string Title, string Goal, string Folder, DateTimeOffse
     }
 }
 
+/// <summary>What a stop has ended, so that it can be undone.</summary>
+/// <param name="Job">The one that was being worked on, or null.</param>
+/// <param name="Waiting">Those that waited for their turn.</param>
+public sealed record StoppedWork(Job? Job, IReadOnlyList<Job> Waiting);
+
 /// <summary>
 /// Work in the background, done by an assistant of its own: the strongest one there is, with every tool it has and a folder to work in. The one that talks with the
 /// user hands the work over and stays free. One job at a time, and what is asked for meanwhile waits in line. What it has done is in its folder, so that it can go on after a restart, whichever assistant it is.
@@ -398,6 +403,23 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             LetItGoBeyond();
             GoOnAgain();
             return true;
+        }
+    }
+
+    /// <summary>Undoes a stop: those that waited wait again, before what has been asked for since, and the one that was worked on goes on when nothing else does.</summary>
+    /// <returns>The one that goes on, or null.</returns>
+    public Job? TakeUpAgain(StoppedWork what)
+    {
+        lock (_gate)
+        {
+            if (_disposed || WhyNot?.Invoke() is not null) return null;
+            Job[] back = [.. what.Waiting.Where(j => j.Id != _job?.Id && j.Id != _before?.Id && !_line.Exists(l => l.Id == j.Id || IsSame(l, j.Title, j.Goal))).Take(Math.Max(0, MostWaiting - _line.Count))];
+            _line.InsertRange(0, back);
+            if (back.Length > 0) KeepLine();
+            // It may have begun again already, or another may have.
+            if (_going is not null || what.Job is not { } job || _job is not { State: JobState.Stopped } last || last.Id != job.Id) return null;
+            GoOnAgain();
+            return _job;
         }
     }
 

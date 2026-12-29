@@ -113,6 +113,46 @@ public sealed partial class AssistantTests
     }
 
     [Fact]
+    public async Task AStopIsUndone_TheSameOneGoesOn_AndThoseThatWaitedWaitAgain()
+    {
+        await using var desk = Desk(Works(() => Task.Delay(Timeout.Infinite)));
+        desk.Begin("Film", "Make a film", ["a film"]);
+        desk.Begin("Page", "Make a page", ["a page"]);
+        desk.Begin("Song", "Make a song", []);
+        var folder = desk.Latest!.Folder;
+        StoppedWork Stop()
+        {
+            var gone = desk.EmptyLine();
+            desk.Stop(null, out var stopped);
+            return new StoppedWork(stopped, gone);
+        }
+
+        var what = Stop();
+        var on = desk.TakeUpAgain(what);
+        Assert.Equal(("Film", folder, true, null), (on!.Title, on.Folder, on.IsWorking, on.Ended));
+        Assert.Equal(["Page", "Song"], desk.Waiting.Select(j => j.Title));
+        Assert.Equal(["a page"], desk.Waiting[0].Said!);
+        await Until(() => _started.Count == 2 && _started[1].Sent("session/prompt").Any());
+        Assert.Contains("begun before, in " + folder, TextOf(_started[1].Sent("session/prompt").Single()));
+        // A second press does nothing more.
+        Assert.Null(desk.TakeUpAgain(what));
+        Assert.Equal(["Page", "Song"], desk.Waiting.Select(j => j.Title));
+
+        // Another has been begun since, and it is not taken from that.
+        what = Stop();
+        desk.Begin("Boat", "Make a boat", []);
+        desk.Begin("Song", "Make a song", []);
+        Assert.Null(desk.TakeUpAgain(what));
+        Assert.Equal("Boat", desk.Latest!.Title);
+        Assert.Equal(["Page", "Song"], desk.Waiting.Select(j => j.Title));
+
+        // Only one waited, and nothing was worked on.
+        Stop();
+        Assert.Null(desk.TakeUpAgain(new StoppedWork(null, what.Waiting)));
+        Assert.Equal("Page", desk.BeginNext()!.Title);
+    }
+
+    [Fact]
     public async Task TheLine_IsThereAfterARestart_AndWhatIsOldIsNotBegunWithoutThem()
     {
         await using (var before = Desk(Works(() => Task.Delay(Timeout.Infinite))))
@@ -597,10 +637,10 @@ public sealed partial class AssistantTests
     {
         Job Called(string title, JobState state = JobState.Waiting) => new(title, "It", "", DateTimeOffset.Now, state);
         var film = Called("Film", JobState.Working);
-        Assert.Equal("Stopped “Film”. What was done is kept", PlainWords.Stopped(film, []));
-        Assert.Equal("Stopped “Film”. What was done is kept. “Page” will not begin", PlainWords.Stopped(film, [Called("Page")]));
-        Assert.Equal("Stopped “Film”. What was done is kept. 2 others will not begin", PlainWords.Stopped(film, [Called("Page"), Called("Song")]));
-        Assert.Equal("Stopped. “Page” will not begin", PlainWords.Stopped(null, [Called("Page")]));
+        Assert.Equal("Stopped “Film”. What was done is kept", PlainWords.Stopped(new StoppedWork(film, [])));
+        Assert.Equal("Stopped “Film”. What was done is kept. “Page” will not begin", PlainWords.Stopped(new StoppedWork(film, [Called("Page")])));
+        Assert.Equal("Stopped “Film”. What was done is kept. 2 others will not begin", PlainWords.Stopped(new StoppedWork(film, [Called("Page"), Called("Song")])));
+        Assert.Equal("Stopped. “Page” will not begin", PlainWords.Stopped(new StoppedWork(null, [Called("Page")])));
 
         Assert.Equal("Stop “Film”", PlainWords.InMenu(film, []));
         Assert.Equal("Stop “Film” · 1 waiting", PlainWords.InMenu(film, [Called("Page")]));

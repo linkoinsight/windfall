@@ -117,10 +117,9 @@ public static partial class PlainWords
     }
 
     /// <summary>What the user has just stopped of the work in the background.</summary>
-    /// <param name="stopped">The one that was being worked on, or null.</param>
-    /// <param name="gone">Those that waited for their turn, and will not get it now.</param>
-    public static string Stopped(Job? stopped, IReadOnlyList<Job> gone)
+    public static string Stopped(StoppedWork work)
     {
+        var (stopped, gone) = work;
         var rest = gone.Count switch { 0 => "", 1 => $"“{Short(gone[0].Title, 30)}” will not begin", var many => stopped is null ? $"{many} that waited will not begin" : $"{many} others will not begin" };
         var what = stopped is null ? "Stopped" : $"Stopped “{Short(stopped.Title, 30)}”. What was done is kept";
         return rest.Length == 0 ? what : $"{what}. {rest}";

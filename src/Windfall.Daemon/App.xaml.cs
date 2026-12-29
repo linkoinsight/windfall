@@ -366,7 +366,7 @@ public partial class App : Application, ISettingsHost
             _dictation.Stop();
             var byVoice = reason.StartsWith(VoiceStop, StringComparison.Ordinal);
             if (!byVoice) _stoppedByVoice = false;
-            var stopped = IsAboutJob(isAll: !byVoice && reason != StopPressed) ? StopJobs() : null;
+            var stopped = _stoppedJobs = IsAboutJob(isAll: !byVoice && reason != StopPressed) ? StopJobs() : null;
             if (byVoice && _stoppedByVoice && stopped is null) _jobStop.IsForTalk(() => _jobs.IsWorking);
             TakeBack(ref _jobAsks);
             _lastInterruptReason = reason;
@@ -381,7 +381,7 @@ public partial class App : Application, ISettingsHost
             {
                 _capsule.Deny();
                 _overlay.Clear();
-                _capsule.Say(Face.Stopped, stopped ?? (_stoppedByVoice ? "Stopped. What would you like instead?" : "Stopped"));
+                _capsule.Say(Face.Stopped, stopped is not null ? PlainWords.Stopped(stopped) : (_stoppedByVoice ? "Stopped. What would you like instead?" : "Stopped"));
             });
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "emergency_stop", _safetyMode.ToString(), "", "", reason, true));
         };
@@ -478,7 +478,7 @@ public partial class App : Application, ISettingsHost
         _voice.UtteranceRecognized += said => _ = HandleVoiceUtteranceAsync(said);
 
         _capsule.StopClicked += () => _inputGuard.TriggerEmergencyStop(StopPressed);
-        _capsule.ResumeClicked += Resume;
+        _capsule.ResumeClicked += ResumePressed;
         _capsule.LeafClicked += () => _ = Task.Run(ToggleListeningAsync);
         _capsule.TypeClicked += () => _ = Task.Run(() => TypeAsync());
         _capsule.Tried += words => _ = Task.Run(() => SentAsync(words));
@@ -840,13 +840,18 @@ public partial class App : Application, ISettingsHost
 
     private void Resume()
     {
+        LiftStop();
+        // Nothing began meanwhile.
+        GoOnWithLine();
+    }
+
+    private void LiftStop()
+    {
         _stoppedByVoice = false;
         _jobStop.Reset();
         _inputGuard.ResetSafetyLatches();
         _visualState = RestingState;
         Say(_voice.IsSessionActive ? Face.Listening : Face.Rest);
-        // Nothing began meanwhile.
-        GoOnWithLine();
     }
 
     private void ChangeWakePhrase(string phrase)
