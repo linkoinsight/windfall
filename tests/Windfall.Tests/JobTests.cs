@@ -137,14 +137,60 @@ public sealed partial class AssistantTests
     public async Task WorkInTheBackground_GivesWay_AndSoDoesWhatItStarts(AssistantRole role)
     {
         var who = new Assistant("made-up", "Made-up", Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/c", "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "(Get-Process -Id $PID).PriorityClass"]);
-        var line = AssistantClient.Start(who, _folder, role);
+        // Where the tests themselves give way, so would all they start, and nothing could be told from that.
+        using var own = System.Diagnostics.Process.GetCurrentProcess();
+        var before = own.PriorityClass;
+        own.PriorityClass = System.Diagnostics.ProcessPriorityClass.Normal;
+        AssistantClient.Line line;
+        try { line = AssistantClient.Start(who, _folder, role); }
+        finally { own.PriorityClass = before; }
         using var its = new StreamReader(line.From);
         using var program = line.Program;
         line.To.Close();
         var place = (await its.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(60))).Trim();
-        using var own = System.Diagnostics.Process.GetCurrentProcess();
-        // Where the tests themselves give way, so does all they start.
-        Assert.Equal(role == AssistantRole.Work || own.PriorityClass is System.Diagnostics.ProcessPriorityClass.BelowNormal or System.Diagnostics.ProcessPriorityClass.Idle ? "BelowNormal" : "Normal", place);
+        Assert.Equal(role == AssistantRole.Work ? "BelowNormal" : "Normal", place);
+    }
+
+    [Fact]
+    public async Task WhatTheyStopped_IsGoneOnWith_OnlyWhenNothingElseHasBegun()
+    {
+        var gate = new RequestGate();
+        var went = 0;
+        Task<bool> GoOn(int since, Func<bool>? hasMovedOn = null, Action? look = null) => gate.GoOnAsync(since, hasMovedOn ?? (() => false), look ?? (() => { }), letGo => { gate.Begins(); went++; letGo(); return Task.CompletedTask; });
+
+        // Another request is just beginning. It has nothing to show for it yet, and is what they want now.
+        var since = gate.Begun;
+        await gate.WaitAsync();
+        var pressed = GoOn(since);
+        gate.Begins();
+        Assert.False(pressed.IsCompleted);
+        gate.Release();
+        Assert.False(await pressed);
+        // While the screen is looked at: a quick command, which passes by the gate, and something dictated.
+        Assert.False(await GoOn(gate.Begun, look: gate.Begins));
+        var dictates = false;
+        Assert.False(await GoOn(gate.Begun, () => dictates, () => dictates = true));
+        Assert.False(await GoOn(gate.Begun, () => true, () => Assert.Fail("There is nothing to look for.")));
+        Assert.Equal(0, went);
+
+        // Pressed twice, it is done once, and none of it leaves the gate closed.
+        since = gate.Begun;
+        Assert.Single(await Task.WhenAll(GoOn(since), GoOn(since)), did => did);
+        Assert.Equal(1, went);
+        await gate.WaitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    /// <summary>Whatever comes while it goes on can be told to it, and does not wait until it is over.</summary>
+    [Fact]
+    public async Task WhatIsGoneOnWith_HoldsNobodyUp()
+    {
+        var (gate, over) = (new RequestGate(), new TaskCompletionSource());
+        var goes = gate.GoOnAsync(0, () => false, () => { }, letGo => { letGo(); return over.Task; });
+        await gate.WaitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        gate.Release();
+        Assert.False(goes.IsCompleted);
+        over.SetResult();
+        Assert.True(await goes);
     }
 
     [Fact]

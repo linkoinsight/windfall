@@ -253,6 +253,8 @@ public partial class App : Application, ISettingsHost
             IsAwake = () => _voice.IsSessionActive,
             IsStopped = () => _inputGuard.IsEmergencyStopped && !_stoppedByVoice,
             WorkingOn = () => Volatile.Read(ref _work)?.Text,
+            Request = () => Volatile.Read(ref _work),
+            IsScreenUsed = () => _executor.IsOnScreen || _dictation.IsActive,
             MakingMeanwhile = () => _shownJob,
             StaysOnScreen = _config.KeepLeafOnScreen,
             IsPageFolded = _config.FoldBackgroundPage,
@@ -334,10 +336,12 @@ public partial class App : Application, ISettingsHost
             if (state != AgentVisualState.Acting) return;
             // What is done on the screen has nothing to do with the page in the background.
             if (_besideNow == 0) { _seen = null; _ = Dispatcher.BeginInvoke(() => _capsule.ShowPage(null)); }
-            // Most of what needs no thought is over before anybody could read whose turn it is, and what they dictate they do themselves.
-            var isTheirsStill = _executor.OnlyTells || _quick.Value is not null || _dictation.IsActive;
-            Say(Face.Working, text.Length > 0 ? text : (_executor.IsActingForWork ? _jobs.Latest?.Title : Volatile.Read(ref _work)?.Text) ?? "Working", turn: isTheirsStill ? null : Turn.Windfalls);
+            Say(Face.Working, OnScreenNow(text));
         };
+        // Not before: what was refused or got a no has not touched anything. Most of what needs no thought is over before anybody could read whose turn it is, and what they
+        // dictate they do themselves.
+        _executor.Acts = text => Say(Face.Working, OnScreenNow(text), turn: _quick.Value is not null || _dictation.IsActive ? null : Turn.Windfalls);
+        string OnScreenNow(string text) => text.Length > 0 ? text : (_executor.IsActingForWork ? _jobs.Latest?.Title : Volatile.Read(ref _work)?.Text) ?? "Working";
 
         _inputGuard.PhysicalLeftClickObserved += (x, y) => Dispatcher.BeginInvoke(() => _overlay.NotifyPhysicalClick(x, y));
         _inputGuard.SingleEscapePressed += () =>
@@ -396,11 +400,12 @@ public partial class App : Application, ISettingsHost
             var work = Interlocked.Exchange(ref _work, null);
             TakeBack(ref _routine);
             _assistant.Cancel();
-            // It may have been a bump, and nobody should have to say it all again for that.
-            if (work?.Asked is { } asked && !wasDictating && SaidNow() is { Count: > 0 } said)
+            // It may have been a bump, and nobody should have to say it all again for that. When nothing was to be done anyway there is nothing to go on with.
+            if (work?.Asked is { } asked && !wasDictating && _safetyMode != SafetyMode.DryRun && SaidNow() is { Count: > 0 } said)
             {
-                if (!said.Any(SecretFields.MayHold)) Remember(string.Join(" ", said), AssistantPrompt.StoppedByHand);
-                Dispatcher.BeginInvoke(() => _capsule.Say(Face.Paused, TookOver, TimeSpan.FromSeconds(12), help: _safetyMode == SafetyMode.DryRun ? null : ("Go on", () => _ = Task.Run(() => GoOnAsync(asked, said)))));
+                if (!SecretFields.MayHold(said)) Remember(string.Join(" ", said), AssistantPrompt.StoppedByHand);
+                var since = _oneBegins.Begun;
+                Dispatcher.BeginInvoke(() => _capsule.Say(Face.Paused, TookOver, TimeSpan.FromSeconds(12), help: ("Go on", () => _ = Task.Run(() => GoOnAsync(asked, said, since)))));
             }
             else Say(Face.Paused, TookOver);
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "human_interrupt", _safetyMode.ToString(), "", "", reason, true));
@@ -954,7 +959,7 @@ public partial class App : Application, ISettingsHost
             // Most of it is done before there is anything to read. A program can take its time to open.
             using var slow = CancellationTokenSource.CreateLinkedTokenSource(quick.Token);
             if (!_assistant.IsBusy)
-                _ = Task.Delay(700, slow.Token).ContinueWith(_ => { if (!slow.IsCancellationRequested) Say(Face.Working, known.Description, turn: _safetyMode == SafetyMode.DryRun ? null : Turn.Windfalls); }, slow.Token, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+                _ = Task.Delay(700, slow.Token).ContinueWith(_ => { if (!slow.IsCancellationRequested) Say(Face.Working, known.Description, turn: _executor.IsOnScreen ? Turn.Windfalls : null); }, slow.Token, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
             try
             {
                 using (_timings.Measure(TaskTimeKind.WindfallActing))
@@ -1050,8 +1055,7 @@ public partial class App : Application, ISettingsHost
         finally { if (mine is not null) _said.Take(mine); }
     }
 
-    // Held for a moment by what is said, one at a time, until it is on its way to the assistant or has become a request that others can be told to.
-    private readonly SemaphoreSlim _oneBegins = new(1, 1);
+    private readonly RequestGate _oneBegins = new();
 
     /// <summary>
     /// While the user is still talking. The assistant takes a moment to start, and a browser tells what is on its page only a moment after it was first asked.
@@ -1067,6 +1071,7 @@ public partial class App : Application, ISettingsHost
 
     private void NewRequest()
     {
+        _oneBegins.Begins();
         Volatile.Write(ref _movedOnMs, Environment.TickCount64);
         // With nothing pointed out just now, what they ask for has nothing to do with what they were shown before.
         if (!_overlay.IsGuiding) _lesson = null;
@@ -1083,26 +1088,23 @@ public partial class App : Application, ISettingsHost
     /// <summary>Goes on with a request that a hand on the mouse stopped. A yes they gave for it then is not one for now.</summary>
     /// <param name="asked">The one it was shown as.</param>
     /// <param name="said">All that they had said for it.</param>
-    private async Task GoOnAsync(string asked, IReadOnlyList<string> said)
+    /// <param name="since">How many requests there had been when it was offered.</param>
+    private async Task GoOnAsync(string asked, IReadOnlyList<string> said, int since)
     {
         if (_safetyMode == SafetyMode.DryRun) { Say(Face.Notice, DoesNothing); return; }
-        var world = _worldModel.ForceRefreshNow();
-        Task asks;
-        var isHeld = true;
-        void Begun() { if (isHeld) { isHeld = false; _oneBegins.Release(); } }
-        await _oneBegins.WaitAsync();
-        try
+        WorldSnapshot world = null!;
+        await _oneBegins.GoOnAsync(since, HasMovedOn, () => world = _worldModel.ForceRefreshNow(), begun =>
         {
-            // They have stopped it for good, or something else has been asked since. What was stopped may still be ending, and that is no reason to wait.
-            if (_inputGuard.IsEmergencyStopped || Volatile.Read(ref _work) is not null) return;
             _inputGuard.GoOn();
             _said.Replace(said);
             NewRequest();
             _isHandLeaving = 1;
-            asks = AskAssistantAsync(asked, world, all: said, isAgain: true, begun: Begun);
-        }
-        finally { Begun(); }
-        await asks;
+            return AskAssistantAsync(asked, world, all: said, isAgain: true, begun: begun);
+        });
+
+        // They have stopped it for good, dictate, or have something else done. What was stopped may still be ending, and that is no reason to wait.
+        bool HasMovedOn() => _inputGuard.IsEmergencyStopped || _dictation.IsActive || Volatile.Read(ref _work) is not null || Volatile.Read(ref _routine) is not null ||
+            (_assistant.IsBusy && !_assistant.Stopping.IsCancellationRequested);
     }
 
     private DictationTarget? CaptureDictationTarget() =>
@@ -1361,7 +1363,7 @@ public partial class App : Application, ISettingsHost
             // Something else has been asked since, and that is what the screen is for now.
             if (Interlocked.CompareExchange(ref _work, null, work) != work) return HowItEnded.Answered;
             // They had gone when it took their yes. It is told like any other answer, and once more when they are back, with a button that goes on with it.
-            if (work.Left is { Count: > 0 } words && arranged is null && shown is null && !_hasGuided && !words.Any(SecretFields.MayHold))
+            if (work.Left is { Count: > 0 } words && arranged is null && shown is null && !_hasGuided && !SecretFields.MayHold(words))
                 Hold(Arranged.ForWhenTheyAreBack(words, DateTime.Now), PlainWords.Reading(reply.Text, links: true), isLeft: true);
             // Nobody waits for that when there is much to look through. It can be undone all the same.
             if (arranged is null || asked is not null) Show(name, asked ?? said, reply, rescue, await Task.WhenAny(changes, Task.Delay(400)) == changes && await changes is { Changes.Count: > 0 } it ? ("Undo", () => _ = UndoAsync(it)) : null);
@@ -1610,7 +1612,11 @@ public partial class App : Application, ISettingsHost
         .SelectMany(root => new[] { "", @"\" + (StoreApp.Family ?? "NonPackaged") }.Select(part => $@"{root}Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone{part}"))
         .Any(key => Registry.GetValue(key, "Value", null) is "Deny");
 
-    private void SyncModeLook() => Dispatcher.BeginInvoke(() => _capsule.IsFullLive = _safetyMode == SafetyMode.FullLive);
+    private void SyncModeLook() => Dispatcher.BeginInvoke(() =>
+    {
+        _capsule.IsFullLive = _safetyMode == SafetyMode.FullLive;
+        if (_safetyMode == SafetyMode.DryRun) _capsule.ForgetTurn();
+    });
 
     // As things are now, which an assistant may have made more careful and the user may have switched off.
     WindfallConfig ISettingsHost.Config => _config with { DefaultSafetyMode = _safetyMode, EnableWakeWord = _config.EnableWakeWord && !_switchedOff };

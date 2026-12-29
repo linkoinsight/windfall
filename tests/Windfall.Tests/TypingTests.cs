@@ -87,6 +87,14 @@ public sealed class WhatIsKeptOfARequestTests
     [InlineData("call 08 123 456 78 at 5", false)]
     [InlineData("open Notepad", false)]
     public void ASecret_IsKnownByWhatIsSaidOfIt(string said, bool isSecret) => Assert.Equal(isSecret, SecretFields.MayHold(said));
+
+    [Theory]
+    [InlineData(true, "enter my pin", "4711")]
+    [InlineData(true, "4111 1111", "1111 1111")]
+    [InlineData(true, "my password is hunter", "open Notepad")]
+    [InlineData(false, "pin Spotify to the taskbar", "and open it")]
+    [InlineData(false)]
+    public void ASecretSaidInParts_IsKnownToo(bool isSecret, params string[] said) => Assert.Equal(isSecret, SecretFields.MayHold(said));
 }
 
 public sealed partial class CapsuleOnRealWindowTests
@@ -192,20 +200,21 @@ public sealed class HeldStillTests
 {
     /// <summary>They are asked to keep their hands off only when something is really done.</summary>
     [Fact]
-    public async Task WhoeverIsToldThatItActs_CanSeeWhetherItOnlyLooks()
+    public async Task ToWaitOrToOnlyLook_IsNotToUseTheScreen()
     {
         var audit = Path.Combine(Path.GetTempPath(), $"windfall-{Guid.NewGuid():N}.jsonl");
         var registry = new ElementRegistry();
         var executor = new InputExecutor(registry, new UiTreeInspector(registry), new RiskPolicyEngine(), new GlobalInputGuard(), new AuditLogger(audit), new MacroStore());
-        var seen = new List<bool>();
-        executor.StateChangedHandler = (state, _) => { if (state == AgentVisualState.Acting) seen.Add(executor.OnlyTells); };
+        var acts = 0;
+        executor.Acts = _ => acts++;
+        var click = new ActionBatchRequest([new ActionStep(ActionKind.ClickXy, X: 1, Y: 1)], DryRunOverride: true);
         var what = new ActionBatchRequest([new ActionStep(ActionKind.WaitMs, TimeoutMs: 1)]);
         try
         {
             await executor.ExecuteBatchAsync(what, SafetyMode.DryRun, new WindfallConfig());
-            await executor.ExecuteBatchAsync(what with { DryRunOverride = true }, SafetyMode.TieredLive, new WindfallConfig());
+            await executor.ExecuteBatchAsync(click, SafetyMode.TieredLive, new WindfallConfig());
             await executor.ExecuteBatchAsync(what, SafetyMode.TieredLive, new WindfallConfig());
-            Assert.Equal([true, true, false], seen);
+            Assert.Equal((0, false), (acts, executor.IsOnScreen));
         }
         finally { if (File.Exists(audit)) File.Delete(audit); }
     }
