@@ -278,7 +278,7 @@ public partial class App
             var shown = $"{(PlainWords.Reading(job.Answer, links: true) is { Length: > 0 } answer ? answer.Trim() : "It is finished.")}\n\n{end}".Trim();
             _hasAsked = false;
             _voice.KeepAwake();
-            if (_tts.Enabled) _tts.SpeakAsync(AnswerLinks.Read(shown));
+            if (_tts.Enabled && !_inputGuard.IsEmergencyStopped) _tts.SpeakAsync(AnswerLinks.Read(shown));
             _capsule.Answer(job.Title, shown, TimeSpan.FromSeconds(30), ("Open", () => Open(Made(job))), job);
         });
         if (isShown) await WhileAsync(() => job.State == JobState.Done ? ReferenceEquals(_capsule.Topic, job) : _capsule.Face == Face.Trouble);
@@ -321,7 +321,8 @@ public partial class App
     /// <summary>What came of the work: the finished thing when there is one of it, and otherwise the folder with all of it.</summary>
     private static string Made(Job job) => job.Made ?? job.Folder;
 
-    private bool MayTell => IsSomeoneHere && !_inputGuard.IsEmergencyStopped && _card is null && !_capsule.OffersToGoOn && !_assistant.IsBusy && _visualState is not (AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode);
+    // While everything is stopped the capsule shows nothing else. After "stop" was only said it does, and a job that is done need not wait until they speak again.
+    private bool MayTell => IsSomeoneHere && _capsule.IsStopped?.Invoke() != true && _card is null && !_capsule.OffersToGoOn && !_assistant.IsBusy && _visualState is not (AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode);
 
     /// <summary>Whoever can use it already need not wait for the best it can be.</summary>
     private async Task TellFirstAsync(Job job)
@@ -335,7 +336,7 @@ public partial class App
         _ = Dispatcher.BeginInvoke(() =>
         {
             // What tells of the end comes this way too, after it.
-            if (!IsGoingOn() || !MayTell || Volatile.Read(ref _untold) > 0) return;
+            if (!IsGoingOn() || !MayTell || Volatile.Read(ref _untold) > 0 || _inputGuard.IsEmergencyStopped) return;
             _remarkedAtMs = Environment.TickCount64;
             if (_tts.Enabled) _tts.SpeakAsync(text);
             _voice.KeepAwake();
