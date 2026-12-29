@@ -1556,8 +1556,18 @@ public sealed partial class AssistantTests : IDisposable
     [InlineData("Welche Programme starten von selbst, wenn ich den Computer einschalte?", "de")]
     [InlineData("Spotify", null)]
     [InlineData("Bilgisayarımda ne kadar yer kaldı?", null)]
+    [InlineData("Şimdi saat kaç?", null)]
+    [InlineData("Колико је сати?", null)]
     [InlineData("このパソコンの空き容量は？", null)]
+    [InlineData("", null)]
     public void TheLanguage_IsNamedOnlyWhenTheWordsTellIt(string said, string? language) => Assert.Equal(language, SpokenLanguage.Told(said, ["sv", "en"]));
+
+    [Theory]
+    [InlineData("Open Spotify", "nl", null)] // the same in Dutch and in English
+    [InlineData("Open Spotify", "sv", "en")]
+    [InlineData("Send rapporten til Kari", "nb-NO", "no")]
+    [InlineData("Сколько места осталось на диске?", "ru", "ru")]
+    public void AWordThatTwoOfTheirLanguagesHave_TellsNothing(string said, string theirs, string? language) => Assert.Equal(language, SpokenLanguage.Told(said, [theirs, "en-US"]));
 
     [Fact]
     public void EveryLanguageWindfallKnows_HasANameToAnswerIn()

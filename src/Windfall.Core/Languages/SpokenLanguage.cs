@@ -114,8 +114,15 @@ public static class SpokenLanguage
     }
 
     /// <summary>The language the words themselves tell of, or null when they do not: a name, a word that several have, or a language that is not one of these, which somebody can write in.</summary>
-    public static string? Told(string? transcript, IReadOnlyCollection<string>? likely = null) =>
-        Detect(transcript, "en", likely) is var language && Detect(transcript, "sv", likely) == language ? language : null;
+    /// <param name="likely">Those the user has in Windows: what one of them has in common with another language is taken for theirs, and what two of them have in common tells nothing.</param>
+    public static string? Told(string? transcript, IReadOnlyCollection<string>? likely = null)
+    {
+        // Whichever language was spoken before, the words come out the same. The letters alone do not count: others that are not among these have them too.
+        string[] theirs = likely is null ? OrderedLanguages : [.. likely.Select(Normalize), "en"];
+        if (!theirs.Any(l => l is "ru" or "uk" or "bg")) theirs = [.. theirs, "ru", "uk", "bg"];
+        if (theirs.Select(b => Detect(transcript, b, likely)).Distinct().Take(2).ToArray() is not [var language]) return null;
+        return Letters.Words(transcript!).Any(w => WordWeights.TryGetValue(w.Text, out var of) && of.Any(o => o.Lang == language)) ? language : null;
+    }
 
     // More than one word that no other language has.
     private const int Clearly = 6;
