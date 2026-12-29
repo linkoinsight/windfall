@@ -43,7 +43,9 @@ public sealed class GlobalInputGuard : IDisposable
     private bool _disposed;
     private long _touchedMs = Environment.TickCount64;
     private volatile bool _isTouched;
-    private long _usedMs, _typedMs, _placedMs;
+    private long _usedMs, _typedMs;
+    private readonly Lock _placing = new();
+    private (long AtMs, nint Window) _placed;
 
     public event Action<string>? EmergencyStopTriggered;
     /// <summary>The user took over. Told with why, and whether it was the work in the background that they took over from.</summary>
@@ -98,13 +100,18 @@ public sealed class GlobalInputGuard : IDisposable
     /// <summary>When somebody last typed, clicked or scrolled, in <see cref="Environment.TickCount64"/>. Answering Windfall, or talking to it, does not count.</summary>
     public long UsedAtMs => Volatile.Read(ref _usedMs);
     public long TypedAtMs => Volatile.Read(ref _typedMs);
-    /// <summary>When somebody last typed or clicked in a program of theirs. To scroll puts the cursor nowhere, and to ask or answer Windfall says nothing of where they are.</summary>
-    public long PlacedAtMs => Volatile.Read(ref _placedMs);
+    /// <summary>
+    /// When somebody last typed or clicked in a program of theirs, and in which window. To scroll puts the cursor nowhere, to ask or answer Windfall says nothing of where they are,
+    /// and a key or a click that stops Windfall is meant for Windfall.
+    /// </summary>
+    public (long AtMs, nint Window) Placed { get { lock (_placing) return _placed; } }
 
     private void Place(nint window)
     {
+        if (_isAgentActing) return;
         _ = NativeMethods.GetWindowThreadProcessId(window, out var its);
-        if (its != Environment.ProcessId) Volatile.Write(ref _placedMs, Environment.TickCount64);
+        if (its == Environment.ProcessId) return;
+        lock (_placing) _placed = (Environment.TickCount64, NativeMethods.GetAncestor(window, NativeMethods.GA_ROOT));
     }
 
     public GlobalInputGuard(int doubleEscWindowMs = 900, int mouseInterruptDeltaPx = 14)
@@ -313,7 +320,8 @@ public sealed class GlobalInputGuard : IDisposable
                     {
                         Volatile.Write(ref _usedMs, now);
                         Volatile.Write(ref _typedMs, now);
-                        Place(NativeMethods.GetForegroundWindow());
+                        // Louder, quieter, play and the like write nothing.
+                        if (info.vkCode is not (>= 0xA6 and <= 0xB7 or 0x14 or 0x2C or 0x90 or 0x91)) Place(NativeMethods.GetForegroundWindow());
                     }
 
                     // 3. "Human Wins" physical keyboard override during agent execution.

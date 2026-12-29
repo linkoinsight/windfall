@@ -291,9 +291,10 @@ public sealed class HowControlsAreSetTests
     public async Task InAnotherWindowThanTheirs_NothingIsWritten_InWhatStandsThere()
     {
         using var other = new TestWindow(() => new TextBox { Text = "Their own note", AcceptsReturn = true });
+        // To give a field the keyboard brings its window to the front, so this comes before the one they are in.
+        other.Read(c => c.Focus());
         using var theirs = await NoteAsync("Where they are");
         if (theirs is null) return;
-        other.Read(c => c.Focus());
         var (executor, _, audit) = Hands();
         try
         {
@@ -308,7 +309,7 @@ public sealed class HowControlsAreSetTests
     /// <summary>To mark it all and press a key is to write over it too.</summary>
     [Theory]
     [InlineData("Delete")]
-    [InlineData("Backspace")]
+    [InlineData("Enter")]
     [InlineData("Ctrl+X")]
     public async Task AKeyThatTakesTextAway_IsNotPressedThereEither(string keys)
     {
@@ -346,7 +347,12 @@ public sealed class HowControlsAreSetTests
     [InlineData("Ctrl+A", false, true)]
     [InlineData("Ctrl+S", false, false)]
     [InlineData("Ctrl+N", false, false)]
-    [InlineData("A", false, false)]
+    [InlineData("A", true, false)]
+    [InlineData("Shift+Enter", true, false)]
+    [InlineData("Ctrl+Shift+V", true, false)]
+    // It sends a mail, and is asked about for that.
+    [InlineData("Ctrl+Enter", false, false)]
+    [InlineData("Alt+F", false, false)]
     public void WhatAKeyDoesToAText_IsKnown(string keys, bool changes, bool places) =>
         Assert.Equal((changes, places), (RiskPolicyEngine.ChangesText(keys), RiskPolicyEngine.PlacesCursor(keys)));
 
