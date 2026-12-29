@@ -11,6 +11,8 @@ using Xunit;
 
 namespace Windfall.Tests;
 
+// It opens windows, and one that opens at the same moment takes the keys from the tests that type.
+[Collection("RealWindow")]
 public sealed class SettingsWindowTests
 {
     /// <summary>The rest of Windfall, as far as the window needs it.</summary>
