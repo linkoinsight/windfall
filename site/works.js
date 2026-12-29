@@ -25,7 +25,7 @@ window.WORKS = [
     start: (w, when) => setTimeout(() => when(() => w.press, () => w.press('play')), 350),
   },
   {
-    id: 'solar', ready: false, kind: 'play', verb: 'Fly there', page: 'solar-system',
+    id: 'solar', ready: true, kind: 'play', verb: 'Fly there', page: 'solar-system',
     said: 'Make me a web page where I can fly around the solar system. Do it in the background.', short: '… fly around the solar system.',
     time: 'about 30 minutes', later: 'About 30 minutes later', what: 'every planet, where it is right now. Fly there, or steer yourself.',
     keys: 'Click a planet to fly there, or hold W and steer yourself.',
