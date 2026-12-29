@@ -47,8 +47,8 @@ internal static class Hardware
     {
         // 128 says that there is none, and 255 that nobody knows.
         if (!GetSystemPowerStatus(out var power) || (power.Flag & 128) != 0 || power.Percent > 100) return null;
-        var left = power.SecondsLeft > 0 ? $", about {TimeSpan.FromSeconds(power.SecondsLeft).ToString(@"h\:mm", CultureInfo.InvariantCulture)} hours left" : "";
-        return $"Battery: {power.Percent} %, {(power.Line == 1 ? (power.Flag & 8) != 0 ? "charging" : "plugged in and not charging" : $"on battery{left}")}{(power.Saver == 1 ? ", battery saver is on" : "")}";
+        var left = power.SecondsLeft > 0 ? $", about {power.SecondsLeft / 3600}:{power.SecondsLeft / 60 % 60:00} hours left" : "";
+        return $"Battery: {power.Percent} %{(power.Line switch { 1 => (power.Flag & 8) != 0 ? ", charging" : ", plugged in and not charging", 0 => $", on battery{left}", _ => "" })}{(power.Saver == 1 ? ", battery saver is on" : "")}";
     }
 
     /// <summary>What stands there, cleaned like everything that comes from outside.</summary>

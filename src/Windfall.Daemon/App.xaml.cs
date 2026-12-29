@@ -1935,6 +1935,8 @@ public partial class App : Application, ISettingsHost
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Say(Face.Trouble, "That could not be saved, and lasts until Windfall is closed."); }
         }
 
+        // What was told of the computer stands in the conversation, and goes with every message in it.
+        if (before.TellAboutComputer && !_config.TellAboutComputer) _assistant.StartOver();
         var didNothing = _safetyMode == SafetyMode.DryRun;
         _safetyMode = names.Contains(nameof(WindfallConfig.DefaultSafetyMode)) ? _config.DefaultSafetyMode : _safetyMode;
         SyncModeLook();

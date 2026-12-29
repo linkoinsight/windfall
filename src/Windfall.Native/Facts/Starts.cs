@@ -2,6 +2,7 @@ using System.Diagnostics.Eventing.Reader;
 using System.Globalization;
 using System.IO;
 using Microsoft.Win32;
+using Windfall.Core.Assistants;
 using static Windfall.Core.Assistants.AssistantPrompt;
 
 namespace Windfall.Native.Facts;
@@ -11,6 +12,9 @@ internal static class Starts
 {
     private sealed record Start(DateTime At, uint Kind, string? Why);
 
+    /// <param name="Slept">How long the computer had been away by then since it was started.</param>
+    private sealed record Reading(long At, long Slept, IReadOnlyList<Start> Starts);
+
     // The kind of start, a stop that somebody or something asked for, and one that nobody did. Two months back at the most.
     private const string What = """
         *[System[((Provider[@Name='Microsoft-Windows-Kernel-Boot'] and EventID=27) or (Provider[@Name='User32'] and EventID=1074) or (Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=41))
@@ -18,7 +22,7 @@ internal static class Starts
         """;
 
     // The log is long, and what stands there about a start does not change. Only waking from hibernation adds to it while Windfall is on.
-    private static (long At, IReadOnlyList<Start> Starts)? _read;
+    private static volatile Reading? _read;
 
     public static string? Last() => Told(1);
 
@@ -41,7 +45,8 @@ internal static class Starts
 
     private static IReadOnlyList<Start> Read()
     {
-        if (_read is { } read && Environment.TickCount64 - read.At < TimeSpan.FromHours(1).TotalMilliseconds) return read.Starts;
+        var (now, slept) = (Environment.TickCount64, Environment.TickCount64 - Awake.Ms);
+        if (_read is { } read && now - read.At < TimeSpan.FromHours(1).TotalMilliseconds && slept - read.Slept < 5000) return read.Starts;
         var starts = new List<Start>();
         try
         {
@@ -70,7 +75,7 @@ internal static class Starts
         }
         // Nobody may read it here, or it is broken. When Windows started is known all the same.
         catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException) { }
-        _read = (Environment.TickCount64, starts);
+        _read = new Reading(now, slept, starts);
         return starts;
     }
 

@@ -17,6 +17,8 @@ internal static unsafe partial class Network
     // What a device is called, or null when nobody knew. It holds for a day.
     private static readonly ConcurrentDictionary<IPAddress, (string? Name, long At)> Names = new();
     private static int _isAsking;
+    // Those that nobody knows can take seconds each. What there was no time for is asked about the next time.
+    private const int AskingMs = 20_000;
 
     public static string Connection()
     {
@@ -50,7 +52,9 @@ internal static unsafe partial class Network
     {
         Way? way = null;
         var hasVpn = false;
-        foreach (var one in NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType is not NetworkInterfaceType.Loopback))
+        // Which one Windows would take for an address on the internet. Nothing is sent to find that out.
+        var first = GetBestInterface(0x08080808, out var best) == 0 ? best : -1;
+        foreach (var one in NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)))
         {
             // 53 is a connection that some program has made up, which is how the newer VPNs do it.
             if (one.NetworkInterfaceType is NetworkInterfaceType.Ppp or (NetworkInterfaceType)53 || Vpn().IsMatch(one.Description)) { hasVpn = true; continue; }
@@ -58,9 +62,10 @@ internal static unsafe partial class Network
             var router = about.GatewayAddresses.Select(g => g.Address).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !a.Equals(IPAddress.Any));
             if (router is null && about.GatewayAddresses.Count == 0) continue;
             var kind = one.NetworkInterfaceType switch { NetworkInterfaceType.Wireless80211 => "wireless", NetworkInterfaceType.Wwanpp or NetworkInterfaceType.Wwanpp2 => "mobile network", _ => "wired" };
-            // With both, Windows takes the wired one.
-            if (way is not null && kind != "wired") continue;
-            way = new Way(kind, router is null ? 0 : about.GetIPv4Properties().Index, about.UnicastAddresses.Select(a => a.Address).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork), router);
+            var number = router is null ? 0 : about.GetIPv4Properties().Index;
+            // Behind a VPN it is not known, and with both a wired and a wireless one Windows takes the wired one.
+            if (way is not null && number != first && (way.Number == first || kind != "wired")) continue;
+            way = new Way(kind, number, about.UnicastAddresses.Select(a => a.Address).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork), router);
         }
         return (way, hasVpn);
     }
@@ -96,7 +101,8 @@ internal static unsafe partial class Network
         {
             try
             {
-                foreach (var address in unknown)
+                var begun = Environment.TickCount64;
+                foreach (var address in unknown.TakeWhile(_ => Environment.TickCount64 - begun < AskingMs))
                 {
                     string? name = null;
                     try { name = Dns.GetHostEntry(address).HostName is { Length: > 0 } came && came != address.ToString() ? Named(came, 60) : null; }
@@ -136,6 +142,9 @@ internal static unsafe partial class Network
         [FieldOffset(72)] public int HardwareLength;
         [FieldOffset(76)] public int State;
     }
+
+    [DllImport("iphlpapi.dll")]
+    private static extern int GetBestInterface(uint address, out int number);
 
     [DllImport("iphlpapi.dll")]
     private static extern int GetIpNetTable2(ushort family, out nint table);

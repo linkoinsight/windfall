@@ -2,9 +2,12 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.Win32;
 using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
+using Windfall.Native.Win32;
 using static Windfall.Core.Assistants.AssistantPrompt;
 
 namespace Windfall.Native.Facts;
@@ -41,13 +44,14 @@ internal static class Sound
 /// <summary>Who uses the microphone and the camera, and who has. Windfall itself listens when it is spoken to, and is not counted.</summary>
 internal static class Listeners
 {
-    private sealed record Use(string Program, bool IsFromStore, DateTime Began, DateTime? Ended);
+    /// <param name="Family">What Windows calls one from the Store, by which its processes are known.</param>
+    private sealed record Use(string Program, string? Family, DateTime Began, DateTime? Ended);
 
-    public static string Now() => $"In use by programs just now: microphone {(Hearing().Count > 0 ? "YES" : "no")}, camera {(Seeing().Any() ? "YES" : "no")}";
+    public static string Now() => $"In use just now by other programs than Windfall: microphone {(Hearing().Count > 0 ? "YES" : "no")}, camera {(Seeing().Any() ? "YES" : "no")}";
 
     public static string Lately(Func<string, bool> isPrivate)
     {
-        return $"Microphone in use now by: {Programs.Listed(Hearing(), isPrivate, 10)}\nCamera in use now by: {Programs.Listed([.. Seeing()], isPrivate, 10)}\n" +
+        return $"Microphone in use now, not counting Windfall, by: {Programs.Listed(Hearing(), isPrivate, 10)}\nCamera in use now by: {Programs.Listed([.. Seeing()], isPrivate, 10)}\n" +
             $"{Rows("Microphone", "microphone")}\n{Rows("Camera", "webcam")}";
 
         string Rows(string what, string kind) => string.Join('\n', Used(kind).Where(u => !isPrivate(u.Program)).OrderByDescending(u => u.Began).Take(10)
@@ -70,43 +74,65 @@ internal static class Listeners
                 {
                     using var session = sessions[i];
                     if (session.State != AudioSessionState.AudioSessionStateActive || session.GetProcessID is 0 || session.GetProcessID == Environment.ProcessId) continue;
-                    try { names.Add(Process.GetProcessById((int)session.GetProcessID).ProcessName); }
-                    catch (ArgumentException) { /* It has just ended. */ }
+                    try
+                    {
+                        using var its = Process.GetProcessById((int)session.GetProcessID);
+                        names.Add(its.ProcessName);
+                    }
+                    catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { /* It has just ended. */ }
                 }
             }
         }
         return [.. names.Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
-    // Nothing else tells of the camera. One that has crashed is not running, and none has kept it since before the computer was started.
-    private static IEnumerable<string> Seeing()
+    // Nothing else tells of the camera. One that has crashed is not running, or was started again since, and has not used it since then.
+    private static IEnumerable<string> Seeing() => Used("webcam").Where(u => u.Ended is null && RanAt(u)).Select(u => u.Program);
+
+    private static bool RanAt(Use use)
     {
-        var started = DateTime.Now - TimeSpan.FromMilliseconds(Environment.TickCount64);
-        return Used("webcam").Where(u => u.Ended is null && u.Began > started && (u.IsFromStore || IsRunning(u.Program))).Select(u => u.Program);
+        var running = use.Family is null ? Process.GetProcessesByName(use.Program) : Process.GetProcesses();
+        try { return running.Any(p => (use.Family is null || FamilyOf(p.Id) == use.Family) && (Began(p) is not { } began || began <= use.Began)); }
+        finally { foreach (var one in running) one.Dispose(); }
+
+        // One that runs as administrator does not say.
+        static DateTime? Began(Process process)
+        {
+            try { return process.StartTime; }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { return null; }
+        }
     }
 
-    private static bool IsRunning(string program)
+    private static string? FamilyOf(int number)
     {
-        var running = Process.GetProcessesByName(program);
-        foreach (var one in running) one.Dispose();
-        return running.Length > 0;
+        var process = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)number);
+        if (process == 0) return null;
+        try
+        {
+            var (name, length) = (new StringBuilder(256), 256);
+            return GetPackageFamilyName(process, ref length, name) == 0 ? name.ToString() : null;
+        }
+        finally { NativeMethods.CloseHandle(process); }
     }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetPackageFamilyName(nint process, ref int length, StringBuilder name);
 
     private static List<Use> Used(string what)
     {
         var used = new List<Use>();
         using var list = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\" + what);
         // Those from the Store stand here by their own name, and the others below NonPackaged by the place of their file, with # for \.
-        foreach (var name in list?.GetSubKeyNames() ?? []) if (name != "NonPackaged") Add(list!, name, name.Split('_')[0], true);
+        foreach (var name in list?.GetSubKeyNames() ?? []) if (name != "NonPackaged") Add(list!, name, name.Split('_')[0], name);
         using var others = list?.OpenSubKey("NonPackaged");
-        foreach (var name in others?.GetSubKeyNames() ?? []) Add(others!, name, Path.GetFileNameWithoutExtension(name.Split('#')[^1]), false);
+        foreach (var name in others?.GetSubKeyNames() ?? []) Add(others!, name, Path.GetFileNameWithoutExtension(name.Split('#')[^1]), null);
         return used;
 
-        void Add(RegistryKey from, string key, string program, bool isFromStore)
+        void Add(RegistryKey from, string key, string program, string? family)
         {
             using var one = from.OpenSubKey(key);
             if (one?.GetValue("LastUsedTimeStart") is not (long and not 0 and var began)) return;
-            used.Add(new Use(program, isFromStore, DateTime.FromFileTime(began), one.GetValue("LastUsedTimeStop") is long and not 0 and var ended ? DateTime.FromFileTime(ended) : null));
+            used.Add(new Use(program, family, DateTime.FromFileTime(began), one.GetValue("LastUsedTimeStop") is long and not 0 and var ended ? DateTime.FromFileTime(ended) : null));
         }
     }
 }

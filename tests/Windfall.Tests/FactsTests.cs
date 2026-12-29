@@ -100,7 +100,7 @@ public sealed class FactsTests
     {
         Assert.Matches(@"^Documents opened today or the two days before: \d+$", WorkedOn.HowMany(Nothing));
         Assert.Matches(@"^Connection: (none|wired|wireless|mobile network)[\w ,]*(\. Other devices seen on the network: \d+)?$", Network.Connection());
-        Assert.Matches("^In use by programs just now: microphone (YES|no), camera (YES|no)$", ComputerFacts.Try(Listeners.Now) ?? "In use by programs just now: microphone no, camera no");
+        Assert.Matches("^In use just now by other programs than Windfall: microphone (YES|no), camera (YES|no)$", ComputerFacts.Try(Listeners.Now) ?? "In use just now by other programs than Windfall: microphone no, camera no");
     }
 
     [Fact]
@@ -168,6 +168,19 @@ public sealed class FactsTests
         var network = share is null ? [] : new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 28, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 28, 0, 0, 0, 0, 0, 0, 0, }.Concat(Wide(share)).ToArray();
         var places = new[] { 40 + first.Length + end.Length + network.Length, 0x24, share is null ? 1 : 2, 0, 36, 40 + first.Length + end.Length, 36, 40, 40 + first.Length, 0 };
         return [.. header, .. places.SelectMany(BitConverter.GetBytes), .. first, .. end, .. network];
+    }
+
+    /// <summary>As Explorer still writes them, in the letters of the computer's own language. In Windfall itself Windows says that these are UTF-8, and they are not.</summary>
+    [Fact]
+    public void ALink_WithNoWideText_IsReadInTheLettersOfTheComputer()
+    {
+        var page = int.Parse((string)Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Nls\CodePage", "ACP", "1252")!);
+        var letters = CodePagesEncodingProvider.Instance.GetEncoding(page) ?? Encoding.UTF8;
+        var first = letters.GetBytes("C:\\Users\\n\u00e5gon\\R\u00e4kning.pdf\0");
+        var header = new byte[76];
+        (header[0], header[20], header[24]) = (76, 2, 0x20);
+        byte[] link = [.. header, .. new[] { 28 + first.Length + 1, 0x1C, 1, 0, 28, 0, 28 + first.Length }.SelectMany(BitConverter.GetBytes), .. first, 0];
+        Assert.Equal(letters.GetString(letters.GetBytes("C:\\Users\\n\u00e5gon\\R\u00e4kning.pdf")), WorkedOn.PathIn(link));
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Text;
+using Microsoft.Win32;
 using static Windfall.Core.Assistants.AssistantPrompt;
 
 namespace Windfall.Native.Facts;
@@ -18,7 +19,7 @@ internal static class WorkedOn
     public static string? Latest(Func<string, bool> isPrivate) =>
         string.Join('\n', Lately(isPrivate).Take(15).Select(d => $"\"{Named(d.Name, 120)}\"{(d.Folder is null ? "" : $" in {Named(d.Folder, 200)}")}, {d.At.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}"));
 
-    private static IEnumerable<Document> Lately(Func<string, bool> isPrivate) => In(Environment.GetFolderPath(Environment.SpecialFolder.Recent), DateTime.Today.AddDays(-2)).Where(d => !isPrivate(d.Name));
+    private static IEnumerable<Document> Lately(Func<string, bool> isPrivate) => In(Environment.GetFolderPath(Environment.SpecialFolder.Recent), DateTime.Today.AddDays(-2)).Where(d => !isPrivate(d.Name) && !(d.Folder is { } folder && isPrivate(folder)));
 
     internal static IEnumerable<Document> In(string folder, DateTime since) =>
         !Directory.Exists(folder) ? [] : new DirectoryInfo(folder).EnumerateFiles("*.lnk").Where(f => f.LastWriteTime >= since).OrderByDescending(f => f.LastWriteTime).Select(Read).OfType<Document>();
@@ -52,13 +53,17 @@ internal static class WorkedOn
         return $@"{Text(share, isWide ? Number(share, 20) : Number(share, 8), isWide)}\{end}";
     }
 
+    // Explorer writes in the language of the computer. Windfall itself counts as one that writes UTF-8 (app.manifest), and Windows would answer with that here.
+    private static readonly Encoding Plain = ComputerFacts.Try(() => Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Nls\CodePage", "ACP", null) as string) is { } its && int.TryParse(its, out var page) &&
+        CodePagesEncodingProvider.Instance.GetEncoding(page) is { } known ? known : Encoding.UTF8;
+
     private static int Number(ReadOnlySpan<byte> from, int at) => BitConverter.ToInt32(from[at..]);
 
     private static string Text(ReadOnlySpan<byte> from, int at, bool isWide)
     {
         if (at <= 0) return "";
         var rest = from[at..];
-        if (!isWide) return CodePagesEncodingProvider.Instance.GetEncoding(0)!.GetString(rest[..rest.IndexOf((byte)0)]);
+        if (!isWide) return Plain.GetString(rest[..rest.IndexOf((byte)0)]);
         var text = new StringBuilder();
         for (var i = 0; BitConverter.ToChar(rest[i..]) is not '\0' and var letter; i += 2) text.Append(letter);
         return text.ToString();
