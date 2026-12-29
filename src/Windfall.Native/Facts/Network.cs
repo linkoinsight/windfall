@@ -11,7 +11,12 @@ namespace Windfall.Native.Facts;
 /// <summary>How the computer is connected, and the other devices it has met on the same network. Nothing is sent out to look for more of them.</summary>
 internal static unsafe partial class Network
 {
-    private sealed record Way(string Kind, int Number, IPAddress? Own, IPAddress? Router);
+    /// <param name="Number">What Windows calls it for addresses of the older kind, or 0.</param>
+    internal sealed record Way(NetworkInterfaceType Type, string Description, int Number, bool HasRouter, IPAddress? Own = null, IPAddress? Router = null)
+    {
+        public string Kind => Type switch { NetworkInterfaceType.Wireless80211 => "wireless", NetworkInterfaceType.Wwanpp or NetworkInterfaceType.Wwanpp2 => "mobile network", _ => "wired" };
+    }
+
     private sealed record Device(IPAddress Address, byte[] Hardware);
 
     // What a device is called, or null when nobody knew. It holds for a day.
@@ -20,60 +25,74 @@ internal static unsafe partial class Network
     // Those that nobody knows can take seconds each. What there was no time for is asked about the next time.
     private const int AskingMs = 20_000;
 
-    public static string Connection()
+    /// <param name="isOn">Whether the user still lets Windfall read this.</param>
+    public static string Connection(Func<bool> isOn)
     {
-        var (way, hasVpn) = Look();
-        var devices = way is null ? [] : Devices(way);
-        AskForNames(devices);
-        return $"Connection: {way?.Kind ?? "none"}{(way is null || HasInternet() is not { } internet ? "" : internet ? ", the internet can be reached" : ", but the internet CANNOT be reached")}, {(hasVpn ? "a VPN is on" : "no VPN")}" +
-            (way is null ? "" : $". Other devices seen on the network: {devices.Count}");
+        var (way, vpn) = Look();
+        var devices = way is null ? null : Devices(way);
+        AskForNames(devices ?? [], isOn);
+        return $"{Line(way, vpn)}{(devices is null ? "" : $". Other devices seen on the network: {devices.Count}")}";
     }
 
-    public static string Everything()
+    public static string Everything(Func<bool> isOn)
     {
-        var (way, hasVpn) = Look();
-        if (way is null) return Connection();
+        var (way, vpn) = Look();
+        if (way is null) return Line(way, vpn);
         var devices = Devices(way);
+        AskForNames(devices ?? [], isOn);
         var rows = new List<string>
         {
-            $"{Connection().Split(". ")[0]}{(NetworkName() is { } name ? $". The network is called \"{name}\"" : "")}",
-            $"This computer: {way.Own}. The router: {way.Router}",
-            $"Other devices this computer has met lately, {devices.Count} in all. There can be more that it has not met. Names come a moment after a device is first seen, and many have none"
+            $"{Line(way, vpn)}{(NetworkName() is { } name ? $". The network is called \"{name}\"" : "")}",
+            $"This computer: {way.Own?.ToString() ?? "not known"}. The router: {way.Router?.ToString() ?? "not known"}",
+            devices is null ? "Which other devices there are could not be read"
+                : $"Other devices this computer has met lately, {devices.Count} in all. There can be more that it has not met. Names come a moment after a device is first seen, and many have none"
         };
-        rows.AddRange(devices.Select(d =>
+        rows.AddRange((devices ?? []).Select(d =>
             $"{d.Address}{(Names.TryGetValue(d.Address, out var known) && known.Name is { } called ? $" \"{called}\"" : "")}, hardware address {string.Join(':', d.Hardware.Select(b => b.ToString("X2")))}{((d.Hardware[0] & 2) != 0 ? ", a private address as phones make them up" : "")}"));
         return string.Join('\n', rows);
     }
 
+    private static string Line(Way? way, string? vpn) =>
+        $"Connection: {way?.Kind ?? "none"}{(way is null || HasInternet() is not { } internet ? "" : internet ? ", the internet can be reached" : ", but the internet CANNOT be reached")}, {(vpn is null ? "no VPN" : $"a VPN or something like it is on (\"{Named(vpn, 60)}\")")}";
+
     [GeneratedRegex(@"\bVPN\b|\bTAP-|WireGuard|Wintun|AnyConnect|PANGP|Fortinet", RegexOptions.IgnoreCase)]
     private static partial Regex Vpn();
 
-    private static (Way? Way, bool HasVpn) Look()
+    [GeneratedRegex("Virtual|Hyper-V|VMware", RegexOptions.IgnoreCase)]
+    private static partial Regex MadeUp();
+
+    private static (Way? Way, string? Vpn) Look()
     {
-        Way? way = null;
-        var hasVpn = false;
         // Which one Windows would take for an address on the internet. Nothing is sent to find that out.
         var first = GetBestInterface(0x08080808, out var best) == 0 ? best : -1;
-        foreach (var one in NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)))
+        return Choose(NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback).Select(one =>
         {
-            // 53 is a connection that some program has made up, which is how the newer VPNs do it.
-            if (one.NetworkInterfaceType is NetworkInterfaceType.Ppp or (NetworkInterfaceType)53 || Vpn().IsMatch(one.Description)) { hasVpn = true; continue; }
             var about = one.GetIPProperties();
-            var router = about.GatewayAddresses.Select(g => g.Address).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !a.Equals(IPAddress.Any));
-            if (router is null && about.GatewayAddresses.Count == 0) continue;
-            var kind = one.NetworkInterfaceType switch { NetworkInterfaceType.Wireless80211 => "wireless", NetworkInterfaceType.Wwanpp or NetworkInterfaceType.Wwanpp2 => "mobile network", _ => "wired" };
-            var number = router is null ? 0 : about.GetIPv4Properties().Index;
-            // Behind a VPN it is not known, and with both a wired and a wireless one Windows takes the wired one.
-            if (way is not null && number != first && (way.Number == first || kind != "wired")) continue;
-            way = new Way(kind, number, about.UnicastAddresses.Select(a => a.Address).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork), router);
-        }
-        return (way, hasVpn);
+            var routers = about.GatewayAddresses.Select(g => g.Address).ToArray();
+            return new Way(one.NetworkInterfaceType, one.Description, one.Supports(NetworkInterfaceComponent.IPv4) ? about.GetIPv4Properties().Index : 0, routers.Length > 0,
+                about.UnicastAddresses.Select(a => a.Address).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork),
+                routers.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !a.Equals(IPAddress.Any)));
+        }), first);
     }
 
-    private static List<Device> Devices(Way way)
+    /// <returns>The way to the network they are in, and what a VPN on top of it is called.</returns>
+    internal static (Way? Way, string? Vpn) Choose(IEnumerable<Way> all, int first)
+    {
+        // 53 is a connection that some program has made up, which is how the newer VPNs do it. Windows has tunnels of its own for the newer kind of addresses, and those are none unless everything goes through them.
+        bool IsVpn(Way way) => Vpn().IsMatch(way.Description) || way.Type is NetworkInterfaceType.Ppp or (NetworkInterfaceType)53 || IsTunnel(way) && way.Number == first && first > 0;
+        static bool IsTunnel(Way way) => way.Type == NetworkInterfaceType.Tunnel;
+        var ways = all.ToArray();
+        return (ways.Where(w => w.HasRouter && !IsVpn(w) && !IsTunnel(w))
+            // Behind a VPN it is not known which one is used. A real one comes before one that a program for virtual computers has made, and with both a wired and a wireless one Windows takes the wired one.
+            .OrderByDescending(w => w.Number == first).ThenBy(w => MadeUp().IsMatch(w.Description)).ThenByDescending(w => w.Kind == "wired").FirstOrDefault(),
+            ways.OrderByDescending(w => w.Number == first).FirstOrDefault(IsVpn)?.Description);
+    }
+
+    /// <returns>Null when it cannot be known, which is something else than none.</returns>
+    private static List<Device>? Devices(Way way)
     {
         var devices = new List<Device>();
-        if (way.Number == 0 || GetIpNetTable2((ushort)AddressFamily.InterNetwork, out var table) != 0) return devices;
+        if (way.Number == 0 || GetIpNetTable2((ushort)AddressFamily.InterNetwork, out var table) != 0) return null;
         try
         {
             var rows = (Row*)((byte*)table + 8);
@@ -93,7 +112,7 @@ internal static unsafe partial class Network
     /// <summary>
     /// Asks the name server, most often the router, what they are called, one after the other on a thread of its own: Windows gives no way to end such a question, and many at once would take the threads the answer is waiting for.
     /// </summary>
-    private static void AskForNames(List<Device> devices)
+    private static void AskForNames(List<Device> devices, Func<bool> isOn)
     {
         var unknown = devices.Select(d => d.Address).Where(a => IsAtHome(a) && !(Names.TryGetValue(a, out var known) && Environment.TickCount64 - known.At < TimeSpan.FromDays(1).TotalMilliseconds)).Take(40).ToArray();
         if (unknown.Length == 0 || Interlocked.Exchange(ref _isAsking, 1) == 1) return;
@@ -102,7 +121,7 @@ internal static unsafe partial class Network
             try
             {
                 var begun = Environment.TickCount64;
-                foreach (var address in unknown.TakeWhile(_ => Environment.TickCount64 - begun < AskingMs))
+                foreach (var address in unknown.TakeWhile(_ => isOn() && Environment.TickCount64 - begun < AskingMs))
                 {
                     string? name = null;
                     try { name = Dns.GetHostEntry(address).HostName is { Length: > 0 } came && came != address.ToString() ? Named(came, 60) : null; }

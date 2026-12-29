@@ -21,9 +21,8 @@ internal static class Graphics
                 Marshal.ReleaseComObject(card);
                 // Windows' own way of drawing without a card, and the one of a computer somewhere else.
                 if ((about.Flags & 3) != 0) continue;
-                // One that is part of the processor has next to nothing of its own, and that alone would sound as if it could do nothing.
-                var own = about.OwnMemory / 1024.0 / 1024 / 1024;
-                cards.Add(FormattableString.Invariant($"{Named(about.Description)} ({(own >= 1 ? $"{own:0.#} GB memory of its own" : $"hardly any memory of its own, shares up to {about.SharedMemory / 1024.0 / 1024 / 1024:0.#} GB of the computer's")})"));
+                // One that is part of the processor has little of its own, and that alone would sound as if it could do nothing.
+                cards.Add(FormattableString.Invariant($"{Named(about.Description)} ({about.OwnMemory / 1024.0 / 1024 / 1024:0.#} GB memory of its own, and can use up to {about.SharedMemory / 1024.0 / 1024 / 1024:0.#} GB of the computer's)"));
             }
             return cards.Count == 0 ? null : $"Graphics: {string.Join("; ", cards.Distinct())}";
         }

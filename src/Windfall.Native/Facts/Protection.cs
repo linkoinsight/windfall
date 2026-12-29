@@ -17,7 +17,7 @@ internal static class Protection
         var programs = ComputerFacts.Try(Programs);
         using var defender = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows Defender\Signature Updates");
         // Beside another one that is on, Defender rests, and how old it is says nothing.
-        var definitions = (programs is null || Regex.IsMatch(programs, "Defender[^,]* is on")) && defender?.GetValue("SignaturesLastUpdated") is byte[] { Length: 8 } time
+        var definitions = programs is not null && Regex.IsMatch(programs, @"\bDefender[^,]* is on") && defender?.GetValue("SignaturesLastUpdated") is byte[] { Length: 8 } time
             ? $" (Defender's definitions are from {DateTime.FromFileTime(BitConverter.ToInt64(time)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)})" : "";
         return $"Protection: antivirus {antivirus}{(programs is null ? "" : $": {programs}")}{definitions}. Firewall {Health(Firewall) ?? "unknown"}";
     }

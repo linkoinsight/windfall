@@ -24,7 +24,7 @@ public sealed class FactsTests
     [Fact]
     public async Task EveryReader_GivesOneLineOrNothing_AndNeverFails()
     {
-        foreach (var fact in ComputerFacts.All(Nothing))
+        foreach (var fact in ComputerFacts.All(() => true, Nothing))
         {
             await fact.Read(TimeSpan.Zero).WaitAsync(TimeSpan.FromSeconds(30));
             Assert.NotNull(fact.Last);
@@ -99,8 +99,27 @@ public sealed class FactsTests
     public void OfDevicesAndDocuments_OnlyTheNumberIsToldUnasked()
     {
         Assert.Matches(@"^Documents opened today or the two days before: \d+$", WorkedOn.HowMany(Nothing));
-        Assert.Matches(@"^Connection: (none|wired|wireless|mobile network)[\w ,]*(\. Other devices seen on the network: \d+)?$", Network.Connection());
+        Assert.Matches(@"^Connection: (none|wired|wireless|mobile network)[\w ,]*(\(""[^""]+""\))?(\. Other devices seen on the network: \d+)?$", Network.Connection(() => false));
         Assert.Matches("^In use just now by other programs than Windfall: microphone (YES|no), camera (YES|no)$", ComputerFacts.Try(Listeners.Now) ?? "In use just now by other programs than Windfall: microphone no, camera no");
+    }
+
+    [Theory]
+    [InlineData("wireless", null, "71 Wi-Fi", "6 Hyper-V Virtual Ethernet Adapter")]
+    [InlineData("wireless", "Wintun Userspace Tunnel", "53 Wintun Userspace Tunnel *", "6 Hyper-V Virtual Ethernet Adapter", "71 Wi-Fi")]
+    [InlineData("wired", "WAN Miniport (IKEv2)", "71 Wi-Fi", "6 Realtek USB GbE", "23 WAN Miniport (IKEv2) *")]
+    // Windows' own, and one that everything goes through.
+    [InlineData("wired", null, "6 Realtek", "131 Microsoft Teredo Tunneling Adapter")]
+    [InlineData("wired", "Work", "6 Realtek", "131 Work *")]
+    [InlineData("wired", "TAP-Windows Adapter V9", "6 TAP-Windows Adapter V9 *", "6 Realtek")]
+    // A virtual one is the way when the real one has been made a part of it.
+    [InlineData("wired", null, "6 Hyper-V Virtual Ethernet Adapter *")]
+    [InlineData("wireless", null, "6 Realtek", "71 Wi-Fi *")]
+    [InlineData(null, null)]
+    public void TheWayToTheNetwork_IsTheRealOne_AlsoBehindAVpn(string? kind, string? vpn, params string[] all)
+    {
+        var ways = all.Select((a, i) => new Network.Way((System.Net.NetworkInformation.NetworkInterfaceType)int.Parse(a.Split(' ')[0]), a[(a.IndexOf(' ') + 1)..].TrimEnd('*', ' '), i + 1, true)).ToArray();
+        var (way, on) = Network.Choose(ways, Array.FindIndex(all, a => a.EndsWith('*')) + 1);
+        Assert.Equal((kind, vpn), (way?.Kind, on));
     }
 
     [Fact]
@@ -132,7 +151,7 @@ public sealed class FactsTests
     {
         var tool = McpStdioServer.BuildToolSchemas(nameof(AssistantRole.Talk)).Single(t => t!["name"]!.ToString() == WindfallTools.Facts)!;
         var kinds = tool["inputSchema"]!["properties"]!["about"]!["items"]!["enum"]!.AsArray().Select(k => k!.ToString()).ToArray();
-        Assert.Equal(ComputerFacts.AllAsked(Nothing).Keys.Order(), kinds.Order());
+        Assert.Equal(ComputerFacts.AllAsked(() => true, Nothing).Keys.Order(), kinds.Order());
         Assert.All(kinds, kind => Assert.Contains(kind, AssistantPrompt.Rules));
         Assert.True((bool)tool["annotations"]!["readOnlyHint"]!);
         // The work in the background and other apps are not told of it.

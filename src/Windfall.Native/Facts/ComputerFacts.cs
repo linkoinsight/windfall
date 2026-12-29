@@ -51,11 +51,11 @@ public sealed class ComputerFacts
     private readonly IReadOnlyDictionary<string, Func<string?>> _asked;
 
     /// <param name="isPrivate">Whether a program or a file with that name is one the user keeps from the assistant.</param>
-    public ComputerFacts(Func<bool> isOn, Func<string, bool> isPrivate) : this(isOn, All(isPrivate), AllAsked(isPrivate)) { }
+    public ComputerFacts(Func<bool> isOn, Func<string, bool> isPrivate) : this(isOn, All(isOn, isPrivate), AllAsked(isOn, isPrivate)) { }
 
     internal ComputerFacts(Func<bool> isOn, IReadOnlyList<Fact> facts, IReadOnlyDictionary<string, Func<string?>> asked) => (_isOn, _facts, _asked) = (isOn, facts, asked);
 
-    internal static IReadOnlyList<Fact> All(Func<string, bool> isPrivate) =>
+    internal static IReadOnlyList<Fact> All(Func<bool> isOn, Func<string, bool> isPrivate) =>
     [
         new(ToldWhen.Once, Hardware.Computer),
         new(ToldWhen.Once, Graphics.Cards),
@@ -65,7 +65,7 @@ public sealed class ComputerFacts
         new(ToldWhen.Always, Protection.Now),
         new(ToldWhen.Always, Starts.Last),
         new(ToldWhen.Always, Hardware.Battery),
-        new(ToldWhen.Always, Network.Connection),
+        new(ToldWhen.Always, () => Network.Connection(isOn)),
         new(ToldWhen.Always, () => WorkedOn.HowMany(isPrivate)),
         new(ToldWhen.AlwaysAnew, Graphics.Screens),
         new(ToldWhen.AlwaysAnew, Sound.Now),
@@ -73,7 +73,7 @@ public sealed class ComputerFacts
         new(ToldWhen.AlwaysAnew, () => Busy.Now(isPrivate))
     ];
 
-    internal static IReadOnlyDictionary<string, Func<string?>> AllAsked(Func<string, bool> isPrivate) => new Dictionary<string, Func<string?>>
+    internal static IReadOnlyDictionary<string, Func<string?>> AllAsked(Func<bool> isOn, Func<string, bool> isPrivate) => new Dictionary<string, Func<string?>>
     {
         ["computer"] = Hardware.Computer,
         ["graphics"] = () => $"{Try(Graphics.Cards)}\n{Graphics.Screens()}",
@@ -86,7 +86,7 @@ public sealed class ComputerFacts
         ["sound"] = Sound.Now,
         ["battery"] = Hardware.Battery,
         ["busy"] = () => Busy.Everything(isPrivate),
-        ["network"] = Network.Everything,
+        ["network"] = () => Network.Everything(isOn),
         ["worked_on"] = () => WorkedOn.Latest(isPrivate)
     };
 
@@ -109,7 +109,9 @@ public sealed class ComputerFacts
     {
         if (!_isOn()) return (null, null);
         refreshed.Wait(MessageWaitsMs);
-        return (AssistantPrompt.AboutComputer(Lines(f => f.When == ToldWhen.Once), seldomChanges: true), AssistantPrompt.AboutComputer(Lines(f => f.When != ToldWhen.Once)));
+        var seldom = _facts.Where(f => f is { When: ToldWhen.Once, Last: not null }).Select(f => f.Last!.At).ToArray();
+        return (AssistantPrompt.AboutComputer(Lines(f => f.When == ToldWhen.Once), seldom.Length == 0 ? null : DateTime.Now.AddMilliseconds(seldom.Min() - Environment.TickCount64)),
+            AssistantPrompt.AboutComputer(Lines(f => f.When != ToldWhen.Once)));
     }
 
     private string[] Lines(Func<Fact, bool> which) => [.. _facts.Where(which).Where(f => f.Last?.Line is not null).Select(f =>
