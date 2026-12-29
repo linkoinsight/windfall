@@ -17,6 +17,7 @@ using Xunit;
 namespace Windfall.Tests;
 
 /// <summary>Offline voice typing across all 26 spoken languages ("skriv: …", "diktera …", "dictate until I say stop"), while keeping Ctrl+Space single-purpose.</summary>
+[Collection("RealWindow")]
 public sealed class MultilingualDictationTests
 {
     [Fact]
