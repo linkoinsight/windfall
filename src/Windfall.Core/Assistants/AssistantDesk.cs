@@ -74,7 +74,11 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
     public CancellationToken Stopping { get { lock (_gate) return _request?.Token ?? CancellationToken.None; } }
 
     /// <summary>Starts the program in the background. Nobody waits for it, so what goes wrong is told when something is asked.</summary>
-    public void GetReady() => _ = Task.Run(ModelsAsync);
+    public void GetReady() => _ = Task.Run(async () =>
+    {
+        try { await ReadyAsync(isSoon: true); }
+        catch (Exception ex) when (ex is AssistantProblem or ObjectDisposedException) { /* Told when something is asked. */ }
+    });
 
     /// <summary>
     /// How long it may take before it has heard something that is said while it works. Mostly that takes no time at all. In the first seconds, on a computer that had much to do,
@@ -175,13 +179,15 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
 
     /// <summary>The same, and what is wrong is told.</summary>
     /// <exception cref="AssistantProblem">It could not be started, or nobody is signed in to it.</exception>
-    public async Task<IReadOnlyList<AssistantModel>> ReadyAsync()
+    public Task<IReadOnlyList<AssistantModel>> ReadyAsync() => ReadyAsync(isSoon: false);
+
+    private async Task<IReadOnlyList<AssistantModel>> ReadyAsync(bool isSoon)
     {
         lock (_gate) _preparing++;
         try
         {
             if (Client() is not { } client) throw Missing(_choice());
-            await client.PrepareAsync();
+            await client.PrepareAsync(isSoon);
             return client.Models;
         }
         finally

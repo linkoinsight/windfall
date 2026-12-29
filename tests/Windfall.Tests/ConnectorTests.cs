@@ -227,7 +227,7 @@ public sealed class ConnectorTests : IDisposable
     [Fact]
     public void ThoseThatAreHere_AreNotOffered()
     {
-        Assert.Equal(["claude", "codex", "antigravity", "copilot"], Connector.Besides([]).Select(c => c.Id));
+        Assert.Equal(["claude", "codex", "antigravity", "copilot", "ollama"], Connector.Besides([]).Select(c => c.Id));
         Assert.DoesNotContain(Connector.Besides([new Assistant("codex", "Codex", "npx", [])]), c => c.Id == "codex");
         // Each is one that Windfall knows how to start.
         Assert.All(Connector.All, c => Assert.NotEqual(c.Id, AssistantCatalog.NameOf(c.Id)));

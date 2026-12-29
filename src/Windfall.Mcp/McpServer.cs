@@ -178,6 +178,9 @@ public sealed class McpStdioServer
         };
     }
 
+    /// <summary>Uses a tool for a model that thinks in this very program.</summary>
+    internal Task<JsonObject> UseAsync(string tool, JsonObject given, CancellationToken ct) => HandleToolCallAsync(new JsonObject { ["name"] = tool, ["arguments"] = given.DeepClone() }, ct);
+
     private async Task<JsonObject> HandleToolCallAsync(JsonNode? @params, CancellationToken ct)
     {
         var toolName = @params?["name"]?.GetValue<string>() ?? string.Empty;

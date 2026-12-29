@@ -29,7 +29,7 @@ public sealed record Assistant(string Id, string Name, string File, IReadOnlyLis
 public static class AssistantCatalog
 {
     private sealed record Known(string Id, string Name, string[] Commands, string[] Arguments, string? Needs = null, (string Name, string Value)? AskFirst = null, (string Name, Version Oldest)? Uses = null,
-        Func<bool, string>? Afresh = null, string? Judges = null, Func<string[]>? SkillFolders = null);
+        Func<bool, string>? Afresh = null, string? Judges = null, Func<string[]>? SkillFolders = null, bool IsOnlyModels = false);
 
     // Somebody's hooks, plugins and notes for writing code take seconds of every answer here, and say nothing about how to use a computer. What they have allowed there has not
     // been allowed here either. Windfall's own tools are judged by Windfall. The rest is judged by Claude Code (code.claude.com/docs/en/auto-mode-config), which has to know
@@ -97,7 +97,9 @@ public static class AssistantCatalog
         new("qwen", "Qwen Code", ["qwen"], ["--acp"]),
         new("kimi", "Kimi", ["kimi"], ["acp"]),
         new("cline", "Cline", ["cline"], ["--acp"]),
-        new("vibe", "Mistral Vibe", ["vibe-acp"], [])
+        new("vibe", "Mistral Vibe", ["vibe-acp"], []),
+        // It has models and nothing around them, so Windfall talks to them itself (OwnModel).
+        new("ollama", "Ollama", ["ollama"], [OwnModel.Think], IsOnlyModels: true)
     ];
 
     /// <summary>Those that are on this computer.</summary>
@@ -105,10 +107,11 @@ public static class AssistantCatalog
 
     internal static IReadOnlyList<Assistant> Installed(IReadOnlyList<string> folders) =>
         [.. All.Where(k => k.Needs is null || Find(k.Needs, folders) is not null)
-            .Select(k => (Known: k, File: k.Commands.Select(c => Find(c, folders)).FirstOrDefault(f => f is not null)))
-            .Where(k => k.File is not null)
+            .Select(k => (Known: k, File: k.Commands.Select(c => Find(c, folders)).FirstOrDefault(f => f is not null) ?? (k.IsOnlyModels && Ollama.IsElsewhere ? "" : null)))
+            .Where(k => k.File is not null && (!k.Known.IsOnlyModels || Ollama.HasModels()))
             .Select(k =>
             {
+                if (k.Known.IsOnlyModels) return new Assistant(k.Known.Id, k.Known.Name, AssistantDesk.ToolsFile(AppContext.BaseDirectory), k.Known.Arguments, Uses: (Ollama.PlaceVariable, k.File!));
                 var own = k.Known.Needs is { } needs ? Find(needs, folders) : k.File;
                 return new Assistant(k.Known.Id, k.Known.Name, k.File!, k.Known.Arguments, own, k.Known.AskFirst,
                     k.Known.Uses is { } uses && Itself(own!, uses.Oldest) is { } program ? (uses.Name, program) : null, k.Known.Afresh?.Invoke(false), k.Known.Afresh?.Invoke(true), k.Known.Judges, k.Known.SkillFolders?.Invoke());
@@ -243,7 +246,7 @@ public static class AssistantCatalog
         string[] usual =
         [
             Path.Combine(home, ".gemini", "bin"), Path.Combine(home, ".local", "bin"), Path.Combine(home, ".bun", "bin"), Path.Combine(home, ".opencode", "bin"),
-            Path.Combine(roaming, "npm"), Path.Combine(local, "pnpm"), Path.Combine(local, "cursor-agent"), Path.Combine(local, "agy", "bin"), Path.Combine(local, "Microsoft", "WinGet", "Links"),
+            Path.Combine(roaming, "npm"), Path.Combine(local, "pnpm"), Path.Combine(local, "cursor-agent"), Path.Combine(local, "agy", "bin"), Path.Combine(local, "Programs", "Ollama"), Path.Combine(local, "Microsoft", "WinGet", "Links"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "nodejs"),
             // Claude Code comes with its extension for VS Code too, and is nowhere else for those who only have that.
             .. Newest(Path.Combine(home, ".vscode", "extensions"), "anthropic.claude-code-*").Select(e => Path.Combine(e, "resources", "native-binary")),

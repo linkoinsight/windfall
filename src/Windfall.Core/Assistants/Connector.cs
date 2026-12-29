@@ -21,7 +21,7 @@ public sealed record Connectable(string Id, string Name, string Program, string 
 /// are spoken to through an adapter. Signing in is between the user and the assistant, in its own window. Windfall never sees any of it.
 /// </summary>
 public sealed class Connector(Func<string, string?>? find = null, Func<string, IReadOnlyList<string>, CancellationToken, Task<(int Code, string Said)>>? run = null,
-    Func<IProgress<double>, CancellationToken, Task>? fetchNode = null, Func<string, IReadOnlyList<string>, CancellationToken, Task>? show = null, string? adapters = null)
+    Func<IProgress<double>, CancellationToken, Task>? fetchNode = null, Func<string, IReadOnlyList<string>, CancellationToken, Task>? show = null, string? adapters = null, Func<string, Ollama>? ollama = null)
 {
     // The names were read with "winget show" on 25 December 2026. Each is published by the maker.
     public static readonly IReadOnlyList<Connectable> All =
@@ -29,7 +29,10 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
         new("claude", "Claude Code", "Claude Code", "Anthropic", "Anthropic.ClaudeCode", "claude", ["auth", "login"], ["auth", "status"]),
         new("codex", "ChatGPT (Codex)", "Codex", "OpenAI", "OpenAI.Codex", "codex", ["login"], ["login", "status"]),
         new("antigravity", "Gemini (Antigravity)", "Antigravity", "Google", "Google.AntigravityCLI", "agy", []),
-        new("copilot", "GitHub Copilot", "GitHub Copilot", "GitHub", "GitHub.Copilot", "copilot", ["login"])
+        new("copilot", "GitHub Copilot", "GitHub Copilot", "GitHub", "GitHub.Copilot", "copilot", ["login"]),
+        // Nobody signs in to it: the model is on the computer.
+        // How much there is to fetch is said before it is chosen, and nobody has to be asked once more.
+        new("ollama", $"a free AI on this PC (Ollama, {Ollama.ToBeginWith(Ollama.MemoryOfCard()).Size + (AssistantCatalog.Find("ollama") is null ? 1.5 : 0):0} GB{(Ollama.IsSlowOn(Ollama.MemoryOfCard()) ? ", slow here" : "")})", "Ollama", "Ollama", "Ollama.Ollama", "ollama", [])
     ];
 
     private readonly SemaphoreSlim _oneAtATime = new(1, 1);
@@ -55,6 +58,7 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
             // Whether it is there now is what counts. Winget has a number of its own for "it was there already".
             if (_find(what.Command) is null) throw new AssistantProblem($"Windows could not fetch {what.Program}. {LastLine(said)}".Trim());
         }
+        if (what.Id == "ollama") await GetModelAsync(tell, ct);
         if (AssistantCatalog.Adapter(what.Id) is not { } adapter) return;
         if (_find("npx") is null)
         {
@@ -64,6 +68,22 @@ public sealed class Connector(Func<string, string?>? find = null, Func<string, I
         }
         tell($"Getting {what.Program} ready…");
         if (!await GetAdapterAsync(what, adapter, ct)) throw new AssistantProblem($"What Windfall needs to talk to {what.Program} could not be fetched. Check the internet connection.");
+    }
+
+    private async Task GetModelAsync(Action<string> tell, CancellationToken ct)
+    {
+        using var its = (ollama ?? (program => new Ollama(program)))(_find("ollama")!);
+        try
+        {
+            tell("Starting Ollama…");
+            if ((await its.ModelsAsync(ct)).Count > 0) return;
+            var (model, size) = Ollama.ToBeginWith(Ollama.MemoryOfCard());
+            var isSlow = Ollama.IsSlowOn(Ollama.MemoryOfCard()) ? " It will be slow on this PC, which has no strong graphics card." : "";
+            var told = -1;
+            tell($"Getting an AI of {size:0.#} GB…{isSlow}");
+            await its.FetchAsync(model, here => { if ((int)Math.Min(99, here * 100 / size) is var now && now != told) tell($"Getting an AI of {size:0.#} GB, {(told = now) / 100d:P0}…{isSlow}"); }, ct);
+        }
+        catch (AcpException ex) { throw new AssistantProblem(ex.Message, inner: ex); }
     }
 
     /// <summary>Fetched when there is time for it, or the first request would have to wait for it.</summary>

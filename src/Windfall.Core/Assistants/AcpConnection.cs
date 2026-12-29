@@ -134,11 +134,14 @@ public sealed class AcpConnection : IDisposable
     private async Task ReplyAsync(JsonNode id, string method, JsonObject parameters)
     {
         JsonNode? result = null;
+        AcpException? wrong = null;
         try { result = Asked is null ? null : await Asked(method, parameters); }
+        catch (AcpException ex) { wrong = ex; }
         catch (Exception ex) when (ex is not OutOfMemoryException) { /* An unanswered question would leave the assistant waiting for ever. */ }
 
         var reply = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id };
         if (result is not null) reply["result"] = result;
+        else if (wrong is not null) reply["error"] = new JsonObject { ["code"] = wrong.Code, ["message"] = wrong.Message };
         else reply["error"] = new JsonObject { ["code"] = -32601, ["message"] = $"Windfall does not do {method}." };
         try { await WriteAsync(reply); }
         catch (IOException) { /* It has closed meanwhile. */ }
