@@ -348,7 +348,7 @@ public sealed class ConnectorTests : IDisposable
 
         // One that has the short name is taken first, wherever it is.
         File.WriteAllText(Path.Combine(npm, "codex.cmd"), "");
-        Assert.Equal(Path.Combine(npm, "codex.cmd"), AssistantCatalog.Find("codex", [winget, npm]));
+        Assert.Equal(Path.Combine(npm, "codex.cmd"), AssistantCatalog.Find("codex", [winget, npm], Architecture.Arm64));
     }
 
     [Fact]
