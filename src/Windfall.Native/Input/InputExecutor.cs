@@ -954,6 +954,24 @@ public sealed partial class InputExecutor
         return text is null ? "may hold a text of theirs, and does not say" : $"already holds a text of theirs, {(cut ? "more than " : "")}{text.Trim().Length} characters";
     }
 
+    /// <summary>
+    /// Where the cursor is. A program that has just come up has the keyboard before any of its fields has it, and what is written in that time ends up in what it brings back:
+    /// Notepad shows an unsaved note again up to a second after its window, with some of it marked.
+    /// </summary>
+    private async Task<LiveElement?> CursorAsync(WindowInfo? window, CancellationToken ct)
+    {
+        var field = LiveElementReader.Focused();
+        // A game or a drawing program never says more than that, and is asked only once.
+        if (window is null || IsTheirs(window.Handle) || !IsNoField(field) || (_askedIn == window.Handle && !RiskPolicyEngine.IsTextEditor(window))) return field;
+        _askedIn = window.Handle;
+        await WaitForAsync(() => !IsNoField(field = LiveElementReader.Focused(250)), window.Handle == _started.Window && Environment.TickCount64 - _started.At < 10_000 ? 3000 : 400, ct);
+        return field;
+    }
+
+    private long _askedIn;
+
+    private static bool IsNoField(LiveElement? field) => field is null or { Node.ControlType: "Window" } or { TopWindow: 0 } || field.TopWindow == NativeMethods.GetDesktopWindow();
+
     private static ActionStepOutcome LeftAlone(int index, ActionStep step, WindowInfo window, string holds, ScreenRect? at) => new(index, step.Kind, false, false, false, "holds_their_text",
         $"Nothing written: '{window.Title}' {holds}. For something new, open a new tab or document there first, mostly with Ctrl+N, and write in that. " +
         "Only to add to or change this very text because they asked for it, or in a new one you have just made, send the step again with inTheirText: true.", at);
@@ -2107,7 +2125,7 @@ public sealed partial class InputExecutor
                 if (RiskPolicyEngine.NormalizeKeyCombo(step.Keys) == "win+r")
                     return await OpenRunBoxAsync(index, step, ct);
 
-                if (!step.InTheirText && RiskPolicyEngine.ChangesText(step.Keys) && target.Window is { } its && LiveElementReader.Focused(250) is { } has && HoldsTheirs(its, has) is { } holds)
+                if (!step.InTheirText && RiskPolicyEngine.ChangesText(step.Keys) && target.Window is { } its && !IsTheirs(its.Handle) && await CursorAsync(its, ct) is { } has && HoldsTheirs(its, has) is { } holds)
                     return LeftAlone(index, step, its, holds, null);
 
                 if (RiskPolicyEngine.NormalizeKeyCombo(step.Keys) == "enter" && target.Context.Focused is { ControlType: "Edit", IsPassword: false })
@@ -2268,7 +2286,7 @@ public sealed partial class InputExecutor
                 {
                     // It says where the cursor is a moment after it has come. A program that has just started brings back what was open in it the last time.
                     LiveElement? field = null;
-                    await WaitForAsync(() => (field = LiveElementReader.Focused(250)) is { } now && RiskPolicyEngine.HoldsWholeTexts(front, now.Node), 800, ct);
+                    await WaitForAsync(() => (field = LiveElementReader.Focused(250)) is { } now && RiskPolicyEngine.HoldsWholeTexts(front, now.Node), isStarted ? 3000 : 800, ct);
                     if (IsBlankDocument(front, field) || (isStarted && (field is null || !RiskPolicyEngine.HoldsWholeTexts(front, field.Node)))) return focus;
                     if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
                     if (!SendKeyCombo("ctrl+n")) return InputBlocked(index, step.Kind);
@@ -2629,7 +2647,7 @@ public sealed partial class InputExecutor
         }
 
         // The last look before anything is typed: whatever has the keyboard now is what gets the text.
-        var field = LiveElementReader.Focused();
+        var field = await CursorAsync(target.Window, ct);
         var front = new nint(target.Window?.Handle ?? 0);
         var known = field?.Node ?? OldControls.FieldInUse(front);
         if (known is null && !target.Context.FocusUnknown)
