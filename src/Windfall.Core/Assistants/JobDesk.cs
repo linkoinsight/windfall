@@ -476,7 +476,8 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             MayDo = async (step, ct) => MayDo is { } ask && await ask(assistant.Name, step, ct), MayJudge = MayJudge
         };
         client.Remarked += text => { if (Note(client, text) is { } now) Remarked?.Invoke(now); };
-        client.Doing += what => { if (Latest is { Latest.Length: 0 }) Note(client, what); };
+        // What is kept of a job is what it says to them, not what each command of it is for.
+        client.Doing += step => { if (!step.IsCommand && Latest is { Latest.Length: 0 }) Note(client, step.What); };
         client.Stepped += step => { if (Latest is { } job) Followed?.Invoke(job, step); if (step.IsOver) LookForFirst(client); };
         lock (_gate)
         {

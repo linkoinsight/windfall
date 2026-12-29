@@ -239,8 +239,7 @@ public partial class App : Application, ISettingsHost
             MayDo = (name, step, ct) => MayDoAsync(name, step, ct),
             MayJudge = () => _safetyMode != SafetyMode.DryRun,
             IsSignedIn = async (who, ct) => Connector.All.FirstOrDefault(c => c.Id == who.Id) is { } what ? await _connector.IsSignedInAsync(what, ct) : null,
-            // None of this is done on their screen. When it has used that for the same request, it goes on being said (KeepTurn).
-            Doing = what => Say(Face.Working, PlainWords.Short(what, 60), turn: _safetyMode == SafetyMode.DryRun ? null : Turn.Theirs),
+            Doing = ShowOwnStep,
             Stepped = step => _trail?.Saw(step),
             Remarked = text => Remark(PlainWords.Reading(text), aloud: true)
         };
@@ -626,6 +625,15 @@ public partial class App : Application, ISettingsHost
     }
 
     /// <summary>Something to read while the work goes on, below what is being done.</summary>
+    /// <summary>What the assistant does without Windfall's tools: a command of its own, a page it reads, a service they have connected.</summary>
+    private void ShowOwnStep(OwnStep step)
+    {
+        // In a dry run a command is refused, so nothing is done that could be told of.
+        if (Volatile.Read(ref _work) is not { } work || _safetyMode == SafetyMode.DryRun && step.IsCommand) return;
+        var turn = step.IsBeside && _safetyMode != SafetyMode.DryRun ? Turn.Theirs : (Turn?)null;
+        Dispatcher.BeginInvoke(() => { if (ReferenceEquals(Volatile.Read(ref _work), work)) _capsule.GoOnWith(PlainWords.Short(step.What, 60), turn); });
+    }
+
     private void Remark(string text, bool aloud = false)
     {
         if (text.Length == 0 || Volatile.Read(ref _work) is not { } work) return;

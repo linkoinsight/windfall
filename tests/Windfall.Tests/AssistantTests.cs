@@ -212,7 +212,7 @@ public sealed partial class AssistantTests : IDisposable
         });
         client.Stepped += step => { lock (seen) seen.Add(step); };
         var shown = new List<string>();
-        client.Doing += what => { lock (shown) shown.Add(what); };
+        client.Doing += step => { lock (shown) shown.Add(step.What); };
         await client.AskAsync(Ask("sort my files"));
         Assert.DoesNotContain("Terminal", shown);
         // Windfall's own tools and connected services change no file.
@@ -235,13 +235,39 @@ public sealed partial class AssistantTests : IDisposable
             a.Tell(c, More("2", new JsonObject { ["command"] = "hostname", ["description"] = " " }));
             a.Tell(c, Call("3", "mcp__windfall__desktop_act_batch"));
             a.Tell(c, More("3", new JsonObject { ["description"] = "not this" }));
+            // Told before it is asked about, and what is not to be seen by anybody.
+            a.Tell(c, Call("4", kind: "execute", title: "Terminal"));
+            a.Tell(c, More("4", new JsonObject { ["command"] = "Start-Process notepad", ["description"] = "Öppnar\u202E Anteckningar" }));
+            a.Tell(c, Call("5", kind: "execute", title: "Terminal"));
+            a.Tell(c, More("5", new JsonObject { ["command"] = "net use", ["description"] = "Logging in with password hunter2" }));
             a.Says(c, "Done.");
             return Task.CompletedTask;
         });
-        var shown = new List<string>();
-        client.Doing += what => { lock (shown) shown.Add(what); };
+        var shown = new List<OwnStep>();
+        client.Doing += step => { lock (shown) shown.Add(step); };
         await client.AskAsync(Ask("vilka enheter finns i mitt nätverk?"));
-        Assert.Equal(["Letar efter enheter i nätverket"], shown);
+        Assert.Equal([new("Letar efter enheter i nätverket", true, true), new("", true, true), new("Öppnar Anteckningar", true, false), new("", true, true)], shown);
+    }
+
+    [Theory]
+    [InlineData("arp -a; Start-Sleep 2; Get-ChildItem HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", true)]
+    [InlineData("$xl = [Runtime.InteropServices.Marshal]::GetActiveObject('Excel.Application')", false)]
+    [InlineData("start ms-settings:display", false)]
+    [InlineData("& 'C:\\Program Files\\LibreOffice\\program\\soffice.exe' --headless --convert-to pdf a.docx", true)]
+    [InlineData("explorer.exe C:\\Users", false)]
+    public async Task TheyAreToldThatTheyCanGoOn_OnlyWhenACommandLeavesTheScreenAlone(string command, bool isBeside)
+    {
+        await using var client = Client((a, c, _) =>
+        {
+            a.Tell(c, Call("1", kind: "execute", title: "Terminal"));
+            a.Tell(c, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "1", ["rawInput"] = new JsonObject { ["command"] = command } });
+            a.Says(c, "Done.");
+            return Task.CompletedTask;
+        });
+        OwnStep? shown = null;
+        client.Doing += step => shown = step;
+        await client.AskAsync(Ask("do it"));
+        Assert.Equal(new OwnStep("", true, isBeside), shown);
     }
 
     [Theory]
@@ -841,7 +867,7 @@ public sealed partial class AssistantTests : IDisposable
             await a.MayI(c, new JsonObject { ["toolCallId"] = "1" });
         });
         client.MayDo = (step, _) => { asked = step; return Task.FromResult(false); };
-        client.Doing += what => doing = what;
+        client.Doing += step => doing = step.What;
         await client.AskAsync(Ask("do it"));
         Assert.Equal(new OutsideStep(kind, $"{shown}\nabout: Lunch", isSerious) { Name = shown }, asked);
         Assert.Equal(shown, doing);

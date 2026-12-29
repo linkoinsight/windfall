@@ -5,6 +5,8 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Windfall.Core.Formatting;
+using Windfall.Core.Safety;
 using Windfall.Core.Ipc;
 
 namespace Windfall.Core.Assistants;
@@ -38,6 +40,11 @@ public sealed record OutsideStep(string Kind, string What, bool IsDoubted = fals
     /// <summary>What the assistant said about it, where nothing else tells what it is: a letter it answers is only a number. These are its words, and are shown as such.</summary>
     public string? Said { get; init; }
 }
+
+/// <summary>What the assistant does by itself, without Windfall's tools, told of when it begins.</summary>
+/// <param name="What">For the person to read, in the assistant's words. Empty when it says nothing they would understand.</param>
+/// <param name="IsBeside">True when it needs neither their screen nor a program they have open, so that they can go on meanwhile.</param>
+public sealed record OwnStep(string What, bool IsCommand, bool IsBeside);
 
 /// <summary>One step of the assistant's, told of when it begins, is known better, has been asked about, and is over. It acts when it can run a command or change a file: Windfall's own tools and connected services do not.</summary>
 public sealed record StepSeen(string Id, bool Acts, string Given, bool IsOver = false, bool? IsAllowed = null);
@@ -143,7 +150,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     public Func<Assistant, CancellationToken, Task<bool?>>? IsSignedIn { get; set; }
 
     /// <summary>What the assistant is doing by itself just now, in its own words.</summary>
-    public event Action<string>? Doing;
+    public event Action<OwnStep>? Doing;
 
     /// <summary>The answer so far, while it is being written.</summary>
     public event Action<string>? Writing;
@@ -631,7 +638,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             case "tool_call" or "tool_call_update":
                 if (turn?.Add(update) is not { } begun) break;
                 if (begun.Remark.Length > 0) Remarked?.Invoke(begun.Remark);
-                if (begun.Outside is { } outside) Doing?.Invoke(outside);
+                if (begun.Own is { } own) Doing?.Invoke(own);
                 break;
             case "async_task_spawned" when update["asyncTaskId"].Text() is { } id:
                 _running[id] = (update["description"].Text() is { Length: > 0 } about ? about : update["name"].Text() ?? "a command", update["taskType"].Text() == "turn");
@@ -705,6 +712,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private sealed class Turn(bool isCodex, bool isWork, CancellationToken stopped)
     {
         private readonly Dictionary<string, Step> _steps = [];
+        private readonly HashSet<string> _toldOf = [];
         private readonly StringBuilder _all = new(), _last = new();
         private readonly Lock _gate = new();
         private long _heardAt = Awake.Ms;
@@ -837,16 +845,18 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         /// <returns>
         /// When it has begun on something new: what it said before that, and what to show when it is not one of Windfall's tools.
         /// </returns>
-        public (string Remark, string? Outside)? Add(JsonObject update)
+        public (string Remark, OwnStep? Own)? Add(JsonObject update)
         {
             lock (_gate)
             {
-                var before = _steps.GetValueOrDefault(update["toolCallId"].Text() ?? string.Empty);
+                var id = update["toolCallId"].Text() ?? string.Empty;
+                var isNew = !_steps.ContainsKey(id);
                 var step = Keep(update);
-                // What a command is for is told a little after the command itself, and one that takes minutes has nothing else to show for it.
-                if (before is not null) return before.Purpose is null && step.Purpose is { } purpose ? ("", purpose) : null;
-                // Its own housekeeping is nothing to show, and "Terminal" tells nobody anything: what they asked for goes on being shown.
-                return (step.Remark, step.Service is { } service ? service.What : step.IsWindfalls || step.Title.Length == 0 || step.Kind is "other" or "think" or "execute" ? step.Purpose : step.Title);
+                // What a command is, and what it is for, is told a little after that there is one. One that takes minutes has nothing else to show for it.
+                var own = step.IsCommand ? step.Input is not null && _toldOf.Add(id) ? new OwnStep(step.Purpose, true, step.IsBeside) : (OwnStep?)null
+                    // Its own housekeeping is nothing to show, and "Terminal" tells nobody anything: what they asked for goes on being shown.
+                    : !isNew ? null : step.Service is { } service ? new OwnStep(service.What, false, true) : step.IsWindfalls || step.Title.Length == 0 || step.Kind is "other" or "think" or "execute" ? null : new OwnStep(step.Title, false, true);
+                return isNew ? (step.Remark, own) : own is null ? null : ("", own);
             }
         }
 
@@ -899,9 +909,24 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
         public bool IsWindfalls => Tool is not null;
 
-        /// <summary>What a command is for, in the assistant's own words, such as "Look for devices on the network". Null when it says nothing about that.</summary>
-        public string? Purpose => Kind == "execute" && !IsWindfalls && Service is null && Input?["description"].Text() is { } said && !string.IsNullOrWhiteSpace(said)
-            ? string.Join(' ', said.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) : null;
+        public bool IsCommand => Kind == "execute" && !IsWindfalls && Service is null;
+
+        /// <summary>What a command is for, in the assistant's own words, such as "Looking for devices on your network". Empty when it says nothing about that, or something that is not to be seen.</summary>
+        public string Purpose
+        {
+            get
+            {
+                // Signs that cannot be seen can make it look like something else.
+                var said = PlainWords.WithoutHidden(Input?["description"].Text() ?? "");
+                return SecretFields.MayHold(said) ? "" : said;
+            }
+        }
+
+        /// <summary>Whether they can use the computer meanwhile. A command that starts a program, or works in one they have open, needs it for itself.</summary>
+        public bool IsBeside => (Input?["command"] ?? Input?["CommandLine"] ?? Input?["cmd"])?.ToString() is { } command && !NeedsTheScreen().IsMatch(command);
+
+        [GeneratedRegex(@"ComObject|ActiveObject|InvokeMember|Start-Process|Invoke-Item|SendKeys|AppActivate|SetCursorPos|mouse_event|SendInput|(?<![\w\\-])(?:start|ii|saps|explorer|soffice|wscript|cscript|excel|winword|powerpnt|outlook)(?:\.exe)?(?![\w\\-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex NeedsTheScreen();
 
         // mcp__windfall__desktop_inspect (Claude, Codex), windfall-desktop_inspect (Copilot), windfall_desktop_inspect (OpenCode), windfall__desktop_inspect (Goose)
         [GeneratedRegex(@"^(?:mcp_+)?windfall[-_./:]+(?<tool>desktop_[a-z_]+)$")]
