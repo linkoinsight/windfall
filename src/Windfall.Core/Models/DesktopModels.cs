@@ -241,7 +241,9 @@ public sealed record ActionStep(
     // 2 to 64 screen coordinates for DrawPath: gentle turns become curves, sharp ones corners.
     IReadOnlyList<ScreenPoint>? Points = null,
     // The places are as they are seen in the latest picture, and not on the screen.
-    bool InPicture = false)
+    bool InPicture = false,
+    // What stands there is meant to be written in: they asked for that, or it came with something that was just made, such as a signature. See InputExecutor.HoldsTheirs.
+    bool InTheirText = false)
 {
     /// <summary>What the Start menu calls the program. Only Windfall itself finds that out: whoever asks cannot give a program another name.</summary>
     [JsonIgnore]

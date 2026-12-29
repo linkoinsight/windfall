@@ -474,6 +474,26 @@ public sealed partial class RiskPolicyEngine
         (focused is not null && (focused.Name.StartsWith("Terminal ", StringComparison.OrdinalIgnoreCase) ||
                                  (focused.AutomationId?.Contains("xterm", StringComparison.OrdinalIgnoreCase) ?? false)));
 
+    /// <summary>A place for whole texts, and not for a word to search for, a name or a command. What stands there can be hours of somebody's work. What a page on the web holds is the page's.</summary>
+    public static bool HoldsWholeTexts(WindowInfo window, UiElementNode field) => !IsBrowser(window.ProcessName) && !IsTerminal(window, field) && !IsWebPage(field) &&
+        (field.ControlType == "Document" || (field.Bounds.Height >= 100 && (field.ControlType == "Edit" || (field.ControlType is "Pane" or "Custom" && IsTextEditor(window)))));
+
+    /// <summary>These hold nothing but text, so that it is there also when they do not say so.</summary>
+    public static bool IsTextEditor(WindowInfo window) => TextEditors.Contains(window.ProcessName);
+
+    private static readonly HashSet<string> TextEditors = new(StringComparer.OrdinalIgnoreCase) { "notepad", "notepad++", "sublime_text", "wordpad", "winword" };
+
+    /// <summary>Keys that put something in the place of what is marked, or take it away.</summary>
+    public static bool ChangesText(string? keys) => NormalizeKeyCombo(keys ?? "").Split('+') is [.., var key] parts && (key is "delete" or "backspace" ||
+        (parts.Contains("ctrl") ? key is "v" or "x" : !parts.Contains("alt") && !parts.Contains("win") && (key.Length == 1 || key is "enter" or "space" or "tab" || SignKeys.Contains(key) || (key == "insert" && parts.Contains("shift")))));
+
+    // Signs that are written, by the names that InputExecutor.ParseVirtualKey knows them by.
+    private static readonly HashSet<string> SignKeys = ["plus", "minus", "hyphen", "equals", "period", "dot", "comma", "slash", "backslash", "semicolon", "quote"];
+
+    /// <summary>Keys that put the cursor somewhere, or mark something.</summary>
+    public static bool PlacesCursor(string? keys) => NormalizeKeyCombo(keys ?? "").Split('+') is [.., var key] parts &&
+        (key is "left" or "right" or "up" or "down" or "home" or "end" or "pageup" or "pagedown" or "f3" || (parts.Contains("ctrl") && key is "a" or "f" or "g"));
+
     // Moving on, backing out or a shortcut such as Ctrl+T leaves the contents of a password box alone.
     private static bool LeavesField(ActionStep step)
     {
