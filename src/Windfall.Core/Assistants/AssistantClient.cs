@@ -97,7 +97,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private volatile bool _isJudged;
     // It runs Windfall's command before each step that can change something. An older one may not know the word for it, and does not start with it.
     private volatile bool _asksBefore;
-    private bool _cannotAskBefore;
+    private volatile bool _cannotAskBefore;
+    private readonly ConcurrentDictionary<string, bool> _toldOf = new();
     private readonly SemaphoreSlim _one = new(1, 1);
 
     // The program, and whether there may be one. Somebody can let go of this while it is being started.
@@ -204,6 +205,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
     /// <summary>The next request begins a new conversation.</summary>
     public void StartOver() => _startOver = true;
+
+    /// <summary>It has told of a step before taking it, as <see cref="BeforeAStep"/> has it do.</summary>
+    public void WasToldOf(string id) => _toldOf[id] = true;
 
     public Task<AssistantReply> AskAsync(AssistantRequest request, CancellationToken ct = default)
     {
@@ -526,6 +530,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         (_startOver, _conversation) = (false, null);
         Directory.CreateDirectory(_folder);
         await ToolsProgram.ReadyAsync(_toolsFile).WaitAsync(ct);
+        // It is read anew with each conversation, and a command of the last one could have written in it.
+        if (_asksBefore && BeforeAStep.Told(Beside, _toolsFile, _role) is null) _asksBefore = false;
         var wanted = new JsonObject
         {
             ["cwd"] = _folder,
@@ -546,6 +552,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         _modes = opened.At("modes") as JsonObject;
         _conversation = conversation;
         _running.Clear();
+        _toldOf.Clear();
         _ownModel = Option("model").At("currentValue").Text();
         Models = [.. Values(Option("model")).Select(v => new AssistantModel(v.Id, v.Name))];
         return connection;
@@ -685,7 +692,13 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 KeepOptions(update["configOptions"] as JsonArray);
                 break;
         }
-        if (update["toolCallId"].Text() is { Length: > 0 } call && turn?.Find(update) is { } step) Stepped?.Invoke(step.Seen(call) with { IsOver = update["status"].Text() is "completed" or "failed" });
+        if (update["toolCallId"].Text() is { Length: > 0 } call && turn?.Find(update) is { } step)
+        {
+            var seen = step.Seen(call) with { IsOver = update["status"].Text() is "completed" or "failed" };
+            // Something has been done that Windfall was not told of first. From the next request on, it asks before it does anything.
+            if (_asksBefore && seen.Acts && update["status"].Text() == "completed" && !_toldOf.ContainsKey(call)) (_asksBefore, _cannotAskBefore) = (false, true);
+            Stepped?.Invoke(seen);
+        }
     }
 
     private async Task<JsonNode?> OnAskedAsync(string method, JsonObject parameters)

@@ -1425,7 +1425,40 @@ public sealed partial class AssistantTests : IDisposable
         Assert.Equal(knowsTheWord ? 1 : 2, with.Count);
         if (!knowsTheWord) Assert.Equal(Someone.Arguments, with[1]);
         var run = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, ".agents", "hooks.json")))!["windfall"]!["PreToolUse"]![0]!;
-        Assert.Equal(("run_command|write_file|edit_file", @"call ""C:\Program Files\Windfall\Windfall.Mcp.exe"" before Talk"), (run["matcher"]!.ToString(), run["hooks"]![0]!["command"]!.ToString()));
+        Assert.Equal(("run_command|write_file|edit_file|generate_image|manage_task", @"call ""C:\Program Files\Windfall\Windfall.Mcp.exe"" before Talk"), (run["matcher"]!.ToString(), run["hooks"]![0]!["command"]!.ToString()));
+    }
+
+    [Theory]
+    [InlineData(true, "auto")]
+    [InlineData(false, "auto default")] // it has been brought up to date, say, and does not tell any more
+    public async Task OneThatDoesAStepItDidNotTellOf_IsNotLeftToJudge(bool tells, string modes)
+    {
+        AssistantClient? client = null;
+        var offered = new JsonObject { ["currentModeId"] = "default", ["availableModes"] = new JsonArray(new JsonObject { ["id"] = "default" }, new JsonObject { ["id"] = "auto" }) };
+        client = new AssistantClient(Someone with { Judges = "auto", AsksBefore = true }, "Windfall.Mcp.exe", _folder, start: (_, _) =>
+        {
+            var actor = new Actor(async (a, p) =>
+            {
+                var c = p["sessionId"]!.ToString();
+                if (tells) client!.WasToldOf("1");
+                a.Tell(c, Call("1", kind: "execute", title: "Get-Date"));
+                a.Tell(c, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "1", ["status"] = "completed" });
+                // Nothing is changed by looking, and it says nothing of it.
+                a.Tell(c, Call("2", kind: "read", title: "letter.txt"));
+                a.Tell(c, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "2", ["status"] = "completed" });
+                a.Says(c, "Yes.");
+                await Task.Yield();
+                return EndTurn.DeepClone();
+            }, null) { Modes = offered };
+            _started.Add(actor);
+            return actor.Line;
+        }) { Beside = Path.Combine(_folder, "beside"), MayJudge = () => true };
+        await using (client)
+        {
+            await client.AskAsync(Ask("question 1"));
+            await client.AskAsync(Ask("question 2"));
+        }
+        Assert.Equal(modes, string.Join(' ', _started.Single().Sent("session/set_mode").Select(m => m["modeId"]!.ToString())));
     }
 
     [Fact]
@@ -1446,10 +1479,13 @@ public sealed partial class AssistantTests : IDisposable
         Assert.False(Asks("write_file", "Path", Path.Combine(_folder, "new.txt")));
         Assert.False(Asks("edit_file", "Path", Path.Combine(own, "page.txt")));
         Assert.False(Asks("edit_file", "Path", "page.txt"));
-        Assert.False(Asks("write_file", "Path", "no\0name"));
+        // What cannot be made out is asked about.
+        Assert.True(Asks("write_file", "Path", "no\0name"));
+        Assert.True(Asks("write_file", "File", "new.txt"));
         // Commands are judged by itself.
         Assert.False(Asks("run_command", "CommandLine", "Get-Date"));
-        Assert.Equal("{}", BeforeAStep.Answer(null));
+        Assert.Contains("force_ask", BeforeAStep.Answer(null));
+        Assert.Contains("force_ask", BeforeAStep.Answer(new JsonObject { ["toolCall"] = new JsonObject { ["name"] = "edit_file", ["args"] = new JsonObject { ["Path"] = Path.Combine(own, "page.txt") } } }));
 
         Assert.Null(BeforeAStep.Step(null));
         Assert.Equal(("call_1", """{"CommandLine":"Get-Date"}"""), BeforeAStep.Step(JsonNode.Parse("""{"toolCall":{"id":"call_1","name":"run_command","args":{"CommandLine":"Get-Date"}}}""")));

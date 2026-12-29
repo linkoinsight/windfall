@@ -13,9 +13,10 @@ if (args is [BeforeAStep.Word, var whose])
     try { told = JsonNode.Parse(await Console.In.ReadToEndAsync()); }
     catch (JsonException) { /* Then nothing is known of it. */ }
     // It is only run by what Windfall has started. When Windfall is gone, nothing is to bring it back.
+    var answer = BeforeAStep.Answer(told);
     if (BeforeAStep.Step(told) is { } step)
-        await new WindfallPipeClient("", role: whose).CallAsync(IpcMethods.Keep, new JsonObject { ["id"] = step.Id, ["given"] = step.Given });
-    Console.Write(BeforeAStep.Answer(told));
+        await Task.WhenAny(new WindfallPipeClient("", role: whose).CallAsync(IpcMethods.Keep, new JsonObject { ["id"] = step.Id, ["given"] = step.Given }), Task.Delay(BeforeAStep.Keeps));
+    Console.Write(answer);
     return;
 }
 
