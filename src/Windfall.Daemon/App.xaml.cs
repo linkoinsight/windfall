@@ -1165,7 +1165,7 @@ public partial class App : Application, ISettingsHost
             return;
 
         var result = await _executor.ExecuteBatchAsync(
-            new ActionBatchRequest([new ActionStep(ActionKind.TypeText, Text: step.Text)], IntentSummary: "Dictate"),
+            new ActionBatchRequest([new ActionStep(ActionKind.TypeText, Text: step.Text, InTheirText: true)], IntentSummary: "Dictate"),
             _safetyMode, _config);
         Volatile.Write(ref _dictatedMs, Environment.TickCount64);
         // Never write the dictated text itself to the audit log.

@@ -44,6 +44,8 @@ public sealed class GlobalInputGuard : IDisposable
     private long _touchedMs = Environment.TickCount64;
     private volatile bool _isTouched;
     private long _usedMs, _typedMs;
+    private readonly Lock _placing = new();
+    private (long Times, nint Window) _placed;
 
     public event Action<string>? EmergencyStopTriggered;
     /// <summary>The user took over. Told with why, and whether it was the work in the background that they took over from.</summary>
@@ -98,6 +100,19 @@ public sealed class GlobalInputGuard : IDisposable
     /// <summary>When somebody last typed, clicked or scrolled, in <see cref="Environment.TickCount64"/>. Answering Windfall, or talking to it, does not count.</summary>
     public long UsedAtMs => Volatile.Read(ref _usedMs);
     public long TypedAtMs => Volatile.Read(ref _typedMs);
+    /// <summary>
+    /// How many times somebody has typed or clicked in a program of theirs, and in which window last, or none when it was to go to another. To scroll puts the cursor nowhere, to ask or answer Windfall says nothing of where they are,
+    /// and a key or a click that stops Windfall is meant for Windfall.
+    /// </summary>
+    public (long Times, nint Window) Placed { get { lock (_placing) return _placed; } }
+
+    private void Place(nint window, bool isToGoElsewhere = false)
+    {
+        if (_isAgentActing || window == nint.Zero) return;
+        _ = NativeMethods.GetWindowThreadProcessId(window, out var its);
+        if (its == Environment.ProcessId) return;
+        lock (_placing) _placed = (_placed.Times + 1, isToGoElsewhere ? nint.Zero : NativeMethods.GetAncestor(window, NativeMethods.GA_ROOT));
+    }
 
     public GlobalInputGuard(int doubleEscWindowMs = 900, int mouseInterruptDeltaPx = 14)
     {
@@ -301,7 +316,15 @@ public sealed class GlobalInputGuard : IDisposable
                         return new nint(1);
                     }
 
-                    if (!IsModifierOnly(info.vkCode)) { Volatile.Write(ref _usedMs, now); Volatile.Write(ref _typedMs, now); }
+                    if (!IsModifierOnly(info.vkCode))
+                    {
+                        Volatile.Write(ref _usedMs, now);
+                        Volatile.Write(ref _typedMs, now);
+                        // Louder, quieter, play and the like write nothing.
+                        if (info.vkCode is not (>= 0xA6 and <= 0xB7 or 0x14 or 0x2C or 0x90 or 0x91))
+                            // Alt+Tab, and what Windows does with its own key, such as locking the computer.
+                            Place(NativeMethods.GetForegroundWindow(), IsKeyDown(NativeMethods.VK_LWIN) || IsKeyDown(NativeMethods.VK_RWIN) || (info.vkCode == NativeMethods.VK_TAB && IsKeyDown(NativeMethods.VK_MENU)));
+                    }
 
                     // 3. "Human Wins" physical keyboard override during agent execution.
                     if (_isAgentActing && !IsModifierOnly(info.vkCode))
@@ -331,6 +354,7 @@ public sealed class GlobalInputGuard : IDisposable
             if (!isInjected && msg is NativeMethods.WM_LBUTTONDOWN or NativeMethods.WM_LBUTTONUP && IsForWindfall(msg == NativeMethods.WM_LBUTTONDOWN, info.pt.X, info.pt.Y)) return new nint(1);
             if (!isInjected && msg is NativeMethods.WM_LBUTTONDOWN or NativeMethods.WM_RBUTTONDOWN or NativeMethods.WM_MBUTTONDOWN or NativeMethods.WM_MOUSEWHEEL) Volatile.Write(ref _usedMs, Environment.TickCount64);
 
+            if (!isInjected && msg == NativeMethods.WM_LBUTTONDOWN) Place(NativeMethods.WindowFromPoint(info.pt));
             if (!isInjected && msg == NativeMethods.WM_LBUTTONDOWN && !_isAgentActing)
             {
                 var cx = info.pt.X;

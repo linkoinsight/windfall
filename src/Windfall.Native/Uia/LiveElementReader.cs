@@ -45,6 +45,10 @@ public static class LiveElementReader
         return before.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, -1) == 0 ? null : before.GetText(1);
     }, 250) is [var last, ..] ? last : null;
 
+    /// <summary>Whether some of the text in it is marked, and would be gone with the next letter.</summary>
+    public static bool HasMarked(AutomationElement field) => Bounded(() =>
+        field.TryGetCurrentPattern(TextPattern.Pattern, out var pattern) && ((TextPattern)pattern).GetSelection() is [var marked, ..] && marked.GetText(1).Length > 0 ? "" : null, 250) is not null;
+
     private sealed record SelectionRead(IReadOnlyList<string> Names, int TotalCount);
 
     /// <summary>Reads up to the first 3 selected item names and total selection count from the nearest SelectionPattern ancestor.</summary>

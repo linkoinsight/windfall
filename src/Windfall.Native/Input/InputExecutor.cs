@@ -168,11 +168,13 @@ public sealed partial class InputExecutor
     /// <param name="window">The one it was said for. Something else may have come in front since.</param>
     public async Task<ActionStepOutcome> WriteAsync(Func<string?> textNow, long window, WindfallConfig config, CancellationToken ct = default)
     {
-        var step = new ActionStep(ActionKind.TypeText);
+        var step = new ActionStep(ActionKind.TypeText, InTheirText: true);
         if (!await _turn.WaitAsync(_awaitingApproval ? 500 : BusyWaitMs, ct)) return Refusal(0, step, "busy", "Nothing typed: something else is being done.");
         try
         {
             _guard.GoOn();
+            _isForWork = false;
+            SeeWhereTheyAre();
             // A key that is held is pressed again by Windows, whatever Windfall lets go of, and a letter with Ctrl is a command.
             for (var since = Environment.TickCount64; GlobalInputGuard.IsModifierDown; await Task.Delay(15, ct))
                 // They are saying the next thing already.
@@ -283,6 +285,9 @@ public sealed partial class InputExecutor
 
         StateChangedHandler?.Invoke(AgentVisualState.Acting, request.IntentSummary ?? "");
         _guard.BeginAgentActionWindow(request.ForWork);
+        _isForWork = request.ForWork;
+        SeeWhereTheyAre();
+        var wasInFront = NativeMethods.GetForegroundWindow().ToInt64();
         var isRoutine = request.PatienceMs > 0;
         var thenLook = ParseThenLook(request.ThenLook);
         var i = 0;
@@ -499,10 +504,12 @@ public sealed partial class InputExecutor
                     IsOnScreen = true;
                     Acts?.Invoke(request.IntentSummary ?? "");
                 }
+                var inFront = NativeMethods.GetForegroundWindow().ToInt64();
                 var stepOutcome = await ExecuteSingleStepAsync(i, step, target, i + 1 < request.Steps.Count, isLookNext: !isRoutine && i + 1 == request.Steps.Count, outcomes.LastOrDefault(), config, ct);
                 StandBack?.Invoke();
                 if (openBefore is not null && stepOutcome.Executed)
                     stepOutcome = await WithWhatStartedAsync(stepOutcome, new nint(target.Window!.Handle), openBefore, request.Steps.Skip(i + 1).FirstOrDefault(s => s.Kind is not (ActionKind.WaitMs or ActionKind.WaitUiChange)), config, ct);
+                NoteWhatIsWritten(step, target, stepOutcome, inFront);
                 if (menusBefore is not null && stepOutcome.Executed) stepOutcome = await WithMenuAsync(stepOutcome, target, menusBefore, ct);
                 if (!isRoutine && _opened.Name is not null && stepOutcome.Executed && (step.Kind == ActionKind.WaitMs || stepOutcome.Status == "no_visible_change"))
                 {
@@ -606,6 +613,9 @@ public sealed partial class InputExecutor
         finally
         {
             IsOnScreen = false;
+            // What a job in the background has fetched is no more theirs than anything else. Where they went while it worked is not its business.
+            if (NativeMethods.GetForegroundWindow().ToInt64() is var isInFront && (!_isForWork || isInFront != wasInFront)) _leftInFront = isInFront;
+            if (!_isForWork) _seenTimes = _guard.Placed.Times;
             // Also when it did not come all the way: what was done was done, and the rest comes in the next round.
             if (executedStepsForRecorder.Count > 0) _macros.RecordSuccessfulSteps(executedStepsForRecorder);
             _guard.EndAgentActionWindow();
@@ -878,6 +888,129 @@ public sealed partial class InputExecutor
 
     // The window that last came because something was started, and when.
     private (long Window, long At) _started;
+
+    /// <summary>
+    /// The window they went to themselves. There they mean the place where the cursor is. What stands in one that Windfall has fetched was left open, or has come back by itself with its
+    /// program, often with some of it marked, and whoever asks for something new does not mean there. It becomes theirs when they type or click in it.
+    /// </summary>
+    private long _theirs;
+    private long _seenTimes = -1;
+
+    // What was in front when Windfall had done the last thing.
+    private long _leftInFront;
+
+    // A job in the background is never about the place where their cursor is.
+    private bool _isForWork;
+
+    // Where Windfall has put the cursor, or marked something, since then.
+    private long _placedIn;
+
+    // What Windfall has written and left in a document of its own, for each window. Where the program does not say what stands there, the name of the document.
+    private readonly Dictionary<long, string> _own = [];
+
+    private void SeeWhereTheyAre()
+    {
+        if (_isForWork) return;
+        var (times, where) = _guard.Placed;
+        var front = NativeMethods.GetForegroundWindow();
+        // The Start menu, the taskbar or a locked screen is only on the way to somewhere.
+        if (front == nint.Zero || Islands.IsOfTheDesktop(front) || WindowEnumerator.IsPanel(front)) return;
+        var left = new nint(_leftInFront);
+        if (_seenTimes < 0 || (times != _seenTimes && WentThere(front, where, left, NativeMethods.IsWindowVisible(left) && !NativeMethods.IsIconic(left))))
+            (_theirs, _placedIn) = (front.ToInt64(), 0);
+        _seenTimes = times;
+    }
+
+    /// <summary>
+    /// Whether they went to the window in front themselves, when they last typed or clicked in another. The one that comes forward because they closed what Windfall had left in front is only what lay behind it.
+    /// </summary>
+    internal static bool WentThere(nint front, nint where, nint left, bool isLeftStillShown) => front == where || (front != left && (where != left || isLeftStillShown));
+
+    private void NoteWhatIsWritten(ActionStep step, Target target, ActionStepOutcome done, long before)
+    {
+        // To ask for a program that is in front already is to ask for something of its own there.
+        if (!_isForWork && step.Kind is (ActionKind.OpenOrFocusApp or ActionKind.LaunchApp) && done.Executed && before == _theirs && NativeMethods.GetForegroundWindow().ToInt64() == before) _theirs = 0;
+        if (target.Window is not { } window) return;
+        if (!_isForWork && done.Executed && (step.Kind == ActionKind.KeyCombo ? RiskPolicyEngine.PlacesCursor(step.Keys)
+            : step.Kind == ActionKind.Drag || (IsClick(step.Kind) && step.Kind is not (ActionKind.RightClickId or ActionKind.RightClickXy) && target.Element is { } pressed && RiskPolicyEngine.HoldsWholeTexts(window, pressed)))) _placedIn = window.Handle;
+
+        // What has been added to a text of theirs is still theirs.
+        var isWritten = step.Kind is ActionKind.TypeText or ActionKind.SetValueOrType || (step.Kind == ActionKind.KeyCombo && RiskPolicyEngine.ChangesText(step.Keys));
+        if (!isWritten || step.InTheirText || IsTheirs(window.Handle) || !(done.Executed || done.Status is "text_differs" or "cut_short")) return;
+        var field = target.Element is { Id: > 0 } its && _registry.GetHandle(its.Id) is { } handle ? new LiveElement(its, handle, new nint(window.Handle)) : LiveElementReader.Focused(250);
+        if (field is not null && field.TopWindow.ToInt64() == window.Handle && RiskPolicyEngine.HoldsWholeTexts(window, field.Node)) ItIsOurs(window.Handle, Text(field));
+    }
+
+    private bool IsTheirs(long window) => window == _theirs && !_isForWork;
+
+    private void ItIsOurs(long window, string? text)
+    {
+        if (_own.Count >= 12 && !_own.ContainsKey(window)) _own.Clear();
+        _own[window] = text ?? WindowEnumerator.GetWindowTitle(new nint(window));
+    }
+
+    // All of it, without what differs between one way of reading and another. One that is too long to be read whole is known by its beginning and by nothing else, which is not enough.
+    private static string? Text(LiveElement field) => LiveElementReader.ReadText(field.Handle, OwnLimit, out var cut) is { } text ? (cut ? "\0" : Squeeze(text)) : null;
+
+    private const int OwnLimit = 20000;
+
+    /// <summary>What to say of a text of theirs that would be written in, or null when there is none.</summary>
+    private string? HoldsTheirs(WindowInfo? window, LiveElement field)
+    {
+        if (window is null || IsTheirs(window.Handle) || !RiskPolicyEngine.HoldsWholeTexts(window, field.Node)) return null;
+        // What can only be read is not written in.
+        if (field.Node.ControlType is "Edit" or "Document" && !AcceptsText(field)) return null;
+        var text = LiveElementReader.ReadText(field.Handle, OwnLimit, out var cut);
+        if (text is null ? !RiskPolicyEngine.IsTextEditor(window) : string.IsNullOrWhiteSpace(text)) return null;
+        if (!cut && _own.TryGetValue(window.Handle, out var own) && own == (text is null ? WindowEnumerator.GetWindowTitle(new nint(window.Handle)) : Squeeze(text))) return null;
+        return text is null ? "may hold a text of theirs, and does not say" : $"already holds a text of theirs, {(cut ? "more than " : "")}{text.Trim().Length} characters";
+    }
+
+    /// <summary>
+    /// Where the cursor is. A program that has just come up has the keyboard before any of its fields has it, and what is written in that time ends up in what it brings back:
+    /// Notepad shows an unsaved note again up to a second after its window, with some of it marked.
+    /// </summary>
+    private async Task<LiveElement?> CursorAsync(WindowInfo? window, CancellationToken ct)
+    {
+        var field = LiveElementReader.Focused();
+        if (window is null || IsTheirs(window.Handle) || !IsNoField(field) || _askedIn == window.Handle || RiskPolicyEngine.IsBrowser(window.ProcessName) || RiskPolicyEngine.IsTerminal(window, field?.Node)) return field;
+        await WaitForAsync(() => !IsNoField(field = LiveElementReader.Focused(250)), window.Handle == _started.Window && Environment.TickCount64 - _started.At < 10_000 ? 3000 : 400, ct);
+        // A game or a drawing program never says more than that, and is not asked again.
+        if (IsNoField(field)) _askedIn = window.Handle;
+        return field;
+    }
+
+    private long _askedIn;
+
+    private static bool IsNoField(LiveElement? field) => field is null or { Node.ControlType: "Window" } or { TopWindow: 0 } || field.TopWindow == NativeMethods.GetDesktopWindow() || Islands.IsOfTheDesktop(field.TopWindow);
+
+    private static ActionStepOutcome LeftAlone(int index, ActionStep step, WindowInfo window, string holds, ScreenRect? at) => new(index, step.Kind, false, false, false, "holds_their_text",
+        $"Nothing written: '{window.Title}' {holds}. For something new, open a new tab or document there first, mostly with Ctrl+N, and write in that. " +
+        "Only to add to or change this very text because they asked for it, or in a new one you have just made, send the step again with inTheirText: true.", at);
+
+    private static bool IsBlankDocument(WindowInfo window, LiveElement? field) =>
+        field is not null && RiskPolicyEngine.HoldsWholeTexts(window, field.Node) && LiveElementReader.ReadText(field.Handle, 256, out _) is { } text && string.IsNullOrWhiteSpace(text);
+
+    /// <summary>
+    /// A new tab or document takes a moment. What is written before it is there ends up in the old one. An editor that does not say what stands in it changes its title.
+    /// </summary>
+    private async Task<bool> NewDocumentAsync(WindowInfo window, CancellationToken ct)
+    {
+        var isUnread = false;
+        var isAsked = false;
+        var came = await WaitForAsync(() =>
+        {
+            // Whether to keep the old one is a question to them, and no new document.
+            if (NativeMethods.GetForegroundWindow() is var front && front.ToInt64() != window.Handle) return front != nint.Zero && ((isAsked = Islands.IsDialog(front) || WindowEnumerator.QuestionOver(new nint(window.Handle)) == front) || true);
+            var field = LiveElementReader.Focused(250);
+            isUnread = field is not null && RiskPolicyEngine.HoldsWholeTexts(window, field.Node) && LiveElementReader.ReadText(field.Handle, 16, out _) is null && WindowEnumerator.GetWindowTitle(front) != window.Title;
+            return isUnread || IsBlankDocument(window, field);
+        }, 2000, ct) && !isAsked;
+        if (isUnread) ItIsOurs(window.Handle, null);
+        // They wanted something new, and it is still the old one that lies there.
+        if (!came && !_isForWork && _theirs == window.Handle) _theirs = 0;
+        return came;
+    }
 
     private const string NoWindow = "Nothing typed: no window is in front, so nobody can tell where it would end up. Open or focus a window first.";
 
@@ -2004,6 +2137,9 @@ public sealed partial class InputExecutor
                 if (RiskPolicyEngine.NormalizeKeyCombo(step.Keys) == "win+r")
                     return await OpenRunBoxAsync(index, step, ct);
 
+                if (!step.InTheirText && RiskPolicyEngine.ChangesText(step.Keys) && target.Window is { } its && !IsTheirs(its.Handle) && await CursorAsync(its, ct) is { } has && HoldsTheirs(its, has) is { } holds)
+                    return LeftAlone(index, step, its, holds, null);
+
                 if (RiskPolicyEngine.NormalizeKeyCombo(step.Keys) == "enter" && target.Context.Focused is { ControlType: "Edit", IsPassword: false })
                 {
                     var (unsent, nothing) = await PressEnterAsync(index, step, target, config, judgedInField: true, ct);
@@ -2012,6 +2148,9 @@ public sealed partial class InputExecutor
                 }
 
                 if (!SendKeyCombo(step.Keys)) return InputBlocked(index, step.Kind);
+
+                if (RiskPolicyEngine.NormalizeKeyCombo(step.Keys) == "ctrl+n" && target is { Window: { } old, Context.Focused: { } from } && RiskPolicyEngine.HoldsWholeTexts(old, from) && !await NewDocumentAsync(old, ct))
+                    return new ActionStepOutcome(index, step.Kind, true, false, false, "no_visible_change", $"Sent Ctrl+N to '{old.Title}', but no new document has come. Look for how one is begun there.", null, false);
 
                 // Explorer takes a moment to open the box for a new name, or to go to the one for where it is. A key that comes before it goes to the list of files instead.
                 if (RiskPolicyEngine.NormalizeKeyCombo(step.Keys) is "f2" or "f3" or "f4" or "ctrl+l" or "alt+d" or "ctrl+f" or "ctrl+e" && "explorer".Equals(target.Window?.ProcessName, StringComparison.OrdinalIgnoreCase))
@@ -2153,15 +2292,17 @@ public sealed partial class InputExecutor
             {
                 var hint = step.TargetName ?? step.AppOrTitle ?? string.Empty;
                 var existing = FindTargetWindowHandle(step.WindowHandle, hint, config);
-                if (existing == nint.Zero)
-                    return await LaunchAsync(index, step, hasFollowUp, config, ct);
-
-                var focus = await FocusAndCheckAsync(index, step.Kind, existing, "focused_existing", config, ct);
-                if (focus.Executed && step.OpenNewTabIfRunning && WindowEnumerator.GetWindowInfo(existing, config) is { IsPrivacyExcluded: false })
+                var isStarted = existing == nint.Zero;
+                var focus = isStarted ? await LaunchAsync(index, step, hasFollowUp, config, ct) : await FocusAndCheckAsync(index, step.Kind, existing, "focused_existing", config, ct);
+                if (focus is { Executed: true, Verified: true } && step.OpenNewTabIfRunning && WindowEnumerator.GetForegroundWindowInfo(config) is { IsPrivacyExcluded: false } front)
                 {
+                    // It says where the cursor is a moment after it has come. A program that has just started brings back what was open in it the last time.
+                    LiveElement? field = null;
+                    await WaitForAsync(() => (field = LiveElementReader.Focused(250)) is { } now && RiskPolicyEngine.HoldsWholeTexts(front, now.Node), isStarted ? 3000 : 800, ct);
+                    if (IsBlankDocument(front, field) || (isStarted && (field is null || !RiskPolicyEngine.HoldsWholeTexts(front, field.Node)))) return focus;
                     if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
                     if (!SendKeyCombo("ctrl+n")) return InputBlocked(index, step.Kind);
-                    await Task.Delay(65, ct);
+                    await NewDocumentAsync(front, ct);
                 }
                 return focus;
             }
@@ -2481,11 +2622,14 @@ public sealed partial class InputExecutor
 
         // A 7 in a field for a number that says 1 is 7, and not 71.
         var isNumber = targetEl is { ControlType: "Spinner" } && handle is not null && double.TryParse(text.Trim().Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture, out _);
+        // Before the click that would put the cursor in it.
+        if (!step.InTheirText && targetEl is not null && handle is not null && target.Window is { } its && HoldsTheirs(its, new LiveElement(targetEl, handle, new nint(its.Handle))) is { } holds)
+            return LeftAlone(index, step, its, holds, targetEl.Bounds);
         // Setting the value directly replaces all of it, so it is used only for an empty field. A web page's own editor is written
         // to with real keys, since the page is not told when its value is set from outside. Some fields of Windows do not tell their program either.
         if (step.Kind == ActionKind.SetValueOrType && !thenEnter && targetEl is not null && handle is not null && (!step.ClearFirst || isNumber) &&
             !LiveElementReader.IsWebRichEditor(handle) && !LiveElementReader.IsSetInSilence(handle) &&
-            (isNumber || string.IsNullOrEmpty(LiveElementReader.ReadText(handle, 64, out _))) &&
+            (isNumber || LiveElementReader.ReadText(handle, 64, out _) is "") &&
             _registry.TrySetValueDirect(targetEl.Id, text) &&
             await WaitForAsync(() => SameText(LiveElementReader.ReadText(handle, text.Length + 64, out _), text), 300, ct))
         {
@@ -2515,7 +2659,7 @@ public sealed partial class InputExecutor
         }
 
         // The last look before anything is typed: whatever has the keyboard now is what gets the text.
-        var field = LiveElementReader.Focused();
+        var field = await CursorAsync(target.Window, ct);
         var front = new nint(target.Window?.Handle ?? 0);
         var known = field?.Node ?? OldControls.FieldInUse(front);
         if (known is null && !target.Context.FocusUnknown)
@@ -2529,6 +2673,16 @@ public sealed partial class InputExecutor
         if (known is not null && RiskPolicyEngine.IsPasswordTarget(known))
             return new ActionStepOutcome(index, step.Kind, false, false, true, "hard_blocked", "Nothing typed: the cursor is in a password or secret field. Fill it in yourself.", known.Bounds);
         if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
+        if (field is not null && target.Window is { } window && HoldsTheirs(window, field) is { } theirs)
+        {
+            if (!step.InTheirText) return LeftAlone(index, step, window, theirs, targetEl?.Bounds);
+            // What happened to be marked there would be gone.
+            if (!step.ClearFirst && _placedIn != window.Handle && (LiveElementReader.ReadText(field.Handle, 16, out _) is null || LiveElementReader.HasMarked(field.Handle)))
+            {
+                if (!SendKeyCombo("ctrl+end")) return InputBlocked(index, step.Kind);
+                await Task.Delay(22, ct);
+            }
+        }
 
         if (step.ClearFirst)
         {

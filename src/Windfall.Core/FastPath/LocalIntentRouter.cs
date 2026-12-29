@@ -115,7 +115,7 @@ public static partial class LocalIntentRouter
         {
             return new LocalFastPathMatch(
                 $"Type \"{Truncate(dictated, 28)}\"",
-                [new ActionStep(ActionKind.SetValueOrType, Text: dictated)]);
+                [new ActionStep(ActionKind.SetValueOrType, Text: dictated, InTheirText: true)]);
         }
 
         var mem = memory ?? DefaultMemory;
