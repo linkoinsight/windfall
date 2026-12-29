@@ -38,7 +38,7 @@
             </Style>
         </ResourceDictionary>
     </Window.Resources>
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" PreviewMouseWheel="OnWheel">
     <StackPanel Margin="20,16,20,16">
         <StackPanel Orientation="Horizontal" Margin="2,0,0,14">
             <ui:LeafMark Width="24" Height="24" Margin="0,0,9,0"/>
@@ -94,7 +94,7 @@
         <Border Style="{StaticResource Group}">
             <StackPanel>
                 <DockPanel Style="{StaticResource Row}">
-                    <ComboBox x:Name="Who" Style="{StaticResource Choice}" AutomationProperties.Name="AI assistant" SelectionChanged="OnWho">
+                    <ComboBox x:Name="Who" Style="{StaticResource Choice}" AutomationProperties.Name="AI assistant" SelectionChanged="OnWho" DropDownOpened="OnWhoOpened" DropDownClosed="OnWhoClosed">
                         <ComboBox.GroupStyle>
                             <GroupStyle HidesIfEmpty="True">
                                 <GroupStyle.HeaderTemplate>
