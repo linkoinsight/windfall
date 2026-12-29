@@ -96,31 +96,22 @@ public static partial class DictatedText
     {
         var said = gone.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return SaidAnew.Contains(word) && said.Length is >= 1 and <= 4 && said.All(IsNameOrTime) && IsNameOrTime(FirstWord().Match(rest[word.Length..].TrimStart()).Value);
+
+        // "I" and "I'll" are nobody's name, and what comes after a comma is no part of it.
+        static bool IsNameOrTime(string said) => said.Length > 0 && !said.EndsWith(',') &&
+            (char.IsDigit(said[0]) || said.Length > 1 && char.IsUpper(said[0]) && !(said[0] == 'I' && said[1] is '\'' or '’') || Times.Contains(said));
     }
 
-    // "I" and "I'll" are nobody's name, and what comes after a comma is no part of it.
-    private static bool IsNameOrTime(string said) => said.Length > 0 && !said.EndsWith(',') &&
-        (char.IsDigit(said[0]) || said.Length > 1 && char.IsUpper(said[0]) && !(said[0] == 'I' && said[1] is '\'' or '’') || Times.Contains(said));
-
     /// <summary>
-    /// Where the words begin that are said anew from the beginning: "I'll bring the cake on Saturday. Scratch that I'll bring the cake on Sunday". Nobody says the same words twice in a row for nothing,
-    /// so three of them are enough, and two before a name, a day or a time: "Meet at five". Where nothing parts "scratch that" from what comes before, it always takes the name, the day or the time.
+    /// Whether the sentence before is said again from its beginning, when nothing after "scratch that" says that it was meant: "I'll bring the cake on Saturday. Scratch that I'll bring the cake on Sunday".
+    /// Where "scratch that" begins a sentence, three words that are the same are enough. Anywhere else it is a name, a day or a time that has to be said anew: "I saw Tom scratch that, I saw him do it".
     /// </summary>
-    /// <returns>Less than zero when it does not say the same again, or nothing else after it.</returns>
-    private static int SaidAgainFrom(string sentence, string rest, bool isInOneBreath)
+    private static bool IsBegunAnew(string sentence, string rest, bool isASentence)
     {
-        var said = Word().Matches(sentence);
-        var anew = Word().Matches(rest);
-        if (anew.Count == 0 || anew[0].Index > 0) return -1;
-        var (from, most) = (-1, 1);
-        for (var i = said.Count - 2; i >= 0; i--)
-        {
-            var same = 0;
-            while (i + same < said.Count && same < anew.Count && string.Equals(said[i + same].Value.Replace('’', '\''), anew[same].Value.Replace('’', '\''), StringComparison.OrdinalIgnoreCase)) same++;
-            if (same <= most || i + same == said.Count || (same < 3 || isInOneBreath) && !said.Skip(i + same).All(w => IsNameOrTime(w.Value))) continue;
-            (from, most) = (said[i].Index, same);
-        }
-        return from;
+        var (said, anew) = (Word().Matches(sentence), Word().Matches(rest));
+        var same = said.Zip(anew).TakeWhile(w => string.Equals(w.First.Value.Replace('’', '\''), w.Second.Value.Replace('’', '\''), StringComparison.OrdinalIgnoreCase)).Count();
+        if (same < 2 || same == said.Count || same == anew.Count || anew[0].Index > 0) return false;
+        return isASentence && same >= 3 || IsSaidAnew(anew[same - 1].Value, sentence[said[same].Index..], rest[anew[same - 1].Index..]);
     }
 
     // Stands where a sentence has lost its first word, until the next one has got its capital letter.
@@ -136,11 +127,9 @@ public static partial class DictatedText
             // What goes on with a word of the sentence before comes instead of that word and what followed it. What begins anew comes instead of all of it.
             var word = FirstWord().Match(rest).Value;
             var isInOneBreath = back.Groups["breath"].Success;
-            if (SaidAgainFrom(end[sentence..], rest, isInOneBreath) is >= 0 and var begins)
+            if (!back.Groups["end"].Success && IsBegunAnew(end[sentence..], rest, char.IsUpper(back.Value[0]) || text[..back.Index].TrimEnd() is [.., '.' or '!' or '?' or '…']))
             {
-                // Its first letter stays as it was: "Hi Emma, can you come on Monday. Scratch that. Can you come on Tuesday."
-                var before = end[..(sentence + begins)];
-                text = $"{before}{(before.AsSpan(sentence).Trim().IsEmpty ? $" {Begins}" : "")}{end[sentence + begins]}{rest[1..]}";
+                text = $"{end[..sentence]} {Begins}{rest}";
                 from = 0;
                 continue;
             }
