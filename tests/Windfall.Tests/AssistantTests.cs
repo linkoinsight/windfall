@@ -336,6 +336,79 @@ public sealed partial class AssistantTests : IDisposable
         Assert.Equal([$"1 True {yes}", "goes on"], course);
     }
 
+    private static readonly JsonObject Counted = new() { ["sessionUpdate"] = "usage_update", ["used"] = 18243 };
+
+    [Fact]
+    public async Task GeminisAnswer_IsThereWithItsLastWord_AndTheNextQuestionWaitsUntilItIsDone()
+    {
+        var isDone = new TaskCompletionSource();
+        await using var client = Client(async (a, c, p) =>
+        {
+            a.Says(c, $"The answer to {TextOf(p).Split(' ')[^1]}.");
+            a.Tell(c, (JsonObject)Counted.DeepClone());
+            await isDone.Task;
+        });
+        Assert.Equal("The answer to 1.", (await client.AskAsync(Ask("question 1")).WaitAsync(TimeSpan.FromSeconds(20))).Text);
+
+        var next = client.AskAsync(Ask("question 2"));
+        await Task.Delay(300);
+        Assert.Single(_started[0].Sent("session/prompt"));
+        isDone.SetResult();
+        Assert.Equal("The answer to 2.", (await next.WaitAsync(TimeSpan.FromSeconds(20))).Text);
+        Assert.False(_started[0].Cancelled.Task.IsCompleted);
+        Assert.Single(_started);
+    }
+
+    [Theory]
+    [InlineData("tool_call")]
+    [InlineData("agent_thought_chunk")]
+    [InlineData("agent_message_chunk")]
+    public async Task WhatGeminiSaysBeforeItGoesOn_IsNotItsAnswer(string next)
+    {
+        await using var client = Client(async (a, c, _) =>
+        {
+            a.Says(c, "I'll look.");
+            a.Tell(c, (JsonObject)Counted.DeepClone());
+            if (next == "tool_call") a.Tell(c, Call("1", kind: "read", title: "letter.txt"));
+            else a.Tell(c, new JsonObject { ["sessionUpdate"] = next, ["content"] = new JsonObject { ["type"] = "text", ["text"] = " One moment." } });
+            await Task.Delay(1200);
+            a.Says(c, " It is noon.");
+        });
+        Assert.EndsWith("It is noon.", (await client.AskAsync(Ask("question 1"))).Text);
+    }
+
+    [Fact]
+    public async Task WhatGeminiBeginsOnAfterItsAnswer_IsStopped()
+    {
+        await using var client = Client(async (a, c, _) =>
+        {
+            a.Says(c, "It is noon.");
+            a.Tell(c, (JsonObject)Counted.DeepClone());
+            await Task.Delay(1500);
+            a.Tell(c, Call("1", kind: "execute", title: "Get-Date"));
+            await a.Cancelled.Task;
+        });
+        Assert.Equal("It is noon.", (await client.AskAsync(Ask("question 1"))).Text);
+        await _started[0].Cancelled.Task.WaitAsync(TimeSpan.FromSeconds(20));
+    }
+
+    [Theory]
+    [InlineData("claude", AssistantRole.Talk)]
+    [InlineData("antigravity", AssistantRole.Work)]
+    public async Task OnlyGeminisAnswerToTheUser_IsThereBeforeItsTurnIsOver(string who, AssistantRole role)
+    {
+        var isOver = false;
+        await using var client = Client(async (a, c, _) =>
+        {
+            a.Says(c, "It is noon.");
+            a.Tell(c, (JsonObject)Counted.DeepClone());
+            await Task.Delay(1000);
+            isOver = true;
+        }, who: Someone with { Id = who }, role: role);
+        Assert.Equal("It is noon.", (await client.AskAsync(Ask("question 1"))).Text);
+        Assert.True(isOver);
+    }
+
     private static async Task Until(Func<bool> so, int seconds = 20)
     {
         for (var i = 0; i < seconds * 200 && !so(); i++) await Task.Delay(5);

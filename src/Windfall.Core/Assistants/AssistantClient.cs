@@ -124,6 +124,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private volatile JsonObject? _modes;
     private string? _ownModel;
     private volatile Turn? _turn;
+    // A request that has had its answer while the assistant was still busy with something of its own.
+    private volatile Task? _after;
     // What it has begun and not waited for, such as a film that is put together, by the number it goes by. A turn it takes by itself afterwards is one of them.
     private readonly ConcurrentDictionary<string, (string Name, bool IsTurn)> _running = new();
 
@@ -306,9 +308,14 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 answer = connection.CallAsync("session/prompt", new JsonObject { ["sessionId"] = _conversation, ["prompt"] = content }, CancellationToken.None);
                 turn.IsPut = true;
                 Forgive(answer);
-                while (await Task.WhenAny(answer, Task.Delay(_silence / 4, ct)) != answer)
+                while (await Task.WhenAny(answer, turn.SaidAll, Task.Delay(_silence / 4, ct)) is var first && first != answer)
                 {
                     ct.ThrowIfCancellationRequested();
+                    if (first == turn.SaidAll)
+                    {
+                        _after = answer;
+                        return turn.Reply();
+                    }
                     if (turn.SilentFor < _silence) continue;
                     _ = Close();
                     throw new AssistantProblem($"{Name} stopped answering. Try again.");
@@ -504,12 +511,27 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
     private async Task<AcpConnection> OpenConversationAsync(CancellationToken ct)
     {
+        await BeDoneAsync(ct);
         try { return await TryConversationAsync(ct); }
         catch (IOException) when (_hasAnotherWay)
         {
             _hasAnotherWay = false;
             return await TryConversationAsync(ct);
         }
+    }
+
+    /// <summary>What is asked while it is still busy with the last request would be taken for more about that one. So it is let finish first, which is nearly always over before anybody has said something new.</summary>
+    private async Task BeDoneAsync(CancellationToken ct)
+    {
+        if (_after is not { } after) return;
+        await Task.WhenAny(after, Task.Delay(8000, ct));
+        ct.ThrowIfCancellationRequested();
+        if (!after.IsCompleted)
+        {
+            await Task.WhenAny(TellToStopAsync(), Task.Delay(1000));
+            if (await Task.WhenAny(after, Task.Delay(4000)) != after) _ = Close();
+        }
+        _after = null;
     }
 
     private async Task<AcpConnection> TryConversationAsync(CancellationToken ct)
@@ -646,8 +668,18 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         if (method != "session/update" || parameters["update"] is not JsonObject update || parameters["sessionId"].Text() is not { } conversation || conversation != _conversation) return;
         // What comes after a stop is about something nobody waits for any more.
         var turn = _turn is { Stopped.IsCancellationRequested: false } going ? going : null;
-        switch (update["sessionUpdate"].Text())
+        var kind = update["sessionUpdate"].Text();
+        // The user has had the answer. What it begins on after that nobody has asked for, and nobody would see.
+        if (_turn is null && kind == "tool_call" && _after is { IsCompleted: false }) Forgive(TellToStopAsync());
+        switch (kind)
         {
+            // Gemini tells what an answer has cost as soon as the last word of it is written, and is then busy with something of its own for three to five seconds more.
+            case "usage_update" when _assistant.Id == "antigravity" && _role == AssistantRole.Talk:
+                turn?.IsCounted();
+                break;
+            case "agent_thought_chunk":
+                turn?.GoesOn();
+                break;
             case "agent_message_chunk":
                 var words = update["content"].At("text").Text();
                 if (turn is null || string.IsNullOrEmpty(words)) break;
@@ -766,6 +798,29 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
         public TimeSpan SilentFor { get { lock (_gate) return _asking > 0 ? TimeSpan.Zero : TimeSpan.FromMilliseconds(Awake.Ms - _heardAt); } }
 
+        private readonly TaskCompletionSource _saidAll = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _heard;
+
+        /// <summary>Done when it has said its last word, for one that lets that be known before it is ready for the next request.</summary>
+        public Task SaidAll => _saidAll.Task;
+
+        /// <summary>What it has written so far has been counted. A step it is about to take follows at once, and when none does that was the answer.</summary>
+        public void IsCounted()
+        {
+            int heard;
+            lock (_gate)
+            {
+                if (Said(_last).Length == 0) return;
+                heard = _heard;
+            }
+            _ = Task.Delay(400).ContinueWith(_ =>
+            {
+                lock (_gate) if (_heard == heard && _asking == 0) _saidAll.TrySetResult();
+            }, TaskScheduler.Default);
+        }
+
+        public void GoesOn() { lock (_gate) (_heard, _heardAt) = (_heard + 1, Awake.Ms); }
+
         /// <summary>True when something has gone on beside the request itself.</summary>
         public bool HasBegunSomething { get { lock (_gate) return _hasBegun; } }
 
@@ -866,6 +921,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             lock (_gate)
             {
                 _heardAt = Awake.Ms;
+                _heard++;
                 // The answer to something said at the last moment comes right after the answer to the request.
                 if (message is not null && _message is not null && message != _message)
                     foreach (var text in new[] { _all, _last }.Where(t => t.Length > 0)) text.Append("\n\n");
@@ -922,6 +978,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         private Step Keep(JsonObject call)
         {
             _heardAt = Awake.Ms;
+            _heard++;
             // Without a number of its own nothing said before can be about this one.
             if (call["toolCallId"].Text() is not { Length: > 0 } id) return Begun().With(call);
             return _steps[id] = (_steps.GetValueOrDefault(id) ?? Begun()).With(call);
