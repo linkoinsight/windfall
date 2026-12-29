@@ -378,6 +378,20 @@ public sealed partial class AssistantTests
     }
 
     [Fact]
+    public async Task AskedToTryAtOnce_AndDone_ItLeavesNothingInTheWay()
+    {
+        var (tries, ended) = (0, 0);
+        await using var desk = Desk(Works(() => Task.CompletedTask), _ => ended++, usedUp: () => tries++ == 0 ? new JsonObject { ["usedUp"] = new JsonObject { ["resetsAt"] = DateTimeOffset.Now.AddHours(1).ToString("O") } } : null);
+        desk.Begin("Film", "Make a film", []);
+        desk.Begin("Page", "Make a page", []);
+        await Until(() => desk.IsResting);
+        Assert.Null(await desk.TellAsync("There is more of it now", ["try again now"]));
+        await Until(() => ended == 1);
+        Assert.False(desk.IsHeld);
+        Assert.Equal("Page", desk.BeginNext()!.Title);
+    }
+
+    [Fact]
     public async Task ToTryAgain_LetsTheLineGoToo()
     {
         var (ended, isSignedOut) = (0, true);
