@@ -394,9 +394,9 @@ public sealed class AppearedWindowTests : IDisposable
             _chosen = chosen == 0 ? "" : items[chosen - 1];
         }
 
-        /// <summary>One of Windows' own menus. It has the thread of the window until something is chosen or it is closed.</summary>
         public void CloseDialogs() => _form!.Dispatcher.Invoke(() => { foreach (var one in _form.OwnedWindows.Cast<Window>().ToArray()) one.Close(); });
 
+        /// <summary>One of Windows' own menus. It has the thread of the window until something is chosen or it is closed.</summary>
         public void OpenMenu(params string[] items)
         {
             _form.Dispatcher.BeginInvoke(() => Choose(items));
