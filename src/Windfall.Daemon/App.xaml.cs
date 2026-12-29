@@ -1054,7 +1054,7 @@ public partial class App : Application, ISettingsHost
                     // Something else they said has begun a request and taken this along.
                     if (_oneBegins.Said.IsTaken(mine)) return;
                     // Meant for the one that goes on now, and no other.
-                    tells = IsNo() ? Task.FromResult(Said.NotHeard) : _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs, DateTimeOffset.Now)), IsNo, () => !IsNo() && _talkAsks is not null);
+                    tells = IsNo() ? Task.FromResult(Said.NotHeard) : _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs, DateTimeOffset.Now), SpokenLanguage.Told(evt.Transcript, UserLanguages.InWindows.Languages)), IsNo, () => !IsNo() && _talkAsks is not null);
                 }
                 finally { _oneBegins.Release(); }
 
@@ -1384,7 +1384,7 @@ public partial class App : Application, ISettingsHost
             var picture = world.ActiveWindow is { IsPrivacyExcluded: false } && (Questions.IsAboutLooks(whole) || world.ActiveUiTree is not { Elements.Count: >= 6, RanOutOfTime: false }) ? Photograph() : null;
             var (once, always) = _facts.Told(facts);
             var request = AssistantPrompt.Request(said, world, _memory.FormatCompactPromptHeader(), controls, picture is not null, [.. _macros.ListAll().Select(m => MacroStore.Phrases(m)[0])],
-                AssistantPrompt.AboutWork(_jobs, DateTimeOffset.Now), arranged is { } then ? AssistantPrompt.Then(then.What, DateTime.Now, IsSomeoneHere, then.Before) : all is null ? shown : isAgain ? AssistantPrompt.TakenOver(all) : AssistantPrompt.CutShort(all), always);
+                AssistantPrompt.AboutWork(_jobs, DateTimeOffset.Now), arranged is { } then ? AssistantPrompt.Then(then.What, DateTime.Now, IsSomeoneHere, then.Before) : all is null ? shown : isAgain ? AssistantPrompt.TakenOver(all) : AssistantPrompt.CutShort(all), SpokenLanguage.Told(arranged?.What.Asked ?? whole, UserLanguages.InWindows.Languages), always);
             return new AssistantRequest(request + (more is null ? "" : $"\n\n{more}"), AssistantPrompt.Rules, thought, picture, EarlierTalk(), once);
         }
 
