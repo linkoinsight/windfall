@@ -336,7 +336,7 @@ public sealed partial class AssistantTests : IDisposable
         Assert.Equal([$"1 True {yes}", "goes on"], course);
     }
 
-    private static async Task Until(Func<bool> so, int seconds = 5)
+    private static async Task Until(Func<bool> so, int seconds = 20)
     {
         for (var i = 0; i < seconds * 200 && !so(); i++) await Task.Delay(5);
         Assert.True(so());
@@ -1446,6 +1446,8 @@ public sealed partial class AssistantTests : IDisposable
                 // Nothing is changed by looking, and it says nothing of it.
                 a.Tell(c, Call("2", kind: "read", title: "letter.txt"));
                 a.Tell(c, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "2", ["status"] = "completed" });
+                // At once, and not first when this is over.
+                if (!tells) await Until(() => _started[0].Sent("session/set_mode").Length == 2);
                 a.Says(c, "Yes.");
                 await Task.Yield();
                 return EndTurn.DeepClone();

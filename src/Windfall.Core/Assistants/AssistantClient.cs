@@ -695,8 +695,12 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         if (update["toolCallId"].Text() is { Length: > 0 } call && turn?.Find(update) is { } step)
         {
             var seen = step.Seen(call) with { IsOver = update["status"].Text() is "completed" or "failed" };
-            // Something has been done that Windfall was not told of first. From the next request on, it asks before it does anything.
-            if (_asksBefore && seen.Acts && update["status"].Text() == "completed" && !_toldOf.ContainsKey(call)) (_asksBefore, _cannotAskBefore) = (false, true);
+            // Something has been done that Windfall was not told of first. From here on it asks before it does anything, also in the middle of a long piece of work, and if that cannot be then from the next request on.
+            if (_asksBefore && seen.Acts && update["status"].Text() == "completed" && !_toldOf.ContainsKey(call))
+            {
+                (_asksBefore, _cannotAskBefore) = (false, true);
+                if (_connection is { } on) Forgive(MakeItAskAsync(on, turn.Stopped));
+            }
             Stepped?.Invoke(seen);
         }
     }
