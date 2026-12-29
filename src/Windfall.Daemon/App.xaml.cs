@@ -239,7 +239,7 @@ public partial class App : Application, ISettingsHost
             MayDo = (name, step, ct) => MayDoAsync(name, step, ct),
             MayJudge = () => _safetyMode != SafetyMode.DryRun,
             IsSignedIn = async (who, ct) => Connector.All.FirstOrDefault(c => c.Id == who.Id) is { } what ? await _connector.IsSignedInAsync(what, ct) : null,
-            Doing = what => Say(Face.Working, PlainWords.Short(what, 60)),
+            Doing = ShowOwnStep,
             Stepped = step => _trail?.Saw(step),
             Remarked = text => Remark(PlainWords.Reading(text), aloud: true)
         };
@@ -636,6 +636,16 @@ public partial class App : Application, ISettingsHost
         else if (result.Succeeded && result.Unconfirmed == 0) Say(Face.Done, what);
         else if (result.Succeeded) Say(Face.Notice, $"{what}, but I could not see it happen");
         else Say(Face.Trouble, PlainWords.Trouble(result.Summary));
+    }
+
+    /// <summary>What the assistant does without Windfall's tools: a command of its own, a page it reads, a service they have connected.</summary>
+    private void ShowOwnStep(OwnStep step)
+    {
+        // In a dry run a command is refused, so nothing is done that could be told of.
+        if (Volatile.Read(ref _work) is not { } work || _safetyMode == SafetyMode.DryRun && step.IsCommand) return;
+        // What was said about the step before does not hold for one that opens something or works in a program they have open.
+        var turn = _safetyMode == SafetyMode.DryRun ? (Turn?)null : step.IsBeside ? Turn.Theirs : Turn.Unknown;
+        Dispatcher.BeginInvoke(() => { if (ReferenceEquals(Volatile.Read(ref _work), work)) _capsule.GoOnWith(PlainWords.Short(step.What, 60), turn); });
     }
 
     /// <summary>Something to read while the work goes on, below what is being done.</summary>

@@ -185,6 +185,10 @@ public static partial class PlainWords
         return new Question(pageQuestion, QuestionWords.Format(pack.Why["pageAsks"], site), pack.Yes.Ok, isSerious, Cancel: pack.Cancel, CancelIn: pack.CancelIn);
     }
 
+    /// <summary>On one line, and without the signs that cannot be seen but can turn the order of the others.</summary>
+    public static string WithoutHidden(string text) =>
+        string.Join(' ', string.Concat(text.Select(c => char.IsWhiteSpace(c) ? ' ' : c).Where(c => CharUnicodeInfo.GetUnicodeCategory(c) is not (UnicodeCategory.Format or UnicodeCategory.Control))).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
     /// <summary>With the characters that cannot be seen, some of which make a text look like another one.</summary>
     public static string AsWritten(string text) =>
         string.Concat(text.Replace("\r\n", "\n").Select(c => c is not ('\n' or '\t') && CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.Format or UnicodeCategory.Control or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator ? $"\\u{(int)c:X4}" : c.ToString()));

@@ -212,13 +212,111 @@ public sealed partial class AssistantTests : IDisposable
         });
         client.Stepped += step => { lock (seen) seen.Add(step); };
         var shown = new List<string>();
-        client.Doing += what => { lock (shown) shown.Add(what); };
+        client.Doing += step => { lock (shown) shown.Add(step.What); };
         await client.AskAsync(Ask("sort my files"));
         Assert.DoesNotContain("Terminal", shown);
         // Windfall's own tools and connected services change no file.
         Assert.Equal([("1", true, false), ("1", true, false), ("1", true, true), ("2", false, false), ("3", false, false), ("t", true, false), ("t", true, true)], seen.Select(s => (s.Id, s.Acts, s.IsOver)));
         Assert.Contains("mv Räkning.pdf PDF", seen[1].Given);
         Assert.Equal("make the film", seen[5].Given);
+    }
+
+    [Fact]
+    public async Task WhatACommandIsFor_IsShown_AsSoonAsItIsTold_AndOnce()
+    {
+        static JsonObject More(string id, JsonObject input) => new() { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = id, ["rawInput"] = input };
+        await using var client = Client((a, c, _) =>
+        {
+            a.Tell(c, Call("1", kind: "execute", title: "Terminal"));
+            a.Tell(c, More("1", new JsonObject { ["command"] = "arp -a", ["description"] = "Letar efter enheter\n i nätverket" }));
+            a.Tell(c, More("1", new JsonObject { ["command"] = "arp -a", ["description"] = "Letar efter enheter i nätverket" }));
+            // One that says nothing about it, and what is told about something that is not a command.
+            a.Tell(c, Call("2", kind: "execute", title: "Terminal"));
+            a.Tell(c, More("2", new JsonObject { ["command"] = "hostname", ["description"] = " " }));
+            a.Tell(c, Call("3", "mcp__windfall__desktop_act_batch"));
+            a.Tell(c, More("3", new JsonObject { ["description"] = "not this" }));
+            // Told before it is asked about, and what is not to be seen by anybody.
+            a.Tell(c, Call("4", kind: "execute", title: "Terminal"));
+            a.Tell(c, More("4", new JsonObject { ["command"] = "Start-Process notepad", ["description"] = "Öppnar\u202E Anteckningar" }));
+            a.Tell(c, Call("5", kind: "execute", title: "Terminal"));
+            a.Tell(c, More("5", new JsonObject { ["command"] = "net use", ["description"] = "Logging in with password hunter2" }));
+            a.Says(c, "Done.");
+            return Task.CompletedTask;
+        });
+        var shown = new List<OwnStep>();
+        client.Doing += step => { lock (shown) shown.Add(step); };
+        await client.AskAsync(Ask("vilka enheter finns i mitt nätverk?"));
+        Assert.Equal([new("Letar efter enheter i nätverket", true, true), new("", true, true), new("Öppnar Anteckningar", true, false), new("", true, true)], shown);
+    }
+
+    /// <summary>Claude tells of a command piece by piece: that there is one, what it is, and what it is for.</summary>
+    [Fact]
+    public async Task WhatACommandIsFor_IsShown_AlsoWhenItIsToldAfterTheCommand()
+    {
+        static JsonObject More(JsonObject input) => new() { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "1", ["rawInput"] = input };
+        await using var client = Client((a, c, _) =>
+        {
+            a.Tell(c, Call("1", kind: "execute", title: "PowerShell", input: []));
+            a.Tell(c, More(new JsonObject { ["command"] = "arp -a" }));
+            a.Tell(c, More(new JsonObject { ["command"] = "arp -a", ["description"] = "Letar efter enheter" }));
+            a.Tell(c, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "1", ["status"] = "completed" });
+            // Told of only when it is over.
+            a.Tell(c, Call("2", kind: "execute", title: "PowerShell"));
+            a.Tell(c, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "2", ["status"] = "completed", ["rawInput"] = new JsonObject { ["command"] = "hostname", ["description"] = "Too late" } });
+            a.Says(c, "Done.");
+            return Task.CompletedTask;
+        });
+        var shown = new List<OwnStep>();
+        client.Doing += step => { lock (shown) shown.Add(step); };
+        await client.AskAsync(Ask("vilka enheter finns i mitt nätverk?"));
+        Assert.Equal([new("", true, true), new("Letar efter enheter", true, true)], shown);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ACommandTheyAreAskedAbout_IsShownAfterAYes_AndNeverAfterANo(bool isAllowed)
+    {
+        var shown = new List<OwnStep>();
+        var whenItRan = -1;
+        await using var client = Client(async (a, c, _) =>
+        {
+            a.Tell(c, Call("1", kind: "execute", title: "PowerShell"));
+            await a.MayI(c, new JsonObject { ["toolCallId"] = "1", ["rawInput"] = new JsonObject { ["command"] = "del old.txt", ["description"] = "Tar bort en gammal fil" } });
+            lock (shown) whenItRan = shown.Count;
+            a.Tell(c, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "1", ["status"] = "in_progress" });
+            a.Tell(c, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "1", ["status"] = isAllowed ? "completed" : "failed" });
+            a.Says(c, "Done.");
+        });
+        client.MayDo = (_, _) => Task.FromResult(isAllowed);
+        client.Doing += step => { lock (shown) shown.Add(step); };
+        await client.AskAsync(Ask("ta bort den gamla filen"));
+        Assert.Equal(isAllowed ? [new("Tar bort en gammal fil", true, true)] : [], shown);
+        // It is there while the command runs and not when it is over.
+        Assert.Equal(isAllowed ? 1 : 0, whenItRan);
+    }
+
+    [Theory]
+    [InlineData("arp -a; Start-Sleep 2; Get-ChildItem HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", true)]
+    [InlineData("$xl = [Runtime.InteropServices.Marshal]::GetActiveObject('Excel.Application')", false)]
+    [InlineData("start ms-settings:display", false)]
+    [InlineData("& 'C:\\Program Files\\LibreOffice\\program\\soffice.exe' --headless --convert-to pdf a.docx", true)]
+    [InlineData("explorer.exe C:\\Users", false)]
+    [InlineData("C:\\Windows\\explorer.exe C:\\Users", false)]
+    [InlineData("& 'C:\\Program Files\\LibreOffice\\program\\soffice.exe' a.docx", false)]
+    public async Task TheyAreToldThatTheyCanGoOn_OnlyWhenACommandLeavesTheScreenAlone(string command, bool isBeside)
+    {
+        await using var client = Client((a, c, _) =>
+        {
+            a.Tell(c, Call("1", kind: "execute", title: "Terminal"));
+            a.Tell(c, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "1", ["rawInput"] = new JsonObject { ["command"] = command } });
+            a.Says(c, "Done.");
+            return Task.CompletedTask;
+        });
+        OwnStep? shown = null;
+        client.Doing += step => shown = step;
+        await client.AskAsync(Ask("do it"));
+        Assert.Equal(new OwnStep("", true, isBeside), shown);
     }
 
     [Theory]
@@ -818,7 +916,7 @@ public sealed partial class AssistantTests : IDisposable
             await a.MayI(c, new JsonObject { ["toolCallId"] = "1" });
         });
         client.MayDo = (step, _) => { asked = step; return Task.FromResult(false); };
-        client.Doing += what => doing = what;
+        client.Doing += step => doing = step.What;
         await client.AskAsync(Ask("do it"));
         Assert.Equal(new OutsideStep(kind, $"{shown}\nabout: Lunch", isSerious) { Name = shown }, asked);
         Assert.Equal(shown, doing);

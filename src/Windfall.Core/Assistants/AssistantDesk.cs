@@ -56,7 +56,7 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
     public Func<Assistant, CancellationToken, Task<bool?>>? IsSignedIn { get; init; }
 
     /// <summary>What the assistant is doing by itself, in its own words.</summary>
-    public Action<string>? Doing { get; init; }
+    public Action<OwnStep>? Doing { get; init; }
 
     /// <summary>The answer so far.</summary>
     public Action<string>? Writing { get; init; }

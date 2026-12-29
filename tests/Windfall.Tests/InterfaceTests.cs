@@ -842,6 +842,41 @@ public sealed partial class CapsuleOnRealWindowTests
         return Task.CompletedTask;
     });
 
+    [Fact]
+    public Task WhatItDoesByItself_IsShownWhileItWorks_AndCoversNothingElse() => OnScreen(capsule =>
+    {
+        var request = new object();
+        (capsule.WorkingOn, capsule.Request) = (() => "vilka enheter finns i mitt nätverk?", () => request);
+        capsule.Say(Face.Working, "vilka enheter finns i mitt nätverk?");
+        capsule.GoOnWith("Letar efter enheter i nätverket", Turn.Theirs);
+        Assert.Equal((Face.Working, "Letar efter enheter i nätverket", BesideNow), (capsule.Face, capsule.TextNow, TurnShown(capsule)));
+        // One that says nothing about itself takes nothing away.
+        capsule.GoOnWith("", null);
+        Assert.Equal(("Letar efter enheter i nätverket", BesideNow), (capsule.TextNow, TurnShown(capsule)));
+
+        // One that needs the screen for itself promises them nothing, and the next that does not says so again.
+        capsule.GoOnWith("Räknar i Excel", Turn.Unknown);
+        Assert.Equal(("Räknar i Excel", (string?)null), (capsule.TextNow, TurnShown(capsule)));
+        capsule.GoOnWith("Letar vidare", Turn.Theirs);
+        Assert.Equal(BesideNow, TurnShown(capsule));
+        // Once Windfall uses their screen, that holds for the whole request.
+        capsule.Say(Face.Working, "Writing", turn: Turn.Windfalls);
+        capsule.GoOnWith("Räknar i Excel", Turn.Unknown);
+        Assert.Equal(OnScreenNow, TurnShown(capsule));
+
+        // What was on its way when they stopped it, or when the answer came.
+        foreach (var face in new[] { Face.Stopped, Face.Paused, Face.Listening })
+        {
+            capsule.Say(face, "Said");
+            capsule.GoOnWith("Too late", Turn.Theirs);
+            Assert.Equal((face, "Said"), (capsule.Face, capsule.TextNow));
+        }
+        capsule.Answer("Nätverket", "Nio enheter.", TimeSpan.FromSeconds(30));
+        capsule.GoOnWith("Too late", Turn.Theirs);
+        Assert.Equal(Face.Answer, capsule.Face);
+        return Task.CompletedTask;
+    });
+
     /// <summary>Such as a quick command, or what they dictate, while the assistant is busy with a page beside the screen.</summary>
     [Fact]
     public Task WhileTheScreenIsUsedForSomethingElse_NobodyIsToldToGoOnUsingIt() => OnScreen(capsule =>
