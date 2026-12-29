@@ -198,7 +198,7 @@ public sealed class UiTreeInspector
         var window = WindowOf(windowHandle);
         var started = Environment.TickCount64;
         var reading = Read(window, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor: true, looksFurther: true);
-        if (!IsPageMissing(reading, window) || (_waitedFor.Window == window && started - _waitedFor.AtMs < 30_000)) return Keep(reading);
+        if (!IsPageMissing(reading, window) || HasBeenWaitedFor(window)) return Keep(reading);
         while (IsPageMissing(reading, window) && Environment.TickCount64 - started < ReadingMs)
         {
             await Task.Delay(120, ct).ConfigureAwait(false);
@@ -212,6 +212,12 @@ public sealed class UiTreeInspector
 
     private static bool IsPageMissing(Reading reading, nint window) =>
         reading is { HasPage: false, IsMenuOpen: false, IsFull: false, GoesDeeper: false, RanOut: false, Window: { IsPrivacyExcluded: false, IsMinimized: false, IsNotAnswering: false } } && IsChromiumOrElectronWindow(window, reading.Window.ProcessName);
+
+    private bool HasBeenWaitedFor(nint window) => _waitedFor.Window == window && Environment.TickCount64 - _waitedFor.AtMs < 30_000;
+
+    /// <summary>Whether it is any use to wait. The browser's own bubbles hold no page, and what has just been waited for in vain does not come.</summary>
+    private bool IsPageToCome(Reading reading, nint window) =>
+        IsPageMissing(reading, window) && !HasBeenWaitedFor(window) && NativeMethods.FindWindowEx(window, nint.Zero, "Chrome_RenderWidgetHostHWND", null) != nint.Zero;
 
     private static nint WindowOf(long? handle) => handle is > 0 ? new nint(handle.Value) : NativeMethods.GetForegroundWindow();
 
@@ -233,7 +239,7 @@ public sealed class UiTreeInspector
             if (!reading.IsLookedFor && reading.Order < _lastKept) return Nothing(reading);
             _lastKept = Math.Max(_lastKept, reading.Order);
             var kept = _registry.RegisterSnapshot(reading.Window, elements, live, reading.Visited, reading.IsFull || reading.GoesDeeper || reading.RanOut, keys, reading.RanOut, looked, reading.OutOfSightCount, reading.IsMenuOpen);
-            return IsPageMissing(reading, new nint(reading.Window.Handle)) ? kept with { MissesPage = true } : kept;
+            return IsPageToCome(reading, new nint(reading.Window.Handle)) ? kept with { MissesPage = true } : kept;
         }
     }
 

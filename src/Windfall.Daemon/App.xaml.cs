@@ -432,10 +432,7 @@ public partial class App : Application, ISettingsHost
         {
             _lastUsed = Environment.TickCount64;
             if (!active) _dictation.Stop();
-            // It takes a moment to start, and that moment is while the user is still talking.
-            if (active && !_isTalkUndecided) _assistant.GetReady();
-            // So does a browser, which tells what is on its page only a moment after it was first asked.
-            if (active) _ = Task.Run(() => _worldModel.ForceRefreshNow(inBackground: true));
+            if (active && !_isTalkUndecided) GetReady();
             // What was asked in the conversation before this one is not what the next "no" is about.
             _hasAsked = _isOpen = false;
             if (active && _visualState == AgentVisualState.Idle) _visualState = AgentVisualState.Listening;
@@ -701,7 +698,7 @@ public partial class App : Application, ISettingsHost
                 if (!wasListening) _voice.StopSession();
             }
             else if (wasListening) await ToggleListeningAsync();
-            else if (_voice.IsSessionActive) _assistant.GetReady();
+            else if (_voice.IsSessionActive) GetReady();
         }
         finally
         {
@@ -901,7 +898,8 @@ public partial class App : Application, ISettingsHost
         if (evt.IsWritten || world.ActiveWindow is null || world.ActiveUiTree is null || (DateTimeOffset.UtcNow - world.CapturedAtUtc).TotalSeconds > 4)
         {
             var readClock = Stopwatch.StartNew();
-            world = _worldModel.ForceRefreshNow();
+            // For the one who speaks it may be on its way already.
+            world = evt.IsWritten ? _worldModel.ForceRefreshNow() : _worldModel.Fresh();
             worldRead = readClock.Elapsed;
         }
 
@@ -920,8 +918,11 @@ public partial class App : Application, ISettingsHost
 
         // 2. Something everyday that needs no model. What it would have to guess is for the assistant, when there is one.
         var known = LocalIntentRouter.TryMatch(evt.Transcript, world.VisibleWindows, world.ActiveUiTree, _memory, _apps.Current);
+        var started = _macros.MatchStarted(evt.Transcript);
         // What it goes by can have come up since the window was read, and a browser tells of a page that has just been opened a moment after it was first asked.
-        if (known is null && (LocalIntentRouter.IsPress(evt.Transcript) || world.ActiveUiTree is { MissesPage: true }) && world.ActiveWindow is { IsPrivacyExcluded: false } front)
+        // The assistant has to see the page as well, or it guesses.
+        var isPageMissed = started is null && !_assistant.IsBusy && world.ActiveUiTree is { MissesPage: true };
+        if (known is null && (isPageMissed || LocalIntentRouter.IsPress(evt.Transcript)) && world.ActiveWindow is { IsPrivacyExcluded: false } front)
         {
             var readClock = Stopwatch.StartNew();
             world = world with { ActiveUiTree = await _inspector.InspectWithPageAsync(front.Handle, _config, maxDepth: 20, maxElements: 220, includeNonInteractiveText: false) };
@@ -967,7 +968,7 @@ public partial class App : Application, ISettingsHost
         }
 
         // 3. "Start the morning report". A program that is called that comes first.
-        if (_macros.MatchStarted(evt.Transcript) is { } started)
+        if (started is not null)
         {
             NewRequest();
             await RunRoutineAsync(started, evt.Transcript);
@@ -1037,6 +1038,15 @@ public partial class App : Application, ISettingsHost
 
     // Held for a moment by what is said, one at a time, until it is on its way to the assistant or has become a request that others can be told to.
     private readonly SemaphoreSlim _oneBegins = new(1, 1);
+
+    /// <summary>
+    /// While the user is still talking. The assistant takes a moment to start, and a browser tells what is on its page only a moment after it was first asked.
+    /// </summary>
+    private void GetReady()
+    {
+        _assistant.GetReady();
+        _ = Task.Run(() => _worldModel.ForceRefreshNow(inBackground: true));
+    }
 
     /// <summary>What they asked for is kept in the log on this computer. A password is not, whoever says or types one.</summary>
     private static string ForTheLog(string said) => SecretFields.MayHold(said) ? "Something with a password, a code or a card number in it" : said;
