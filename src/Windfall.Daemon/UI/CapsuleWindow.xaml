@@ -63,12 +63,16 @@
 
     <Grid x:Name="Whole" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="38,10,38,44" Opacity="0">
         <Grid.RenderTransform><TranslateTransform x:Name="Slide"/></Grid.RenderTransform>
-        <Border CornerRadius="19" Background="{DynamicResource Surface}">
-            <Border.Effect><DropShadowEffect x:Name="Far" BlurRadius="26" ShadowDepth="9" Direction="270"/></Border.Effect>
-        </Border>
-        <Border CornerRadius="19" Background="{DynamicResource Surface}">
-            <Border.Effect><DropShadowEffect x:Name="Near" BlurRadius="7" ShadowDepth="2" Direction="270"/></Border.Effect>
-        </Border>
+        <!-- Kept as a picture: whatever moves inside the capsule would have them worked out anew every time. -->
+        <Grid>
+            <Grid.CacheMode><BitmapCache/></Grid.CacheMode>
+            <Border CornerRadius="19" Background="{DynamicResource Surface}">
+                <Border.Effect><DropShadowEffect x:Name="Far" BlurRadius="26" ShadowDepth="9" Direction="270"/></Border.Effect>
+            </Border>
+            <Border CornerRadius="19" Background="{DynamicResource Surface}">
+                <Border.Effect><DropShadowEffect x:Name="Near" BlurRadius="7" ShadowDepth="2" Direction="270"/></Border.Effect>
+            </Border>
+        </Grid>
         <Border x:Name="Behind" CornerRadius="19"/>
         <Border x:Name="Surface" CornerRadius="19" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Edge}" BorderThickness="1"
                 MinHeight="38" ClipToBounds="True" MouseLeftButtonDown="OnGrab" MouseMove="OnPull" MouseLeftButtonUp="OnLetGo" LostMouseCapture="OnLost" MouseEnter="OnPointerOver" MouseLeave="OnPointerAway">

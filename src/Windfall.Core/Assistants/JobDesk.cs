@@ -108,6 +108,9 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
 
     public bool IsWorking { get { lock (_gate) return _going is not null; } }
 
+    /// <summary>It is going on, and does nothing until the plan gives something again.</summary>
+    public bool IsResting { get { lock (_gate) return _resting is not null; } }
+
     /// <summary>One that was going on when Windfall was closed, and does not any more.</summary>
     public Job? Interrupted { get { lock (_gate) return _job is { State: JobState.Interrupted } ? _job : null; } }
 

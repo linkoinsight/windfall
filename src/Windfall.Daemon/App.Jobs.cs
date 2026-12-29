@@ -168,14 +168,15 @@ public partial class App
         Dispatcher.BeginInvoke(() => { if (_capsule.Face is Face.Rest or Face.Listening) _capsule.Say(Face.Notice, PlainWords.Short(PlainWords.Reading(job.Latest), 160)); });
     }
 
-    // What the leaf shows is being made. Looked at again while there is work, for a film or a game can begin and end meanwhile, and the leaf has no business on top of those.
+    // What the leaf shows is being made. Looked at again while there is work: it can rest for hours until the plan gives something again, and a film or a game can begin and end
+    // meanwhile, and the leaf has no business on top of those.
     private string? _shownJob;
     private readonly DispatcherTimer _showingJob = new() { Interval = TimeSpan.FromSeconds(3) };
 
     private void ShowJob()
     {
         _showingJob.IsEnabled = _jobs.IsWorking;
-        var title = _jobs.IsWorking && !FullScreen.IsShown ? _jobs.Latest?.Title : null;
+        var title = _jobs.IsWorking && !_jobs.IsResting && !FullScreen.IsShown ? _jobs.Latest?.Title : null;
         if (title == _shownJob) return;
         _shownJob = title;
         if (_capsule.Face == Face.Rest) _capsule.Say(Face.Rest);
