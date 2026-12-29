@@ -251,6 +251,28 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         }
     }
 
+    /// <summary>Somebody has signed in to that assistant. The one that could not go on without that goes on, before those in line: they asked for it first, and nobody goes on with one that another has begun after.
+    /// Nothing else that holds the line is ended by it, such as that the rest of their plan is left to them.</summary>
+    /// <param name="assistant">Which one, by its id.</param>
+    /// <returns>Whether that was in the way. Then the next one may begin, unless this one goes on.</returns>
+    public bool SignedIn(string assistant)
+    {
+        lock (_gate)
+        {
+            // Not known here for certain while nothing may begin. It is found out again, or takes a press.
+            if (_disposed || _going is not null || _job is not { } job || job.SignInTo != assistant || WhyNot?.Invoke() is not null) return false;
+            Keep(job with { SignInTo = null });
+            if (NothingIsReserved) _isStuck = false;
+            CountFrom(DateTimeOffset.Now);
+            // After a day they may have forgotten it.
+            if (DateTimeOffset.Now - job.Ended <= TimeSpan.FromHours(24)) GoOnAgain();
+            return true;
+        }
+    }
+
+    // What they let the last one go beyond they have not let the next one go beyond, and only a time or a press ends that. Called with the gate held.
+    private bool NothingIsReserved => _let.TrueForAll(l => l.FillsUp is not null);
+
     // They were told that these wait, so the time until then does not make them old. Called with the gate held.
     private void CountFrom(DateTimeOffset at)
     {
@@ -370,10 +392,13 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         {
             if (_disposed || _going is not null || _job is null || WhyNot?.Invoke() is not null) return false;
             LetItGoBeyond();
-            Go(_job with { State = JobState.Working, Ended = null, Answer = "" }, AssistantPrompt.WorkAgain(_job));
+            GoOnAgain();
             return true;
         }
     }
+
+    // Called with the gate held.
+    private void GoOnAgain() => Go(_job! with { State = JobState.Working, Ended = null, Answer = "" }, AssistantPrompt.WorkAgain(_job));
 
     /// <summary>Stops it for good. What it has done stays in its folder.</summary>
     public bool Stop() => Stop(null, out _) is null;
@@ -396,7 +421,12 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
                 KeepLine();
                 return null;
             }
-            if (_job is not { IsWorking: true } job) return "Nothing is being worked on.";
+            if (_job is not { IsWorking: true } job)
+            {
+                // Nor does it go on when somebody has signed in.
+                if (_job is { SignInTo: not null } waits) Keep(waits with { SignInTo = null });
+                return "Nothing is being worked on.";
+            }
             // It is over now, however long the assistant takes to notice.
             (going, _going, _resting) = (_going, null, null);
             Keep(stopped = job with { State = JobState.Stopped, Ended = DateTimeOffset.Now });
@@ -643,8 +673,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
                 isStuck |= anew is null;
                 if (until is null || anew > until) until = anew;
             }
-            // What they let this one go beyond they have not let the next one go beyond, so to be done shows nothing about that.
-            var isMended = state == JobState.Done && !isStuck && _isStuck && _let.TrueForAll(l => l.FillsUp is not null);
+            var isMended = state == JobState.Done && !isStuck && _isStuck && NothingIsReserved;
             _isStuck = isStuck || (_isStuck && !isMended);
             if (_heldUntil is null || until > _heldUntil) _heldUntil = until;
             if (isMended) CountFrom(DateTimeOffset.Now);

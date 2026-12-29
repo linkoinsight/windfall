@@ -142,19 +142,22 @@ public static partial class PlainWords
     /// <param name="isTrying">Windfall is set to do nothing.</param>
     public static string EndOf(Job ended, JobDesk desk, UndoRecord? changed, UndoRecord? undoable, bool isTrying, DateTimeOffset now)
     {
-        // First, so that it is not promised in the same breath as it is told that another one is worked on.
-        var next = AfterJob(ended, desk, now);
+        // Looked at once, so that it is not promised in the same breath as it is told that another one is worked on.
+        var on = desk.IsWorking ? desk.Latest : null;
+        var next = AfterJob(ended, on, desk, now);
         if (changed is null) return next;
         // Not promised when it would be refused, or be about another one.
-        var isPromised = undoable?.Folder == changed.Folder && WhyNoUndo(changed, desk.IsWorking, isTrying) is null;
+        var isPromised = undoable?.Folder == changed.Folder && WhyNoUndo(changed, on is not null, isTrying) is null;
         return $"Files of your own were changed too.{(isPromised ? " Say “undo the last job” to have them back as they were." : "")}{(next.Length > 0 ? $"\n\n{next}" : "")}";
     }
 
     /// <summary>What becomes of those in line, for the end of what is told about one that has ended.</summary>
     /// <param name="ended">The one that is told about.</param>
-    public static string AfterJob(Job ended, JobDesk desk, DateTimeOffset now)
+    public static string AfterJob(Job ended, JobDesk desk, DateTimeOffset now) => AfterJob(ended, desk.IsWorking ? desk.Latest : null, desk, now);
+
+    private static string AfterJob(Job ended, Job? on, JobDesk desk, DateTimeOffset now)
     {
-        if (desk is { IsWorking: true, Latest: { } on }) return on.Begun == ended.Begun ? "" : $"Now working on “{on.Title}”.";
+        if (on is not null) return on.Begun == ended.Begun ? "" : $"Now working on “{on.Title}”.";
         if (desk.Waiting is not [var next, ..]) return "";
         if (!desk.IsHeld) return next.IsOld(now) ? $"“{next.Title}” has waited for more than a day. Say so if you still want it." : "";
         return desk.HeldUntil?.ToLocalTime() is { } at ? $"“{next.Title}” begins {at.ToString(at.Date == now.ToLocalTime().Date ? "'at' HH:mm" : "dddd 'at' HH:mm", CultureInfo.InvariantCulture)}, when your plan gives more again." : $"“{next.Title}” waits until that is mended.";

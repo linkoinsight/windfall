@@ -362,10 +362,12 @@ public partial class App : Application, ISettingsHost
         };
         _inputGuard.EmergencyStopTriggered += reason =>
         {
+            _jobStop.Reset();
             _dictation.Stop();
             var byVoice = reason.StartsWith(VoiceStop, StringComparison.Ordinal);
             if (!byVoice) _stoppedByVoice = false;
             var stopped = IsAboutJob(isAll: !byVoice && reason != StopPressed) ? StopJobs() : null;
+            if (byVoice && _stoppedByVoice && stopped is null) _jobStop.IsForTalk(() => _jobs.IsWorking);
             TakeBack(ref _jobAsks);
             _lastInterruptReason = reason;
             _visualState = AgentVisualState.EmergencyStopped;
@@ -513,7 +515,6 @@ public partial class App : Application, ISettingsHost
             if (isSignedIn == false) return;
             then?.Invoke();
             KeepSignIn(what.Id, true);
-            GoOnWithLine();
         }
         catch (OperationCanceledException) { }
         catch (AssistantProblem ex) { Say(Face.Trouble, ex.Message); }
@@ -537,6 +538,13 @@ public partial class App : Application, ISettingsHost
     private void KeepSignIn(string id, bool isSignedIn)
     {
         if (_config.NotSignedIn.Contains(id) == isSignedIn) Change(c => c with { NotSignedIn = isSignedIn ? [.. c.NotSignedIn.Where(n => n != id)] : [.. c.NotSignedIn, id] }, nameof(WindfallConfig.NotSignedIn));
+        if (!isSignedIn || !_jobs.SignedIn(id)) return;
+        if (_jobs is not { IsWorking: true, Latest: { } on }) { GoOnWithLine(); return; }
+        _ = Dispatcher.BeginInvoke(() =>
+        {
+            RefreshTray();
+            if (_capsule.Face is Face.Rest or Face.Listening) _capsule.Say(Face.Notice, GoingOnWith(on));
+        });
     }
 
     private (string, Action) SigningIn(Assistant who, Action? then = null) =>
@@ -826,6 +834,7 @@ public partial class App : Application, ISettingsHost
     private void Resume()
     {
         _stoppedByVoice = false;
+        _jobStop.Reset();
         _inputGuard.ResetSafetyLatches();
         _visualState = RestingState;
         Say(_voice.IsSessionActive ? Face.Listening : Face.Rest);
@@ -869,6 +878,7 @@ public partial class App : Application, ISettingsHost
         if (_stoppedByVoice)
         {
             _stoppedByVoice = false;
+            _jobStop.Reset();
             _inputGuard.ResetSafetyLatches();
             GoOnWithLine();
         }

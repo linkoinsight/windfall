@@ -19,6 +19,7 @@ public partial class App
     private static readonly TimeSpan BetweenRemarks = TimeSpan.FromMinutes(4), ForThem = TimeSpan.FromMinutes(1);
 
     private JobDesk _jobs = null!;
+    private JobStop _jobStop = null!;
     private ScreenLease _screen = null!;
     // How many of the pages in the browser beside the screen are being used for it just now.
     private int _besideForJob;
@@ -45,6 +46,7 @@ public partial class App
             () => _voice.IsSessionActive ? TimeSpan.Zero : _inputGuard.Untouched, () => _inputGuard.UsedAtMs,
             // Whoever watches a film touches nothing for two hours. What the work itself has put over the whole screen is no reason to wait.
             () => _assistant.IsBusy || Volatile.Read(ref _routine) is not null || _dictation.IsActive || _visualState == AgentVisualState.GuideMode || (!_screen.Has && FullScreen.IsShown));
+        _jobStop = new JobStop(() => _inputGuard.IsEmergencyStopped);
         _jobs = new JobDesk(AssistantDesk.ToolsFile(AppContext.BaseDirectory), WindfallPaths.JobsDir, WindfallPaths.JobPath,
             () => new AssistantChoice(_config.Assistant, _config.AssistantCommand, _config.AssistantModel))
         {
@@ -56,7 +58,7 @@ public partial class App
             HasFirst = job => _ = TellFirstAsync(job),
             Ended = job => _ = TellEndAsync(job),
             LineIsDue = GoOnWithLine,
-            WhyNot = () => _safetyMode == SafetyMode.DryRun ? OnlyLooks : _inputGuard.IsEmergencyStopped ? AllStopped : null
+            WhyNot = () => _safetyMode == SafetyMode.DryRun ? OnlyLooks : _jobStop.Holds ? AllStopped : null
         };
         _showingJob.Tick += (_, _) => ShowJob();
     }
@@ -75,12 +77,16 @@ public partial class App
     {
         if (_jobs.Interrupted is { } left && DateTimeOffset.Now - left.Begun <= TimeSpan.FromHours(24) && _jobs.GoOn())
         {
-            Say(Face.Notice, $"Going on with “{left.Title}”");
+            Say(Face.Notice, GoingOnWith(left));
             RefreshTray();
             return;
         }
         GoOnWithLine();
     }
+
+    private static string GoingOnWith(Job job) => $"Going on with “{job.Title}”";
+
+    private static string NowOn(Job job) => $"Now working on “{job.Title}”";
 
     /// <summary>What kept those in line from being begun may be over: the time has come, somebody has signed in or chosen another assistant, or Windfall may do things again. What is still not begun without them gets a button.</summary>
     private void GoOnWithLine()
@@ -90,7 +96,7 @@ public partial class App
         _ = Dispatcher.BeginInvoke(() =>
         {
             if (_capsule.Face is not (Face.Rest or Face.Listening)) return;
-            if (begun is not null) _capsule.Say(Face.Notice, $"Now working on “{begun.Title}”");
+            if (begun is not null) _capsule.Say(Face.Notice, NowOn(begun));
             else _capsule.Say(Face.Notice, $"“{next!.Title}” {(next.IsOld(DateTimeOffset.Now) ? "has waited for more than a day" : "still waits")}", help: ("Begin", () => BeginNextJob(next)));
         });
     }
@@ -251,6 +257,8 @@ public partial class App
         var isMyTurn = _oneIsTold.WaitAsync();
         // Now, for they can have signed in again before they come to read this.
         if (job.SignInTo is { } who && Connector.All.Any(c => c.Id == who)) KeepSignIn(who, false);
+        // Some do not tell whether anybody has signed in. This one has shown it.
+        if (job.State == JobState.Done && AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is { } did && Connector.All.Any(c => c.Id == did.Id)) KeepSignIn(did.Id, true);
         // What this one changed. The next one's takes its place when that has ended, which can be before anybody comes to read this.
         var changes = _jobIsOver;
         BeginNextJob();
@@ -310,10 +318,20 @@ public partial class App
         void TryAgain()
         {
             if (_safetyMode == SafetyMode.DryRun) Say(Face.Notice, DoesNothing);
-            else if (IsLast()) _jobs.GoOn();
+            else
+            {
+                if (IsLast()) _jobs.GoOn();
+                // It can have gone on by itself, or another one begun, while this stood there. No press is without an answer.
+                if (_jobs is { IsWorking: true, Latest: { } on }) Say(Face.Notice, on.Begun == job.Begun ? GoingOnWith(on) : NowOn(on));
+                else if (IsLast()) Say(Face.Stopped, "Stopped");
+                else Open(Made(job));
+            }
             RefreshTray();
         }
         if (!IsLast()) return ("Open", () => Open(Made(job)));
+        // To try again is no use before there is one.
+        if (AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is null)
+            return string.IsNullOrWhiteSpace(_config.Assistant) && string.IsNullOrWhiteSpace(_config.AssistantCommand) ? Connecting : ("Open settings", OpenSettings);
         // Windfall gets to know when somebody has signed in to one of these, and goes on by itself.
         return job.SignInTo is { } who && Connector.All.Any(c => c.Id == who) && AssistantCatalog.Installed().FirstOrDefault(a => a.Id == who) is { SignIn: not null } its ? SigningIn(its, TryAgain) : ("Try again", TryAgain);
     }
@@ -321,8 +339,7 @@ public partial class App
     /// <summary>What came of the work: the finished thing when there is one of it, and otherwise the folder with all of it.</summary>
     private static string Made(Job job) => job.Made ?? job.Folder;
 
-    // While everything is stopped the capsule shows nothing else. After "stop" was only said it does, and a job that is done need not wait until they speak again.
-    private bool MayTell => IsSomeoneHere && _capsule.IsStopped?.Invoke() != true && _card is null && !_capsule.OffersToGoOn && !_assistant.IsBusy && _visualState is not (AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode);
+    private bool MayTell => IsSomeoneHere && !_jobStop.Holds && _card is null && !_capsule.OffersToGoOn && !_assistant.IsBusy && _visualState is not (AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode);
 
     /// <summary>Whoever can use it already need not wait for the best it can be.</summary>
     private async Task TellFirstAsync(Job job)
@@ -347,7 +364,7 @@ public partial class App
     /// <summary>
     /// Whether a stop is about the work in the background. Esc twice is about everything. Any other is when that is what can be seen, or when there is nothing else that could be meant.
     /// </summary>
-    private bool IsAboutJob(bool isAll) => (_jobs.IsWorking || _jobs.Waiting.Count > 0) && (isAll || _executor.IsActingForWork || Volatile.Read(ref _jobAsks) is not null || (!_assistant.IsBusy && Volatile.Read(ref _routine) is null && _besideNow == _besideForJob &&
+    private bool IsAboutJob(bool isAll) => (_jobs.IsWorking || _jobs.Waiting.Count > 0 || _jobs.Latest?.SignInTo is not null) && (isAll || _executor.IsActingForWork || Volatile.Read(ref _jobAsks) is not null || (!_assistant.IsBusy && Volatile.Read(ref _routine) is null && _besideNow == _besideForJob &&
         (_besideForJob > 0 || _visualState is not (AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode))));
 
     /// <summary>A stop of the user's own is about all of it, for nothing may begin right after that.</summary>

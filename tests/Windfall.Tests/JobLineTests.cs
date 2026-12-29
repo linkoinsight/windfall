@@ -241,6 +241,101 @@ public sealed partial class AssistantTests
     }
 
     [Fact]
+    public async Task WhenItIsKnownThatSomebodyHasSignedIn_TheOneThatNeededItGoesOn_AndThenTheLine_WithoutAPress()
+    {
+        var (ended, isSignedOut) = (0, true);
+        await using var desk = Desk(Works(() => Task.CompletedTask), _ => ended++, needsSignIn: () => isSignedOut);
+        desk.Begin("Film", "Make a film", []);
+        desk.Begin("Page", "Make a page", []);
+        await Until(() => ended == 1);
+        // To another one is no help.
+        Assert.False(desk.SignedIn("another"));
+        Assert.Equal((true, false), (desk.IsHeld, desk.IsWorking));
+        isSignedOut = false;
+        Assert.True(desk.SignedIn(Worker.Id));
+        Assert.Equal(("Film", false), (desk.Latest!.Title, desk.IsHeld));
+        await Until(() => ended == 2);
+        Assert.Equal((JobState.Done, "Page"), (desk.Latest.State, desk.BeginNext()?.Title));
+        await Until(() => ended == 3);
+        // It answers each time they talk, and that begins nothing anew.
+        Assert.False(desk.SignedIn(Worker.Id));
+    }
+
+    [Fact]
+    public async Task ThatSomebodyHasSignedIn_BeginsNothingTheyHaveStopped_AndNothingOldBeforeTheLine()
+    {
+        var ended = 0;
+        await using (var desk = Desk(Works(() => Task.CompletedTask), _ => ended++, needsSignIn: () => true))
+        {
+            desk.Begin("Film", "Make a film", []);
+            await Until(() => ended == 1);
+            desk.Stop();
+            Assert.False(desk.SignedIn(Worker.Id));
+            desk.Begin("Song", "Make a song", []);
+            desk.Begin("Page", "Make a page", []);
+            await Until(() => ended == 2);
+        }
+        var memo = Path.Combine(_folder, "data", "job.json");
+        var job = JsonNode.Parse(File.ReadAllText(memo))!;
+        job["ended"] = DateTimeOffset.Now.AddHours(-25).ToString("O");
+        File.WriteAllText(memo, job.ToJsonString());
+        await using var after = Desk(Works(() => Task.Delay(Timeout.Infinite)));
+        Assert.True(after.SignedIn(Worker.Id));
+        Assert.False(after.IsWorking);
+        Assert.Equal("Page", after.BeginNext()!.Title);
+    }
+
+    [Fact]
+    public async Task ThatSomebodyHasSignedIn_LeavesThemTheRestOfTheirPlan()
+    {
+        var ended = 0;
+        // When it begins anew is known for one and not for the other. An answer to something they ask shows nothing about either.
+        foreach (var anew in new DateTimeOffset?[] { DateTimeOffset.Now.AddDays(3), null })
+        {
+            await using var desk = Desk(async (a, c, _) => { await Until(() => a.Sent("_session/steering").Length == 1); a.Says(c, "Half of it is done."); }, _ => ended++, told: (_, _) => "injected", plan: () => Plan(Limit("Week", 81, anew)));
+            var before = ended;
+            desk.Begin("Film", "Make a film", []);
+            desk.Begin("Page", "Make a page", []);
+            await Until(() => ended > before);
+            Assert.False(desk.SignedIn(Worker.Id));
+            Assert.True(desk.IsHeld);
+            Assert.Null(desk.BeginNext());
+        }
+    }
+
+    [Fact]
+    public async Task AStopThatWasOnlyForTheTalk_HoldsNoJob_AndOneThatStoppedAJobDoes_UntilItIsOver()
+    {
+        var (ended, isStopped, enough) = (0, false, new TaskCompletionSource());
+        var stop = new JobStop(() => isStopped);
+        await using var desk = Desk(Works(() => enough.Task), _ => ended++, whyNot: () => stop.Holds ? "Stopped." : null);
+        desk.Begin("Film", "Make a film", []);
+        desk.Begin("Page", "Make a page", []);
+        desk.Begin("Song", "Make a song", []);
+        // Until it is known what it was about, nothing begins.
+        isStopped = true;
+        Assert.True(stop.Holds);
+        stop.IsForTalk(() => desk.IsWorking);
+        // Then what is told of the film may take the place of "Stopped", for nothing waits for the button there.
+        Assert.False(stop.Holds);
+        enough.SetResult();
+        await Until(() => ended == 1);
+        Assert.Equal("Page", desk.BeginNext()?.Title);
+        await Until(() => ended == 2);
+
+        // The next one is about the job.
+        stop.Reset();
+        Assert.True(stop.Holds);
+        Assert.Null(desk.BeginNext());
+        Assert.False(desk.GoOn());
+        // Nor does anything begin right after a stop when no job was going on.
+        stop.IsForTalk(() => desk.IsWorking);
+        Assert.Null(desk.BeginNext());
+        isStopped = false;
+        Assert.Equal("Song", desk.BeginNext()!.Title);
+    }
+
+    [Fact]
     public async Task ThePressOfAButton_BeginsThatOne_WhateverHoldsTheOthers_AndNoOtherInItsPlace()
     {
         var ended = 0;
