@@ -709,11 +709,14 @@ public sealed partial class CapsuleOnRealWindowTests
     public Task WhatAStopIsAbout_CanBeReadToTheEnd() => OnScreen(async capsule =>
     {
         var words = (TextBlock)capsule.FindName("Words");
+        capsule.Say(Face.Stopped, "Stopped");
+        Assert.True(await Until(() => IsSeen(capsule) && words.ActualHeight > 10));
+        var line = words.ActualHeight;
         foreach (var face in new[] { Face.Stopped, Face.Done })
         {
+            // What stood there before takes a moment to go.
             capsule.Say(face, "Stopped");
-            Assert.True(await Until(() => IsSeen(capsule) && words.ActualHeight > 10));
-            var line = words.ActualHeight;
+            Assert.True(await Until(() => words.ActualHeight == line));
             capsule.Say(face, "Stopped “The film about our summer”. What was done is kept. “The page with the pictures” will not begin");
             Assert.True(await Until(() => words.ActualHeight > line * 1.5));
         }
