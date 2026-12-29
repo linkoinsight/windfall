@@ -1,5 +1,23 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Windfall.Core.Assistants;
 using Windfall.Core.Ipc;
 using Windfall.Mcp;
+
+// Run by Gemini's program before a step, which waits until this has ended and then does what is answered.
+if (args is [BeforeAStep.Word, var whose])
+{
+    Console.InputEncoding = Encoding.UTF8;
+    JsonNode? told = null;
+    try { told = JsonNode.Parse(await Console.In.ReadToEndAsync()); }
+    catch (JsonException) { /* Then nothing is known of it. */ }
+    // It is only run by what Windfall has started. When Windfall is gone, nothing is to bring it back.
+    if (BeforeAStep.Step(told) is { } step)
+        await new WindfallPipeClient("", role: whose).CallAsync(IpcMethods.Keep, new JsonObject { ["id"] = step.Id, ["given"] = step.Given });
+    Console.Write(BeforeAStep.Answer(told));
+    return;
+}
 
 var role = Environment.GetEnvironmentVariable(WindfallTools.RoleVariable);
 var pipeClient = new WindfallPipeClient(role: role);

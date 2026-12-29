@@ -95,6 +95,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private readonly TimeSpan _silence;
     // It has a judge of its own look at each step, so that what it asks about is what that one would not let through.
     private volatile bool _isJudged;
+    // It runs Windfall's command before each step that can change something. An older one may not know the word for it, and does not start with it.
+    private volatile bool _asksBefore;
+    private bool _cannotAskBefore;
     private readonly SemaphoreSlim _one = new(1, 1);
 
     // The program, and whether there may be one. Somebody can let go of this while it is being started.
@@ -137,6 +140,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     }
 
     public string Name => _assistant.Name;
+
+    /// <summary>Where what it is to run before a step is put down.</summary>
+    internal string Beside { get; init; } = Path.Combine(Safety.WindfallPaths.DataDir, "beside");
 
     public Assistant Assistant => _assistant;
 
@@ -436,7 +442,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private async Task StartProgramAsync()
     {
         Line line;
-        try { line = _start(_assistant, _folder); }
+        var before = _assistant.AsksBefore && !_cannotAskBefore ? BeforeAStep.Told(Beside, _toolsFile, _role) : null;
+        _asksBefore = before is not null;
+        try { line = _start(before is null ? _assistant : _assistant with { Arguments = [.. _assistant.Arguments, .. before] }, _folder); }
         catch (System.ComponentModel.Win32Exception ex) { throw new IOException(ex.Message, ex); }
         var connection = new AcpConnection(line.To, line.From) { Told = OnTold, Asked = OnAskedAsync };
         bool isWanted;
@@ -471,9 +479,10 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         catch (Exception ex)
         {
             // It ended by itself, and nobody here had let go of it.
-            if (ex is IOException && _line == line && line.Spoiled is { } spoiled)
+            if (ex is IOException && _line == line && (line.Spoiled is not null || before is not null))
             {
-                spoiled();
+                line.Spoiled?.Invoke();
+                _cannotAskBefore |= before is not null;
                 _hasAnotherWay = true;
             }
             // Perhaps nobody waits for it any more, and then nobody else would clear it away.
@@ -562,7 +571,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         var option = Option("mode");
         var offered = option is not null ? [.. Values(option).Select(v => v.Id)] : (_modes?["availableModes"] as JsonArray ?? []).Select(m => m.At("id").Text()).ToArray();
         // With the user's own settings it knows nothing of what stands on the screen, and has been allowed things for other work. Then nobody judges but the user.
-        var judges = _assistant.Judges is { } own && offered.Contains(own) && !_withTheirSettings && MayJudge?.Invoke() == true ? own : null;
+        var judges = _assistant.Judges is { } own && offered.Contains(own) && !_withTheirSettings && (_asksBefore || !_assistant.AsksBefore) && MayJudge?.Invoke() == true ? own : null;
         _isJudged = judges is not null;
         if ((judges ?? AsksFirst.FirstOrDefault(m => offered.Contains(m))) is not { } mode || (option is not null ? option["currentValue"] : _modes?["currentModeId"]).Text() == mode) return;
         try
