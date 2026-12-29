@@ -159,6 +159,14 @@
                     </DockPanel>
                     <Rectangle Style="{StaticResource Between}"/>
                     <DockPanel Style="{StaticResource Row}">
+                        <CheckBox x:Name="Tells" Style="{StaticResource OnOff}" AutomationProperties.Name="Let my AI know about this computer" Click="OnTells"/>
+                        <StackPanel Style="{StaticResource Text}">
+                            <TextBlock Text="Let my AI know about this computer"/>
+                            <TextBlock Style="{StaticResource Why}" Text="So that it can answer questions about it at once."/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Rectangle Style="{StaticResource Between}"/>
+                    <DockPanel Style="{StaticResource Row}">
                         <ComboBox x:Name="Quiet" Style="{StaticResource Choice}" AutomationProperties.Name="Stop listening when it has been quiet for" SelectionChanged="OnQuiet"/>
                         <StackPanel Style="{StaticResource Text}">
                             <TextBlock Text="Stop listening when quiet for"/>
