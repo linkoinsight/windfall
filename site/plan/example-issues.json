@@ -1,0 +1,277 @@
+[
+  {
+    "number": 201,
+    "title": "Line up several big jobs",
+    "body": "Today it takes one at a time.\n\nUp to five, one after the other.",
+    "labels": [
+      {
+        "name": "plan"
+      },
+      {
+        "name": "now"
+      }
+    ],
+    "state": "OPEN",
+    "stateReason": "",
+    "milestone": {
+      "number": 1,
+      "title": "0.17",
+      "description": "",
+      "dueOn": null
+    },
+    "closedAt": null,
+    "url": "https://github.com/linkoinsight/windfall/issues/201",
+    "reactionGroups": [
+      {
+        "content": "THUMBS_UP",
+        "users": {
+          "totalCount": 3
+        }
+      }
+    ]
+  },
+  {
+    "number": 202,
+    "title": "See what it is doing while it works",
+    "body": "Without having to ask how it is going.",
+    "labels": [
+      {
+        "name": "plan"
+      },
+      {
+        "name": "now"
+      }
+    ],
+    "state": "OPEN",
+    "stateReason": "",
+    "milestone": {
+      "number": 1,
+      "title": "0.17",
+      "description": "",
+      "dueOn": null
+    },
+    "closedAt": null,
+    "url": "https://github.com/linkoinsight/windfall/issues/202",
+    "reactionGroups": []
+  },
+  {
+    "number": 203,
+    "title": "Faster answers to everyday questions",
+    "body": "Less waiting between the question and the answer.",
+    "labels": [
+      {
+        "name": "plan"
+      },
+      {
+        "name": "now"
+      }
+    ],
+    "state": "OPEN",
+    "stateReason": "",
+    "milestone": {
+      "number": 1,
+      "title": "0.17",
+      "description": "",
+      "dueOn": null
+    },
+    "closedAt": null,
+    "url": "https://github.com/linkoinsight/windfall/issues/203",
+    "reactionGroups": [
+      {
+        "content": "THUMBS_UP",
+        "users": {
+          "totalCount": 1
+        }
+      }
+    ]
+  },
+  {
+    "number": 204,
+    "title": "Its own library of skills, picked by hand",
+    "body": "A few good ones instead of a thousand.",
+    "labels": [
+      {
+        "name": "plan"
+      },
+      {
+        "name": "next"
+      }
+    ],
+    "state": "OPEN",
+    "stateReason": "",
+    "milestone": {
+      "number": 1,
+      "title": "After 0.17",
+      "description": "",
+      "dueOn": null
+    },
+    "closedAt": null,
+    "url": "https://github.com/linkoinsight/windfall/issues/204",
+    "reactionGroups": [
+      {
+        "content": "THUMBS_UP",
+        "users": {
+          "totalCount": 12
+        }
+      }
+    ]
+  },
+  {
+    "number": 205,
+    "title": "Say what went wrong with one button",
+    "body": "And see **exactly** what is sent before it goes.",
+    "labels": [
+      {
+        "name": "plan"
+      },
+      {
+        "name": "next"
+      }
+    ],
+    "state": "OPEN",
+    "stateReason": "",
+    "milestone": {
+      "number": 1,
+      "title": "After 0.17",
+      "description": "",
+      "dueOn": null
+    },
+    "closedAt": null,
+    "url": "https://github.com/linkoinsight/windfall/issues/205",
+    "reactionGroups": [
+      {
+        "content": "THUMBS_UP",
+        "users": {
+          "totalCount": 2
+        }
+      }
+    ]
+  },
+  {
+    "number": 206,
+    "title": "Send in a skill of your own",
+    "body": "So that others can use what you taught it.",
+    "labels": [
+      {
+        "name": "plan"
+      },
+      {
+        "name": "next"
+      }
+    ],
+    "state": "OPEN",
+    "stateReason": "",
+    "milestone": {
+      "number": 1,
+      "title": "After 0.17",
+      "description": "",
+      "dueOn": null
+    },
+    "closedAt": null,
+    "url": "https://github.com/linkoinsight/windfall/issues/206",
+    "reactionGroups": []
+  },
+  {
+    "number": 207,
+    "title": "Use it without any AI plan",
+    "body": "For whoever has none, and does not want one.",
+    "labels": [
+      {
+        "name": "plan"
+      },
+      {
+        "name": "next"
+      }
+    ],
+    "state": "OPEN",
+    "stateReason": "",
+    "milestone": {
+      "number": 1,
+      "title": "After 0.17",
+      "description": "",
+      "dueOn": null
+    },
+    "closedAt": null,
+    "url": "https://github.com/linkoinsight/windfall/issues/207",
+    "reactionGroups": [
+      {
+        "content": "THUMBS_UP",
+        "users": {
+          "totalCount": 7
+        }
+      }
+    ]
+  },
+  {
+    "number": 208,
+    "title": "Slow questions move to the background by themselves",
+    "body": "You go on, and the answer comes when it comes.",
+    "labels": [
+      {
+        "name": "plan"
+      },
+      {
+        "name": "next"
+      }
+    ],
+    "state": "OPEN",
+    "stateReason": "",
+    "milestone": {
+      "number": 1,
+      "title": "After 0.17",
+      "description": "",
+      "dueOn": null
+    },
+    "closedAt": null,
+    "url": "https://github.com/linkoinsight/windfall/issues/208",
+    "reactionGroups": []
+  },
+  {
+    "number": 209,
+    "title": "“Show me” and “hide it” while it works",
+    "body": "Look over its shoulder, or don't.",
+    "labels": [
+      {
+        "name": "plan"
+      },
+      {
+        "name": "next"
+      }
+    ],
+    "state": "OPEN",
+    "stateReason": "",
+    "milestone": {
+      "number": 1,
+      "title": "After 0.17",
+      "description": "",
+      "dueOn": null
+    },
+    "closedAt": null,
+    "url": "https://github.com/linkoinsight/windfall/issues/209",
+    "reactionGroups": []
+  },
+  {
+    "number": 210,
+    "title": "It learns when you say no",
+    "body": "## Why\n\nOne no should be enough.",
+    "labels": [
+      {
+        "name": "plan"
+      },
+      {
+        "name": "next"
+      }
+    ],
+    "state": "OPEN",
+    "stateReason": "",
+    "milestone": {
+      "number": 1,
+      "title": "After 0.17",
+      "description": "",
+      "dueOn": null
+    },
+    "closedAt": null,
+    "url": "https://github.com/linkoinsight/windfall/issues/210",
+    "reactionGroups": []
+  }
+]

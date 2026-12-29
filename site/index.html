@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Windfall: say what you want, and your Windows PC does it</title>
+<meta name="description" content="A free program for Windows 11. You talk or type, and it clicks, writes and makes things on your PC. Play what came out of a single sentence.">
+<link rel="canonical" href="https://linkoinsight.github.io/windfall/">
+<meta name="theme-color" content="#ffffff">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Windfall">
+<meta property="og:url" content="https://linkoinsight.github.io/windfall/">
+<meta property="og:title" content="Say what you want. Your Windows PC does it.">
+<meta property="og:description" content="Somebody said one sentence, and a doodle became a game. Play it. Windfall is free, for Windows 11.">
+<meta property="og:image" content="https://linkoinsight.github.io/windfall/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Say what you want. Your Windows PC does it. Under it a doodle of an orange cat running from cucumbers.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@UseWindfall">
+<link rel="icon" type="image/png" href="img/icon.png">
+<link rel="preload" as="font" type="font/woff2" href="fonts/radio-canada-big.woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script>
+  // What the visitor sits at decides what the button says. Nothing is stored or sent.
+  document.documentElement.classList.add('js', /Windows NT/.test(navigator.userAgent) ? 'at-pc' : 'not-pc');
+</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Windfall","description":"A free, open source program for Windows 11. You talk or type, and it clicks, writes and makes things on your PC.","operatingSystem":"Windows 11","applicationCategory":"UtilitiesApplication","url":"https://linkoinsight.github.io/windfall/","image":"https://linkoinsight.github.io/windfall/share.jpg","downloadUrl":"https://github.com/linkoinsight/windfall/releases/latest/download/Windfall-Setup.exe","license":"https://github.com/linkoinsight/windfall/blob/main/LICENSE","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
+<script src="works.js" defer></script>
+<script src="doodle-data.js" defer></script>
+<script src="doodle.js" defer></script>
+<script src="game-rules.js" defer></script>
+<script src="scenes.js" defer></script>
+<script src="main.js" defer></script>
+</head>
+<body>
+
+<svg width="0" height="0" class="signs" aria-hidden="true">
+  <symbol id="leaf" viewBox="0 0 24 24"><path class="blade" d="M5.2 18.8C3.4 11.2 8.8 4.4 20 4c.6 11.2-6.8 16.6-14.8 14.8Z"/><path class="stem" d="M2.9 21.1 5.8 18.2" fill="none" stroke-width="1.9" stroke-linecap="round"/><path class="vein" d="M6 18 13.6 10.4" fill="none" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.8v14.4a1 1 0 0 0 1.53.85l11.5-7.2a1 1 0 0 0 0-1.7l-11.5-7.2A1 1 0 0 0 7 4.8Z"/></symbol>
+  <symbol id="print" viewBox="0 0 24 24"><path d="M7 8V3.5h10V8M7 17H4.5A1.5 1.5 0 0 1 3 15.5v-6A1.5 1.5 0 0 1 4.5 8h15A1.5 1.5 0 0 1 21 9.5v6a1.5 1.5 0 0 1-1.5 1.5H17M7 13.5h10v7H7z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="look" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M18 2v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="own" viewBox="0 0 24 24"><path d="M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<a class="skip" href="#more">Skip the games</a>
+
+<main>
+<section class="hero" id="top" data-world="cat" aria-label="Say it, then play it">
+  <div class="scene">
+    <canvas class="doodle" role="img" aria-label="A doodle from Paint: an orange cat, some fish, a cardboard box and three cross cucumbers. It turns into a game."></canvas>
+    <noscript><img class="doodle" src="img/doodle.webp" width="1152" height="500" alt="A doodle from Paint: an orange cat, some fish, a cardboard box and three cross cucumbers"></noscript>
+    <img class="still" alt="" hidden>
+    <video class="film" muted playsinline loop preload="none" aria-hidden="true" tabindex="-1"></video>
+    <p class="later" aria-hidden="true"></p>
+    <div class="frame"></div>
+  </div>
+
+  <header class="top">
+    <a class="name" href="#top" aria-label="Windfall"><svg class="leaf"><use href="#leaf"/></svg>Windfall</a>
+  </header>
+  <h1>Say what you want. <span>Your Windows PC does it.</span></h1>
+  <p class="free">A free program for Windows 11. You talk or type.</p>
+  <p class="capsule">
+    <span class="sign" aria-hidden="true">
+      <span class="bars"><i></i><i></i><i></i></span>
+      <svg class="ring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 10 10"/></svg>
+      <svg class="check" viewBox="0 0 24 24"><path d="M4.5 12.8 9.8 18 19.8 6.6"/></svg>
+    </span>
+    <span class="said">“Hey Windfall, turn my drawing into a game. The cat is scared of cucumbers.”</span>
+  </p>
+  <p class="what"><span class="text" role="status"><b>14 minutes later:</b> a game with six levels, out of a doodle in Paint. No person wrote any of the code.</span> <a class="how" href="https://github.com/linkoinsight/cat#how-it-was-made">How it was made</a></p>
+  <div class="press">
+    <a class="play" href="https://linkoinsight.github.io/cat/"><svg><use href="#play"/></svg><span>Play it</span></a>
+    <a class="get" data-get href="https://github.com/linkoinsight/windfall/releases/latest/download/Windfall-Setup.exe"><span class="if-pc">Download free for Windows 11</span><span class="if-not">Send it to my PC</span></a>
+    <button class="hold" type="button" aria-label="Pause the picture"><i></i></button>
+  </div>
+  <p class="calm hint if-pc">Not signed yet. If the browser asks: <b>Keep</b>. If Windows stops it: <b>More info</b>, then <b>Run anyway</b>.</p>
+  <p class="calm hint if-not">It lives on your PC. The button sends you the link.</p>
+
+  <div class="others">
+    <h2 class="or" id="or">Or say:</h2>
+    <!-- The list is made by main.js from works.js. This one is for those without scripts. -->
+    <ul class="says" aria-labelledby="or">
+      <li><a href="https://linkoinsight.github.io/cat/">Turn my drawing into a game. The cat is scared of cucumbers.</a></li>
+      <li><a href="https://linkoinsight.github.io/paris-at-sunset/">Build me a game where I can ride a bike through Paris at sunset.</a></li>
+      <li><a href="https://linkoinsight.github.io/little-red-car/">Make a little red car in Blender, let me watch, and then turn it into a game I can play right now.</a></li>
+      <li><a href="https://linkoinsight.github.io/acorn/">Make me a board game that I can print at home, for the whole family.</a></li>
+      <li><a href="https://linkoinsight.github.io/controller-throne/">Make me a 3D model of a throne for my game controller so that I can print it.</a></li>
+      <li><a href="https://linkoinsight.github.io/party/">Make us a party game for tonight. Six people, one laptop, one key each.</a></li>
+    </ul>
+    <p class="calm big-jobs">These big jobs used a paid Claude plan. Opening programs, music or windows needs no AI at all.</p>
+  </div>
+
+  <div class="while-on" hidden>
+    <a class="get" data-get href="https://github.com/linkoinsight/windfall/releases/latest/download/Windfall-Setup.exe">Get Windfall</a>
+    <p class="keys"></p>
+    <button type="button" data-do="stop">Stop</button>
+    <button type="button" data-do="full" aria-label="Full screen"><svg><use href="#full"/></svg><span>Full screen</span></button>
+    <a data-do="own" href="https://linkoinsight.github.io/cat/" target="_blank" rel="noopener" aria-label="Open on its own page"><svg><use href="#own"/></svg><span>On its own page</span></a>
+  </div>
+</section>
+
+<div class="rest" id="more" tabindex="-1">
+
+<section class="chase" aria-label="The last level of the game">
+  <div class="sheet">
+    <canvas role="img" aria-label="The last level: the cat, its fur on end, runs from a cucumber as big as a bus"></canvas>
+    <div class="words">
+      <h2>It had ideas of its own.</h2>
+      <p>Cucumbers that rain. Cucumbers that creep up when you look away. And this one.</p>
+    </div>
+    <p class="only">It only moves when you do.</p>
+  </div>
+</section>
+
+<section class="build">
+  <h2><q>Make a little red car in Blender, let me watch …</q></h2>
+  <figure>
+    <video muted loop playsinline preload="none" width="1280" height="720" data-src="media/car-build.mp4" data-poster="img/car-build.webp" aria-label="Blender: a red block becomes a car with four wheels and a wind-up key. The film is sped up, and says so."></video>
+    <noscript><a href="media/car-build.mp4"><img src="img/car-build.webp" width="1280" height="720" alt="The finished car in Blender. Play the film"></a></noscript>
+    <button type="button" class="hold" aria-label="Pause the film"><i></i></button>
+  </figure>
+  <div class="then">
+    <p class="next-words"><q>… and then turn it into a game I can play right now.</q></p>
+    <a class="play" data-open="car" href="https://linkoinsight.github.io/little-red-car/"><svg><use href="#play"/></svg><span>Race it</span></a>
+  </div>
+</section>
+
+<section class="made" hidden>
+  <h2>More it has made</h2>
+  <ul></ul>
+</section>
+
+<section class="days">
+  <h2>Most days it is something smaller.</h2>
+  <p class="lead">Filmed on Windows 11. The little capsule at the top of the picture is Windfall.</p>
+  <div class="two">
+    <ul class="tasks">
+      <li><button type="button" data-film="dark-mode" aria-pressed="true"><q>Make everything dark, and the mouse pointer bigger.</q><span>Two settings, in two places you no longer have to find.</span></button></li>
+      <li><button type="button" data-film="form" aria-pressed="false"><q>Fill in the form with what it says in the note about Johan, but do not send it.</q><span>It reads the note and types it all in. The sending is yours.</span></button></li>
+      <li><button type="button" data-film="show-me-how" aria-pressed="false"><q>Show me how to add a layer.</q><span>A ring around what to press. You press it yourself, and know it next time.</span></button></li>
+      <li><button type="button" data-film="paint-cat" aria-pressed="false"><q>Draw an orange cat in Paint.</q><span>Stroke by stroke. It is no Rembrandt, but it is a cat.</span></button></li>
+    </ul>
+    <p class="long"><a href="https://youtu.be/I3auD2tc4S4"><img src="img/film.webp" alt="" width="880" height="496" loading="lazy"><span>Watch the long film, 3½ minutes<small>It opens on YouTube.</small></span></a></p>
+    <figure class="screen">
+      <div class="glass"><video muted playsinline preload="none" width="1280" height="720" aria-label="A film without sound of Windfall switching to dark mode and making the mouse pointer bigger"></video></div>
+      <figcaption><button type="button" class="hold" aria-label="Pause the film"><i></i></button><span class="clock">0:13 of 0:26</span> <span class="speed">In real time, from the 13th second, when it has opened the settings.</span></figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="asked">
+  <div class="asked-top">
+    <h2>We asked it 97 other things.</h2>
+    <p class="lead">90 got done, 7 got done partly. Half of them took 36 seconds or less, from the sentence to the answer.</p>
+    <div class="pics">
+      <figure><img src="img/dog.webp" width="640" height="480" loading="lazy" alt="A cartoon dog in a Santa hat on a surfboard. Under it: Surf’s up, Santa Paws!"><figcaption><q>… a dog wearing a red Santa hat riding a surfboard …</q> <time>27 s</time></figcaption></figure>
+      <figure><img src="img/knight.webp" width="480" height="600" loading="lazy" alt="A wooden chess knight, modelled in Blender"><figcaption><q>Model a simple wooden chess knight in Blender …</q> <time>7 min 42 s</time></figcaption></figure>
+    </div>
+  </div>
+  <div>
+    <ol>
+      <li><q>Can you open that orange traffic cone video player for me? I can never remember what it’s called.</q><span>VLC. It is called VLC.</span><time>9 s</time></li>
+      <li><q>Find the picture of an owl in the Animals folder on my Desktop and rename that file to owl.</q><span>It looked at the pictures, and knew an owl when it saw one.</span><time>14 s</time></li>
+      <li><q>Clean up my Desktop by sorting files into sensible folders, but ask me first about any files where it isn’t obvious where they belong.</q><span>12 files in four folders. It left three where they were, and said which.</span><time>13 s</time></li>
+      <li><q>Please stop Microsoft Edge from opening by itself every time I turn on the computer.</q><span>Edge sleeps in now.</span><time>21 s</time></li>
+      <li><q>Don’t do it for me—just show me where to click in Paint to remove the background from this photo.</q><span>One of the seven. This Paint has no such button, and it said so instead of guessing.</span><time>21 s</time></li>
+    </ol>
+    <p><a class="on" href="https://github.com/linkoinsight/windfall/blob/main/docs/real-examples.md">All 97, with what came of each</a></p>
+  </div>
+</section>
+
+<section class="yours">
+  <h2>It’s still your computer.</h2>
+  <canvas class="strip" aria-hidden="true"></canvas>
+  <dl>
+    <div><dt>You touch the mouse.</dt><dd>It stops.</dd></div>
+    <div><dt>It is about to send, pay or delete.</dt><dd>It asks you first.</dd></div>
+    <div><dt>You say “undo that”.</dt><dd>Your files are back as they were. <small>With Claude Code, for up to three days.</small></dd></div>
+    <div><dt>You talk to it.</dt><dd>Your voice stays at home. <small>It becomes text on your own computer, and the sound is not saved. The words go to the AI you chose, with what it needs to see. <a href="https://github.com/linkoinsight/windfall/blob/main/PRIVACY.md">What goes where</a></small></dd></div>
+  </dl>
+</section>
+
+<section class="know">
+  <h2>Good to know</h2>
+  <dl>
+    <div><dt>It costs nothing.</dt><dd>No account and no second subscription. <a href="https://github.com/linkoinsight/windfall">All of the source is open.</a></dd></div>
+    <div><dt>It runs on the AI you already have.</dt><dd>Claude, ChatGPT, Gemini, Copilot, Cursor or another. We have tried it with Claude, ChatGPT and Gemini; the others connect in the same way. The big jobs up there were made with Claude Code, on a paid Claude plan. Opening programs, closing tabs and turning the volume down need no AI at all.</dd></div>
+    <div><dt>Voice control for Windows 11, in 25 European languages.</dt><dd>Say “Hey Windfall” and what you want. Or press Ctrl+Space twice and type, when there are people around. The first time, it fetches what it needs to hear you: 140 to 670 MB, depending on your languages. Typing works at once.</dd></div>
+    <div><dt>118 of 154 on Microsoft’s own test.</dt><dd>That is 77 %. The people in Microsoft’s study did 74.5 %. It was our own run, with Windfall 0.13 and Claude. It goes wrong most often in long work in spreadsheets, and in settings that lie deep down in a program’s menus. <a href="https://github.com/linkoinsight/windfall#how-well-it-does">How it was measured</a></dd></div>
+  </dl>
+</section>
+
+<section class="versus">
+  <h2>Looking for Skydive on Windows?</h2>
+  <p class="lead">Windfall is a free, open source alternative to OpenAI’s Skydive for Windows 11.</p>
+  <table>
+    <thead><tr><td></td><th scope="col">Windfall</th><th scope="col">Skydive</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Costs</th><td>Nothing. It uses the AI plan you have, and several of those have a free one</td><td>ChatGPT Pro, or a Premium seat in ChatGPT Business.<!-- until 2027-01-02 --><span data-until="2027-01-02T18:00:00Z"> For some others an hour a week until 2 January 2027</span><!-- /until 2027-01-02 --></td></tr>
+      <tr><th scope="row">Where</th><td>Everywhere</td><td>With ChatGPT Pro not in the EU/EEA, the UK or Switzerland</td></tr>
+      <tr><th scope="row">While it listens</th><td>Nothing of your plan is used</td><td>Counts as usage, “even when you’re not speaking”</td></tr>
+      <tr><th scope="row">You touch the mouse</th><td>It stops</td><td>It can pause, “but some actions may continue”</td></tr>
+      <tr><th scope="row">Before a message is sent</th><td>It asks</td><td>“Watch what Skydive does, especially before it sends a message”</td></tr>
+      <tr><th scope="row">Computers</th><td>Windows 11</td><td>Windows, and Mac with macOS 26 or later</td></tr>
+    </tbody>
+  </table>
+  <p class="calm">The column about Skydive is from <a href="https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows">OpenAI’s own page</a>, read on 27 December 2026.</p>
+</section>
+
+<section class="next">
+  <h2>Being made right now</h2>
+  <ul>
+    <!-- plan:front -->
+    <li>Line up several big jobs</li>
+    <li>See what it is doing while it works</li>
+    <li>Faster answers to everyday questions</li>
+    <!-- /plan:front -->
+  </ul>
+  <p><a class="on" href="plan/">The whole plan, and a vote for you</a></p>
+</section>
+
+<section class="end">
+  <h2>What would you say?</h2>
+  <p><a class="get" data-get href="https://github.com/linkoinsight/windfall/releases/latest/download/Windfall-Setup.exe"><span class="if-pc">Download free for Windows 11</span><span class="if-not">Send it to my PC</span></a></p>
+  <p class="calm if-pc">64-bit, no administrator needed. Not signed yet: if the browser asks, <b>Keep</b>; if Windows stops it, <b>More info</b> and then <b>Run anyway</b>. It is on its way into the Microsoft Store.</p>
+  <p class="calm if-not">It lives on a PC with Windows 11. The button sends you the link to this page. Or <a href="https://github.com/linkoinsight/windfall/releases/latest/download/Windfall-Setup.exe">take the file here</a> anyway.</p>
+  <canvas class="home" role="img" aria-label="The cat, safe in its box"></canvas>
+</section>
+
+</div>
+</main>
+
+<div class="pill" aria-hidden="true" inert>
+  <div class="pill-top">
+    <svg class="leaf"><use href="#leaf"/></svg>
+    <span class="pill-says" role="status">Windfall</span>
+    <a class="get tiny" data-get href="https://github.com/linkoinsight/windfall/releases/latest/download/Windfall-Setup.exe"><span class="if-pc">Download free</span><span class="if-not">Send it to my PC</span></a>
+    <button class="close" type="button" aria-label="Close" hidden><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <ol class="help" hidden>
+    <li><span>If the browser asks: <b>Keep</b>.</span></li>
+    <li><span>Open the file. If Windows stops it: <b>More info</b>, then <b>Run anyway</b>.</span></li>
+    <li><span>Say <b>“Hey Windfall”</b>, or press one of the things it suggests.</span></li>
+  </ol>
+</div>
+
+<footer class="foot">
+  <p class="links"><a href="https://github.com/linkoinsight/windfall">GitHub</a> <a href="plan/">The plan</a> <a href="https://x.com/UseWindfall">@UseWindfall on X</a> <a href="https://github.com/linkoinsight/windfall/blob/main/PRIVACY.md">Privacy</a> <a href="https://github.com/linkoinsight/windfall/blob/main/LICENSE">License</a> <a href="https://github.com/linkoinsight/windfall/issues">Something wrong?</a></p>
+  <p class="calm">No cookies and no trackers on this page. Windfall is not made or endorsed by OpenAI, Anthropic, Google, Microsoft or any other company named here.</p>
+</footer>
+
+</body>
+</html>
