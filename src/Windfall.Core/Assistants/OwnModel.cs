@@ -1,11 +1,12 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Windfall.Core.Assistants;
 
 /// <summary>
 /// An assistant for a model that has no program around it, such as one on the user's own computer. It speaks the same protocol as every other assistant
-/// (agentclientprotocol.com), so that the rest of Windfall does not have to know the difference. All it can do is use Windfall's own tools, which have their own questions.
+/// (agentclientprotocol.com), so that the rest of Windfall does not have to know the difference. It uses Windfall's own tools, which have their own questions, and commands, each of which the user is shown and asked about first.
 /// </summary>
 public sealed class OwnModel : IDisposable
 {
@@ -15,8 +16,17 @@ public sealed class OwnModel : IDisposable
     /// <summary>What Windfall.Mcp.exe is told to be this, and not only the tools.</summary>
     public const string Think = "think";
 
-    // Each one more is more to read before the first word, which takes a while on a computer of one's own, and one more to choose wrongly among.
-    private static readonly HashSet<string> Useful = ["desktop_get_world", "desktop_inspect", "desktop_screenshot", "desktop_act_batch", "desktop_background_browser", "desktop_overlay_guide", "desktop_session_control", "desktop_speak"];
+    // Each one more is more to read before the first word, which takes a while on a computer of one's own, and one more to choose wrongly among. A small model (29 December 2026)
+    // looked for "dark mode" in the background browser and stopped listening when it was asked for the volume, and did neither once those two were gone.
+    private static readonly HashSet<string> Useful = ["desktop_inspect", "desktop_screenshot", "desktop_act_batch", "desktop_overlay_guide", "desktop_speak"];
+
+    /// <summary>The other assistants bring their own. Making a folder takes a small model one command, and more steps on the screen than it can keep track of.</summary>
+    internal const string Command = "run_command";
+
+    private static readonly JsonObject CommandTool = (JsonObject)JsonNode.Parse("""
+        {"type":"function","function":{"name":"run_command","description":"Runs a command in Windows PowerShell on this computer and gives what it answers. The surest way to make, find, move and read files and folders, to find out something about the computer, and to change a setting of Windows. The user sees the command and is asked first.",
+        "parameters":{"type":"object","properties":{"command":{"type":"string","description":"as it is typed at the prompt of PowerShell, without powershell -Command before it"},"why":{"type":"string","description":"what it does, in a few words, in the language they asked in"}},"required":["command","why"]}}}
+        """)!;
 
     private const string Picture = "desktop_screenshot";
     private const int MostSteps = 40, MostAlike = 3;
@@ -47,7 +57,7 @@ public sealed class OwnModel : IDisposable
     public OwnModel(Stream to, Stream from, Ollama ollama, JsonArray tools, Func<string, JsonObject, CancellationToken, Task<JsonObject>> use)
     {
         (_ollama, _use) = (ollama, use);
-        _tools = new JsonArray([.. tools.Where(t => Useful.Contains(t.At("name").Text() ?? "")).Select(t => (JsonNode)new JsonObject
+        _tools = new JsonArray([CommandTool.DeepClone(), .. tools.Where(t => Useful.Contains(t.At("name").Text() ?? "")).Select(t => (JsonNode)new JsonObject
         {
             ["type"] = "function", ["function"] = new JsonObject { ["name"] = t.At("name")!.DeepClone(), ["description"] = t.At("description")?.DeepClone(), ["parameters"] = t.At("inputSchema")?.DeepClone() }
         })]);
@@ -199,6 +209,12 @@ public sealed class OwnModel : IDisposable
             foreach (var use in uses)
             {
                 var id = $"use{++_uses}";
+                if (use.Name == Command)
+                {
+                    _said.Add(new Spoken("tool", await RunAsync(id, use.Given, ct)) { Tool = use.Name });
+                    done++;
+                    continue;
+                }
                 await UpdateAsync(new JsonObject
                 {
                     ["sessionUpdate"] = "tool_call", ["toolCallId"] = id, ["name"] = $"windfall_{use.Name}", ["title"] = use.Name, ["kind"] = "other", ["status"] = "in_progress", ["rawInput"] = use.Given.DeepClone()
@@ -206,7 +222,9 @@ public sealed class OwnModel : IDisposable
                 var answer = Useful.Contains(use.Name) ? await _use(use.Name, use.Given, ct) : null;
                 var parts = (answer.At("content") as JsonArray ?? []).ToArray();
                 pictures.AddRange(parts.Where(p => p.At("type").Text() == "image").Select(p => p.At("data").Text()).OfType<string>());
-                _said.Add(new Spoken("tool", answer is null ? $"There is no tool called {use.Name}." : string.Join('\n', parts.Select(p => p.At("text").Text()).OfType<string>())) { Tool = use.Name });
+                var told = answer is null ? $"There is no tool called {use.Name}." : string.Join('\n', parts.Select(p => p.At("text").Text()).OfType<string>());
+                if (IsUnseen(told)) told += await LookAsync(ct);
+                _said.Add(new Spoken("tool", told) { Tool = use.Name });
                 done++;
                 await UpdateAsync(new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = id, ["status"] = answer is null || answer["isError"]?.ToString() == "true" ? "failed" : "completed" });
             }
@@ -217,6 +235,57 @@ public sealed class OwnModel : IDisposable
         {
             // A question without an answer would be there for ever, and some are thrown by that.
             foreach (var use in uses.Skip(done)) _said.Add(new Spoken("tool", "The user stopped this.") { Tool = use.Name });
+        }
+    }
+
+    /// <summary>
+    /// It did something on the screen that nobody has seen the effect of. A small model takes that for done and says so, even when it is told to look first: "Trips" had been
+    /// typed in a search field, and "the folder has been created" (29 December 2026). So it is shown what is there now, without being asked.
+    /// </summary>
+    private static bool IsUnseen(string told)
+    {
+        try
+        {
+            return told.StartsWith('{') && JsonNode.Parse(told) is JsonObject { Count: > 0 } came && came["outcomes"] is JsonArray { Count: > 0 } outcomes && came["appeared"].Text() is null &&
+                (came["succeeded"]?.ToString() != "true" || outcomes[^1].At("verified")?.ToString() != "true");
+        }
+        catch (JsonException) { return false; }
+    }
+
+    private async Task<string> LookAsync(CancellationToken ct)
+    {
+        var seen = await _use("desktop_inspect", new JsonObject { ["maxElements"] = 60 }, ct);
+        var text = string.Join('\n', (seen["content"] as JsonArray ?? []).Select(p => p.At("text").Text()).OfType<string>());
+        return text.Length == 0 ? "" : $"\nTHE SCREEN NOW. Only what can be seen here is done:\n{text}";
+    }
+
+    /// <summary>Whether it may be run is asked in the way every assistant asks, and answered by Windfall's other half, which the model has no way to.</summary>
+    private async Task<string> RunAsync(string id, JsonObject given, CancellationToken ct)
+    {
+        if (CommandRun.Plain(given["command"].Text() ?? "") is not { Length: > 0 } command) return "Nothing was run: there was no command in it.";
+        var call = new JsonObject { ["toolCallId"] = id, ["name"] = Command, ["title"] = given["why"].Text() is { Length: > 0 } why ? why : command, ["kind"] = "execute", ["status"] = "pending", ["rawInput"] = new JsonObject { ["command"] = command } };
+        await UpdateAsync(With("tool_call", "pending"));
+        var isDone = false;
+        try
+        {
+            var answer = await _line.CallAsync("session/request_permission", new JsonObject
+            {
+                ["sessionId"] = _conversation, ["toolCall"] = call.DeepClone(),
+                ["options"] = new JsonArray(new JsonObject { ["optionId"] = "yes", ["name"] = "Run it", ["kind"] = "allow_once" }, new JsonObject { ["optionId"] = "no", ["name"] = "Do not", ["kind"] = "reject_once" })
+            }, ct);
+            if (answer.At("outcome").At("optionId").Text() != "yes") return "It was not run: the user did not say yes. Do not try to do the same in another way. Say what is not done.";
+            await UpdateAsync(With("tool_call_update", "in_progress"));
+            var said = await CommandRun.RunAsync(command, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ct);
+            isDone = true;
+            return said;
+        }
+        finally { await UpdateAsync(With("tool_call_update", isDone ? "completed" : "failed")); }
+
+        JsonObject With(string what, string status)
+        {
+            var update = (JsonObject)call.DeepClone();
+            (update["sessionUpdate"], update["status"]) = (what, status);
+            return update;
         }
     }
 
