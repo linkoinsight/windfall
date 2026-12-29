@@ -2,6 +2,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Windfall.Core.Assistants;
 using Windfall.Daemon.UI;
@@ -318,18 +319,32 @@ public sealed class ConnectorTests : IDisposable
         Assert.Equal($"{path};{own}", start.Environment["PATH"]);
     }
 
-    [Theory]
-    [InlineData("codex-x86_64-pc-windows-msvc.exe")]
-    [InlineData("codex-aarch64-pc-windows-msvc.exe")]
-    public void CodexFromWinget_IsFoundAlsoWhenWindowsMayNotGiveItItsShortName(string packed)
+    [Fact]
+    public async Task CodexFromWinget_IsFoundAlsoWhenWindowsMayNotGiveItItsShortName()
     {
+        const string packed = "codex-x86_64-pc-windows-msvc.exe", forArm = "codex-aarch64-pc-windows-msvc.exe";
         string winget = Directory.CreateDirectory(Path.Combine(_folder, "OpenAI.Codex")).FullName, npm = Directory.CreateDirectory(Path.Combine(_folder, "npm")).FullName;
         foreach (var other in (string[])["codex-command-runner.exe", "codex-windows-sandbox-setup.exe"]) File.WriteAllText(Path.Combine(winget, other), "");
-        Assert.Null(AssistantCatalog.Find("codex", [winget, npm]));
-        File.WriteAllText(Path.Combine(winget, packed), "");
+        File.WriteAllText(Path.Combine(npm, "winget.exe"), "");
         foreach (var node in (string[])["npx.cmd", "node.exe"]) File.WriteAllText(Path.Combine(npm, node), "");
-        Assert.Equal(Path.Combine(winget, packed), AssistantCatalog.Find("codex", [winget, npm]));
+        Assert.Null(AssistantCatalog.Find("codex", [winget, npm]));
+
+        // The whole way of the button: winget says that all is well, and puts it there under the name it was packed with.
+        await new Connector(c => AssistantCatalog.Find(c, [winget, npm], Architecture.X64), (file, _, _) =>
+        {
+            if (Path.GetFileName(file) == "winget.exe") File.WriteAllText(Path.Combine(winget, packed), "");
+            return Task.FromResult((0, "Successfully installed"));
+        }, adapters: Path.Combine(_folder, "adapters")).GetAsync(Known("codex"), _told.Add, default);
+        Assert.Equal(Path.Combine(winget, packed), AssistantCatalog.Find("codex", [winget, npm], Architecture.X64));
         Assert.Equal(Path.Combine(winget, packed), Assert.Single(AssistantCatalog.Installed([winget, npm]), a => a.Id == "codex").SignIn);
+
+        // The one for Arm is of use there only, and is taken there before the other.
+        Assert.Equal(Path.Combine(winget, packed), AssistantCatalog.Find("codex", [winget, npm], Architecture.Arm64));
+        File.WriteAllText(Path.Combine(winget, forArm), "");
+        Assert.Equal(Path.Combine(winget, forArm), AssistantCatalog.Find("codex", [winget, npm], Architecture.Arm64));
+        Assert.Equal(Path.Combine(winget, packed), AssistantCatalog.Find("codex", [winget, npm], Architecture.X64));
+        File.Delete(Path.Combine(winget, packed));
+        Assert.Null(AssistantCatalog.Find("codex", [winget, npm], Architecture.X64));
 
         // One that has the short name is taken first, wherever it is.
         File.WriteAllText(Path.Combine(npm, "codex.cmd"), "");
