@@ -133,6 +133,23 @@ public static partial class PlainWords
 
     public static string Waits(int many) => many == 0 ? "" : $" · {many} waiting";
 
+    /// <summary>What the press beside that one does, when nothing goes on and something waits.</summary>
+    public static string ToBegin(Job? next) => next is null ? "" : $"Begin “{next.Title}” now";
+
+    /// <summary>The last of what is told about one that has ended: that it changed files outside its folder, and what comes next.</summary>
+    /// <param name="changed">What it did to their own files, or null.</param>
+    /// <param name="undoable">What would be undone now.</param>
+    /// <param name="isTrying">Windfall is set to do nothing.</param>
+    public static string EndOf(Job ended, JobDesk desk, UndoRecord? changed, UndoRecord? undoable, bool isTrying, DateTimeOffset now)
+    {
+        // First, so that it is not promised in the same breath as it is told that another one is worked on.
+        var next = AfterJob(ended, desk, now);
+        if (changed is null) return next;
+        // Not promised when it would be refused, or be about another one.
+        var isPromised = undoable?.Folder == changed.Folder && WhyNoUndo(changed, desk.IsWorking, isTrying) is null;
+        return $"Files of your own were changed too.{(isPromised ? " Say “undo the last job” to have them back as they were." : "")}{(next.Length > 0 ? $"\n\n{next}" : "")}";
+    }
+
     /// <summary>What becomes of those in line, for the end of what is told about one that has ended.</summary>
     /// <param name="ended">The one that is told about.</param>
     public static string AfterJob(Job ended, JobDesk desk, DateTimeOffset now)

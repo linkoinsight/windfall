@@ -3,6 +3,8 @@ using System.IO;
 using System.Text.Json.Nodes;
 using Windfall.Core.Assistants;
 using Windfall.Core.Formatting;
+using Windfall.Core.Undo;
+using Windfall.Daemon;
 using Xunit;
 
 namespace Windfall.Tests;
@@ -145,11 +147,13 @@ public sealed partial class AssistantTests
     public async Task ALineThatCannotBeRead_IsNone()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(LineFile)!);
-        foreach (var bad in new[] { "{", "null", "{}", """{"waiting":[null,{"title":"Page"}]}""" })
+        foreach (var bad in new[] { "{", "null", "{}", """{"waiting":[null,{"title":"Page"}]}""", """{"before":{"title":"Film"}}""", """{"before":{"title":"Film","goal":"It","folder":"C:\\Film","answer":"","state":3}}""" })
         {
             File.WriteAllText(LineFile, bad);
             await using var desk = Desk((_, _, _) => Task.CompletedTask);
             Assert.Empty(desk.Waiting);
+            // Nor is anything told of one that is not whole.
+            Assert.Null(AssistantPrompt.AboutWork(desk, DateTimeOffset.Now));
         }
     }
 
@@ -165,9 +169,6 @@ public sealed partial class AssistantTests
             await Until(() => ended == 1);
             Assert.True(before.IsHeld);
             Assert.Null(before.BeginNext());
-            // The same plan gives nothing more for that somebody has signed in.
-            before.LetLineGo(Worker.Id);
-            Assert.True(before.IsHeld);
             Assert.StartsWith("“Page” begins ", PlainWords.AfterJob(before.Latest!, before, DateTimeOffset.Now));
             Assert.Contains($"The next one begins {anew.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}", AssistantPrompt.AboutWork(before, DateTimeOffset.Now));
         }
@@ -181,7 +182,7 @@ public sealed partial class AssistantTests
         }
 
         var line = JsonNode.Parse(File.ReadAllText(LineFile))!;
-        line["hold"]!["until"] = DateTimeOffset.Now.AddMilliseconds(500).ToString("O");
+        line["heldUntil"] = DateTimeOffset.Now.AddMilliseconds(500).ToString("O");
         line["waiting"]![0]!["queuedAt"] = DateTimeOffset.Now.AddDays(-2).ToString("O");
         File.WriteAllText(LineFile, line.ToJsonString());
         await using var later = Desk((_, _, _) => Task.CompletedTask, due: () => due++);
@@ -227,15 +228,153 @@ public sealed partial class AssistantTests
         await Until(() => ended == 1);
         Assert.Equal((JobState.Failed, Worker.Id), (desk.Latest!.State, desk.Latest.SignInTo));
         Assert.Contains("“Page” waits until that is mended", PlainWords.AfterJob(desk.Latest, desk, DateTimeOffset.Now));
-        Assert.Contains("when what stopped the last one is mended", AssistantPrompt.AboutWork(desk, DateTimeOffset.Now));
-        desk.LetLineGo("another");
+        Assert.Contains("start with the same title begins one", AssistantPrompt.AboutWork(desk, DateTimeOffset.Now));
         Assert.Null(desk.BeginNext());
 
+        // Signed in, somebody has to say so. One press is enough for all that wait.
         isSignedOut = false;
-        desk.LetLineGo(Worker.Id);
+        desk.Begin("Song", "Make a song", []);
+        await Until(() => ended == 2);
+        Assert.Equal((null, false), (desk.Latest!.SignInTo, desk.IsHeld));
+        Assert.Equal("Page", desk.BeginNext()!.Title);
+        await Until(() => ended == 3);
+    }
+
+    [Fact]
+    public async Task ThePressOfAButton_BeginsThatOne_WhateverHoldsTheOthers_AndNoOtherInItsPlace()
+    {
+        var ended = 0;
+        await using var desk = Desk((_, _, _) => Task.CompletedTask, _ => ended++, usedUp: () => new JsonObject { ["usedUp"] = new JsonObject { ["resetsAt"] = DateTimeOffset.Now.AddDays(2).ToString("O") } });
+        desk.Begin("Film", "Make a film", []);
+        desk.Begin("Page", "Make a page", []);
+        desk.Begin("Song", "Make a song", []);
+        Assert.Null(desk.Next);
+        await Until(() => ended == 1);
+        var page = desk.Next!;
+        Assert.Equal("Begin “Page” now", PlainWords.ToBegin(page));
+        // What is said of it meanwhile does not make it another one.
+        Assert.Null(await desk.TellAsync("In blue", [], "Page"));
+        Assert.Equal("Make a page\nIn blue", desk.BeginNext(page)!.Goal);
+        await Until(() => ended == 2);
+        Assert.Null(desk.BeginNext(page));
+        Assert.True(desk.IsHeld);
+        Assert.Equal(["Song"], desk.Waiting.Select(j => j.Title));
+        Assert.Equal("", PlainWords.ToBegin(null));
+    }
+
+    [Fact]
+    public async Task WhileEverythingIsStopped_NothingBegins_HoweverItIsAskedFor()
+    {
+        var (ended, why) = (0, (string?)null);
+        await using var desk = Desk(Works(() => Task.CompletedTask), _ => ended++, whyNot: () => why);
+        desk.Begin("Film", "Make a film", []);
+        desk.Begin("Page", "Make a page", []);
+        why = "Everything is stopped.";
+        await Until(() => ended == 1);
+        Assert.Null(desk.Next);
+        Assert.Null(desk.BeginNext());
+        Assert.Null(desk.BeginNext(desk.Waiting[0]));
+        Assert.False(desk.GoOn());
+        Assert.Equal(why, desk.Begin("Page", "Make a page", []));
+        Assert.Equal(why, desk.Begin("Song", "Make a song", []));
+        Assert.Equal(why, await desk.TellAsync("In blue", []));
+        // To say more about one that waits begins nothing.
+        Assert.Null(await desk.TellAsync("In blue", [], "Page"));
+        Assert.Equal((false, 1), (desk.IsWorking, _started.Count));
+
+        // And nothing of it is lost.
+        why = null;
         Assert.Equal("Page", desk.BeginNext()!.Title);
         await Until(() => ended == 2);
-        Assert.Null(desk.Latest!.SignInTo);
+    }
+
+    /// <summary>The power can go between two files, and a file can be kept from being written.</summary>
+    [Fact]
+    public async Task OneThatHasBegun_IsNotInLineAfterARestart_WhateverWasWrittenLast()
+    {
+        var ended = 0;
+        string line;
+        await using (var before = Desk(Works(() => Task.CompletedTask), _ => ended++))
+        {
+            before.Begin("Film", "Make a film", []);
+            before.Begin("Page", "Make a page", []);
+            await Until(() => ended == 1);
+            line = File.ReadAllText(LineFile);
+            // With more said about it than stands there.
+            before.Begin("Page", "In blue", ["the page, in blue"]);
+            Assert.Empty(JsonNode.Parse(File.ReadAllText(LineFile))!["waiting"]!.AsArray());
+            await Until(() => ended == 2);
+        }
+        foreach (var state in new[] { JobState.Working, JobState.Done })
+        {
+            var job = JsonNode.Parse(File.ReadAllText(Path.Combine(_folder, "data", "job.json")))!;
+            job["state"] = (int)state;
+            File.WriteAllText(Path.Combine(_folder, "data", "job.json"), job.ToJsonString());
+            File.WriteAllText(LineFile, line);
+            await using var after = Desk(Works(() => Task.CompletedTask));
+            Assert.Equal("Page", after.Latest!.Title);
+            Assert.Empty(after.Waiting);
+        }
+    }
+
+    [Fact]
+    public async Task WhatWasBegunAndWhatWasStopped_IsToldByTheOneThatDidIt()
+    {
+        await using var desk = Desk(Works(() => Task.Delay(Timeout.Infinite)));
+        Assert.Null(desk.Begin("Film", "Make a film", [], out var begun));
+        Assert.Equal("Film", begun!.Title);
+        Assert.Null(desk.Begin("Page", "Make a page", [], out begun));
+        Assert.Null(begun);
+        desk.Begin("Song", "Make a song", []);
+        // Out of the line, nothing that is worked on is stopped.
+        Assert.Null(desk.Stop("Page", out var stopped));
+        Assert.Null(stopped);
+        Assert.Null(desk.Stop(null, out stopped));
+        Assert.Equal(("Film", JobState.Stopped), (stopped!.Title, stopped.State));
+        desk.BeginNext();
+        // The one that has ended is not mistaken for the one that has begun since.
+        Assert.NotNull(desk.Stop("Film", out stopped));
+        Assert.Null(stopped);
+        Assert.True(desk.IsWorking);
+    }
+
+    [Fact]
+    public async Task WhatTheyLetOneGoBeyond_StaysTheirs_WhenThatIsDone_AndWhenAnotherWas()
+    {
+        var ended = 0;
+        await using var desk = Desk(async (a, c, p) =>
+        {
+            if (TextOf(p).Contains("Make a film") && ended == 0) await Until(() => a.Sent("_session/steering").Length == 1);
+            a.Says(c, "Ready.");
+        }, _ => ended++, told: (_, _) => "injected", plan: () => Plan(Limit("Week", 81, DateTimeOffset.Now.AddDays(3))));
+        desk.Begin("Film", "Make a film", []);
+        desk.Begin("Page", "Make a page", []);
+        await Until(() => ended == 1);
+        Assert.True(desk.IsHeld);
+        Assert.True(desk.GoOn());
+        await Until(() => ended == 2);
+        Assert.Null(desk.BeginNext());
+        // Over before anybody has looked at the plan.
+        desk.Begin("Song", "Make a song", []);
+        await Until(() => ended == 3);
+        Assert.Equal((JobState.Done, true), (desk.Latest!.State, desk.IsHeld));
+        Assert.Null(desk.BeginNext());
+        Assert.Equal(["Page"], desk.Waiting.Select(j => j.Title));
+    }
+
+    [Fact]
+    public async Task WhatWasInTheWayOfAnEarlierTry_SaysNothingAboutTheEnd()
+    {
+        var (tries, ended, week) = (0, 0, DateTimeOffset.Now.AddDays(3));
+        // Used up for a moment, and after that it stops to leave them the rest of the week.
+        await using var desk = Desk(async (a, c, _) => { await Until(() => a.Sent("_session/steering").Length > 0); a.Says(c, "Half of it is done."); }, _ => ended++, told: (_, _) => "injected",
+            plan: () => Plan(Limit("Week", 81, week)), usedUp: () => tries++ == 0 ? new JsonObject { ["usedUp"] = new JsonObject { ["resetsAt"] = DateTimeOffset.Now.AddMilliseconds(50).ToString("O") } } : null);
+        desk.Begin("Film", "Make a film", []);
+        desk.Begin("Page", "Make a page", []);
+        await Until(() => ended == 1);
+        Assert.Equal(2, tries);
+        Assert.True(desk.HeldUntil > week.AddMinutes(-1));
+        Assert.Null(desk.BeginNext());
     }
 
     [Fact]
@@ -277,6 +416,37 @@ public sealed partial class AssistantTests
         Assert.DoesNotContain("tell makes", AssistantPrompt.AboutWork(desk.Latest, DateTimeOffset.Now, isBefore: true));
         // After a day only what waits is left to tell of.
         Assert.DoesNotContain("Film", AssistantPrompt.AboutWork(desk, DateTimeOffset.Now.AddHours(25)));
+    }
+
+    [Fact]
+    public async Task ThatItCanBeUndone_IsPromisedOnlyWhenItWouldBeDone()
+    {
+        var ended = 0;
+        await using var desk = Desk(async (a, c, p) => { if (!TextOf(p).Contains("Make a film")) await Task.Delay(Timeout.Infinite); a.Says(c, "Ready."); }, _ => ended++);
+        desk.Begin("Film", "Make a film", []);
+        desk.Begin("Page", "Make a page", []);
+        await Until(() => ended == 1);
+        var (film, now) = (desk.Latest!, DateTimeOffset.Now);
+        UndoRecord Changed(string folder) => new("Film", now, folder, [new UndoChange(UndoKind.New, "a", "a", default)], 0);
+        const string promise = "undo the last job";
+        Assert.Equal("", PlainWords.EndOf(film, desk, null, null, isTrying: false, now));
+        Assert.Contains(promise, PlainWords.EndOf(film, desk, Changed("1"), Changed("1"), isTrying: false, now));
+        // Another request has changed something since, or Windfall is set to do nothing.
+        foreach (var end in new[] { PlainWords.EndOf(film, desk, Changed("1"), Changed("2"), isTrying: false, now), PlainWords.EndOf(film, desk, Changed("1"), Changed("1"), isTrying: true, now) })
+            Assert.Equal("Files of your own were changed too.", end);
+        desk.BeginNext();
+        Assert.Equal("Files of your own were changed too.\n\nNow working on “Page”.", PlainWords.EndOf(film, desk, Changed("1"), Changed("1"), isTrying: false, now));
+    }
+
+    /// <summary>Everything can be stopped, or a question come up, on the way to where it is shown.</summary>
+    [Fact]
+    public async Task WhatCannotBeShownNow_IsKeptUntilItCan()
+    {
+        var (looks, told) = (0, 0);
+        // It may, and on the thread that shows it no longer. Then it may not for a while.
+        bool May() => ++looks is not (2 or 3);
+        await App.WhenItMayAsync(May, asked => Task.FromResult(asked()), () => told++);
+        Assert.Equal((5, 1), (looks, told));
     }
 
     [Fact]

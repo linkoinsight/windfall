@@ -702,6 +702,21 @@ public sealed partial class CapsuleOnRealWindowTests
         Assert.Equal((Face.Done, ""), (capsule.Face, capsule.BodyText));
     });
 
+    /// <summary>Beside "Resume" there is room for half a line.</summary>
+    [Fact]
+    public Task WhatAStopIsAbout_CanBeReadToTheEnd() => OnScreen(async capsule =>
+    {
+        var words = (TextBlock)capsule.FindName("Words");
+        foreach (var face in new[] { Face.Stopped, Face.Done })
+        {
+            capsule.Say(face, "Stopped");
+            Assert.True(await Until(() => IsSeen(capsule) && words.ActualHeight > 10));
+            var line = words.ActualHeight;
+            capsule.Say(face, "Stopped “The film about our summer”. What was done is kept. “The page with the pictures” will not begin");
+            Assert.True(await Until(() => words.ActualHeight > line * 1.5));
+        }
+    });
+
     private const string OnScreenNow = "Using your screen. Hands off for a moment.", BesideNow = "Working in the background. Keep using your computer.";
 
     private static string? TurnShown(CapsuleWindow capsule) => capsule.Body.Children.OfType<TextBlock>().Select(b => b.Text).FirstOrDefault(t => t is OnScreenNow or BesideNow);

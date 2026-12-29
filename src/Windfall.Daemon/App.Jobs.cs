@@ -56,7 +56,8 @@ public partial class App
             Followed = FollowJob,
             HasFirst = job => _ = TellFirstAsync(job),
             Ended = job => _ = TellEndAsync(job),
-            LineIsDue = GoOnWithLine
+            LineIsDue = GoOnWithLine,
+            WhyNot = () => _safetyMode == SafetyMode.DryRun ? OnlyLooks : _inputGuard.IsEmergencyStopped ? AllStopped : null
         };
         _showingJob.Tick += (_, _) => ShowJob();
     }
@@ -69,7 +70,6 @@ public partial class App
     /// <summary>One that was going on when Windfall was closed goes on by itself. After a day or more, the user may have forgotten it.</summary>
     private void GoOnWithJob()
     {
-        if (_safetyMode == SafetyMode.DryRun) return;
         if (_jobs.Interrupted is { } left && DateTimeOffset.Now - left.Begun <= TimeSpan.FromHours(24) && _jobs.GoOn())
         {
             Say(Face.Notice, $"Going on with “{left.Title}”");
@@ -77,20 +77,26 @@ public partial class App
             return;
         }
         GoOnWithLine();
-        // Those that have waited for so long are not begun without them, and not left without a word either.
-        if (!_jobs.IsWorking && !_jobs.IsHeld && _jobs.Waiting is [var old, ..] && old.IsOld(DateTimeOffset.Now)) Say(Face.Notice, $"“{old.Title}” has waited for more than a day", ("Begin", () => BeginNextJob(evenIfOld: true)));
     }
 
-    /// <summary>What kept those in line from being begun may be over: the time has come, somebody has signed in or chosen another assistant, or Windfall may do things again.</summary>
+    /// <summary>What kept those in line from being begun may be over: the time has come, somebody has signed in or chosen another assistant, or Windfall may do things again. What is still not begun without them gets a button.</summary>
     private void GoOnWithLine()
     {
-        if (BeginNextJob() is { } next) _ = Dispatcher.BeginInvoke(() => { if (_capsule.Face is Face.Rest or Face.Listening) _capsule.Say(Face.Notice, $"Now working on “{next.Title}”"); });
+        var (begun, next) = (BeginNextJob(), _jobs.Next);
+        if (begun is null && (next is null || _jobs.HeldUntil is not null)) return;
+        _ = Dispatcher.BeginInvoke(() =>
+        {
+            if (_capsule.Face is not (Face.Rest or Face.Listening)) return;
+            if (begun is not null) _capsule.Say(Face.Notice, $"Now working on “{begun.Title}”");
+            else _capsule.Say(Face.Notice, $"“{next!.Title}” {(next.IsOld(DateTimeOffset.Now) ? "has waited for more than a day" : "still waits")}", help: ("Begin", () => BeginNextJob(next)));
+        });
     }
 
     /// <summary>The next one in line gets nothing of what the one before it had: not the screen, and not a yes.</summary>
-    private Job? BeginNextJob(bool evenIfOld = false)
+    /// <param name="wanted">The one they pressed the button for. That begins whatever holds the others, and no other in its place.</param>
+    private Job? BeginNextJob(Job? wanted = null)
     {
-        if (_safetyMode == SafetyMode.DryRun || _jobs.BeginNext(evenIfOld) is not { } next) return null;
+        if (_jobs.BeginNext(wanted) is not { } next) return null;
         BeginAfresh();
         _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "job_begun", _safetyMode.ToString(), "", "", next.Title, true));
         _ = Dispatcher.BeginInvoke(RefreshTray);
@@ -111,33 +117,32 @@ public partial class App
         BeginNextJob();
     }
 
-    private const string OnlyLooks = "Windfall is set to do nothing now, so no work can be begun. The user can change that in its settings. Tell them so, and what you can say about it in a few sentences.";
+    private const string OnlyLooks = "Windfall is set to do nothing now, so no work can be begun. The user can change that in its settings. Tell them so, and what you can say about it in a few sentences.",
+        AllStopped = "The user has stopped everything, so no work can be begun until they say otherwise.";
 
     private async Task<IpcResponse> HandJobAsync(IpcRequest req)
     {
         // Any program running as the user can write to this pipe, and none of them may begin work in the user's name.
         if (req.Role != nameof(AssistantRole.Talk) || !_assistant.IsBusy) return new IpcResponse(req.Id, false, null, "Only the assistant that talks with the user can hand work over.");
         string? Given(string name) => req.Params?[name]?.GetValue<string>();
-        var (action, title, was) = (Given("action"), Given("title"), _jobs.Latest);
+        var (action, title) = (Given("action"), Given("title"));
+        // What came of it is told by the one that did it. One can end and the next begin at any moment, so what it looks like afterwards says nothing.
+        Job? begun = null, stopped = null;
         var problem = action switch
         {
-            "start" => _safetyMode == SafetyMode.DryRun ? OnlyLooks
-                : _jobs.Begin(title ?? "", Given("goal") ?? "", SaidNow()),
-            "tell" => !_jobs.IsWorking && _safetyMode == SafetyMode.DryRun ? OnlyLooks : await _jobs.TellAsync(Given("text") ?? "", SaidNow(), title),
-            "stop" => _jobs.Stop(title),
+            "start" => _jobs.Begin(title ?? "", Given("goal") ?? "", SaidNow(), out begun),
+            "tell" => await _jobs.TellAsync(Given("text") ?? "", SaidNow(), title),
+            "stop" => _jobs.Stop(title, out stopped),
             "status" => null,
             _ => "action is start, tell, status or stop."
         };
         if (action is "start" or "tell" or "stop")
         {
-            _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, $"job_{action}", _safetyMode.ToString(), "", "", title ?? Given("text") ?? was?.Title ?? "", problem is null, problem ?? ""));
+            _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, $"job_{action}", _safetyMode.ToString(), "", "", title ?? Given("text") ?? stopped?.Title ?? "", problem is null, problem ?? ""));
             // One that is put in line or taken out of it changes nothing for the one that is being worked on: that keeps its screen and what it may do.
-            var now = _jobs.Latest;
-            var isNew = action == "start" && now?.Begun != was?.Begun;
-            var isStopped = action == "stop" && was is { IsWorking: true } && now is { IsWorking: false } && now.Begun == was.Begun;
-            if (isNew || isStopped) BeginAfresh();
-            if (problem is null && (isNew || isStopped || (action == "tell" && now is { IsWorking: true }))) _lastDone = (now!.Title, true);
-            if (isStopped) _ = BeginNextSoonAsync();
+            if (begun is not null || stopped is not null) BeginAfresh();
+            if (problem is null && (begun ?? stopped ?? (action == "tell" && _jobs.Latest is { IsWorking: true } now ? now : null)) is { } done) _lastDone = (done.Title, true);
+            if (stopped is not null) _ = BeginNextSoonAsync();
             _saidNo |= problem == OnlyLooks;
             _ = Dispatcher.BeginInvoke(RefreshTray);
         }
@@ -239,48 +244,60 @@ public partial class App
         _screen.Release();
         _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "job_ended", _safetyMode.ToString(), "", "", job.Title, job.State == JobState.Done, $"{(job.Ended - job.Begun)?.TotalMinutes:F0} min"));
         _ = Dispatcher.BeginInvoke(() => { RefreshTray(); Look.IsInRecordings = false; });
+        // In the order they ended. The next one can end at once, such as when somebody has to sign in.
+        var isMyTurn = _oneIsTold.WaitAsync();
         // Now, for they can have signed in again before they come to read this.
         if (job.SignInTo is { } who && Connector.All.Any(c => c.Id == who)) KeepSignIn(who, false);
         // What this one changed. The next one's takes its place when that has ended, which can be before anybody comes to read this.
         var changes = _jobIsOver;
         BeginNextJob();
-        await _oneIsTold.WaitAsync();
+        await isMyTurn;
         try { await TellAsync(job, changes); }
         finally { _oneIsTold.Release(); Interlocked.Decrement(ref _untold); }
     }
 
     private async Task TellAsync(Job job, Task<Windfall.Core.Undo.UndoRecord?> changes)
     {
-        // It is told when there is somebody to read it, and not in the middle of something else.
-        while (!MayTell) await Task.Delay(500);
-        // The same one goes on, and there is another end to come of it. That another one has begun since is no reason to say nothing of this.
-        if (new[] { _jobs.Latest, _jobs.Before }.Any(j => j?.Begun == job.Begun && j.Ended != job.Ended)) return;
-        if (job.State != JobState.Done)
+        // Before anybody is looked for, or they could be gone again when it is known.
+        var changed = await Task.WhenAny(changes, Task.Delay(400)) is Task<Windfall.Core.Undo.UndoRecord?> { Result: { } record } && record.Changes.Any(c => !c.Path.StartsWith(job.Folder, StringComparison.OrdinalIgnoreCase)) ? record : null;
+        var isShown = false;
+        await WhenItMayAsync(() => MayTell, may => Dispatcher.InvokeAsync(may).Task, () =>
         {
-            var text = $"“{job.Title}” could not go on. {PlainWords.Reading(job.Answer)} {PlainWords.AfterJob(job, _jobs, DateTimeOffset.Now)}".Trim();
-            await Dispatcher.InvokeAsync(() => _capsule.Say(Face.Trouble, text, help: Mending(job)));
-            await WhileAsync(() => _capsule.Face == Face.Trouble);
-            return;
-        }
-        var shown = PlainWords.Reading(job.Answer, links: true) is { Length: > 0 } answer ? answer.Trim() : "It is finished.";
-        if (await Task.WhenAny(changes, Task.Delay(400)) is Task<Windfall.Core.Undo.UndoRecord?> { Result: { } record } && record.Changes.Any(c => !c.Path.StartsWith(job.Folder, StringComparison.OrdinalIgnoreCase)))
-            // Not promised when it would be refused, or be about another one.
-            shown += "\n\nFiles of your own were changed too." + (!_jobs.IsWorking && _undo.Latest()?.Folder == record.Folder ? " Say “undo the last job” to have them back as they were." : "");
-        _hasAsked = false;
-        _voice.KeepAwake();
-        await Dispatcher.InvokeAsync(() =>
-        {
-            if (PlainWords.AfterJob(job, _jobs, DateTimeOffset.Now) is { Length: > 0 } next) shown += $"\n\n{next}";
-            if (_tts.Enabled && !_inputGuard.IsEmergencyStopped) _tts.SpeakAsync(AnswerLinks.Read(shown));
+            // The same one goes on, and there is another end to come of it. That another one has begun since is no reason to say nothing of this.
+            if (new[] { _jobs.Latest, _jobs.Before }.Any(j => j?.Begun == job.Begun && j.Ended != job.Ended)) return;
+            isShown = true;
+            var end = PlainWords.EndOf(job, _jobs, job.State == JobState.Done ? changed : null, _undo.Latest(), _safetyMode == SafetyMode.DryRun, DateTimeOffset.Now);
+            if (job.State != JobState.Done)
+            {
+                _capsule.Say(Face.Trouble, $"“{job.Title}” could not go on. {PlainWords.Reading(job.Answer)} {end}".Trim(), help: Mending(job));
+                return;
+            }
+            var shown = $"{(PlainWords.Reading(job.Answer, links: true) is { Length: > 0 } answer ? answer.Trim() : "It is finished.")}\n\n{end}".Trim();
+            _hasAsked = false;
+            _voice.KeepAwake();
+            if (_tts.Enabled) _tts.SpeakAsync(AnswerLinks.Read(shown));
             _capsule.Answer(job.Title, shown, TimeSpan.FromSeconds(30), ("Open", () => Open(Made(job))), job);
         });
-        await WhileAsync(() => ReferenceEquals(_capsule.Topic, job));
+        if (isShown) await WhileAsync(() => job.State == JobState.Done ? ReferenceEquals(_capsule.Topic, job) : _capsule.Face == Face.Trouble);
 
         async Task WhileAsync(Func<bool> isUp)
         {
             do await Task.Delay(500);
             while (await Dispatcher.InvokeAsync(isUp));
         }
+    }
+
+    /// <summary>Tells something when there is somebody to read it, and not in the middle of something else or while everything is stopped: then nothing would be shown, and it would be lost.</summary>
+    /// <param name="may">Whether it may be told just now. Asked once more on the thread that shows it, for that can have changed on the way there.</param>
+    /// <param name="onScreen">Does something on that thread.</param>
+    internal static async Task WhenItMayAsync(Func<bool> may, Func<Func<bool>, Task<bool>> onScreen, Action tell)
+    {
+        while (!may() || !await onScreen(() =>
+        {
+            if (!may()) return false;
+            tell();
+            return true;
+        })) await Task.Delay(500);
     }
 
     /// <summary>What can be done about one that could not go on. Once another has begun, that is worked on, and there is only what was made to look at.</summary>
@@ -301,7 +318,7 @@ public partial class App
     /// <summary>What came of the work: the finished thing when there is one of it, and otherwise the folder with all of it.</summary>
     private static string Made(Job job) => job.Made ?? job.Folder;
 
-    private bool MayTell => IsSomeoneHere && _card is null && !_capsule.OffersToGoOn && !_assistant.IsBusy && _visualState is not (AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode);
+    private bool MayTell => IsSomeoneHere && !_inputGuard.IsEmergencyStopped && _card is null && !_capsule.OffersToGoOn && !_assistant.IsBusy && _visualState is not (AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode);
 
     /// <summary>Whoever can use it already need not wait for the best it can be.</summary>
     private async Task TellFirstAsync(Job job)
@@ -315,7 +332,7 @@ public partial class App
         _ = Dispatcher.BeginInvoke(() =>
         {
             // What tells of the end comes this way too, after it.
-            if (!IsGoingOn() || !MayTell || Volatile.Read(ref _untold) > 0 || _inputGuard.IsEmergencyStopped) return;
+            if (!IsGoingOn() || !MayTell || Volatile.Read(ref _untold) > 0) return;
             _remarkedAtMs = Environment.TickCount64;
             if (_tts.Enabled) _tts.SpeakAsync(text);
             _voice.KeepAwake();
@@ -334,11 +351,11 @@ public partial class App
     private string StopJobs()
     {
         // Those that wait first, or the next one would begin.
-        var (gone, on) = (_jobs.EmptyLine(), _jobs.Latest);
-        var isStopped = _jobs.Stop();
+        var gone = _jobs.EmptyLine();
+        _jobs.Stop(null, out var stopped);
         _screen.Release();
         _ = Dispatcher.BeginInvoke(() => { RefreshTray(); Look.IsInRecordings = false; });
-        return PlainWords.Stopped(isStopped ? on : null, gone);
+        return PlainWords.Stopped(stopped, gone);
     }
 
     private void OnJobItem()

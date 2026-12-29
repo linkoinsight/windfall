@@ -90,7 +90,7 @@ public partial class App : Application, ISettingsHost
     private Forms.ToolStripMenuItem _listenItem = null!;
     private Forms.ToolStripMenuItem _typeItem = null!;
     private Forms.ToolStripMenuItem _wakeItem = null!;
-    private Forms.ToolStripMenuItem _jobItem = null!;
+    private Forms.ToolStripMenuItem _jobItem = null!, _beginItem = null!;
     private Forms.ToolStripMenuItem _laterItem = null!;
 
     // Stopped by voice: the next thing asked for lifts it.
@@ -509,8 +509,10 @@ public partial class App : Application, ISettingsHost
             await _connector.SignInAsync(what, _halt.Token);
             var isSignedIn = await _connector.IsSignedInAsync(what, _halt.Token);
             // One that does not tell is tried.
-            if (isSignedIn != false) then?.Invoke();
-            if (isSignedIn == true) KeepSignIn(what.Id, true);
+            if (isSignedIn == false) return;
+            then?.Invoke();
+            KeepSignIn(what.Id, true);
+            GoOnWithLine();
         }
         catch (OperationCanceledException) { }
         catch (AssistantProblem ex) { Say(Face.Trouble, ex.Message); }
@@ -534,9 +536,6 @@ public partial class App : Application, ISettingsHost
     private void KeepSignIn(string id, bool isSignedIn)
     {
         if (_config.NotSignedIn.Contains(id) == isSignedIn) Change(c => c with { NotSignedIn = isSignedIn ? [.. c.NotSignedIn.Where(n => n != id)] : [.. c.NotSignedIn, id] }, nameof(WindfallConfig.NotSignedIn));
-        if (!isSignedIn) return;
-        _jobs.LetLineGo(id);
-        GoOnWithLine();
     }
 
     private (string, Action) SigningIn(Assistant who, Action? then = null) =>
@@ -829,6 +828,8 @@ public partial class App : Application, ISettingsHost
         _inputGuard.ResetSafetyLatches();
         _visualState = RestingState;
         Say(_voice.IsSessionActive ? Face.Listening : Face.Rest);
+        // Nothing began meanwhile.
+        GoOnWithLine();
     }
 
     private void ChangeWakePhrase(string phrase)
@@ -868,6 +869,7 @@ public partial class App : Application, ISettingsHost
         {
             _stoppedByVoice = false;
             _inputGuard.ResetSafetyLatches();
+            GoOnWithLine();
         }
         if (_inputGuard.IsEmergencyStopped) return;
         // A routine that is waiting for something gives way to what the user asks for now.
@@ -1689,6 +1691,7 @@ public partial class App : Application, ISettingsHost
             // It can be another one, or another plan of the same one.
             _jobs.LetLineGo();
             KeepSignIn(what.Id, true);
+            GoOnWithLine();
             return null;
 
             async Task<bool> IsSignedInAsync()
@@ -2007,6 +2010,7 @@ public partial class App : Application, ISettingsHost
             _typeItem,
             _wakeItem,
             new Forms.ToolStripSeparator(),
+            _beginItem = new Forms.ToolStripMenuItem("", null, (_, _) => BeginNextJob(_beginItem.Tag as Job)),
             _jobItem = new Forms.ToolStripMenuItem("", null, (_, _) => OnJobItem()),
             _laterItem = new Forms.ToolStripMenuItem(""),
             new Forms.ToolStripMenuItem("Start over with the assistant", null, (_, _) => { _assistant.StartOver(); lock (_talk) _talk.Clear(); Say(Face.Done, "The next thing you ask starts afresh"); }),
@@ -2035,6 +2039,10 @@ public partial class App : Application, ISettingsHost
         var waiting = _jobs.Waiting;
         _jobItem.Text = PlainWords.InMenu(job, waiting);
         _jobItem.Visible = _jobItem.Text.Length > 0;
+        // The one that is named, also when another has come first by the time it is pressed.
+        var next = _jobs.Next;
+        (_beginItem.Text, _beginItem.Tag) = (PlainWords.ToBegin(next), next);
+        _beginItem.Visible = _beginItem.Text.Length > 0;
         ShowComingUp();
         ShowJob();
         var state = works && job is not null ? $"Working on “{PlainWords.Short(job.Title, 60)}”{PlainWords.Waits(waiting.Count)}" : _voice.IsSessionActive ? "Listening" : wakes ? $"Say “{_config.WakePhrase}”" : "Microphone off";

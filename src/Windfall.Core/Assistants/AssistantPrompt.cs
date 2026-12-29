@@ -198,7 +198,7 @@ public static partial class AssistantPrompt
         if (AboutWork(desk.Before, now, isBefore: true) is { } before) latest = latest is null ? before : $"{latest}\n{before}";
         if (waiting.Count == 0) return latest;
         var when = desk.IsWorking || (!desk.IsHeld && !waiting[0].IsOld(now)) ? "" : !desk.IsHeld ? "After more than a day none is begun by itself. If the person still wants it, start with the same title begins it."
-            : desk.HeldUntil is { } at ? $"The next one begins {at.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}, when their plan gives more again." : "The next one begins when what stopped the last one is mended.";
+            : desk.HeldUntil is { } at ? $"The next one begins {at.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}, when their plan gives more again." : "What stopped the last one holds them. When that is mended, start with the same title begins one.";
         return $"{latest ?? Heading}\nWaiting for their turn, in this order:{string.Concat(waiting.Select(j => $"\n- \"{SingleLine(j.Title, 60)}\": {SingleLine(j.Goal, 200)}"))}{(when.Length > 0 ? $"\n{when}" : "")}";
     }
 

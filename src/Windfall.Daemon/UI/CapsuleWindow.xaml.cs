@@ -639,7 +639,7 @@ public partial class CapsuleWindow : Window
         _looking.Interval = TimeSpan.FromMilliseconds(face == Face.Rest ? 3000 : 500);
 
         var isCard = face is Face.Answer or Face.Question || (face != Face.Guide && CanBeHelped(face));
-        var wraps = isCard || face is Face.Notice or Face.Trouble or Face.Guide;
+        var wraps = isCard || face is Face.Notice or Face.Trouble or Face.Guide or Face.Stopped or Face.Done;
         Inside.Width = isCard ? Inside.MaxWidth : double.NaN;
 
         var shown = face switch
