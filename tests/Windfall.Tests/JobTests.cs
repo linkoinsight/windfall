@@ -758,8 +758,9 @@ public sealed partial class AssistantTests
     public async Task WhatWasSaidBefore_IsOnlyToldWhenTheConversationIsNew()
     {
         await using var client = Client((_, _, _) => Task.CompletedTask, perConversation: 2);
-        for (var i = 1; i <= 3; i++) await client.AskAsync(Ask($"question {i}") with { Earlier = $"BEFORE {i}" });
+        for (var i = 1; i <= 3; i++) await client.AskAsync(Ask($"question {i}") with { Earlier = $"BEFORE {i}", Computer = $"STEADY {i}" });
         Assert.Equal([true, false, true], _started[0].Sent("session/prompt").Select(p => p.ToJsonString().Contains("BEFORE")));
+        Assert.Equal([true, false, true], _started[0].Sent("session/prompt").Select(p => p.ToJsonString().Contains("STEADY")));
     }
 
     [Fact]

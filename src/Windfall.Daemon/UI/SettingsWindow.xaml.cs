@@ -137,6 +137,7 @@ public partial class SettingsWindow : Window
 
         TellAloud();
         Stays.IsChecked = config.KeepLeafOnScreen;
+        Tells.IsChecked = config.TellAboutComputer;
         Updates.IsChecked = config.KeepUpToDate;
         // The Store does it by itself.
         if (StoreApp.Family is not null) UpdatesRow.Visibility = Visibility.Collapsed;
@@ -473,6 +474,9 @@ public partial class SettingsWindow : Window
 
     private void OnStays(object sender, RoutedEventArgs e) =>
         _host.Change(c => c with { KeepLeafOnScreen = Stays.IsChecked == true }, nameof(WindfallConfig.KeepLeafOnScreen));
+
+    private void OnTells(object sender, RoutedEventArgs e) =>
+        _host.Change(c => c with { TellAboutComputer = Tells.IsChecked == true }, nameof(WindfallConfig.TellAboutComputer));
 
     private void OnUpdates(object sender, RoutedEventArgs e) =>
         _host.Change(c => c with { KeepUpToDate = Updates.IsChecked == true }, nameof(WindfallConfig.KeepUpToDate));

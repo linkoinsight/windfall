@@ -7,7 +7,7 @@ public static class WindfallTools
     {
         "desktop_get_world", "desktop_list_windows", "desktop_inspect", "desktop_screenshot", "desktop_act_batch", "desktop_background_browser", "desktop_overlay_guide", "desktop_overlay_clear", Card,
         "desktop_safety_status", "desktop_speak", "desktop_session_control", "desktop_macro_list", "desktop_macro_run", "desktop_macro_save_last", "desktop_memory_list", "desktop_memory_remember", "desktop_memory_forget",
-        Job, Later
+        Job, Later, Facts
     };
 
     /// <summary>For the assistant that talks with the user, and nobody else: hands a piece of work to one that does it in the background.</summary>
@@ -15,6 +15,9 @@ public static class WindfallTools
 
     /// <summary>For the same one only: reminders, and what is to be done at a time to come.</summary>
     public const string Later = "desktop_later";
+
+    /// <summary>For the same one only: what Windfall has read about the computer.</summary>
+    public const string Facts = "desktop_facts";
 
     /// <summary>Tells the program with the tools what the assistant that started it is for (<see cref="Assistants.AssistantRole"/>). Without it, it is an app that Windfall did not start.</summary>
     public const string RoleVariable = "WINDFALL_ROLE";
@@ -38,7 +41,7 @@ public static class WindfallTools
     public static bool IsFor(string tool, string? role) => role switch
     {
         nameof(Assistants.AssistantRole.Talk) => tool is not Card,
-        nameof(Assistants.AssistantRole.Work) => tool is not (Job or Later or Card) && !OnlyInTalk.Contains(tool),
-        _ => tool is not (Job or Later or "desktop_memory_forget")
+        nameof(Assistants.AssistantRole.Work) => tool is not (Job or Later or Facts or Card) && !OnlyInTalk.Contains(tool),
+        _ => tool is not (Job or Later or Facts or "desktop_memory_forget")
     };
 }

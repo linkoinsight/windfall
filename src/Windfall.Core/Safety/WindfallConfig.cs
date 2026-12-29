@@ -61,6 +61,9 @@ public sealed record WindfallConfig
     public string? AssistantModel { get; init; }
     public BrainGear DefaultBrainGear { get; init; } = BrainGear.Auto;
 
+    // What Windfall reads about the computer goes with each question, so that it can be answered at once.
+    public bool TellAboutComputer { get; init; } = true;
+
     public IReadOnlyList<string> PrivacyExcludeProcesses { get; init; } =
     [
         "1password",

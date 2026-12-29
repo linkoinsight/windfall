@@ -18,7 +18,8 @@ public enum Thought { Quick, Thorough }
 /// <param name="Rules">What the assistant has to know before the first request of a conversation.</param>
 /// <param name="Picture">The window as a JPEG picture, when the question is about how something looks.</param>
 /// <param name="Earlier">What was said in the conversation before this one. Told only when a new one begins.</param>
-public sealed record AssistantRequest(string Text, string Rules, Thought Thought, byte[]? Picture = null, string? Earlier = null);
+/// <param name="Computer">What seldom changes about the computer. Told only then too.</param>
+public sealed record AssistantRequest(string Text, string Rules, Thought Thought, byte[]? Picture = null, string? Earlier = null, string? Computer = null);
 
 /// <summary>What an assistant is wanted for: to talk with and do what is asked at once, or to do a piece of work that takes its time.</summary>
 public enum AssistantRole { Talk, Work }
@@ -281,7 +282,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         await MakeItAskAsync(connection, ct);
         await SetThoughtAsync(connection, request.Thought, ct);
 
-        var said = _asked == 0 && request.Earlier is { Length: > 0 } earlier ? $"{request.Text}\n\n{earlier}" : request.Text;
+        var said = _asked == 0 ? string.Join("\n\n", new[] { request.Text, request.Computer, request.Earlier }.Where(t => t is { Length: > 0 })) : request.Text;
         // The one that talks with the user is asked how much of their plan is used. It is usually known already, from when they began to speak. Otherwise that takes a moment, and uses nothing.
         if (_role == AssistantRole.Talk && _tellsPlan)
         {

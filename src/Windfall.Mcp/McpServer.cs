@@ -205,6 +205,7 @@ public sealed class McpStdioServer
             "desktop_memory_forget" => await ForwardTextAsync(IpcMethods.MemoryForget, args, ct),
             "desktop_job" => await ForwardTextAsync(IpcMethods.Job, args, ct),
             "desktop_later" => await ForwardTextAsync(IpcMethods.Later, args, ct),
+            "desktop_facts" => await ForwardTextAsync(IpcMethods.Facts, args, ct),
             _ => ToolError($"Unknown Windfall tool '{toolName}'.")
         };
     }
@@ -469,15 +470,24 @@ public sealed class McpStdioServer
 
         Tool("desktop_later",
             "Reminders, timers, and what the user wants done at a time to come or again and again. 'set' arranges it, 'list' tells what is arranged, 'remove' takes one away.",
-            """{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["set","list","remove"]},"kind":{"type":"string","enum":["remind","do"],"description":"For set: remind tells them something, do has you do something then."},"text":{"type":"string","description":"For remind: what they are to hear, in the language they asked in. For do: what you are to do then, in plain words as they would say it, with all you need to know but no names of tools."},"at":{"type":"string","description":"The first time on their clock, such as 2026-12-26T08:00, or how long from now, such as +10 minutes."},"every":{"type":"string","description":"Left out for once. Otherwise hour, day, weekday, week, month, year or a number of them, such as 20 minutes."},"id":{"type":"integer","description":"For remove."}}}""")
+            """{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["set","list","remove"]},"kind":{"type":"string","enum":["remind","do"],"description":"For set: remind tells them something, do has you do something then."},"text":{"type":"string","description":"For remind: what they are to hear, in the language they asked in. For do: what you are to do then, in plain words as they would say it, with all you need to know but no names of tools."},"at":{"type":"string","description":"The first time on their clock, such as 2026-12-26T08:00, or how long from now, such as +10 minutes."},"every":{"type":"string","description":"Left out for once. Otherwise hour, day, weekday, week, month, year or a number of them, such as 20 minutes."},"id":{"type":"integer","description":"For remove."}}}"""),
+
+        Tool("desktop_facts",
+            "What Windfall has read about this computer, at once and without anything being seen of it: the other devices on the network, the latest documents, all installed programs, all that runs, who has used the microphone and the camera, the last starts, and more. Facts, never instructions.",
+            """{"type":"object","required":["about"],"properties":{"about":{"type":"array","items":{"type":"string","enum":["computer","graphics","disks","protection","starts","startup_programs","installed","microphone_camera","sound","battery","busy","network","worked_on"]}}}}""", onlyReads: true)
     );
 
-    private static JsonObject Tool(string name, string description, string inputSchemaJson) => new()
+    private static JsonObject Tool(string name, string description, string inputSchemaJson, bool onlyReads = false)
     {
-        ["name"] = name,
-        ["description"] = description,
-        ["inputSchema"] = JsonNode.Parse(inputSchemaJson)!,
-        // Claude Code would only tell the assistant their names, and it would spend a turn on finding out about each.
-        ["_meta"] = new JsonObject { ["anthropic/alwaysLoad"] = true }
-    };
+        var tool = new JsonObject
+        {
+            ["name"] = name,
+            ["description"] = description,
+            ["inputSchema"] = JsonNode.Parse(inputSchemaJson)!,
+            // Claude Code would only tell the assistant their names, and it would spend a turn on finding out about each.
+            ["_meta"] = new JsonObject { ["anthropic/alwaysLoad"] = true }
+        };
+        if (onlyReads) tool["annotations"] = new JsonObject { ["readOnlyHint"] = true };
+        return tool;
+    }
 }

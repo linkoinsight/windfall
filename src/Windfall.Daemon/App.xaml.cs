@@ -25,6 +25,7 @@ using Windfall.Daemon.Ipc;
 using Windfall.Daemon.UI;
 using Windfall.Native.Beside;
 using Windfall.Native.Capture;
+using Windfall.Native.Facts;
 using Windfall.Native.Hooks;
 using Windfall.Native.Input;
 using Windfall.Native.Uia;
@@ -63,6 +64,7 @@ public partial class App : Application, ISettingsHost
     private InstalledApps _apps = null!;
     private VoiceSessionController _voice = null!;
     private AssistantDesk _assistant = null!;
+    private ComputerFacts _facts = null!;
     private readonly Connector _connector = new();
     private WindfallPipeServer _pipeServer = null!;
     private WebBeside _beside = null!;
@@ -243,6 +245,7 @@ public partial class App : Application, ISettingsHost
             Stepped = step => _trail?.Saw(step),
             Remarked = text => Remark(PlainWords.Reading(text), aloud: true)
         };
+        _facts = new ComputerFacts(() => _config.TellAboutComputer, name => ConfigLoader.IsWindowPrivacyExcluded(name, name, _config));
         SetUpJobs();
         SetUpLater();
 
@@ -1099,6 +1102,7 @@ public partial class App : Application, ISettingsHost
     private void GetReady()
     {
         _assistant.GetReady();
+        _ = _facts.Refresh();
         _ = Task.Run(() => _worldModel.ForceRefreshNow(inBackground: true));
     }
 
@@ -1372,13 +1376,16 @@ public partial class App : Application, ISettingsHost
             // The actions come back seconds later through the pipe. Until then, remember which window the user was talking about.
             _askedIn = world.ActiveWindow is { } asked && asked.ProcessId != Environment.ProcessId ? (asked.Handle, Environment.TickCount64) : null;
 
+            // Beside what is read on the screen, so that it takes no time of its own.
+            var facts = _facts.Refresh(forMessage: true);
             using var reading = _timings.Measure(TaskTimeKind.ReadingScreen);
             // Few controls to read means that what matters is drawn and not described. Of a private window there is nothing to see.
             var controls = world.ActiveUiTree is { } tree && (tree.Elements.Count > 0 || tree.RanOutOfTime) ? UiTreeFormatter.ToCompactText(tree) : null;
             var picture = world.ActiveWindow is { IsPrivacyExcluded: false } && (Questions.IsAboutLooks(whole) || world.ActiveUiTree is not { Elements.Count: >= 6, RanOutOfTime: false }) ? Photograph() : null;
+            var (once, always) = _facts.Told(facts);
             var request = AssistantPrompt.Request(said, world, _memory.FormatCompactPromptHeader(), controls, picture is not null, [.. _macros.ListAll().Select(m => MacroStore.Phrases(m)[0])],
-                AssistantPrompt.AboutWork(_jobs, DateTimeOffset.Now), arranged is { } then ? AssistantPrompt.Then(then.What, DateTime.Now, IsSomeoneHere, then.Before) : all is null ? shown : isAgain ? AssistantPrompt.TakenOver(all) : AssistantPrompt.CutShort(all), SpokenLanguage.Told(arranged?.What.Asked ?? whole, UserLanguages.InWindows.Languages));
-            return new AssistantRequest(request + (more is null ? "" : $"\n\n{more}"), AssistantPrompt.Rules, thought, picture, EarlierTalk());
+                AssistantPrompt.AboutWork(_jobs, DateTimeOffset.Now), arranged is { } then ? AssistantPrompt.Then(then.What, DateTime.Now, IsSomeoneHere, then.Before) : all is null ? shown : isAgain ? AssistantPrompt.TakenOver(all) : AssistantPrompt.CutShort(all), SpokenLanguage.Told(arranged?.What.Asked ?? whole, UserLanguages.InWindows.Languages), always);
+            return new AssistantRequest(request + (more is null ? "" : $"\n\n{more}"), AssistantPrompt.Rules, thought, picture, EarlierTalk(), once);
         }
 
         void Log(string what, bool well, string came) => _audit.Log(new AuditEntry(
@@ -1928,6 +1935,8 @@ public partial class App : Application, ISettingsHost
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Say(Face.Trouble, "That could not be saved, and lasts until Windfall is closed."); }
         }
 
+        // What was told of the computer stands in the conversation, and goes with every message in it.
+        if (before.TellAboutComputer && !_config.TellAboutComputer) _assistant.StartOver();
         var didNothing = _safetyMode == SafetyMode.DryRun;
         _safetyMode = names.Contains(nameof(WindfallConfig.DefaultSafetyMode)) ? _config.DefaultSafetyMode : _safetyMode;
         SyncModeLook();
@@ -2393,6 +2402,11 @@ public partial class App : Application, ISettingsHost
 
                 case IpcMethods.Later:
                     return Arrange(req);
+
+                case IpcMethods.Facts:
+                    // It goes to the user's own assistant and to nobody else.
+                    if (req.Role != nameof(AssistantRole.Talk)) return new IpcResponse(req.Id, false, null, "Only the assistant that talks with the user can ask for that.");
+                    return new IpcResponse(req.Id, true, await _facts.AnswerAsync(IpcSerializer.FromNode<string[]>(req.Params?["about"]) ?? []));
 
                 default:
                     return new IpcResponse(req.Id, false, null, $"Unknown method '{req.Method}'.");

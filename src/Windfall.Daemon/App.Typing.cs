@@ -54,6 +54,7 @@ public partial class App
         _voice.StopSession();
         (_hasAsked, _isOpen) = (asked, open);
         _assistant.GetReady();
+        _ = _facts.Refresh();
     }
 
     /// <summary>Making a window takes longer than showing one, and somebody who has pressed the keys is typing already.</summary>
