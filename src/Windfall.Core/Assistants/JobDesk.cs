@@ -756,6 +756,12 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         throw new ObjectDisposedException(nameof(JobDesk));
     }
 
+    /// <inheritdoc cref="AssistantClient.WasToldOf"/>
+    public void WasToldOf(string id)
+    {
+        lock (_gate) _client?.WasToldOf(id);
+    }
+
     private void LookForFirst(AssistantClient from)
     {
         if (!_waitsForFirst || Latest is not { Made: { } made } job || !IsWhole(made)) return;

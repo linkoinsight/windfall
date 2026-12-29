@@ -16,8 +16,9 @@ namespace Windfall.Core.Assistants;
 /// <param name="AfreshForWork">The same for work that takes its time, with every tool it has.</param>
 /// <param name="SkillFolders">Where the person keeps the skills they have put in themselves, for one that does not bring them along (see <see cref="TheirSkills"/>).</param>
 /// <param name="Judges">What it calls the way of working where it judges by itself what is safe and asks about the rest, for those that have one.</param>
+/// <param name="AsksBefore">True for one that runs a command before a step that can change something, and waits for it (see <see cref="BeforeAStep"/>). It is only left to judge when it does.</param>
 public sealed record Assistant(string Id, string Name, string File, IReadOnlyList<string> Arguments, string? SignIn = null, (string Name, string Value)? AskFirst = null,
-    (string Name, string Value)? Uses = null, string? Afresh = null, string? AfreshForWork = null, string? Judges = null, IReadOnlyList<string>? SkillFolders = null)
+    (string Name, string Value)? Uses = null, string? Afresh = null, string? AfreshForWork = null, string? Judges = null, IReadOnlyList<string>? SkillFolders = null, bool AsksBefore = false)
 {
     /// <summary>True when it brings along what the user has connected to it, such as their mail.</summary>
     public bool HasServices => Afresh?.Contains("ToolSearch", StringComparison.Ordinal) == true;
@@ -30,7 +31,7 @@ public sealed record Assistant(string Id, string Name, string File, IReadOnlyLis
 public static class AssistantCatalog
 {
     private sealed record Known(string Id, string Name, string[] Commands, string[] Arguments, string? Needs = null, (string Name, string Value)? AskFirst = null, (string Name, Version Oldest)? Uses = null,
-        Func<bool, string>? Afresh = null, string? Judges = null, Func<string[]>? SkillFolders = null);
+        Func<bool, string>? Afresh = null, string? Judges = null, Func<string[]>? SkillFolders = null, bool AsksBefore = false);
 
     // Somebody's hooks, plugins and notes for writing code take seconds of every answer here, and say nothing about how to use a computer. What they have allowed there has not
     // been allowed here either. Windfall's own tools are judged by Windfall. The rest is judged by Claude Code (code.claude.com/docs/en/auto-mode-config), which has to know
@@ -81,7 +82,9 @@ public static class AssistantCatalog
     // In the order they are tried when nothing has been chosen.
     private static readonly Known[] All =
     [
-        new("antigravity", "Gemini (Antigravity)", ["agy"], ["acp"]),
+        // Its own way of working on a personal account (antigravity.google/docs/cli/modes): commands run in a box without the web and without other programs, what has to be done outside
+        // it is judged, and what cannot be taken back is asked about. It is offered where Windows has that box. Set to ask first, it had the person say yes to every command that only looks.
+        new("antigravity", "Gemini (Antigravity)", ["agy"], ["acp"], Judges: "auto", AsksBefore: true),
         new("copilot", "GitHub Copilot", ["copilot"], ["--acp"]),
         new("cursor", "Cursor", ["cursor-agent"], ["acp"]),
         // These two are spoken to through an adapter made by the protocol's own project, run with Node.
@@ -112,7 +115,7 @@ public static class AssistantCatalog
             {
                 var own = k.Known.Needs is { } needs ? Find(needs, folders) : k.File;
                 return new Assistant(k.Known.Id, k.Known.Name, k.File!, k.Known.Arguments, own, k.Known.AskFirst,
-                    k.Known.Uses is { } uses && Itself(own!, uses.Oldest) is { } program ? (uses.Name, program) : null, k.Known.Afresh?.Invoke(false), k.Known.Afresh?.Invoke(true), k.Known.Judges, k.Known.SkillFolders?.Invoke());
+                    k.Known.Uses is { } uses && Itself(own!, uses.Oldest) is { } program ? (uses.Name, program) : null, k.Known.Afresh?.Invoke(false), k.Known.Afresh?.Invoke(true), k.Known.Judges, k.Known.SkillFolders?.Invoke(), k.Known.AsksBefore);
             })];
 
     /// <summary>The user's own Claude Code as a program, which npm hides behind a script, or null when it is too old or cannot be told.</summary>

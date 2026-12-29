@@ -96,6 +96,10 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private readonly TimeSpan _silence;
     // It has a judge of its own look at each step, so that what it asks about is what that one would not let through.
     private volatile bool _isJudged;
+    // It runs Windfall's command before each step that can change something. An older one may not know the word for it, and does not start with it.
+    private volatile bool _asksBefore;
+    private volatile bool _cannotAskBefore;
+    private readonly ConcurrentDictionary<string, bool> _toldOf = new();
     private readonly SemaphoreSlim _one = new(1, 1);
 
     // The program, and whether there may be one. Somebody can let go of this while it is being started.
@@ -138,6 +142,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     }
 
     public string Name => _assistant.Name;
+
+    /// <summary>Where what it is to run before a step is put down.</summary>
+    internal string Beside { get; init; } = Path.Combine(Safety.WindfallPaths.DataDir, "beside");
 
     public Assistant Assistant => _assistant;
 
@@ -199,6 +206,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
     /// <summary>The next request begins a new conversation.</summary>
     public void StartOver() => _startOver = true;
+
+    /// <summary>It has told of a step before taking it, as <see cref="BeforeAStep"/> has it do.</summary>
+    public void WasToldOf(string id) => _toldOf[id] = true;
 
     public Task<AssistantReply> AskAsync(AssistantRequest request, CancellationToken ct = default)
     {
@@ -437,7 +447,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private async Task StartProgramAsync()
     {
         Line line;
-        try { line = _start(_assistant, _folder); }
+        var before = _assistant.AsksBefore && !_cannotAskBefore ? BeforeAStep.Told(Beside, _toolsFile, _role) : null;
+        _asksBefore = before is not null;
+        try { line = _start(before is null ? _assistant : _assistant with { Arguments = [.. _assistant.Arguments, .. before] }, _folder); }
         catch (System.ComponentModel.Win32Exception ex) { throw new IOException(ex.Message, ex); }
         var connection = new AcpConnection(line.To, line.From) { Told = OnTold, Asked = OnAskedAsync };
         bool isWanted;
@@ -472,9 +484,10 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         catch (Exception ex)
         {
             // It ended by itself, and nobody here had let go of it.
-            if (ex is IOException && _line == line && line.Spoiled is { } spoiled)
+            if (ex is IOException && _line == line && (line.Spoiled is not null || before is not null))
             {
-                spoiled();
+                line.Spoiled?.Invoke();
+                _cannotAskBefore |= before is not null;
                 _hasAnotherWay = true;
             }
             // Perhaps nobody waits for it any more, and then nobody else would clear it away.
@@ -518,6 +531,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         (_startOver, _conversation) = (false, null);
         Directory.CreateDirectory(_folder);
         await ToolsProgram.ReadyAsync(_toolsFile).WaitAsync(ct);
+        // It is read anew with each conversation, and a command of the last one could have written in it.
+        if (_asksBefore && BeforeAStep.Told(Beside, _toolsFile, _role) is null) _asksBefore = false;
         var wanted = new JsonObject
         {
             ["cwd"] = _folder,
@@ -538,6 +553,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         _modes = opened.At("modes") as JsonObject;
         _conversation = conversation;
         _running.Clear();
+        _toldOf.Clear();
         _ownModel = Option("model").At("currentValue").Text();
         Models = [.. Values(Option("model")).Select(v => new AssistantModel(v.Id, v.Name))];
         return connection;
@@ -563,7 +579,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         var option = Option("mode");
         var offered = option is not null ? [.. Values(option).Select(v => v.Id)] : (_modes?["availableModes"] as JsonArray ?? []).Select(m => m.At("id").Text()).ToArray();
         // With the user's own settings it knows nothing of what stands on the screen, and has been allowed things for other work. Then nobody judges but the user.
-        var judges = _assistant.Judges is { } own && offered.Contains(own) && !_withTheirSettings && MayJudge?.Invoke() == true ? own : null;
+        var judges = _assistant.Judges is { } own && offered.Contains(own) && !_withTheirSettings && (_asksBefore || !_assistant.AsksBefore) && MayJudge?.Invoke() == true ? own : null;
         _isJudged = judges is not null;
         if ((judges ?? AsksFirst.FirstOrDefault(m => offered.Contains(m))) is not { } mode || (option is not null ? option["currentValue"] : _modes?["currentModeId"]).Text() == mode) return;
         try
@@ -677,7 +693,17 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 KeepOptions(update["configOptions"] as JsonArray);
                 break;
         }
-        if (update["toolCallId"].Text() is { Length: > 0 } call && turn?.Find(update) is { } step) Stepped?.Invoke(step.Seen(call) with { IsOver = update["status"].Text() is "completed" or "failed" });
+        if (update["toolCallId"].Text() is { Length: > 0 } call && turn?.Find(update) is { } step)
+        {
+            var seen = step.Seen(call) with { IsOver = update["status"].Text() is "completed" or "failed" };
+            // Something has been done that Windfall was not told of first. From here on it asks before it does anything, also in the middle of a long piece of work, and if that cannot be then from the next request on.
+            if (_asksBefore && seen.Acts && update["status"].Text() == "completed" && !_toldOf.ContainsKey(call))
+            {
+                (_asksBefore, _cannotAskBefore) = (false, true);
+                if (_connection is { } on) Forgive(MakeItAskAsync(on, turn.Stopped));
+            }
+            Stepped?.Invoke(seen);
+        }
     }
 
     private async Task<JsonNode?> OnAskedAsync(string method, JsonObject parameters)

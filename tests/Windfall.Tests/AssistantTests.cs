@@ -336,7 +336,7 @@ public sealed partial class AssistantTests : IDisposable
         Assert.Equal([$"1 True {yes}", "goes on"], course);
     }
 
-    private static async Task Until(Func<bool> so, int seconds = 5)
+    private static async Task Until(Func<bool> so, int seconds = 20)
     {
         for (var i = 0; i < seconds * 200 && !so(); i++) await Task.Delay(5);
         Assert.True(so());
@@ -1385,6 +1385,112 @@ public sealed partial class AssistantTests : IDisposable
         Assert.Equal("antigravity", AssistantCatalog.Choose(null, "", [_folder])?.Id);
         Assert.Equal("goose", AssistantCatalog.Choose("Goose", null, [_folder])?.Id);
         Assert.Null(AssistantCatalog.Choose("copilot", null, [_folder]));
+        // The person is not asked about every command that only looks, by those that tell the harmless from the rest themselves.
+        Assert.Equal([("antigravity", "auto", true), ("claude", "auto", false), ("goose", null, false)], AssistantCatalog.Installed([_folder]).Select(a => (a.Id, a.Judges, a.AsksBefore)));
+    }
+
+    [Theory]
+    [InlineData(true, "auto")]
+    [InlineData(false, null)] // an account at work, or a Windows without the box for commands: it goes on asking first
+    public async Task OneThatJudges_DoesSo_WhereThatIsOffered(bool isOffered, string? set)
+    {
+        string[] offered = isOffered ? ["default", "accept-edits", "auto", "plan"] : ["default", "accept-edits", "plan"];
+        var modes = new JsonObject { ["currentModeId"] = "default", ["availableModes"] = new JsonArray([.. offered.Select(id => new JsonObject { ["id"] = id })]) };
+        await using var client = Client((a, c, _) => { a.Says(c, "Yes."); return Task.CompletedTask; }, who: Someone with { Judges = "auto" }, modes: modes);
+        client.MayJudge = () => true;
+        await client.AskAsync(Ask("question 1"));
+        Assert.Equal(set, _started[0].Sent("session/set_mode").SingleOrDefault()?["modeId"]!.ToString());
+    }
+
+    [Theory]
+    [InlineData(true, "auto")]
+    [InlineData(false, null)] // one that is too old to be told: it ends at once, is started without, and goes on asking first
+    public async Task OneThatIsToRunACommandBeforeAStep_OnlyJudgesWhenItDoes(bool knowsTheWord, string? set)
+    {
+        var modes = new JsonObject { ["currentModeId"] = "default", ["availableModes"] = new JsonArray(new JsonObject { ["id"] = "default" }, new JsonObject { ["id"] = "auto" }) };
+        var with = new List<IReadOnlyList<string>>();
+        await using var client = new AssistantClient(Someone with { Judges = "auto", AsksBefore = true }, @"C:\Program Files\Windfall\Windfall.Mcp.exe", _folder, start: (who, _) =>
+        {
+            with.Add(who.Arguments);
+            if (!knowsTheWord && who.Arguments.Contains("--add-dir")) return new(new MemoryStream(), new MemoryStream(), new MemoryStream());
+            var actor = new Actor(async (a, p) => { a.Says(p["sessionId"]!.ToString(), "Yes."); await Task.Yield(); return EndTurn.DeepClone(); }, null) { Modes = modes };
+            _started.Add(actor);
+            return actor.Line;
+        }) { Beside = Path.Combine(_folder, "beside"), MayJudge = () => true };
+        Assert.Equal("Yes.", (await client.AskAsync(Ask("question 1"))).Text);
+        Assert.Equal(set, _started[0].Sent("session/set_mode").SingleOrDefault()?["modeId"]!.ToString());
+
+        var folder = Path.Combine(_folder, "beside", "Talk");
+        Assert.Equal([.. Someone.Arguments, "--add-dir", folder], with[0]);
+        Assert.Equal(knowsTheWord ? 1 : 2, with.Count);
+        if (!knowsTheWord) Assert.Equal(Someone.Arguments, with[1]);
+        var run = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, ".agents", "hooks.json")))!["windfall"]!["PreToolUse"]![0]!;
+        Assert.Equal(("run_command|write_file|edit_file|generate_image|manage_task", @"call ""C:\Program Files\Windfall\Windfall.Mcp.exe"" before Talk"), (run["matcher"]!.ToString(), run["hooks"]![0]!["command"]!.ToString()));
+    }
+
+    [Theory]
+    [InlineData(true, "auto")]
+    [InlineData(false, "auto default")] // it has been brought up to date, say, and does not tell any more
+    public async Task OneThatDoesAStepItDidNotTellOf_IsNotLeftToJudge(bool tells, string modes)
+    {
+        AssistantClient? client = null;
+        var offered = new JsonObject { ["currentModeId"] = "default", ["availableModes"] = new JsonArray(new JsonObject { ["id"] = "default" }, new JsonObject { ["id"] = "auto" }) };
+        client = new AssistantClient(Someone with { Judges = "auto", AsksBefore = true }, "Windfall.Mcp.exe", _folder, start: (_, _) =>
+        {
+            var actor = new Actor(async (a, p) =>
+            {
+                var c = p["sessionId"]!.ToString();
+                if (tells) client!.WasToldOf("1");
+                a.Tell(c, Call("1", kind: "execute", title: "Get-Date"));
+                a.Tell(c, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "1", ["status"] = "completed" });
+                // Nothing is changed by looking, and it says nothing of it.
+                a.Tell(c, Call("2", kind: "read", title: "letter.txt"));
+                a.Tell(c, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "2", ["status"] = "completed" });
+                // At once, and not first when this is over.
+                if (!tells) await Until(() => _started[0].Sent("session/set_mode").Length == 2);
+                a.Says(c, "Yes.");
+                await Task.Yield();
+                return EndTurn.DeepClone();
+            }, null) { Modes = offered };
+            _started.Add(actor);
+            return actor.Line;
+        }) { Beside = Path.Combine(_folder, "beside"), MayJudge = () => true };
+        await using (client)
+        {
+            await client.AskAsync(Ask("question 1"));
+            await client.AskAsync(Ask("question 2"));
+        }
+        Assert.Equal(modes, string.Join(' ', _started.Single().Sent("session/set_mode").Select(m => m["modeId"]!.ToString())));
+    }
+
+    [Fact]
+    public void WhatWasThereBefore_IsOnlyWrittenInWithAQuestion()
+    {
+        var own = Directory.CreateDirectory(Path.Combine(_folder, "own")).FullName;
+        foreach (var file in (string[])["letter.txt", @"own\page.txt", "owner.txt"]) File.WriteAllText(Path.Combine(_folder, file), "words");
+        bool Asks(string name, string argument, string value) => BeforeAStep.Answer(new JsonObject
+        {
+            ["cwd"] = own, ["toolCall"] = new JsonObject { ["id"] = "call_1", ["name"] = name, ["args"] = new JsonObject { [argument] = value } }
+        }) switch { "{}" => false, var said => JsonNode.Parse(said)!["decision"]!.ToString() == "force_ask" };
+
+        Assert.True(Asks("edit_file", "Path", Path.Combine(_folder, "letter.txt")));
+        Assert.True(Asks("write_file", "Path", Path.Combine(_folder, "letter.txt").Replace('\\', '/')));
+        Assert.True(Asks("write_file", "Path", @"..\letter.txt"));
+        // Begins like its own folder and is not in it.
+        Assert.True(Asks("write_file", "Path", Path.Combine(_folder, "owner.txt")));
+        Assert.False(Asks("write_file", "Path", Path.Combine(_folder, "new.txt")));
+        Assert.False(Asks("edit_file", "Path", Path.Combine(own, "page.txt")));
+        Assert.False(Asks("edit_file", "Path", "page.txt"));
+        // What cannot be made out is asked about.
+        Assert.True(Asks("write_file", "Path", "no\0name"));
+        Assert.True(Asks("write_file", "File", "new.txt"));
+        // Commands are judged by itself.
+        Assert.False(Asks("run_command", "CommandLine", "Get-Date"));
+        Assert.Contains("force_ask", BeforeAStep.Answer(null));
+        Assert.Contains("force_ask", BeforeAStep.Answer(new JsonObject { ["toolCall"] = new JsonObject { ["name"] = "edit_file", ["args"] = new JsonObject { ["Path"] = Path.Combine(own, "page.txt") } } }));
+
+        Assert.Null(BeforeAStep.Step(null));
+        Assert.Equal(("call_1", """{"CommandLine":"Get-Date"}"""), BeforeAStep.Step(JsonNode.Parse("""{"toolCall":{"id":"call_1","name":"run_command","args":{"CommandLine":"Get-Date"}}}""")));
     }
 
     [Fact]

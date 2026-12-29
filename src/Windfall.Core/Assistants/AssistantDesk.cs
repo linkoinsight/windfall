@@ -166,6 +166,12 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
         lock (_gate) _current?.Client.StartOver();
     }
 
+    /// <inheritdoc cref="AssistantClient.WasToldOf"/>
+    public void WasToldOf(string id)
+    {
+        lock (_gate) _current?.Client.WasToldOf(id);
+    }
+
     /// <summary>The models of the assistant in use, which has to be started to tell.</summary>
     public async Task<IReadOnlyList<AssistantModel>> ModelsAsync()
     {
