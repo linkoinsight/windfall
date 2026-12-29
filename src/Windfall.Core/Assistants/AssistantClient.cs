@@ -380,6 +380,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         }
     }
 
+    // How long each step of a start may take. A job that has the computer to itself makes even the smallest of them slow, and what the user asked would be thrown away.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(45);
+
     private async Task<T> OneAtATimeAsync<T>(Func<Task<T>> work, CancellationToken ct)
     {
         await _one.WaitAsync(ct);
@@ -527,7 +530,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             ? new JsonObject { ["mode"] = "append", ["content"] = new JsonArray(Text((IsWoken ? AssistantPrompt.WorkRulesForOneThatIsWoken : AssistantPrompt.WorkRules) + (_withTheirSettings ? "" : TheirSkills.Told(_assistant.SkillFolders)))) }
             : new JsonObject { ["mode"] = "override", ["content"] = new JsonArray(Text(AssistantPrompt.Rules + (_assistant.Judges is not null && !_withTheirSettings ? AssistantPrompt.InDocuments : "") + (_assistant.HasServices && !_withTheirSettings ? AssistantPrompt.WithServices : "") + (_hearsMeanwhile ? AssistantPrompt.WhileAtWork : ""))) };
         if ((_role == AssistantRole.Work ? _assistant.AfreshForWork : _assistant.Afresh) is { } afresh && !_withTheirSettings) wanted["_meta"] = JsonNode.Parse(afresh);
-        var opened = await connection.CallAsync("session/new", wanted, ct).WaitAsync(TimeSpan.FromSeconds(45), ct);
+        var opened = await connection.CallAsync("session/new", wanted, ct).WaitAsync(Patience, ct);
         var conversation = opened.At("sessionId").Text() ?? throw new IOException("It did not open a conversation.");
         (_asked, _knowsTheRules) = (0, _takesRules);
         KeepOptions(opened.At("configOptions") as JsonArray);
@@ -567,12 +570,12 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             if (option?["id"].Text() is { } id)
                 try
                 {
-                    var now = await connection.CallAsync("session/set_config_option", new JsonObject { ["sessionId"] = _conversation, ["configId"] = id, ["value"] = mode }, ct).WaitAsync(TimeSpan.FromSeconds(10), ct);
+                    var now = await connection.CallAsync("session/set_config_option", new JsonObject { ["sessionId"] = _conversation, ["configId"] = id, ["value"] = mode }, ct).WaitAsync(Patience, ct);
                     KeepOptions(now.At("configOptions") as JsonArray);
                     return;
                 }
                 catch (AcpException) when (_modes is not null) { /* It tells of the new way and knows only the old one. */ }
-            await connection.CallAsync("session/set_mode", new JsonObject { ["sessionId"] = _conversation, ["modeId"] = mode }, ct).WaitAsync(TimeSpan.FromSeconds(10), ct);
+            await connection.CallAsync("session/set_mode", new JsonObject { ["sessionId"] = _conversation, ["modeId"] = mode }, ct).WaitAsync(Patience, ct);
             KeepMode(mode);
         }
         catch (AcpException ex) { throw new AssistantProblem($"{Name} could not be set to ask before it does something, so nothing was asked of it.", inner: ex); }
@@ -610,7 +613,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         try
         {
             var now = await connection.CallAsync("session/set_config_option", new JsonObject { ["sessionId"] = _conversation, ["configId"] = id, ["value"] = value }, ct)
-                .WaitAsync(TimeSpan.FromSeconds(10), ct);
+                .WaitAsync(Patience, ct);
             KeepOptions(now.At("configOptions") as JsonArray);
         }
         catch (AcpException) { /* The plan does not include it, perhaps. It answers all the same. */ }
