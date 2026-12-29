@@ -591,7 +591,7 @@ public partial class App : Application, ISettingsHost
         if (_assistant.IsBusy)
         {
             // There may be more to do. What came of it all is told when the assistant has finished.
-            _lastDone = (result.Succeeded ? what : result.Summary, !result.Succeeded ? false : result.Unconfirmed == 0 ? true : null);
+            _lastDone = (result.Succeeded ? what : result.Summary, Went(result.Succeeded, result.Unconfirmed));
             _saidNo |= result.ConfirmationDenied;
             if (_visualState == AgentVisualState.Acting) _visualState = AgentVisualState.Thinking;
             return;
@@ -1417,9 +1417,12 @@ public partial class App : Application, ISettingsHost
         else if (last is { Well: true } && isShort) Say(Face.Done, text.TrimEnd('.'), undo);
         else if (_saidNo && isShort) Say(Face.Notice, text);
         // The assistant has looked and says what came of it. Only what could not be done is trouble.
-        else if (last is { Well: null or false } seen && isShort) Say(Sign(seen.Well), text);
+        else if (last is { Well: null or false } seen && isShort) Say(Sign(seen.Well), text, undo);
         else Dispatcher.BeginInvoke(() => _capsule.Answer(PlainWords.Short(said, 90), shown, TimeSpan.Zero, undo, mayReply: _isWritten));
     }
+
+    /// <summary>Whether it went well: null when it was carried out, but not all of it could be seen to happen.</summary>
+    internal static bool? Went(bool succeeded, int unconfirmed) => !succeeded ? false : unconfirmed == 0 ? true : null;
 
     /// <summary>The sign beside what was done: done, not seen to happen, or not done.</summary>
     internal static Face Sign(bool? well) => well switch { true => Face.Done, null => Face.Notice, false => Face.Trouble };
