@@ -246,17 +246,19 @@ public static partial class AssistantPrompt
 
     public const string OnlyTells = "Nothing was done: the user has set Windfall to do nothing and just tell. Tell them in a few words what you would have done, all of it, and try nothing more.";
 
-    // Said with every request: told once at the beginning, the lighter ones go on in the language the conversation began in, or in a third one.
-    private const string TheirLanguage = "Answer in the language the user said that in, whatever was spoken before.";
+    // Said with every request, and by its name: the lighter ones go on in the language of the request before otherwise, or in a third one.
+    private static string TheirLanguage(string? language) => language is null ? "Answer in the language the user said that in, whatever was spoken before."
+        : $"Answer in {CultureInfo.GetCultureInfo(language).EnglishName}, which they speak now, unless they have asked for another language.";
 
     /// <param name="hasPicture">Whether a picture of the window goes with the message.</param>
     /// <param name="routines">What the user says to start each of the routines they have saved.</param>
+    /// <param name="language">The code of the language they spoke, such as "sv".</param>
     /// <param name="work">How it goes with the work in the background (<see cref="AboutWork"/>).</param>
     /// <param name="arranged">What is said instead when it was arranged before (<see cref="Then"/>).</param>
-    public static string Request(string said, WorldSnapshot world, string? memory = null, string? controls = null, bool hasPicture = false, IReadOnlyCollection<string>? routines = null, string? work = null, string? arranged = null)
+    public static string Request(string said, WorldSnapshot world, string? memory = null, string? controls = null, bool hasPicture = false, IReadOnlyCollection<string>? routines = null, string? work = null, string? arranged = null, string? language = null)
     {
         var text = new StringBuilder(2000);
-        text.AppendLine(arranged ?? $"The user said: \"{said}\"").AppendLine(TheirLanguage).AppendLine();
+        text.AppendLine(arranged ?? $"The user said: \"{said}\"").AppendLine(TheirLanguage(language)).AppendLine();
         text.AppendLine($"It is {DateTime.Now.ToString("dddd yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} where they are.");
         text.AppendLine(OnTheScreen(world, controls, hasPicture, UserFolders.InWords()));
         if (routines is { Count: > 0 }) text.AppendLine().AppendLine($"Their saved routines: {string.Join(", ", routines.Take(40).Select(r => $"\"{SingleLine(r, 60)}\""))}");
@@ -305,7 +307,7 @@ public static partial class AssistantPrompt
     public const string StoppedByHand = "(nothing yet: you were stopped in the middle of it, because they used the mouse or the keyboard themselves)";
 
     /// <summary>For what the user says while the assistant works. What the work is about is known already, and the controls have been told of with each step.</summary>
-    public static string Meanwhile(string said, WorldSnapshot world, string? work = null) => $"The user said, while you work: \"{said}\"\n{TheirLanguage}\n\n{OnTheScreen(world)}{(work is null ? "" : $"\n\n{work}")}";
+    public static string Meanwhile(string said, WorldSnapshot world, string? work = null, string? language = null) => $"The user said, while you work: \"{said}\"\n{TheirLanguage(language)}\n\n{OnTheScreen(world)}{(work is null ? "" : $"\n\n{work}")}";
 
     /// <summary>The window in front, where the text cursor is, the other windows and the numbered controls, in the fewest words that say it.</summary>
     /// <param name="folders">Where the user's own folders are, which no window has written.</param>
