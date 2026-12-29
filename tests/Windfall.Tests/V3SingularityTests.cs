@@ -83,6 +83,23 @@ public sealed class V3SingularityTests
         Assert.Equal(2000, VoiceSessionController.PauseAfter("Can you make a film about us, with a voice.", TimeSpan.FromMinutes(1)));
     }
 
+    [Theory]
+    [InlineData("Nope.", 700)]
+    [InlineData("No.", 700)]
+    [InlineData("Nej.", 700)]
+    [InlineData("Yes.", 0)]
+    [InlineData("Back to gold.", 0)]
+    [InlineData("No, the other one.", 0)]
+    [InlineData("No. Yes, do it.", 0)]
+    [InlineData("No thanks.", 0)]
+    [InlineData("No, no, no!", 0)]
+    [InlineData("Nej tack, det är bra.", 0)]
+    public void A_no_by_itself_waits_a_moment_for_what_they_want_instead(string said, int ms)
+    {
+        Assert.Equal(ms, VoiceSessionController.PauseAfter(said, TimeSpan.FromSeconds(0.4)));
+        Assert.Equal(0, VoiceSessionController.PauseAfter(said, TimeSpan.FromSeconds(0.4), asked: true));
+    }
+
     [Fact]
     public void PruneOccludedBackgroundWebAreas_RemovesHiddenOAuthWebviewAndRenumbersCleanly()
     {

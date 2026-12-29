@@ -116,7 +116,8 @@ public partial class App : Application, ISettingsHost
     private (long Window, long AtMs)? _askedIn;
 
     // The last thing done for the request the assistant is working on, and whether it went well.
-    private (string What, bool Well)? _lastDone;
+    // Well is null when it was carried out, but could not be seen to happen.
+    private (string What, bool? Well)? _lastDone;
     private volatile bool _saidNo;
 
     // What the assistant is working on just now. Each request has one of its own, so that one that ends late does not take away the next one's.
@@ -431,8 +432,7 @@ public partial class App : Application, ISettingsHost
         {
             _lastUsed = Environment.TickCount64;
             if (!active) _dictation.Stop();
-            // It takes a moment to start, and that moment is while the user is still talking.
-            if (active && !_isTalkUndecided) _assistant.GetReady();
+            if (active && !_isTalkUndecided) GetReady();
             // What was asked in the conversation before this one is not what the next "no" is about.
             _hasAsked = _isOpen = false;
             if (active && _visualState == AgentVisualState.Idle) _visualState = AgentVisualState.Listening;
@@ -590,7 +590,7 @@ public partial class App : Application, ISettingsHost
         if (_assistant.IsBusy)
         {
             // There may be more to do. What came of it all is told when the assistant has finished.
-            _lastDone = (result.Succeeded ? what : result.Summary, result.Succeeded && result.Unconfirmed == 0);
+            _lastDone = (result.Succeeded ? what : result.Summary, Went(result.Succeeded, result.Unconfirmed));
             _saidNo |= result.ConfirmationDenied;
             if (_visualState == AgentVisualState.Acting) _visualState = AgentVisualState.Thinking;
             return;
@@ -701,7 +701,7 @@ public partial class App : Application, ISettingsHost
                 if (!wasListening) _voice.StopSession();
             }
             else if (wasListening) await ToggleListeningAsync();
-            else if (_voice.IsSessionActive) _assistant.GetReady();
+            else if (_voice.IsSessionActive) GetReady();
         }
         finally
         {
@@ -901,7 +901,8 @@ public partial class App : Application, ISettingsHost
         if (evt.IsWritten || world.ActiveWindow is null || world.ActiveUiTree is null || (DateTimeOffset.UtcNow - world.CapturedAtUtc).TotalSeconds > 4)
         {
             var readClock = Stopwatch.StartNew();
-            world = _worldModel.ForceRefreshNow();
+            // For the one who speaks it may be on its way already.
+            world = evt.IsWritten ? _worldModel.ForceRefreshNow() : _worldModel.Fresh();
             worldRead = readClock.Elapsed;
         }
 
@@ -920,8 +921,11 @@ public partial class App : Application, ISettingsHost
 
         // 2. Something everyday that needs no model. What it would have to guess is for the assistant, when there is one.
         var known = LocalIntentRouter.TryMatch(evt.Transcript, world.VisibleWindows, world.ActiveUiTree, _memory, _apps.Current);
+        var started = _macros.MatchStarted(evt.Transcript);
         // What it goes by can have come up since the window was read, and a browser tells of a page that has just been opened a moment after it was first asked.
-        if (known is null && LocalIntentRouter.IsPress(evt.Transcript) && world.ActiveWindow is { IsPrivacyExcluded: false } front)
+        // The assistant has to see the page as well, or it guesses.
+        var isPageMissed = started is null && !_assistant.IsBusy && world.ActiveUiTree is { MissesPage: true };
+        if (known is null && (isPageMissed || LocalIntentRouter.IsPress(evt.Transcript)) && world.ActiveWindow is { IsPrivacyExcluded: false } front)
         {
             var readClock = Stopwatch.StartNew();
             world = world with { ActiveUiTree = await _inspector.InspectWithPageAsync(front.Handle, _config, maxDepth: 20, maxElements: 220, includeNonInteractiveText: false) };
@@ -967,7 +971,7 @@ public partial class App : Application, ISettingsHost
         }
 
         // 3. "Start the morning report". A program that is called that comes first.
-        if (_macros.MatchStarted(evt.Transcript) is { } started)
+        if (started is not null)
         {
             NewRequest();
             await RunRoutineAsync(started, evt.Transcript);
@@ -1037,6 +1041,15 @@ public partial class App : Application, ISettingsHost
 
     // Held for a moment by what is said, one at a time, until it is on its way to the assistant or has become a request that others can be told to.
     private readonly SemaphoreSlim _oneBegins = new(1, 1);
+
+    /// <summary>
+    /// While the user is still talking. The assistant takes a moment to start, and a browser tells what is on its page only a moment after it was first asked.
+    /// </summary>
+    private void GetReady()
+    {
+        _assistant.GetReady();
+        _ = Task.Run(() => _worldModel.ForceRefreshNow(inBackground: true));
+    }
 
     /// <summary>What they asked for is kept in the log on this computer. A password is not, whoever says or types one.</summary>
     private static string ForTheLog(string said) => SecretFields.MayHold(said) ? "Something with a password, a code or a card number in it" : said;
@@ -1405,7 +1418,7 @@ public partial class App : Application, ISettingsHost
         if (text.Length == 0)
         {
             if (_saidNo) Say(Face.Notice, "Nothing was done");
-            else if (last is { } done) Say(done.Well ? Face.Done : Face.Trouble, done.What, undo);
+            else if (last is { } done) Say(Sign(done.Well), done.Well is null ? $"{done.What}, but I could not see it happen" : done.What, undo);
             else Say(Face.Trouble, $"{name} had no answer. Try asking in another way.");
         }
         // Whoever types needs something to press to answer.
@@ -1413,14 +1426,21 @@ public partial class App : Application, ISettingsHost
         else if (isInTheWay)
         {
             // One line, that goes by itself. With something to press it would be a card.
-            Say(Face.Done, (isShort ? text : PlainWords.Short(PlainWords.First(text), 70)).TrimEnd('.'));
+            Say(last is null ? Face.Done : Sign(last.Value.Well), (isShort ? text : PlainWords.Short(PlainWords.First(text), 70)).TrimEnd('.'));
             if (!isShort || undo is not null) _ = TellAfterwardsAsync(PlainWords.Short(said, 90), shown, undo, _isWritten);
         }
         else if (last is { Well: true } && isShort) Say(Face.Done, text.TrimEnd('.'), undo);
         else if (_saidNo && isShort) Say(Face.Notice, text);
-        else if (last is { Well: false } && isShort) Say(Face.Trouble, text);
+        // The assistant has looked and says what came of it. Only what could not be done is trouble.
+        else if (last is { Well: null or false } seen && isShort) Say(Sign(seen.Well), text, undo);
         else Dispatcher.BeginInvoke(() => _capsule.Answer(PlainWords.Short(said, 90), shown, TimeSpan.Zero, undo, mayReply: _isWritten));
     }
+
+    /// <summary>Whether it went well: null when it was carried out, but not all of it could be seen to happen.</summary>
+    internal static bool? Went(bool succeeded, int unconfirmed) => !succeeded ? false : unconfirmed == 0 ? true : null;
+
+    /// <summary>The sign beside what was done: done, not seen to happen, or not done.</summary>
+    internal static Face Sign(bool? well) => well switch { true => Face.Done, null => Face.Notice, false => Face.Trouble };
 
     /// <summary>The whole answer, when what fills the screen is over and somebody is there. Not when they have gone on to something else by then, or stopped everything.</summary>
     private async Task TellAfterwardsAsync(string title, string shown, (string, Action)? undo, bool mayReply)

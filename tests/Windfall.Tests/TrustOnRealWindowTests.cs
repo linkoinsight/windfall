@@ -147,6 +147,19 @@ public sealed class TrustOnRealWindowTests : IDisposable
         Assert.Contains(seen.Elements, e => e.Name == "Spara");
     }
 
+    [Fact]
+    public async Task ABrowserThatHasNotToldOfItsPage_SaysSo_UntilItHasBeenWaitedFor()
+    {
+        bool Misses(long window) => _inspector.InspectWindow(window, new WindfallConfig()).MissesPage;
+        Assert.False(Misses(_window.Handle));
+        // A bubble of the browser's own, which has no place for a page.
+        Assert.False(Misses(_window.OpenEmptyBrowser(hasPlaceForPage: false)));
+        var browser = _window.OpenEmptyBrowser(hasPlaceForPage: true);
+        Assert.True(Misses(browser));
+        await _inspector.InspectWithPageAsync(browser, new WindfallConfig(), 30, 220, false);
+        Assert.False(Misses(browser));
+    }
+
     private UiTreeSnapshot Look() => _inspector.InspectWindow(_window.Handle, new WindfallConfig());
     private static UiElementNode Find(UiTreeSnapshot tree, string name) => tree.Elements.Single(e => e.Name == name);
     private Task<ActionBatchResult> Do(params ActionStep[] steps) => _executor.ExecuteBatchAsync(new ActionBatchRequest(steps), SafetyMode.TieredLive, new WindfallConfig());
@@ -619,6 +632,45 @@ public sealed class TrustOnRealWindowTests : IDisposable
             dialog.Show();
             return new WindowInteropHelper(dialog).Handle;
         });
+
+        /// <summary>A window of the kind Chrome and Edge have, with no page in it. It closes with this one.</summary>
+        public long OpenEmptyBrowser(bool hasPlaceForPage) => _form.Dispatcher.Invoke(() =>
+        {
+            const uint visible = 0x10000000, popup = 0x80000000, child = 0x40000000, neverInFront = 0x08000000;
+            nint Open(string name, uint style, nint over)
+            {
+                var kind = new WindowKind { Answers = System.Runtime.InteropServices.Marshal.GetFunctionPointerForDelegate(Answers), Name = name };
+                RegisterClass(ref kind);
+                return CreateWindowEx(neverInFront, name, "Windfall testyta utan sida", visible | style, 0, 0, 200, 120, over, 0, 0, 0);
+            }
+            var browser = Open("Chrome_WidgetWin_1", popup, new WindowInteropHelper(_form).Handle);
+            if (hasPlaceForPage) Open("Chrome_RenderWidgetHostHWND", child, browser);
+            return browser.ToInt64();
+        });
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private struct WindowKind
+        {
+            public uint Style;
+            public nint Answers;
+            public int ClassExtra, WindowExtra;
+            public nint Instance, Icon, Cursor, Background;
+            public string? Menu;
+            public string Name;
+        }
+
+        private delegate nint Answer(nint window, uint message, nint w, nint l);
+        /// <summary>Kept for as long as the program runs, since Windows calls it.</summary>
+        private static readonly Answer Answers = DefWindowProc;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "DefWindowProcW")]
+        private static extern nint DefWindowProc(nint window, uint message, nint w, nint l);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "RegisterClassW", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern ushort RegisterClass(ref WindowKind kind);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "CreateWindowExW", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern nint CreateWindowEx(uint extra, string kind, string title, uint style, int x, int y, int width, int height, nint owner, nint menu, nint instance, nint own);
 
         public T Get<T>(Func<TestWindow, T> read) => _form.Dispatcher.Invoke(() => read(this));
 
