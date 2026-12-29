@@ -1,0 +1,63 @@
+name: Page
+
+# Puts the folder site/ on https://linkoinsight.github.io/windfall/ and fills its plan from the issues with the label "plan".
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'site/**', '.github/workflows/pages.yml' ]
+  issues:
+    types: [ opened, edited, labeled, unlabeled, closed, reopened, milestoned ]
+  schedule:
+    - cron: '17 4 * * *' # votes do not start anything by themselves, so they are read once a day
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # An issue that has nothing to do with the plan starts nothing.
+    if: github.event_name != 'issues' || contains(github.event.issue.labels.*.name, 'plan') || github.event.label.name == 'plan'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Test the plan
+        run: node --test site/plan/build.test.mjs
+
+      - name: Copy the page, without what only builds and tests it
+        run: |
+          cp -r site _site
+          rm _site/plan/build.mjs _site/plan/build.test.mjs _site/plan/example-issues.json
+
+      - name: Fill the plan from the issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue list --repo "$GITHUB_REPOSITORY" --state all --label plan --limit 200 --json number,title,body,labels,state,stateReason,milestone,closedAt,url,reactionGroups > "$RUNNER_TEMP/issues.json"
+          node site/plan/build.mjs "$RUNNER_TEMP/issues.json" _site
+
+      - uses: actions/upload-pages-artifact@v5
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
