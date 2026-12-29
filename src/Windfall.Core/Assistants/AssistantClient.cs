@@ -841,11 +841,12 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         {
             lock (_gate)
             {
-                var isNew = !_steps.ContainsKey(update["toolCallId"].Text() ?? string.Empty);
+                var before = _steps.GetValueOrDefault(update["toolCallId"].Text() ?? string.Empty);
                 var step = Keep(update);
-                if (!isNew) return null;
+                // What a command is for is told a little after the command itself, and one that takes minutes has nothing else to show for it.
+                if (before is not null) return before.Purpose is null && step.Purpose is { } purpose ? ("", purpose) : null;
                 // Its own housekeeping is nothing to show, and "Terminal" tells nobody anything: what they asked for goes on being shown.
-                return (step.Remark, step.Service is { } service ? service.What : step.IsWindfalls || step.Title.Length == 0 || step.Kind is "other" or "think" or "execute" ? null : step.Title);
+                return (step.Remark, step.Service is { } service ? service.What : step.IsWindfalls || step.Title.Length == 0 || step.Kind is "other" or "think" or "execute" ? step.Purpose : step.Title);
             }
         }
 
@@ -897,6 +898,10 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             : null;
 
         public bool IsWindfalls => Tool is not null;
+
+        /// <summary>What a command is for, in the assistant's own words, such as "Look for devices on the network". Null when it says nothing about that.</summary>
+        public string? Purpose => Kind == "execute" && !IsWindfalls && Service is null && Input?["description"].Text() is { } said && !string.IsNullOrWhiteSpace(said)
+            ? string.Join(' ', said.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) : null;
 
         // mcp__windfall__desktop_inspect (Claude, Codex), windfall-desktop_inspect (Copilot), windfall_desktop_inspect (OpenCode), windfall__desktop_inspect (Goose)
         [GeneratedRegex(@"^(?:mcp_+)?windfall[-_./:]+(?<tool>desktop_[a-z_]+)$")]

@@ -221,6 +221,29 @@ public sealed partial class AssistantTests : IDisposable
         Assert.Equal("make the film", seen[5].Given);
     }
 
+    [Fact]
+    public async Task WhatACommandIsFor_IsShown_AsSoonAsItIsTold_AndOnce()
+    {
+        static JsonObject More(string id, JsonObject input) => new() { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = id, ["rawInput"] = input };
+        await using var client = Client((a, c, _) =>
+        {
+            a.Tell(c, Call("1", kind: "execute", title: "Terminal"));
+            a.Tell(c, More("1", new JsonObject { ["command"] = "arp -a", ["description"] = "Letar efter enheter\n i nätverket" }));
+            a.Tell(c, More("1", new JsonObject { ["command"] = "arp -a", ["description"] = "Letar efter enheter i nätverket" }));
+            // One that says nothing about it, and what is told about something that is not a command.
+            a.Tell(c, Call("2", kind: "execute", title: "Terminal"));
+            a.Tell(c, More("2", new JsonObject { ["command"] = "hostname", ["description"] = " " }));
+            a.Tell(c, Call("3", "mcp__windfall__desktop_act_batch"));
+            a.Tell(c, More("3", new JsonObject { ["description"] = "not this" }));
+            a.Says(c, "Done.");
+            return Task.CompletedTask;
+        });
+        var shown = new List<string>();
+        client.Doing += what => { lock (shown) shown.Add(what); };
+        await client.AskAsync(Ask("vilka enheter finns i mitt nätverk?"));
+        Assert.Equal(["Letar efter enheter i nätverket"], shown);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
