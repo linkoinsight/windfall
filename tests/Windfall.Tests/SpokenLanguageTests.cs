@@ -480,7 +480,7 @@ public sealed partial class VoiceSessionTests : IDisposable
     }
 
     [Fact]
-    public async Task ANoByItself_BelongsToWhatIsSaidRightAfterIt()
+    public async Task ANoByItself_GivesWayToWhatIsSaidRightAfterIt()
     {
         if (_voice is null) return;
         _voice.OnHeard("Hey Windfall.", Moment);
@@ -488,7 +488,7 @@ public sealed partial class VoiceSessionTests : IDisposable
         _voice.OnHeard("Back to gold.", Moment);
         Assert.True(await _arrived.WaitAsync(2000));
         Assert.False(await _arrived.WaitAsync(900));
-        Assert.Equal(["Nope. Back to gold."], _said);
+        Assert.Equal(["Back to gold."], _said);
         _said.Clear();
 
         // With nothing after it, it is passed on by itself.
@@ -497,10 +497,20 @@ public sealed partial class VoiceSessionTests : IDisposable
         Assert.Equal(["Nej."], _said);
         _said.Clear();
 
+        foreach (var instead in new[] { "Undo.", "Yes, do it." })
+        {
+            _voice.OnHeard("No.", Moment);
+            _voice.OnHeard(instead, Moment);
+            Assert.True(await _arrived.WaitAsync(500));
+            Assert.Equal([instead], _said);
+            _said.Clear();
+        }
+
         _voice.OnHeard("No.", Moment);
-        _voice.OnHeard("Undo.", Moment);
+        _voice.Write("Back to gold");
         Assert.True(await _arrived.WaitAsync(500));
-        Assert.Equal(["Undo."], _said);
+        Assert.False(await _arrived.WaitAsync(900));
+        Assert.Equal(["Back to gold"], _said);
         _said.Clear();
 
         _voice.OnHeard("No.", Moment);
@@ -508,6 +518,38 @@ public sealed partial class VoiceSessionTests : IDisposable
         Assert.False(_voice.IsSessionActive);
         Assert.False(await _arrived.WaitAsync(900));
         Assert.Empty(_said);
+    }
+
+    [Fact]
+    public async Task ANoThatAnswersAQuestion_ArrivesAtOnce()
+    {
+        if (_voice is null) return;
+        _voice.OnHeard("Hey Windfall.", Moment);
+        _voice.HasAsked = () => true;
+        _voice.OnHeard("No.", Moment);
+        Assert.True(await _arrived.WaitAsync(500));
+        Assert.Equal(["No."], _said);
+        _said.Clear();
+        _voice.HasAsked = () => false;
+
+        // A question came up on the screen while a no was waiting: only the answer to it counts.
+        _voice.OnHeard("No.", Moment);
+        _voice.Answers = (_, _) => true;
+        _voice.OnHeard("Yes.", Moment);
+        Assert.False(await _arrived.WaitAsync(1200));
+        _voice.Answers = null;
+
+        // Closed before anything more was said: it is passed on only while there is work it can be about.
+        _voice.OnHeard("No.", Moment);
+        _voice.StopSession();
+        Assert.False(await _arrived.WaitAsync(300));
+        Assert.Empty(_said);
+        _voice.OnHeard("Hey Windfall.", Moment);
+        _voice.IsBusy = () => true;
+        _voice.OnHeard("No.", Moment);
+        _voice.StopSession();
+        Assert.True(await _arrived.WaitAsync(500));
+        Assert.Equal(["No."], _said);
     }
 
     [Fact]

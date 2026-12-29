@@ -728,17 +728,16 @@ public sealed class VoiceSessionController : IDisposable
     private void Understand(string said, string text, bool woken, bool addressed, TimeSpan duration, DateTime begun, bool isWritten = false)
     {
         if (IsLocalStopWord(said)) { Stop(text); return; }
+        // "No." and a moment later "back to gold": they have said what they want instead, and the no adds nothing to it.
+        lock (_holdGate) if (_heldText is { } held && IsOnlyNo(held)) DropHeld();
         if (Answers?.Invoke(said, begun) == true)
         {
             // Woken only to say yes or no: nobody has begun a conversation.
             if (woken) StopSession();
             return;
         }
-        // "No." and a moment later "back to gold" is one sentence. Before "that's all" or "undo", which are understood by themselves, the no adds nothing.
-        var no = isWritten ? null : TakeNo();
         if (IsHideCommand(said) || (addressed && NamedHide.Contains(Letters.Fold(Letters.Plain(said))))) { HideUiRequested?.Invoke(); return; }
         var isSleep = IsSleepCommand(said) || (addressed && NamedSleep.Contains(Letters.Fold(Letters.Plain(said))));
-        if (no is not null && SpokenCommands.Meaning(said) is null) (said, woken, duration) = ($"{no.Transcript} {said}", woken || no.TriggeredByWakeWord, duration + no.AudioDuration);
         if (IsGoodbye(isSleep ? Goodbye.Farewell : Read(said), said, woken || addressed, duration, isWritten)) return;
         if (SpokenCommands.NewWakePhrase(said) is { } name) { NewWakePhraseRequested?.Invoke(name); return; }
 
@@ -835,6 +834,7 @@ public sealed class VoiceSessionController : IDisposable
 
     private void EmitOrHold(string transcript, bool woken, TimeSpan duration)
     {
+        var asked = HasAsked?.Invoke() == true;
         VoiceUtteranceEvent ready;
         lock (_holdGate)
         {
@@ -849,7 +849,7 @@ public sealed class VoiceSessionController : IDisposable
                 _heldText = null;
             }
 
-            var holdMs = Math.Max(GetContinuationHoldMs(transcript), PauseAfter(transcript, duration));
+            var holdMs = Math.Max(GetContinuationHoldMs(transcript), PauseAfter(transcript, duration, asked));
             if (holdMs > 0)
             {
                 (_heldText, _heldDuration, _heldWake) = (transcript, duration, woken);
@@ -861,18 +861,6 @@ public sealed class VoiceSessionController : IDisposable
             ready = new VoiceUtteranceEvent(transcript, woken, duration);
         }
         Emit(ready);
-    }
-
-    /// <summary>The no that waits for what they want instead, when it is a no that waits.</summary>
-    private VoiceUtteranceEvent? TakeNo()
-    {
-        lock (_holdGate)
-        {
-            if (_heldText is not { } held || YesOrNo.Read(held) != false) return null;
-            var no = new VoiceUtteranceEvent(held, _heldWake, _heldDuration);
-            DropHeld();
-            return no;
-        }
     }
 
     private async Task FlushHeldAsync(int holdMs, CancellationToken ct)
@@ -896,13 +884,14 @@ public sealed class VoiceSessionController : IDisposable
         catch (OperationCanceledException) { /* More was said, or the session ended. */ }
     }
 
-    /// <summary>The conversation is over. What is whole, and only waited for more, is still wanted.</summary>
+    /// <summary>The conversation is over. What is whole, and only waited for more, is still wanted. A no by itself says something only while there is work to say it about.</summary>
     private void LetHeldGo()
     {
+        var busy = IsBusy?.Invoke() == true;
         VoiceUtteranceEvent? ready;
         lock (_holdGate)
         {
-            ready = _heldText is { } held && GetContinuationHoldMs(held) == 0 ? new VoiceUtteranceEvent(held, _heldWake, _heldDuration) : null;
+            ready = _heldText is { } held && GetContinuationHoldMs(held) == 0 && (busy || !IsOnlyNo(held)) ? new VoiceUtteranceEvent(held, _heldWake, _heldDuration) : null;
             DropHeld();
         }
         if (ready is not null) Emit(ready);
@@ -944,11 +933,15 @@ public sealed class VoiceSessionController : IDisposable
 
     /// <summary>
     /// Whoever has been talking for a while tells about something larger, and thinks between the sentences. A short request is begun on at once; one of half a minute
-    /// can wait two seconds to be whole. After a no by itself comes what they want instead: "Nope. Back to gold." The answer to a question on the screen never comes here.
+    /// can wait two seconds to be whole. After a no that answers nothing comes what they want instead: "Nope. Back to gold."
     /// </summary>
-    internal static int PauseAfter(string transcript, TimeSpan duration) =>
-        YesOrNo.Read(transcript) == false ? 700 :
+    /// <param name="asked">Windfall has just asked them something, and what they say is the answer.</param>
+    internal static int PauseAfter(string transcript, TimeSpan duration, bool asked = false) =>
+        IsOnlyNo(transcript) ? asked ? 0 : 700 :
         duration.TotalSeconds < 8 || SpokenCommands.Meaning(transcript) is not null ? 0 : (int)Math.Min(2000, 800 + (duration.TotalSeconds - 8) * 55);
+
+    // "No thanks" and "no, I'm done" are whole.
+    private static bool IsOnlyNo(string transcript) => Letters.Plain(transcript).Split(' ').Distinct().Count() == 1 && YesOrNo.Read(transcript) == false;
 
     public static bool IsLocalStopWord(string transcript) =>
         SpokenCommands.Meaning(transcript, strict: true) == SpokenCommands.Stop || IsNamedStop(transcript, new WakePhrase(WakePhrase.Default));
