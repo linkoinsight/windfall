@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -212,7 +213,16 @@ public static class AssistantCatalog
     /// <summary>Where a program that is started by name is, or null.</summary>
     internal static string? Find(string command) => Find(command, Folders());
 
-    internal static string? Find(string command, IReadOnlyList<string> folders) =>
+    // Winget gives a program its short name by a link, and only an administrator or a developer may make one. For all others the program keeps the name it was packed with
+    // (github.com/microsoft/winget-cli/issues/6315), in a folder that is put in the user's PATH.
+    internal static string? Find(string command, IReadOnlyList<string> folders, Architecture? processor = null) =>
+        FindNamed(command, folders) ?? (command == "codex" ? CodexAsPacked(processor ?? RuntimeInformation.OSArchitecture).Select(c => FindNamed(c, folders)).FirstOrDefault(f => f is not null) : null);
+
+    // An Arm computer runs the other kind too, though slower. It does not go the other way round.
+    private static IEnumerable<string> CodexAsPacked(Architecture processor) =>
+        ((string[])(processor == Architecture.Arm64 ? ["aarch64", "x86_64"] : ["x86_64"])).Select(p => $"codex-{p}-pc-windows-msvc.exe");
+
+    private static string? FindNamed(string command, IReadOnlyList<string> folders) =>
         folders.SelectMany(_ => Path.GetExtension(command).ToLowerInvariant() is ".exe" or ".cmd" or ".bat" ? (string[])[""] : [".exe", ".cmd", ".bat"], (folder, ext) => Path.Combine(folder, command + ext))
             .FirstOrDefault(f => File.Exists(f) && (command != "npx" || IsNodeOfUse(f, folders)));
 
