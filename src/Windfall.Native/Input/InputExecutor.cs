@@ -499,10 +499,12 @@ public sealed partial class InputExecutor
                     IsOnScreen = true;
                     Acts?.Invoke(request.IntentSummary ?? "");
                 }
+                var frontBefore = NativeMethods.GetForegroundWindow();
                 var stepOutcome = await ExecuteSingleStepAsync(i, step, target, i + 1 < request.Steps.Count, isLookNext: !isRoutine && i + 1 == request.Steps.Count, outcomes.LastOrDefault(), config, ct);
                 StandBack?.Invoke();
                 if (openBefore is not null && stepOutcome.Executed)
                     stepOutcome = await WithWhatStartedAsync(stepOutcome, new nint(target.Window!.Handle), openBefore, request.Steps.Skip(i + 1).FirstOrDefault(s => s.Kind is not (ActionKind.WaitMs or ActionKind.WaitUiChange)), config, ct);
+                if (stepOutcome.Executed) NoteWhatIsFetched(step, target, frontBefore, opens: openBefore is not null || _opened.Name is not null, isRoutine);
                 if (menusBefore is not null && stepOutcome.Executed) stepOutcome = await WithMenuAsync(stepOutcome, target, menusBefore, ct);
                 if (!isRoutine && _opened.Name is not null && stepOutcome.Executed && (step.Kind == ActionKind.WaitMs || stepOutcome.Status == "no_visible_change"))
                 {
@@ -878,6 +880,57 @@ public sealed partial class InputExecutor
 
     // The window that last came because something was started, and when.
     private (long Window, long At) _started;
+
+    /// <summary>
+    /// A window that was opened or fetched, where nothing has been written since. What stands there has been left open, or has come back by itself with the program, often with some of it marked.
+    /// Whoever asks for something new does not mean there.
+    /// </summary>
+    /// <param name="Window">What was in front after the step.</param>
+    /// <param name="Before">What was in front before it. The same as after it when the program has yet to come.</param>
+    /// <param name="IsPlaced">Windfall has put the cursor where it is. Otherwise it only happens to be there.</param>
+    private sealed record Fetched(long Window, long Before, long At, bool IsPlaced)
+    {
+        public bool Is(WindowInfo? window) => window is not null && (window.Handle == Window || Window == Before);
+    }
+
+    private Fetched? _fetched;
+
+    /// <param name="opens">It was done where programs are started: in the Start menu, on the taskbar or in the Run box.</param>
+    private void NoteWhatIsFetched(ActionStep step, Target target, nint before, bool opens, bool isRoutine)
+    {
+        if (step.Kind is ActionKind.WaitMs or ActionKind.WaitUiChange) return;
+        if (opens || step.Kind is ActionKind.OpenOrFocusApp or ActionKind.LaunchApp or ActionKind.OpenUrl or ActionKind.FocusWindow)
+        {
+            var front = NativeMethods.GetForegroundWindow();
+            // To fetch the window they are in changes nothing.
+            if (step.Kind != ActionKind.FocusWindow || front != before) _fetched = new(front.ToInt64(), before.ToInt64(), Environment.TickCount64, false);
+        }
+        else if (_fetched is { } fetched && fetched.Is(target.Window) && (step.Kind == ActionKind.KeyCombo || (IsClick(step.Kind) && (target.Element is null || IsForLongText(target.Element)))))
+        {
+            // Where a saved routine puts it was seen to when it was saved.
+            _fetched = isRoutine ? null : fetched with { IsPlaced = true };
+        }
+    }
+
+    /// <summary>A place for whole texts, and not for a word to search for or a name.</summary>
+    internal static bool IsForLongText(UiElementNode field) => field.ControlType == "Document" || (field.ControlType == "Edit" && field.Bounds.Height >= 100);
+
+    /// <summary>How much of a text of theirs stands in a window that was fetched, or null when it may be written in.</summary>
+    private string? HoldsTheirs(WindowInfo? window, LiveElement field)
+    {
+        // Once they have typed or clicked, the cursor is where they want it.
+        if (_fetched is not { } fetched || !fetched.Is(window) || _guard.UsedAtMs > fetched.At) return null;
+        if (!IsForLongText(field.Node) || !AcceptsText(field) || IsInWebPage(field) || RiskPolicyEngine.IsTerminal(window, field.Node)) return null;
+        var length = LiveElementReader.ReadText(field.Handle, 20000, out var cut) is { } text && Squeeze(text).Length > 0 ? text.Trim().Length : 0;
+        return length == 0 ? null : cut ? "more than 20000 characters" : length == 1 ? "1 character" : $"{length} characters";
+    }
+
+    private static bool IsBlankDocument(LiveElement? field) =>
+        field is not null && IsForLongText(field.Node) && LiveElementReader.ReadText(field.Handle, 256, out _) is { } text && Squeeze(text).Length == 0;
+
+    /// <summary>A new tab or document takes a moment. What is written before it is there ends up in the old one.</summary>
+    private static Task<bool> NewDocumentAsync(nint window, CancellationToken ct) =>
+        WaitForAsync(() => NativeMethods.GetForegroundWindow() is var front && front != nint.Zero && (front != window || IsBlankDocument(LiveElementReader.Focused(250))), 2000, ct);
 
     private const string NoWindow = "Nothing typed: no window is in front, so nobody can tell where it would end up. Open or focus a window first.";
 
@@ -2011,7 +2064,9 @@ public sealed partial class InputExecutor
                         : new ActionStepOutcome(index, step.Kind, true, false, false, "no_visible_change", nothing, null, false));
                 }
 
+                var isNew = hasFollowUp && RiskPolicyEngine.NormalizeKeyCombo(step.Keys) == "ctrl+n" && target.Context.Focused is { } old && IsForLongText(old);
                 if (!SendKeyCombo(step.Keys)) return InputBlocked(index, step.Kind);
+                if (isNew) await NewDocumentAsync(new nint(target.Window?.Handle ?? 0), ct);
 
                 // Explorer takes a moment to open the box for a new name, or to go to the one for where it is. A key that comes before it goes to the list of files instead.
                 if (RiskPolicyEngine.NormalizeKeyCombo(step.Keys) is "f2" or "f3" or "f4" or "ctrl+l" or "alt+d" or "ctrl+f" or "ctrl+e" && "explorer".Equals(target.Window?.ProcessName, StringComparison.OrdinalIgnoreCase))
@@ -2153,15 +2208,17 @@ public sealed partial class InputExecutor
             {
                 var hint = step.TargetName ?? step.AppOrTitle ?? string.Empty;
                 var existing = FindTargetWindowHandle(step.WindowHandle, hint, config);
-                if (existing == nint.Zero)
-                    return await LaunchAsync(index, step, hasFollowUp, config, ct);
-
-                var focus = await FocusAndCheckAsync(index, step.Kind, existing, "focused_existing", config, ct);
-                if (focus.Executed && step.OpenNewTabIfRunning && WindowEnumerator.GetWindowInfo(existing, config) is { IsPrivacyExcluded: false })
+                var isStarted = existing == nint.Zero;
+                var focus = isStarted ? await LaunchAsync(index, step, hasFollowUp, config, ct) : await FocusAndCheckAsync(index, step.Kind, existing, "focused_existing", config, ct);
+                if (focus is { Executed: true, Verified: true } && step.OpenNewTabIfRunning && WindowEnumerator.GetForegroundWindowInfo(config) is { IsPrivacyExcluded: false } front)
                 {
+                    // It says where the cursor is a moment after it has come. A program that has just started brings back what was open in it the last time.
+                    LiveElement? field = null;
+                    await WaitForAsync(() => (field = LiveElementReader.Focused(250)) is { } now && IsForLongText(now.Node), 800, ct);
+                    if (isStarted ? field is null || !IsForLongText(field.Node) || IsBlankDocument(field) : IsBlankDocument(field)) return focus;
                     if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
                     if (!SendKeyCombo("ctrl+n")) return InputBlocked(index, step.Kind);
-                    await Task.Delay(65, ct);
+                    await NewDocumentAsync(new nint(front.Handle), ct);
                 }
                 return focus;
             }
@@ -2492,6 +2549,7 @@ public sealed partial class InputExecutor
             if (!LiveElementReader.IsWebRichEditor(handle))
             {
                 VirtualCursorHandler?.Invoke(targetEl.Bounds, $"Set '{targetEl.Name}'", true);
+                if (IsForLongText(targetEl)) _fetched = null;
                 return new ActionStepOutcome(index, step.Kind, true, false, false, "ok_direct_uia", $"'{Label(targetEl)}' now holds the text.", targetEl.Bounds, true);
             }
             // It turned out to be an editor once it had contents: write it again in a way the page notices.
@@ -2529,6 +2587,20 @@ public sealed partial class InputExecutor
         if (known is not null && RiskPolicyEngine.IsPasswordTarget(known))
             return new ActionStepOutcome(index, step.Kind, false, false, true, "hard_blocked", "Nothing typed: the cursor is in a password or secret field. Fill it in yourself.", known.Bounds);
         if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
+        if (field is not null && HoldsTheirs(target.Window, field) is { } much)
+        {
+            if (!step.InTheirText)
+                return new ActionStepOutcome(index, step.Kind, false, false, false, "holds_their_text",
+                    $"Nothing written: '{target.Window!.Title}' already held a text of theirs when it came up, {much}. For something new, open a new tab or document first, mostly with Ctrl+N, and write there. " +
+                    "Only if they asked for this very text to be added to or changed, send the step again with inTheirText: it is written at the end, or where you have put the cursor.", targetEl?.Bounds);
+            // Where the cursor happens to be, some of it may be marked, and would be gone.
+            if (!step.ClearFirst && !_fetched!.IsPlaced)
+            {
+                if (!SendKeyCombo("ctrl+end")) return InputBlocked(index, step.Kind);
+                await Task.Delay(22, ct);
+            }
+        }
+        if (field is not null && IsForLongText(field.Node)) _fetched = null;
 
         if (step.ClearFirst)
         {

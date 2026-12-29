@@ -188,6 +188,112 @@ public sealed class HowControlsAreSetTests
         finally { File.Delete(audit); }
     }
 
+    /// <summary>A program that is opened brings back what was in it the last time, with some of it marked. A list that was asked for took the place of the beginning of somebody's note.</summary>
+    [Theory]
+    [InlineData(false, false, "holds_their_text", "Their own note")]
+    [InlineData(false, true, "holds_their_text", "Their own note")]
+    [InlineData(true, false, "ok", "Their own note Milk")]
+    [InlineData(true, true, "ok", " Milk")]
+    public async Task WhatAlreadyStoodInAProgramThatIsOpened_IsLeftAlone_UnlessTheyAskedForIt(bool inTheirText, bool clearFirst, string status, string stands)
+    {
+        using var window = await NoteAsync("Their own note");
+        if (window is null) return;
+        window.Read(c => { ((TextBox)c).Select(0, 5); return true; });
+        var (executor, _, audit) = Hands();
+        try
+        {
+            var result = await executor.ExecuteBatchAsync(new ActionBatchRequest([new ActionStep(ActionKind.OpenOrFocusApp, WindowHandle: window.Handle), new ActionStep(ActionKind.SetValueOrType, Text: " Milk", ClearFirst: clearFirst, InTheirText: inTheirText)]), SafetyMode.TieredLive, new WindfallConfig());
+            Assert.Equal(status, result.Outcomes[^1].Status);
+            Assert.Equal(stands, window.Read(c => ((TextBox)c).Text));
+            Assert.Equal(inTheirText, result.Succeeded);
+        }
+        finally { File.Delete(audit); }
+    }
+
+    /// <summary>What is written there afterwards is Windfall's own, and there is no more to ask about.</summary>
+    [Fact]
+    public async Task ABlankOne_IsWrittenIn_AndSoIsTheRestOfIt()
+    {
+        using var window = await NoteAsync("");
+        if (window is null) return;
+        var (executor, _, audit) = Hands();
+        Task<ActionBatchResult> Do(params ActionStep[] steps) => executor.ExecuteBatchAsync(new ActionBatchRequest(steps), SafetyMode.TieredLive, new WindfallConfig());
+        try
+        {
+            Assert.True((await Do(new ActionStep(ActionKind.OpenOrFocusApp, WindowHandle: window.Handle), new ActionStep(ActionKind.SetValueOrType, Text: "Milk"), new ActionStep(ActionKind.SetValueOrType, Text: " and eggs"))).Succeeded);
+            Assert.True((await Do(new ActionStep(ActionKind.SetValueOrType, Text: " and flour"))).Succeeded);
+            Assert.Equal("Milk and eggs and flour", window.Read(c => ((TextBox)c).Text));
+        }
+        finally { File.Delete(audit); }
+    }
+
+    /// <summary>Where they are and have the cursor, they mean there, also when some of it is marked.</summary>
+    [Fact]
+    public async Task InTheWindowTheyAreIn_ItIsWrittenWhereTheCursorIs()
+    {
+        using var window = await NoteAsync("Their own note");
+        if (window is null) return;
+        window.Read(c => { ((TextBox)c).Select(0, 5); return true; });
+        var (executor, _, audit) = Hands();
+        try
+        {
+            Assert.True((await executor.ExecuteBatchAsync(new ActionBatchRequest([new ActionStep(ActionKind.FocusWindow, WindowHandle: window.Handle), new ActionStep(ActionKind.SetValueOrType, Text: "My")]), SafetyMode.TieredLive, new WindfallConfig())).Succeeded);
+            Assert.Equal("My own note", window.Read(c => ((TextBox)c).Text));
+        }
+        finally { File.Delete(audit); }
+    }
+
+    /// <summary>The new one takes a moment to come. What was written before that ended up in the old one.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ANewDocument_IsWaitedFor(bool byItself)
+    {
+        using var window = await NoteAsync("Their own note");
+        if (window is null) return;
+        var kept = "";
+        window.Read(c =>
+        {
+            c.PreviewKeyDown += async (_, e) =>
+            {
+                if (e.Key != Key.N || Keyboard.Modifiers != ModifierKeys.Control) return;
+                e.Handled = true;
+                await Task.Delay(400);
+                (kept, ((TextBox)c).Text) = (((TextBox)c).Text, "");
+            };
+            return true;
+        });
+        var (executor, _, audit) = Hands();
+        try
+        {
+            var open = new ActionStep(ActionKind.OpenOrFocusApp, WindowHandle: window.Handle, OpenNewTabIfRunning: byItself);
+            var write = new ActionStep(ActionKind.SetValueOrType, Text: "Milk");
+            var result = await executor.ExecuteBatchAsync(new ActionBatchRequest(byItself ? [open, write] : [open, new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+N"), write]), SafetyMode.TieredLive, new WindfallConfig());
+            Assert.True(result.Succeeded, result.Summary);
+            Assert.Equal(("Their own note", "Milk"), (kept, window.Read(c => ((TextBox)c).Text)));
+        }
+        finally { File.Delete(audit); }
+    }
+
+    /// <summary>A window that is all text, as a note is, or null on a screen nobody sees, where no window comes to the front.</summary>
+    private static async Task<TestWindow?> NoteAsync(string text)
+    {
+        var window = new TestWindow(() => new TextBox { Text = text, AcceptsReturn = true });
+        WindowEnumerator.FocusWindow(new nint(window.Handle));
+        await Task.Delay(250);
+        if (NativeMethods.GetForegroundWindow().ToInt64() != window.Handle) { window.Dispose(); return null; }
+        window.Read(c => c.Focus());
+        return window;
+    }
+
+    [Theory]
+    [InlineData("Document", 20, true)]
+    [InlineData("Edit", 400, true)]
+    [InlineData("Edit", 32, false)]
+    [InlineData("ComboBox", 400, false)]
+    public void APlaceForAWholeText_IsNoneForAWord(string kind, int height, bool expected) =>
+        Assert.Equal(expected, InputExecutor.IsForLongText(new UiElementNode(0, kind, "", null, null, new ScreenRect(0, 0, 300, height), true, true, false, false, 0, null)));
+
     [Theory]
     [InlineData("150", 150, true)]
     [InlineData(" 12,5 % ", 12.5, true)]
