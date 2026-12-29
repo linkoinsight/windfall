@@ -12,16 +12,18 @@ Free and open source. The alternative to OpenAI's Skydive that runs on the AI su
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-38bdf8.svg" alt="License: MIT"></a>
 </p>
 <p align="center">
+  <a href="https://linkoinsight.github.io/windfall/"><b>Play what it has made</b></a> ·
   <a href="https://youtu.be/I3auD2tc4S4">Watch it, 3½ minutes</a> ·
   <a href="docs/real-examples.md">97 real requests, 90 done</a> ·
   <a href="#windfall-and-skydive">Windfall and Skydive</a> ·
-  <a href="#how-well-it-does">How well it does</a>
+  <a href="#how-well-it-does">How well it does</a> ·
+  <a href="https://linkoinsight.github.io/windfall/plan/">What comes next</a>
 </p>
 <p align="center"><img src="docs/pictures/windfall.gif" width="720" alt="The first thing Windfall offers is pressed: Draw an orange cat in Paint. Paint opens, and the cat is drawn and coloured stroke by stroke."></p>
 <p align="center"><i>One press on the first card it shows: "Draw an orange cat in Paint". Done in 68 seconds, shown here in 11. <a href="docs/real-examples.md">See 97 more, with what was asked and how long each took</a></i></p>
 
 - **Talk or type.** Say *"Hey Windfall"* and then what you want, in any of 25 European languages, or press `Ctrl+Space` twice and write it. Speech is recognised on your computer, without a cloud service and without an account. [What goes where](./PRIVACY.md).
-- **It runs on the AI you already have.** Claude, ChatGPT, Gemini, GitHub Copilot, Cursor or another. There is no second subscription, and Windfall never sees your password. Tried with Claude and Gemini; the others connect in the same way. [How to connect it](#install).
+- **It runs on the AI you already have.** Claude, ChatGPT, Gemini, GitHub Copilot, Cursor or another. There is no second subscription, and Windfall never sees your password. Tried with Claude, ChatGPT and Gemini; the others connect in the same way. [How to connect it](#install).
 - **It does the thing, in the programs you use.** It opens, clicks, types and answers on the screen, and asks before it sends, pays or deletes. Opening programs, closing tabs, volume and other everyday things need no AI at all.
 - **You stay in charge.** Touch the mouse or the keyboard and it stops. *"Undo that"*, and the files are back where they were, with their old names and contents. (With Claude Code.)
 - **Level with people on Microsoft's own test.** 118 of 154 Windows Agent Arena tasks done (77 %, half of them in under 43 seconds) with Windfall 0.13 and Claude Sonnet 5.6. The people in Microsoft's study did 74.5 %. [How it was measured](#how-well-it-does).
@@ -140,7 +142,7 @@ Codex and Claude Code are spoken to through small open source adapters that run 
 
 </details>
 
-Claude and Gemini have been tried with real requests, through Claude Code and Antigravity. The others follow the same protocol but have not been tried yet; please [tell us](https://github.com/linkoinsight/windfall/issues) how they do.
+Claude, ChatGPT and Gemini have been tried with real requests, through Claude Code, Codex and Antigravity. The others follow the same protocol but have not been tried yet; please [tell us](https://github.com/linkoinsight/windfall/issues) how they do.
 
 **Quick and thorough.** Small things are done with little thought and at once, bigger ones with more of it; Claude Code, for example, uses Sonnet for the first and Opus for the second. Say *"use quick mode"*, *"thorough"* or *"automatic"* to choose yourself.
 
