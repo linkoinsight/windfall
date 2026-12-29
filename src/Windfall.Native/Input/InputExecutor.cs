@@ -2986,7 +2986,7 @@ public sealed partial class InputExecutor
     private async Task<ActionStepOutcome> LaunchAsync(int index, ActionStep step, bool hasFollowUp, WindfallConfig config, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(step.AppOrTitle))
-            return new ActionStepOutcome(index, step.Kind, false, false, false, "invalid_args", "AppOrTitle is required.");
+            return new ActionStepOutcome(index, step.Kind, false, false, false, "invalid_args", "appOrTitle is missing: the name of the program, as the Start menu has it.");
 
         var known = WindowEnumerator.ListVisibleWindows(config).Select(w => w.Handle).ToHashSet();
         var previous = NativeMethods.GetForegroundWindow();
