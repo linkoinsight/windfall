@@ -936,6 +936,17 @@ public sealed partial class InputExecutor
         return text is null ? "may hold a text of theirs, and does not say" : $"already holds a text of theirs, {(cut ? "more than " : "")}{text.Trim().Length} characters";
     }
 
+    /// <summary>
+    /// Where the cursor is. A window that has just come to the front says for a moment that it has the keyboard itself, and not which of its fields, and by then the text is on its way into one.
+    /// </summary>
+    private async Task<LiveElement?> CursorAsync(WindowInfo? window, CancellationToken ct)
+    {
+        var field = LiveElementReader.Focused();
+        if (window is null || window.Handle == _theirs || field is { Node.ControlType: not "Window" }) return field;
+        await WaitForAsync(() => LiveElementReader.Focused(250) is { Node.ControlType: not "Window" } now && (field = now) == now, 400, ct);
+        return field;
+    }
+
     private static ActionStepOutcome LeftAlone(int index, ActionStep step, WindowInfo window, string holds, ScreenRect? at) => new(index, step.Kind, false, false, false, "holds_their_text",
         $"Nothing written: '{window.Title}' {holds}. For something new, open a new tab or document there first, mostly with Ctrl+N, and write in that. " +
         "Only if they asked for this very text to be added to or changed, or if you have just made it, send the step again with inTheirText: true. It is written where the cursor is.", at);
@@ -2094,7 +2105,7 @@ public sealed partial class InputExecutor
                         : new ActionStepOutcome(index, step.Kind, true, false, false, "no_visible_change", nothing, null, false));
                 }
 
-                if (!step.InTheirText && RiskPolicyEngine.ChangesText(step.Keys) && target.Window is { } its && LiveElementReader.Focused(250) is { } has && HoldsTheirs(its, has) is { } holds)
+                if (!step.InTheirText && RiskPolicyEngine.ChangesText(step.Keys) && target.Window is { } its && its.Handle != _theirs && await CursorAsync(its, ct) is { } has && HoldsTheirs(its, has) is { } holds)
                     return LeftAlone(index, step, its, holds, null);
 
                 if (!SendKeyCombo(step.Keys)) return InputBlocked(index, step.Kind);
@@ -2609,7 +2620,7 @@ public sealed partial class InputExecutor
         }
 
         // The last look before anything is typed: whatever has the keyboard now is what gets the text.
-        var field = LiveElementReader.Focused();
+        var field = await CursorAsync(target.Window, ct);
         var front = new nint(target.Window?.Handle ?? 0);
         var known = field?.Node ?? OldControls.FieldInUse(front);
         if (known is null && !target.Context.FocusUnknown)

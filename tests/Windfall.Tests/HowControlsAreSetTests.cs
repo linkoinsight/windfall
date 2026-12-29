@@ -299,7 +299,7 @@ public sealed class HowControlsAreSetTests
         {
             var result = await executor.ExecuteBatchAsync(new ActionBatchRequest([new ActionStep(ActionKind.FocusWindow, WindowHandle: other.Handle), new ActionStep(ActionKind.SetValueOrType, Text: "Milk")]), SafetyMode.TieredLive, new WindfallConfig());
             if (NativeMethods.GetForegroundWindow().ToInt64() != other.Handle) return;
-            Assert.Equal("holds_their_text", result.Outcomes[^1].Status);
+            Assert.True(result.Outcomes[^1].Status == "holds_their_text", string.Join(" / ", result.Outcomes.Select(o => $"{o.Status}: {o.Detail}")));
             Assert.Equal("Their own note", other.Read(c => ((TextBox)c).Text));
         }
         finally { File.Delete(audit); }
