@@ -275,6 +275,23 @@ public sealed record ActionBatchRequest(
     [JsonIgnore]
     public string? Said => Assistant is { Length: > 0 } who && !string.IsNullOrWhiteSpace(IntentSummary) ? $"{who}: “{PlainWords.AsWritten(PlainWords.Short(IntentSummary, 160))}”" : null;
 
+    /// <summary>
+    /// What can only be meant in one way is taken in that way: a program's name in the other of the two places for a name, and a wait that is told only by how long it is.
+    /// Before anything else, so that what is judged and asked about is what is done.
+    /// </summary>
+    public static void TakeAsMeant(JsonNode? request)
+    {
+        foreach (var step in (request?["steps"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            var kind = step["kind"]?.ToString();
+            if (kind is null && step["waitMs"] is not null && step.Count == 1) step["kind"] = kind = nameof(ActionKind.WaitMs);
+            if (Is(ActionKind.WaitMs) && step["timeoutMs"] is null) step["timeoutMs"] = step["waitMs"]?.DeepClone();
+            if ((Is(ActionKind.OpenOrFocusApp) || Is(ActionKind.LaunchApp)) && string.IsNullOrWhiteSpace(step["appOrTitle"]?.ToString())) step["appOrTitle"] = step["targetName"]?.DeepClone();
+
+            bool Is(ActionKind one) => string.Equals(kind, one.ToString(), StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     /// <summary>What to say to an assistant that has made up a kind of step, so that it can put it right at once.</summary>
     public static string? Problem(JsonNode? request)
     {

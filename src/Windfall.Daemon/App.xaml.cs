@@ -2032,6 +2032,7 @@ public partial class App : Application, ISettingsHost
 
                 case IpcMethods.ActBatch:
                 {
+                    ActionBatchRequest.TakeAsMeant(req.Params);
                     if (ActionBatchRequest.Problem(req.Params) is { } problem) return new IpcResponse(req.Id, false, null, problem);
                     var breq = IpcSerializer.FromNode<ActionBatchRequest>(req.Params);
                     if (breq?.Steps is not { Count: > 0 } || breq.Steps.Any(s => s is null))

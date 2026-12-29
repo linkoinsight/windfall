@@ -594,6 +594,21 @@ public sealed class HowControlsAreSetTests
         Assert.Null(ActionBatchRequest.Problem(JsonNode.Parse("""{"steps":[{"kind":"keycombo","keys":"Enter"}]}""")));
     }
 
+    [Theory]
+    [InlineData("""{"kind":"OpenOrFocusApp","targetName":"Calculator"}""", """{"kind":"OpenOrFocusApp","targetName":"Calculator","appOrTitle":"Calculator"}""")]
+    [InlineData("""{"kind":"OpenOrFocusApp","targetName":"Calculator","appOrTitle":"calc"}""", null)]
+    [InlineData("""{"waitMs":2000}""", """{"waitMs":2000,"kind":"WaitMs","timeoutMs":2000}""")]
+    [InlineData("""{"kind":"WaitMs","waitMs":2000}""", """{"kind":"WaitMs","waitMs":2000,"timeoutMs":2000}""")]
+    [InlineData("""{"kind":"WaitMs","timeoutMs":500}""", null)]
+    [InlineData("""{"waitMs":2000,"targetName":"Save"}""", null)]
+    [InlineData("""{"kind":"ClickSemantic","targetName":"Save","waitMs":2000}""", null)]
+    public void WhatCanOnlyBeMeantInOneWay_IsTakenInThatWay(string given, string? taken)
+    {
+        var request = new JsonObject { ["steps"] = new JsonArray(JsonNode.Parse(given), null) };
+        ActionBatchRequest.TakeAsMeant(request);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(taken ?? given), request["steps"]![0]), request.ToJsonString());
+    }
+
     [Fact]
     public void WhatIsTold_IsWhatIsNeededToChoose()
     {
