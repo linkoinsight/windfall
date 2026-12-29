@@ -146,6 +146,12 @@ public sealed partial class AssistantTests
         Assert.Equal("Boat", desk.Latest!.Title);
         Assert.Equal(["Page", "Song"], desk.Waiting.Select(j => j.Title));
 
+        // Two presses in a hurry, and the second one found nothing any more.
+        what = Stop();
+        what = what.And(Stop());
+        Assert.Equal(("Boat", 2), (what.Job!.Title, what.Waiting.Count));
+        Assert.Equal("Boat", desk.TakeUpAgain(what)!.Title);
+
         // Only one waited, and nothing was worked on.
         Stop();
         Assert.Null(desk.TakeUpAgain(new StoppedWork(null, what.Waiting)));
@@ -278,6 +284,25 @@ public sealed partial class AssistantTests
         Assert.Equal((null, false), (desk.Latest!.SignInTo, desk.IsHeld));
         Assert.Equal("Page", desk.BeginNext()!.Title);
         await Until(() => ended == 3);
+    }
+
+    [Fact]
+    public async Task AStopIsUndone_AlsoForTheOneThatWaitedForSomebodyToSignIn()
+    {
+        var (ended, isSignedOut) = (0, true);
+        await using var desk = Desk(Works(() => Task.CompletedTask), _ => ended++, needsSignIn: () => isSignedOut);
+        desk.Begin("Film", "Make a film", []);
+        desk.Begin("Page", "Make a page", []);
+        await Until(() => ended == 1);
+        var gone = desk.EmptyLine();
+        desk.Stop(null, out var stopped);
+        Assert.Null(stopped);
+        Assert.Null(desk.TakeUpAgain(new StoppedWork(stopped, gone)));
+        Assert.Equal((JobState.Failed, "Page"), (desk.Latest!.State, desk.Waiting.Single().Title));
+        isSignedOut = false;
+        Assert.True(desk.SignedIn(Worker.Id));
+        await Until(() => ended == 2);
+        Assert.Equal(("Film", JobState.Done), (desk.Latest!.Title, desk.Latest.State));
     }
 
     [Fact]

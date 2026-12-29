@@ -366,7 +366,8 @@ public partial class App : Application, ISettingsHost
             _dictation.Stop();
             var byVoice = reason.StartsWith(VoiceStop, StringComparison.Ordinal);
             if (!byVoice) _stoppedByVoice = false;
-            var stopped = _stoppedJobs = IsAboutJob(isAll: !byVoice && reason != StopPressed) ? StopJobs() : null;
+            if (IsAboutJob(isAll: !byVoice && reason != StopPressed)) StopJobs();
+            var stopped = _stoppedJobs;
             if (byVoice && _stoppedByVoice && stopped is null) _jobStop.IsForTalk(() => _jobs.IsWorking);
             TakeBack(ref _jobAsks);
             _lastInterruptReason = reason;
@@ -847,6 +848,7 @@ public partial class App : Application, ISettingsHost
 
     private void LiftStop()
     {
+        _stoppedJobs = null;
         _stoppedByVoice = false;
         _jobStop.Reset();
         _inputGuard.ResetSafetyLatches();
@@ -889,6 +891,7 @@ public partial class App : Application, ISettingsHost
         // Having said stop, the next thing the user asks for is also leave to go on. Nothing else lifts it except the button.
         if (_stoppedByVoice)
         {
+            _stoppedJobs = null;
             _stoppedByVoice = false;
             _jobStop.Reset();
             _inputGuard.ResetSafetyLatches();

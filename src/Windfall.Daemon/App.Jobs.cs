@@ -26,8 +26,9 @@ public partial class App
     // The question of its own that is on the screen, or waits for somebody to come.
     private CancellationTokenSource? _jobAsks;
     private long _remarkedAtMs;
-    // What the stop on the screen has ended. "Resume" beside it takes that up again.
+    // What has been stopped for as long as everything stands still. "Resume" takes that up again, and whatever else ends the stop leaves it stopped.
     private StoppedWork? _stoppedJobs;
+    private readonly Lock _stopping = new();
 
     // What was said lately and what came of it, for a conversation that begins afresh. Never written down.
     private readonly Queue<(DateTimeOffset At, string Said, string Answered)> _talk = new();
@@ -384,12 +385,19 @@ public partial class App
     /// <summary>A stop of the user's own is about all of it, for nothing may begin right after that.</summary>
     private StoppedWork StopJobs()
     {
-        // Those that wait first, or the next one would begin.
-        var gone = _jobs.EmptyLine();
-        _jobs.Stop(null, out var stopped);
+        StoppedWork what;
+        // A second press can come before the first one is done with.
+        lock (_stopping)
+        {
+            // Those that wait first, or the next one would begin.
+            var gone = _jobs.EmptyLine();
+            _jobs.Stop(null, out var stopped);
+            what = new StoppedWork(stopped, gone);
+            if (_inputGuard.IsEmergencyStopped) what = _stoppedJobs = _stoppedJobs?.And(what) ?? what;
+        }
         _screen.Release();
         _ = Dispatcher.BeginInvoke(() => { RefreshTray(); Look.IsInRecordings = false; });
-        return new StoppedWork(stopped, gone);
+        return what;
     }
 
     /// <summary>The button beside "Stopped", which says what was stopped: all of that goes on. Anything else that lifts a stop is about something new, and what was stopped stays so.</summary>
@@ -397,14 +405,15 @@ public partial class App
     {
         var stopped = Interlocked.Exchange(ref _stoppedJobs, null);
         LiftStop();
-        if (stopped is not null && _jobs.TakeUpAgain(stopped) is { } on)
+        var on = stopped is null ? null : _jobs.TakeUpAgain(stopped);
+        RefreshTray();
+        if (on is not null)
         {
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "job_resumed", _safetyMode.ToString(), "", "", on.Title, true));
             Say(Face.Notice, GoingOnWith(on));
-            RefreshTray();
-            return;
         }
-        GoOnWithLine();
+        else if (stopped?.Job is { } its && _safetyMode == SafetyMode.DryRun) Say(Face.Notice, $"“{its.Title}” does not go on in a dry run");
+        else GoOnWithLine();
     }
 
     private void OnJobItem()

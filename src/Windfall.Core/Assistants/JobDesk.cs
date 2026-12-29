@@ -41,7 +41,11 @@ public sealed record Job(string Title, string Goal, string Folder, DateTimeOffse
 /// <summary>What a stop has ended, so that it can be undone.</summary>
 /// <param name="Job">The one that was being worked on, or null.</param>
 /// <param name="Waiting">Those that waited for their turn.</param>
-public sealed record StoppedWork(Job? Job, IReadOnlyList<Job> Waiting);
+public sealed record StoppedWork(Job? Job, IReadOnlyList<Job> Waiting)
+{
+    /// <summary>Whoever presses stop a few times in a hurry has stopped all of it, however it fell between the presses.</summary>
+    public StoppedWork And(StoppedWork more) => new(more.Job ?? Job, [.. Waiting, .. more.Waiting]);
+}
 
 /// <summary>
 /// Work in the background, done by an assistant of its own: the strongest one there is, with every tool it has and a folder to work in. The one that talks with the
@@ -412,12 +416,15 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     {
         lock (_gate)
         {
-            if (_disposed || WhyNot?.Invoke() is not null) return null;
+            if (_disposed) return null;
             Job[] back = [.. what.Waiting.Where(j => j.Id != _job?.Id && j.Id != _before?.Id && !_line.Exists(l => l.Id == j.Id || IsSame(l, j.Title, j.Goal))).Take(Math.Max(0, MostWaiting - _line.Count))];
             _line.InsertRange(0, back);
             if (back.Length > 0) KeepLine();
             // It may have begun again already, or another may have.
-            if (_going is not null || what.Job is not { } job || _job is not { State: JobState.Stopped } last || last.Id != job.Id) return null;
+            if (_going is not null || _job is not { State: JobState.Stopped } last) return null;
+            // Nothing was being done, for somebody has to sign in first. When they have, it goes on again.
+            if (what.Job is null && last.SignInTo is not null) Keep(last with { State = JobState.Failed });
+            if (what.Job is not { } job || last.Id != job.Id || WhyNot?.Invoke() is not null) return null;
             GoOnAgain();
             return _job;
         }
