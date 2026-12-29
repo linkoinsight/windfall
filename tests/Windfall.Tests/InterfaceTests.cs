@@ -710,7 +710,8 @@ public sealed partial class CapsuleOnRealWindowTests
     public Task WhoseTurnItIs_StandsUnderTheWork_AndDoesNotComeAndGo() => OnScreen(async capsule =>
     {
         string? work = "Booking a table";
-        capsule.WorkingOn = () => work;
+        object? request = new();
+        (capsule.WorkingOn, capsule.Request) = (() => work, () => request);
         // It has not touched anything yet.
         capsule.Say(Face.Working, work);
         Assert.Null(TurnShown(capsule));
@@ -743,19 +744,64 @@ public sealed partial class CapsuleOnRealWindowTests
         // They are to do something themselves now.
         capsule.Say(Face.Working, "Waiting for you to sign in", turn: Turn.Unknown);
         Assert.Null(TurnShown(capsule));
+        // For as long as that takes, whatever else is said meanwhile.
+        capsule.Remark("The page asks for a password.", work);
+        Assert.Null(TurnShown(capsule));
+        capsule.Say(Face.Working, "Looking at the restaurant", turn: Turn.Theirs);
+        Assert.Equal(OnScreenNow, TurnShown(capsule));
 
-        // The next request has not touched anything.
-        work = "What is the time";
+        // The next request has not touched anything, also when it is about the same.
+        request = new();
         capsule.Say(Face.Working, work);
         Assert.Null(TurnShown(capsule));
         // What nobody has asked for just now, such as the work in the background, says it each time.
-        work = null;
+        (work, request) = (null, null);
         capsule.Say(Face.Working, "A film", turn: Turn.Windfalls);
         Assert.Equal(OnScreenNow, TurnShown(capsule));
         capsule.Say(Face.Working, "A film", turn: Turn.Theirs);
         Assert.Equal(BesideNow, TurnShown(capsule));
         capsule.Say(Face.Working, "Putting it back");
         Assert.Null(TurnShown(capsule));
+    });
+
+    [Fact]
+    public Task WhoseTurnItWas_IsOver_WithTheAnswer_AndWhenWindfallIsToDoNothing() => OnScreen(capsule =>
+    {
+        var request = new object();
+        (capsule.WorkingOn, capsule.Request) = (() => "Booking a table", () => request);
+        capsule.Say(Face.Working, "Booking a table", turn: Turn.Windfalls);
+        Assert.Equal(OnScreenNow, TurnShown(capsule));
+        capsule.Answer("Booking a table", "It is booked.", TimeSpan.Zero);
+        capsule.Say(Face.Working, "Booking a table");
+        Assert.Null(TurnShown(capsule));
+
+        capsule.Say(Face.Working, "Booking a table", turn: Turn.Windfalls);
+        capsule.ForgetTurn();
+        Assert.Equal((Face.Working, "Booking a table", null), (capsule.Face, capsule.TextNow, TurnShown(capsule)));
+        capsule.Say(Face.Working, "Thinking");
+        Assert.Null(TurnShown(capsule));
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Such as a quick command, or what they dictate, while the assistant is busy with a page beside the screen.</summary>
+    [Fact]
+    public Task WhileTheScreenIsUsedForSomethingElse_NobodyIsToldToGoOnUsingIt() => OnScreen(capsule =>
+    {
+        var (request, isUsed) = (new object(), false);
+        (capsule.WorkingOn, capsule.Request, capsule.IsScreenUsed) = (() => "Finding a train", () => request, () => isUsed);
+        capsule.Say(Face.Working, "Finding a train", turn: Turn.Theirs);
+        Assert.Equal(BesideNow, TurnShown(capsule));
+        isUsed = true;
+        capsule.Say(Face.Working, "Opening Paint");
+        Assert.Null(TurnShown(capsule));
+        // Not even when the page has come to its next step.
+        capsule.Say(Face.Working, "Finding a train", turn: Turn.Theirs);
+        Assert.Null(TurnShown(capsule));
+        // And the page goes on after that.
+        isUsed = false;
+        capsule.Say(Face.Working, "Finding a train");
+        Assert.Equal(BesideNow, TurnShown(capsule));
+        return Task.CompletedTask;
     });
 
     [Fact]

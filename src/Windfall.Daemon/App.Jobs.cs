@@ -170,7 +170,7 @@ public partial class App
         {
             _visualState = RestingState;
             // Between two steps it thinks. That is one piece of work to whoever sees it.
-            if (!stopping.IsCancellationRequested && _jobs.Latest is { } job) _ = Dispatcher.BeginInvoke(() => _capsule.Say(Face.Working, job.Title, TimeSpan.FromSeconds(8), turn: result.IsOnlyTold ? null : Turn.Windfalls));
+            if (!stopping.IsCancellationRequested && _jobs.Latest is { } job) _ = Dispatcher.BeginInvoke(() => _capsule.Say(Face.Working, job.Title, TimeSpan.FromSeconds(8), turn: result.Outcomes.Any(o => o.Executed) ? Turn.Windfalls : null));
         }
         return result.InterruptedByHuman ? result with { Summary = $"{result.Summary} The person has taken the screen back. Go on with what can be done without it, and try again in a few minutes." } : result;
     }

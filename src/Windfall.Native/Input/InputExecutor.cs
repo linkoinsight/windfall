@@ -45,6 +45,9 @@ public sealed partial class InputExecutor
 
     public Action<AgentVisualState, string>? StateChangedHandler { get; set; }
 
+    /// <summary>Told once for what is done together, right before the first of it is really done, and with what it is about.</summary>
+    public Action<string>? Acts { get; set; }
+
     /// <summary>Tells Windfall's own windows apart, so that no action can press the buttons on them.</summary>
     public Func<WindowInfo, bool>? IsOwnWindow { get; set; }
 
@@ -192,10 +195,10 @@ public sealed partial class InputExecutor
 
     private volatile bool _isActingForWork;
 
-    /// <summary>Whether what is being done now only finds out what would be done, and leaves the screen as it is.</summary>
-    public bool OnlyTells { get => _onlyTells; private set => _onlyTells = value; }
+    /// <summary>Whether something is being done on the screen now. What is refused, asked about or only told of has not come that far.</summary>
+    public bool IsOnScreen { get => _isOnScreen; private set => _isOnScreen = value; }
 
-    private volatile bool _onlyTells;
+    private volatile bool _isOnScreen;
 
     private HashSet<long>? _toldWindows;
 
@@ -278,7 +281,6 @@ public sealed partial class InputExecutor
         var executedStepsForRecorder = new List<ActionStep>();
         var expectedWindow = request.ExpectedWindow is > 0 ? new nint(request.ExpectedWindow.Value) : nint.Zero;
 
-        OnlyTells = effectiveMode == SafetyMode.DryRun;
         StateChangedHandler?.Invoke(AgentVisualState.Acting, request.IntentSummary ?? "");
         _guard.BeginAgentActionWindow(request.ForWork);
         var isRoutine = request.PatienceMs > 0;
@@ -492,6 +494,11 @@ public sealed partial class InputExecutor
                 var menusBefore = OpensMenu(step) && target.Window is { Handle: > 0 } over ? Islands.MenusOf(new nint(over.Handle)) : null;
                 var openBefore = RiskPolicyEngine.StartsFromRunBox(step, target.Element, target.Context) is null ? null : WindowEnumerator.ListVisibleWindows(config);
                 if (step.Kind is not (ActionKind.WaitMs or ActionKind.WaitUiChange)) _opened = OpensPrograms(window) ? (WhatIsOpened(step, target) ?? _opened.Name, DateTime.Now) : default;
+                if (!IsOnScreen && step.Kind is not (ActionKind.WaitMs or ActionKind.WaitUiChange))
+                {
+                    IsOnScreen = true;
+                    Acts?.Invoke(request.IntentSummary ?? "");
+                }
                 var stepOutcome = await ExecuteSingleStepAsync(i, step, target, i + 1 < request.Steps.Count, isLookNext: !isRoutine && i + 1 == request.Steps.Count, outcomes.LastOrDefault(), config, ct);
                 StandBack?.Invoke();
                 if (openBefore is not null && stepOutcome.Executed)
@@ -598,6 +605,7 @@ public sealed partial class InputExecutor
         }
         finally
         {
+            IsOnScreen = false;
             // Also when it did not come all the way: what was done was done, and the rest comes in the next round.
             if (executedStepsForRecorder.Count > 0) _macros.RecordSuccessfulSteps(executedStepsForRecorder);
             _guard.EndAgentActionWindow();

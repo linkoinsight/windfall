@@ -172,6 +172,36 @@ public sealed class MidBatchWaitTests : IDisposable
         Assert.Contains("Delete all files", _window.PressedSoFar());
     }
 
+    /// <summary>Whoever reads "hands off" is to have something done on the screen, and not only asked about or refused.</summary>
+    [Fact]
+    public async Task ItIsSaidToActOnlyWhenItDoes()
+    {
+        List<string> told = [];
+        var wasOnScreen = false;
+        _executor.Acts = what => { told.Add(what); wasOnScreen = _executor.IsOnScreen; };
+        // Not there.
+        await Do(SafetyMode.TieredLive, CancellationToken.None, new ActionStep(ActionKind.ClickSemantic, TargetName: "Finns inte", WaitMs: 1));
+        // Only told of.
+        var open = new ActionStep(ActionKind.InvokeOrClickId, ElementId: Find(Look(), "Öppna filalternativ").Id, TargetName: "Öppna filalternativ");
+        await Do(SafetyMode.DryRun, CancellationToken.None, open);
+        Assert.Empty(told);
+        await _executor.ExecuteBatchAsync(new ActionBatchRequest([open, new ActionStep(ActionKind.WaitMs, TimeoutMs: 700)], IntentSummary: "Opening"), SafetyMode.TieredLive, new WindfallConfig());
+        Assert.Equal("Opening", Assert.Single(told));
+        Assert.Equal((true, false), (wasOnScreen, _executor.IsOnScreen));
+
+        // Asked about, and a no.
+        told.Clear();
+        var atTheQuestion = -1;
+        var yes = false;
+        _confirm = (_, _, _, _) => { atTheQuestion = told.Count; return Task.FromResult(yes); };
+        var delete = new ActionStep(ActionKind.ClickSemantic, TargetName: "Delete all files", WaitMs: 1500);
+        Assert.True((await Do(SafetyMode.TieredLive, CancellationToken.None, delete)).ConfirmationDenied);
+        Assert.Equal((0, 0), (atTheQuestion, told.Count));
+        yes = true;
+        Assert.True((await Do(SafetyMode.TieredLive, CancellationToken.None, delete)).Succeeded);
+        Assert.Equal((0, 1), (atTheQuestion, told.Count));
+    }
+
     [Fact]
     public async Task MidBatchWait_ChecksNearbyDestructiveQuestionWhenDelayedOkButtonAppears()
     {

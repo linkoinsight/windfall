@@ -35,6 +35,9 @@ public static partial class SecretFields
         // To pin something to the taskbar is no secret, and to pin 4711 is.
         IsSecretLabel(words.Any(char.IsDigit) ? words : Pin().Replace(words, ""), null) || MemoryFact.Of("", words).HoldsCard;
 
+    /// <summary>The same for what was said one after the other. "Enter my PIN" and then "4711" say nothing each on its own.</summary>
+    public static bool MayHold(IReadOnlyList<string> said) => said.Any(MayHold) || MayHold(string.Join(" ", said));
+
     [GeneratedRegex(@"\bpin\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Pin();
 

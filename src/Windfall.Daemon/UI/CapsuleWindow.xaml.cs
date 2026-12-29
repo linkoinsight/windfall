@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
@@ -49,8 +50,9 @@ public partial class CapsuleWindow : Window
     private string _remark = "", _remarkOn = "";
     private readonly DispatcherTimer _remarked = new();
     // Whose turn it is with what is being worked on, and whether that is told just now.
-    private (Turn Turn, string? On) _whose;
+    private (Turn Turn, object? Request) _whose;
     private bool _isTurnTold;
+    private string? _heardTurn;
     private (string Label, Action Do)? _help;
     private IReadOnlyList<string>? _tries;
     private (string Label, Action Do)? _all;
@@ -195,6 +197,12 @@ public partial class CapsuleWindow : Window
     /// <summary>What is being worked on, or null. Work that goes on has its Stop button on the screen, whatever came and went on top of it.</summary>
     public Func<string?>? WorkingOn { get; set; }
 
+    /// <summary>The request that is being worked on, or null. Two can be about the same words.</summary>
+    public Func<object?>? Request { get; set; }
+
+    /// <summary>Whether something is being done on the screen just now, whoever it is for.</summary>
+    public Func<bool>? IsScreenUsed { get; set; }
+
     /// <summary>What is being made in the background, or null. The leaf stays for as long as that takes, for otherwise nobody could tell whether anything is going on.</summary>
     public Func<string?>? MakingMeanwhile { get; set; }
 
@@ -240,7 +248,7 @@ public partial class CapsuleWindow : Window
     /// <param name="lead">Comes before the text and matters less, such as how far one has come.</param>
     /// <param name="help">A button that takes care of the trouble, or takes back what was done.</param>
     /// <param name="tries">What to begin with, for somebody who is new here. Each is done when it is pressed.</param>
-    /// <param name="turn">Whose turn it is on the computer from now on. Null when that is as it was, and unknown when it is not to be told beside this.</param>
+    /// <param name="turn">Whose turn it is on the computer from now on. Null when that is as it was, and unknown when it is not to be told until there is something new to say of it.</param>
     public void Say(Face face, string text = "", TimeSpan? stay = null, string lead = "", (string Label, Action Do)? help = null, IReadOnlyList<string>? tries = null, Turn? turn = null)
     {
         KeepTurn(turn);
@@ -270,19 +278,29 @@ public partial class CapsuleWindow : Window
         });
     }
 
-    /// <summary>It acts for half a second and thinks for three. The line about it must not come and go with that, so it stays with the work it was said about.</summary>
+    /// <summary>It acts for half a second and thinks for three. The line about it must not come and go with that, so it stays with the request it was said about.</summary>
     private void KeepTurn(Turn? turn)
     {
-        var work = WorkingOn?.Invoke();
-        if (work is null || work != _whose.On) _whose = (Turn.Unknown, work);
+        var request = Request?.Invoke();
+        if (request is null || !ReferenceEquals(request, _whose.Request)) (_whose, _isTurnTold) = ((Turn.Unknown, request), true);
+        if (request is not null && _whose.Turn == Turn.Unknown) _heardTurn = null;
         if (turn > _whose.Turn) _whose.Turn = turn.Value;
-        _isTurnTold = turn != Turn.Unknown;
+        if (turn is { } now) _isTurnTold = now != Turn.Unknown;
+    }
+
+    /// <summary>What was said of whose turn it is does not hold any more, such as when Windfall is set to do nothing from now on.</summary>
+    public void ForgetTurn()
+    {
+        var wasTold = TurnInWords is not null;
+        (_whose, _heardTurn) = (default, null);
+        if (wasTold) Draw(Face.Working, TextNow, _remark);
     }
 
     private string? TurnInWords => Face != Face.Working || !_isTurnTold ? null : _whose.Turn switch
     {
         Turn.Windfalls => "Using your screen. Hands off for a moment.",
-        Turn.Theirs => "Working in the background. Keep using your computer.",
+        // A quick command or what they dictate can use the screen meanwhile.
+        Turn.Theirs when IsScreenUsed?.Invoke() != true => "Working in the background. Keep using your computer.",
         _ => null
     };
 
@@ -313,6 +331,7 @@ public partial class CapsuleWindow : Window
     {
         if (IsStopped?.Invoke() == true) return;
         ForgetRemark();
+        _whose = default;
         // It stays while they write.
         if (mayReply) help ??= (InWriting, () => TypeClicked?.Invoke());
         if (_question is not null) { _unread = (title, body, atLeast, help, topic); return; }
@@ -747,12 +766,17 @@ public partial class CapsuleWindow : Window
         // An answer is what the user is here for. Beside a question or a title, the rest is only for those who want to know more.
         var colour = Face == Face.Answer ? "Ink" : "Soft";
         var turn = TurnInWords;
+        if (Face == Face.Rest) _heardTurn = null;
         AutomationProperties.SetHelpText(this, turn ?? "");
         if (turn is not null)
         {
             var line = new TextBlock { Text = turn, FontSize = 12, LineHeight = 17, TextWrapping = TextWrapping.Wrap };
             line.SetResourceReference(TextBlock.ForegroundProperty, "Soft");
             Body.Children.Add(line);
+            // The capsule never has the keyboard, so somebody who cannot see it is told, once and when nothing else is being read.
+            AutomationProperties.SetLiveSetting(line, AutomationLiveSetting.Polite);
+            if (turn != _heardTurn && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged)) UIElementAutomationPeer.CreatePeerForElement(line).RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            _heardTurn = turn;
         }
         foreach (var paragraph in body.ReplaceLineEndings("\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries))
         {
