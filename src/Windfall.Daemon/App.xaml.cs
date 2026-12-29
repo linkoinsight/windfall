@@ -360,8 +360,7 @@ public partial class App : Application, ISettingsHost
             _dictation.Stop();
             var byVoice = reason.StartsWith(VoiceStop, StringComparison.Ordinal);
             if (!byVoice) _stoppedByVoice = false;
-            var job = IsAboutJob(isAll: !byVoice && reason != StopPressed) ? _jobs.Latest : null;
-            if (job is not null) StopJob();
+            var stopped = IsAboutJob(isAll: !byVoice && reason != StopPressed) ? StopJobs() : null;
             TakeBack(ref _jobAsks);
             _lastInterruptReason = reason;
             _visualState = AgentVisualState.EmergencyStopped;
@@ -375,7 +374,7 @@ public partial class App : Application, ISettingsHost
             {
                 _capsule.Deny();
                 _overlay.Clear();
-                _capsule.Say(Face.Stopped, job is not null ? $"Stopped “{PlainWords.Short(job.Title, 30)}”. What was done is kept" : _stoppedByVoice ? "Stopped. What would you like instead?" : "Stopped");
+                _capsule.Say(Face.Stopped, stopped ?? (_stoppedByVoice ? "Stopped. What would you like instead?" : "Stopped"));
             });
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, "emergency_stop", _safetyMode.ToString(), "", "", reason, true));
         };
@@ -497,12 +496,16 @@ public partial class App : Application, ISettingsHost
 
     private (string Label, Action Do) Connecting => ("Connect", () => { OpenSettings(); _settings?.OfferAssistants(); });
 
-    private async void SignIn(Connectable what)
+    /// <param name="then">What waited for it, and comes before anything else that did.</param>
+    private async void SignIn(Connectable what, Action? then = null)
     {
         try
         {
             await _connector.SignInAsync(what, _halt.Token);
-            if (await _connector.IsSignedInAsync(what, _halt.Token) == true) KeepSignIn(what.Id, true);
+            var isSignedIn = await _connector.IsSignedInAsync(what, _halt.Token);
+            // One that does not tell is tried.
+            if (isSignedIn != false) then?.Invoke();
+            if (isSignedIn == true) KeepSignIn(what.Id, true);
         }
         catch (OperationCanceledException) { }
         catch (AssistantProblem ex) { Say(Face.Trouble, ex.Message); }
@@ -526,7 +529,13 @@ public partial class App : Application, ISettingsHost
     private void KeepSignIn(string id, bool isSignedIn)
     {
         if (_config.NotSignedIn.Contains(id) == isSignedIn) Change(c => c with { NotSignedIn = isSignedIn ? [.. c.NotSignedIn.Where(n => n != id)] : [.. c.NotSignedIn, id] }, nameof(WindfallConfig.NotSignedIn));
+        if (!isSignedIn) return;
+        _jobs.LetLineGo(id);
+        GoOnWithLine();
     }
+
+    private (string, Action) SigningIn(Assistant who, Action? then = null) =>
+        ("Sign in", () => { if (Connector.All.FirstOrDefault(c => c.Id == who.Id) is { } known) SignIn(known, then); else Open(who.SignIn!, WindfallPaths.WorkDir); });
 
     private long _lastUsed = Environment.TickCount64;
     private long _slept = Slept;
@@ -1010,7 +1019,7 @@ public partial class App : Application, ISettingsHost
                     // Something else they said has begun a request and taken this along.
                     if (_said.IsTaken(mine)) return;
                     // Meant for the one that goes on now, and no other.
-                    tells = IsNo() ? Task.FromResult(Said.NotHeard) : _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now)), IsNo, () => !IsNo() && _talkAsks is not null);
+                    tells = IsNo() ? Task.FromResult(Said.NotHeard) : _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs, DateTimeOffset.Now)), IsNo, () => !IsNo() && _talkAsks is not null);
                 }
                 finally { _oneBegins.Release(); }
 
@@ -1339,7 +1348,7 @@ public partial class App : Application, ISettingsHost
             var controls = world.ActiveUiTree is { } tree && (tree.Elements.Count > 0 || tree.RanOutOfTime) ? UiTreeFormatter.ToCompactText(tree) : null;
             var picture = world.ActiveWindow is { IsPrivacyExcluded: false } && (Questions.IsAboutLooks(whole) || world.ActiveUiTree is not { Elements.Count: >= 6, RanOutOfTime: false }) ? Photograph() : null;
             var request = AssistantPrompt.Request(said, world, _memory.FormatCompactPromptHeader(), controls, picture is not null, [.. _macros.ListAll().Select(m => MacroStore.Phrases(m)[0])],
-                AssistantPrompt.AboutWork(_jobs.Latest, DateTimeOffset.Now), arranged is { } then ? AssistantPrompt.Then(then.What, DateTime.Now, IsSomeoneHere, then.Before) : all is null ? shown : isAgain ? AssistantPrompt.TakenOver(all) : AssistantPrompt.CutShort(all));
+                AssistantPrompt.AboutWork(_jobs, DateTimeOffset.Now), arranged is { } then ? AssistantPrompt.Then(then.What, DateTime.Now, IsSomeoneHere, then.Before) : all is null ? shown : isAgain ? AssistantPrompt.TakenOver(all) : AssistantPrompt.CutShort(all));
             return new AssistantRequest(request + (more is null ? "" : $"\n\n{more}"), AssistantPrompt.Rules, thought, picture, EarlierTalk());
         }
 
@@ -1405,7 +1414,7 @@ public partial class App : Application, ISettingsHost
             {
                 { ChosenIsGone: true } => ("Open settings", OpenSettings),
                 { NothingInstalled: true } => Connecting,
-                { SignInTo: { SignIn: { } program } who } => ("Sign in", () => { if (Connector.All.FirstOrDefault(c => c.Id == who.Id) is { } known) SignIn(known); else Open(program, WindfallPaths.WorkDir); }),
+                { SignInTo: { SignIn: not null } who } => SigningIn(who),
                 _ => null
             });
             return HowItEnded.Failed;
@@ -1671,6 +1680,8 @@ public partial class App : Application, ISettingsHost
                 await Task.Run(() => _connector.SignInAsync(what, enough.Token));
             }
             isConnected = true;
+            // It can be another one, or another plan of the same one.
+            _jobs.LetLineGo();
             KeepSignIn(what.Id, true);
             return null;
 
@@ -1883,8 +1894,13 @@ public partial class App : Application, ISettingsHost
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Say(Face.Trouble, "That could not be saved, and lasts until Windfall is closed."); }
         }
 
+        var didNothing = _safetyMode == SafetyMode.DryRun;
         _safetyMode = names.Contains(nameof(WindfallConfig.DefaultSafetyMode)) ? _config.DefaultSafetyMode : _safetyMode;
         SyncModeLook();
+        // One that is being connected is chosen before it is known to work, and those in line wait for that.
+        var isOther = _connecting is null && (before.Assistant, before.AssistantCommand, before.AssistantModel) != (_config.Assistant, _config.AssistantCommand, _config.AssistantModel);
+        if (isOther) _jobs.LetLineGo();
+        if (isOther || (didNothing && _safetyMode != SafetyMode.DryRun)) GoOnWithLine();
         _tts.Enabled = _config.EnableLocalTts;
         if (before.EnableLocalTts != _config.EnableLocalTts)
         {
@@ -2010,11 +2026,12 @@ public partial class App : Application, ISettingsHost
         _wakeItem.Checked = wakes;
         var works = _jobs.IsWorking;
         var job = _jobs.Latest is { } last && (works || DateTimeOffset.Now - last.Ended < TimeSpan.FromHours(24)) ? last : null;
-        _jobItem.Visible = job is not null;
-        _jobItem.Text = job is null ? "" : $"{(works ? "Stop" : "Open")} “{job.Title}”";
+        var waiting = _jobs.Waiting;
+        _jobItem.Text = PlainWords.InMenu(job, waiting);
+        _jobItem.Visible = _jobItem.Text.Length > 0;
         ShowComingUp();
         ShowJob();
-        var state = works && job is not null ? $"Working on “{job.Title}”" : _voice.IsSessionActive ? "Listening" : wakes ? $"Say “{_config.WakePhrase}”" : "Microphone off";
+        var state = works && job is not null ? $"Working on “{PlainWords.Short(job.Title, 60)}”{PlainWords.Waits(waiting.Count)}" : _voice.IsSessionActive ? "Listening" : wakes ? $"Say “{_config.WakePhrase}”" : "Microphone off";
         // Windows allows 127 characters here.
         _trayIcon.Text = PlainWords.Short($"Windfall. {state}", 120);
     }

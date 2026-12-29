@@ -4,17 +4,23 @@ using Windfall.Core.Safety;
 
 namespace Windfall.Core.Assistants;
 
-public enum JobState { Working, Done, Stopped, Failed, Interrupted }
+// They are kept as numbers, so a new one comes last.
+public enum JobState { Working, Done, Stopped, Failed, Interrupted, Waiting }
 
 /// <summary>A piece of work that takes its time, such as a film, a report or a program.</summary>
 /// <param name="Goal">What the user wants, as the one that talks with them understood it.</param>
-/// <param name="Folder">Its own folder, where everything that belongs to it ends up.</param>
+/// <param name="Folder">Its own folder, where everything that belongs to it ends up. One that waits for its turn has none yet.</param>
 /// <param name="Latest">What it said last about how it goes.</param>
 /// <param name="Answer">What it said when it had finished, or why it could not.</param>
 /// <param name="Said">What the user has said about it, word for word. Only that is a request.</param>
+/// <param name="QueuedAt">When it was put in line, for one that waits. What it waited while nothing could be begun is not counted.</param>
+/// <param name="SignInTo">The assistant somebody has to sign in to before it can go on, by its id.</param>
 public sealed record Job(string Title, string Goal, string Folder, DateTimeOffset Begun, JobState State = JobState.Working, string Latest = "", string Answer = "", DateTimeOffset? Ended = null,
-    IReadOnlyList<string>? Said = null)
+    IReadOnlyList<string>? Said = null, DateTimeOffset? QueuedAt = null, string? SignInTo = null)
 {
+    /// <summary>It has waited for so long that they may have forgotten it, and is not begun without them.</summary>
+    public bool IsOld(DateTimeOffset now) => now - QueuedAt > TimeSpan.FromHours(24);
+
     [JsonIgnore]
     public bool IsWorking => State == JobState.Working;
 
@@ -24,6 +30,7 @@ public sealed record Job(string Title, string Goal, string Folder, DateTimeOffse
     {
         get
         {
+            if (Folder.Length == 0) return null;
             try { return Directory.EnumerateFiles(Folder).Where(f => !Path.GetFileName(f).Equals("NOTES.md", StringComparison.OrdinalIgnoreCase)).Take(2).ToArray() is [var one] && RiskPolicyEngine.IsToLookAt(one) ? one : null; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
         }
@@ -32,7 +39,7 @@ public sealed record Job(string Title, string Goal, string Folder, DateTimeOffse
 
 /// <summary>
 /// Work in the background, done by an assistant of its own: the strongest one there is, with every tool it has and a folder to work in. The one that talks with the
-/// user hands the work over and stays free. One job at a time. What it has done is in its folder, so that it can go on after a restart, whichever assistant it is.
+/// user hands the work over and stays free. One job at a time, and what is asked for meanwhile waits in line. What it has done is in its folder, so that it can go on after a restart, whichever assistant it is.
 /// </summary>
 public sealed class JobDesk : IAsyncDisposable, IDisposable
 {
@@ -44,14 +51,20 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     // A limit that begins anew within this time is waited for.
     private static readonly TimeSpan WorthWaiting = TimeSpan.FromHours(6);
 
-    private readonly string _toolsFile, _root, _memo;
+    /// <summary>How many can wait for their turn.</summary>
+    public const int MostWaiting = 5;
+
+    private readonly string _toolsFile, _root, _memo, _lineMemo;
     private readonly Func<AssistantChoice> _choice;
     private readonly Func<AssistantChoice, Assistant?> _find;
     private readonly Func<Assistant, string, AssistantClient.Line>? _start;
     private readonly TimeSpan _pause, _longest, _between;
     private readonly Lock _gate = new();
-    private readonly Timer _rest, _soonOver, _look;
-    private Job? _job;
+    private readonly Timer _rest, _soonOver, _look, _held;
+    private Job? _job, _before;
+    // Those that wait, the next one first, and why none of them is begun although nothing goes on.
+    private readonly List<Job> _line = [];
+    private Hold? _hold;
     private AssistantClient? _client;
     private CancellationTokenSource? _going;
     private long _over;
@@ -80,7 +93,13 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         _rest = new Timer(_ => LetGo());
         _soonOver = new Timer(_ => _ = SayThatItIsSoonOverAsync());
         (_between, _look) = (between ?? TimeSpan.FromMinutes(2), new Timer(_ => _ = LookAtPlanAsync()));
+        _held = new Timer(_ => { if (IsDue) LineIsDue?.Invoke(); });
+        _lineMemo = Path.ChangeExtension(memo, ".line.json");
         _job = Remembered();
+        if (Read<Line>(_lineMemo) is not { } line) return;
+        _line.AddRange((line.Waiting ?? []).Where(j => j is { Title.Length: > 0, Goal.Length: > 0 } && !(_job is { State: JobState.Interrupted } on && IsSame(on, j.Title, j.Goal))));
+        (_before, _hold) = (line.Before, line.Hold);
+        WatchHold();
     }
 
     /// <summary>Asked before it does something its own judge will not let through.</summary>
@@ -100,6 +119,9 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     /// <summary>It has finished, or could not go on. Not told when the user stopped it.</summary>
     public Action<Job>? Ended { get; init; }
 
+    /// <summary>The time has come that those in line were held until.</summary>
+    public Action? LineIsDue { get; init; }
+
     /// <summary>Told before its first step, at each of them, and when it has ended, however that came about.</summary>
     public Action<Job, StepSeen?>? Followed { get; init; }
 
@@ -111,6 +133,20 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     /// <summary>It is going on, and does nothing until the plan gives something again.</summary>
     public bool IsResting { get { lock (_gate) return _resting is not null; } }
 
+    /// <summary>Those that wait for their turn, the next one first.</summary>
+    public IReadOnlyList<Job> Waiting { get { lock (_gate) return [.. _line]; } }
+
+    /// <summary>The one that ended last, when another has begun since.</summary>
+    public Job? Before { get { lock (_gate) return _before; } }
+
+    /// <summary>Whatever stopped the last one would stop the next one too, such as a plan that is used up. So those in line are not begun.</summary>
+    public bool IsHeld { get { lock (_gate) return _hold is { } hold && !(hold.Until <= DateTimeOffset.Now); } }
+
+    /// <summary>When that is over, if it is known.</summary>
+    public DateTimeOffset? HeldUntil { get { lock (_gate) return _hold?.Until; } }
+
+    private bool IsDue { get { lock (_gate) return !_disposed && _going is null && _line.Count > 0 && _hold?.Until <= DateTimeOffset.Now; } }
+
     /// <summary>One that was going on when Windfall was closed, and does not any more.</summary>
     public Job? Interrupted { get { lock (_gate) return _job is { State: JobState.Interrupted } ? _job : null; } }
 
@@ -119,33 +155,132 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
 
     /// <param name="goal">What it is about, as the one that talks with the user has understood it. Something it has read can have put words in its mouth.</param>
     /// <param name="said">What the user has said, word for word.</param>
-    /// <returns>Why it was not begun, or null.</returns>
+    /// <returns>Why it was neither begun nor put in line, or null.</returns>
     public string? Begin(string title, string goal, IReadOnlyList<string> said)
     {
         if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(goal)) return "Give a title and the goal.";
         lock (_gate)
         {
             if (_disposed) return "Windfall is closing.";
-            if (_going is not null) return $"\"{_job!.Title}\" is still being worked on, and there is one job at a time. Tell it something with tell, stop it with stop, or do this one afterwards. Ask the person which.";
-            Forget();
-            _let.Clear();
-            string folder;
-            try { folder = NewFolder(title); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return $"Its folder could not be made: {ex.Message}"; }
-            var job = new Job(Short(title), goal.Trim(), folder, DateTimeOffset.Now, Said: said);
-            Go(job, AssistantPrompt.Work(job));
+            var now = DateTimeOffset.Now;
+            var job = new Job(Short(title), goal.Trim(), "", now, JobState.Waiting, Said: said, QueuedAt: now);
+            if (_going is null)
+            {
+                // Whoever asks for one that waits wants it now, with all they have said of it.
+                var at = _line.FindIndex(j => IsCalled(j, title));
+                if (at >= 0) job = _line[at] with { Goal = _line[at].Goal == job.Goal ? job.Goal : $"{_line[at].Goal}\n{job.Goal}", Said = [.. _line[at].Said ?? [], .. said] };
+                if (BeginNow(job) is { } problem) return problem;
+                if (at < 0) return null;
+                _line.RemoveAt(at);
+                KeepLine();
+                return null;
+            }
+            // Asked for twice, it is done once.
+            if (IsSame(_job!, job.Title, job.Goal) || _line.Exists(j => IsSame(j, job.Title, job.Goal))) return null;
+            if (_line.Count >= MostWaiting) return $"\"{_job!.Title}\" is being worked on, and {MostWaiting} wait already: {Names(_line)}. No more can wait. Ask the person which to leave out, or to come back to this one later.";
+            _line.Add(job);
+            KeepLine();
         }
         return null;
     }
 
-    /// <summary>Something the user says about the job, while it goes on or after it has finished.</summary>
+    private static bool IsSame(Job job, string title, string goal) => IsCalled(job, title) && job.Goal == goal;
+
+    private static bool IsCalled(Job job, string title) => job.Title.Equals(Short(title), StringComparison.OrdinalIgnoreCase);
+
+    private static string Names(IEnumerable<Job> jobs) => string.Join(", ", jobs.Select(j => $"\"{j.Title}\""));
+
+    /// <summary>Nothing of the one before it goes with it, and what the user let that one do they have not let this one do. Called with the gate held.</summary>
+    /// <returns>Why it was not begun, or null.</returns>
+    private string? BeginNow(Job job)
+    {
+        string folder;
+        try { folder = NewFolder(job.Title); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return $"Its folder could not be made: {ex.Message}"; }
+        Forget();
+        _let.Clear();
+        job = job with { Folder = folder, Begun = DateTimeOffset.Now, State = JobState.Working, QueuedAt = null };
+        Go(job, AssistantPrompt.Work(job));
+        return null;
+    }
+
+    /// <summary>Begins the next one in line, when nothing goes on and nothing is known that would stop it at once.</summary>
+    /// <param name="evenIfOld">Also when it has waited for so long that they may have forgotten it.</param>
+    /// <returns>The one that was begun, or null.</returns>
+    public Job? BeginNext(bool evenIfOld = false)
+    {
+        lock (_gate)
+        {
+            if (_disposed || _going is not null || _line.Count == 0) return null;
+            if (_hold is { } hold)
+            {
+                if (!(hold.Until <= DateTimeOffset.Now)) return null;
+                LetLineGo(hold.Until.Value);
+            }
+            if (_line.Find(j => evenIfOld || !j.IsOld(DateTimeOffset.Now)) is not { } next || BeginNow(next) is not null) return null;
+            _line.Remove(next);
+            KeepLine();
+            return _job;
+        }
+    }
+
+    /// <summary>What those in line were held for is mended.</summary>
+    /// <param name="signedIn">The assistant somebody has signed in to, by its id. That gives a plan that is used up nothing more. Null when they have chosen another one.</param>
+    public void LetLineGo(string? signedIn = null)
+    {
+        lock (_gate)
+            if (!_disposed && _hold is { } hold && (signedIn is null || (!hold.IsPlan && (hold.SignInTo ?? signedIn) == signedIn))) LetLineGo(DateTimeOffset.Now);
+    }
+
+    // They were told that these wait, so the time until now does not make them old. Called with the gate held.
+    private void LetLineGo(DateTimeOffset at)
+    {
+        if (_hold is null) return;
+        _hold = null;
+        for (var i = 0; i < _line.Count; i++) if (_line[i].QueuedAt < at) _line[i] = _line[i] with { QueuedAt = at };
+        WatchHold();
+        KeepLine();
+    }
+
+    // By the clock on the wall, looked at now and then: the computer can sleep meanwhile. Called with the gate held.
+    private void WatchHold()
+    {
+        var how = _hold?.Until is null ? Timeout.InfiniteTimeSpan : _between;
+        _held.Change(how, how);
+    }
+
+    /// <summary>Takes away all that wait. For a stop of the user's own: nothing begins right after that.</summary>
+    /// <returns>Those that will not begin now.</returns>
+    public IReadOnlyList<Job> EmptyLine()
+    {
+        lock (_gate)
+        {
+            Job[] gone = [.. _line];
+            _line.Clear();
+            if (gone.Length > 0) KeepLine();
+            return gone;
+        }
+    }
+
+    /// <summary>Something the user says about the job, while it goes on or after it has finished, or about one that waits.</summary>
     /// <param name="text">What it is, as the one that talks with the user has understood it.</param>
     /// <param name="said">What the user has said, word for word.</param>
+    /// <param name="title">Which one, when it is about another than the latest.</param>
     /// <returns>Why it was not told, or null.</returns>
-    public async Task<string?> TellAsync(string text, IReadOnlyList<string> said)
+    public async Task<string?> TellAsync(string text, IReadOnlyList<string> said, string? title = null)
     {
         if (string.IsNullOrWhiteSpace(text)) return "Say what it should be told.";
         text = text.Trim();
+        lock (_gate)
+        {
+            if (Find(title, out var at) is { } unknown) return unknown;
+            if (at >= 0)
+            {
+                _line[at] = _line[at] with { Goal = $"{_line[at].Goal}\n{text}", Said = [.. _line[at].Said ?? [], .. said] };
+                KeepLine();
+                return null;
+            }
+        }
         // It can be on its way there, between two tries, or finish in this very moment. So it is looked at anew each time.
         for (var i = 0; i < 40; i++)
         {
@@ -197,6 +332,19 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         return "It cannot be reached just now. Try again in a moment.";
     }
 
+    /// <summary>Finds the one they mean. Called with the gate held.</summary>
+    /// <param name="at">Where it stands in line, or less than 0 when it is the latest one.</param>
+    /// <returns>What to answer when there is none of that name, or null.</returns>
+    private string? Find(string? title, out int at)
+    {
+        at = -1;
+        if (string.IsNullOrWhiteSpace(title) || (_job is { IsWorking: true } on && IsCalled(on, title))) return null;
+        at = _line.FindIndex(j => IsCalled(j, title));
+        if (at >= 0 || (_job is not null && IsCalled(_job, title))) return null;
+        Job[] all = [.. _job is null ? [] : new[] { _job }, .. _line];
+        return $"There is no job called \"{Short(title)}\". {(all.Length == 0 ? "There is none at all." : $"There is {Names(all)}.")}";
+    }
+
     /// <summary>Goes on with one that was interrupted, or that something went wrong with.</summary>
     public bool GoOn()
     {
@@ -227,6 +375,23 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         return true;
     }
 
+    /// <summary>Stops the one that is worked on, or takes the one with that title out of the line.</summary>
+    /// <returns>Why nothing was stopped, or null.</returns>
+    public string? Stop(string? title)
+    {
+        lock (_gate)
+        {
+            if (Find(title, out var at) is { } unknown) return unknown;
+            if (at >= 0)
+            {
+                _line.RemoveAt(at);
+                KeepLine();
+                return null;
+            }
+        }
+        return Stop() ? null : "Nothing is being worked on.";
+    }
+
     /// <summary>It has said that it stopped to leave the user the rest of their plan, and they want it to go on. Called with the gate held.</summary>
     private void LetItGoBeyond() { if (_told is { Rests: false } told) _let.AddRange(told.Alike); }
 
@@ -236,11 +401,15 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         var going = _going = new CancellationTokenSource();
         (_told, _resting, _hasMore, _waitsForFirst) = (null, null, false, job.Made is null);
         // What it said last was about the time before this, such as that it rests.
-        job = job with { Latest = "" };
+        job = job with { Latest = "", SignInTo = null };
+        if (_job is { } last && last.Begun != job.Begun) _before = last;
+        // Whatever it was that held the line, somebody tries again.
+        LetLineGo(DateTimeOffset.Now);
         Wind(going);
         _look.Change(_between, _between);
         _rest.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         Keep(job);
+        KeepLine();
         Followed?.Invoke(job, null);
         _ = Task.Run(() => WorkAsync(job, request, going));
     }
@@ -384,6 +553,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     {
         JobState state;
         string answer;
+        Hold? hold = null;
         var rests = 0;
         for (var tries = 0; ; tries++)
         {
@@ -407,6 +577,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             catch (AssistantProblem ex)
             {
                 (state, answer) = (JobState.Failed, ex.Message);
+                hold = ex.PlanIsUsedUp ? new Hold(ex.FillsUp, IsPlan: true) : ex.SignInTo is not null || ex.NothingInstalled || ex.ChosenIsGone ? new Hold(null, IsPlan: false, ex.SignInTo?.Id) : null;
                 if (going.IsCancellationRequested) { (state, answer) = TooLong; break; }
                 if (ex.PlanIsUsedUp)
                 {
@@ -445,7 +616,11 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             _going = null;
             // Windfall is closing: then it goes on the next time.
             if (_disposed) return;
-            Keep(ended = _job! with { State = state, Answer = answer, Ended = DateTimeOffset.Now });
+            Keep(ended = _job! with { State = state, Answer = answer, Ended = DateTimeOffset.Now, SignInTo = hold?.SignInTo });
+            // One that stopped to leave them the rest of their plan did not do so for the next one to use it.
+            _hold = hold ?? (_told is { Rests: false } told ? new Hold(told.Limit.FillsUp, IsPlan: true) : null);
+            WatchHold();
+            KeepLine();
             // A conversation that something went wrong with is not to be gone on with. The folder tells the next one.
             if (state == JobState.Done) _rest.Change(TimeSpan.FromMinutes(30), Timeout.InfiniteTimeSpan);
             else Forget();
@@ -453,6 +628,14 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         Followed?.Invoke(ended, null);
         Ended?.Invoke(ended);
     }
+
+    /// <summary>Why none of those in line is begun.</summary>
+    /// <param name="Until">When that is over by itself, if it is known.</param>
+    /// <param name="IsPlan">True when the user's plan gives nothing more, or the rest of it is left to them.</param>
+    /// <param name="SignInTo">The assistant somebody has to sign in to first, by its id.</param>
+    private sealed record Hold(DateTimeOffset? Until, bool IsPlan, string? SignInTo = null);
+
+    private sealed record Line(IReadOnlyList<Job>? Waiting, Job? Before, Hold? Hold);
 
     private const int MostRests = 20;
 
@@ -521,23 +704,30 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     private void Keep(Job job)
     {
         _job = job;
+        Write(_memo, job);
+    }
+
+    // Called with the gate held.
+    private void KeepLine() => Write(_lineMemo, new Line(_line, _before, _hold));
+
+    private static void Write<T>(string file, T what)
+    {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_memo)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             // All of it or nothing, also when the power goes in the middle.
-            File.WriteAllText(_memo + ".new", JsonSerializer.Serialize(job, Plain));
-            File.Move(_memo + ".new", _memo, overwrite: true);
+            File.WriteAllText(file + ".new", JsonSerializer.Serialize(what, Plain));
+            File.Move(file + ".new", file, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Then it cannot go on after a restart, and all else is as it should be. */ }
     }
 
-    private Job? Remembered()
+    private Job? Remembered() => Read<Job>(_memo) is not { Title.Length: > 0, Goal.Length: > 0, Folder.Length: > 0 } job || !Directory.Exists(job.Folder) ? null
+        : job.IsWorking ? job with { State = JobState.Interrupted } : job;
+
+    private static T? Read<T>(string file) where T : class
     {
-        try
-        {
-            return !File.Exists(_memo) || JsonSerializer.Deserialize<Job>(File.ReadAllText(_memo), Plain) is not { Title.Length: > 0, Goal.Length: > 0, Folder.Length: > 0 } job || !Directory.Exists(job.Folder) ? null
-                : job.IsWorking ? job with { State = JobState.Interrupted } : job;
-        }
+        try { return File.Exists(file) ? JsonSerializer.Deserialize<T>(File.ReadAllText(file), Plain) : null; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 
@@ -577,6 +767,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         _rest.Dispose();
         _soonOver.Dispose();
         _look.Dispose();
+        _held.Dispose();
         going?.Cancel();
         return client;
     }

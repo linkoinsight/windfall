@@ -45,7 +45,7 @@ public static partial class AssistantPrompt
         - desktop_macro_run {"name":"..."} does one of the routines they have saved. Use it when they ask for one of them in other words than its name.
         - desktop_macro_save_last {"name":"...","description":"one short sentence in the language they asked in","requests":1} saves what was done as a routine they start by saying the name, when they ask to save or repeat it. requests is how many of their latest requests it covers. "Save that as ..." can also be about the document they work in, and then it is the document that is to be saved.
         - desktop_memory_remember {"key":"one word of theirs for what it is about","value":"the part of what they said that is to be kept, word for word"} keeps something for every time to come: when they ask for it, and when they say how they always want something, or put you right about it. A change to what you are doing just now is not that, and a password or a code never is. Where their own words say too little by themselves, put it in one short sentence of yours in the language they said it in, and they are asked about it first. The same key takes the place of what was there. Windfall shows it to them, so do not tell them. desktop_memory_forget {"key":"as it stands under what they have told you"} takes away what no longer holds.
-        - desktop_job {"action":"start|tell|stop|status","title":"a few words, in the language they asked in","goal":"...","text":"..."} is for work in the background. start takes title and goal: everything they said about it in their own words, nothing left out and nothing added, and what on the screen it is about when it is about that. tell passes on in text what they say about the work, while it goes on or after it. What they have just said is passed on with both, word for word. status tells how it goes; you are told that with their message too. One at a time.
+        - desktop_job {"action":"start|tell|stop|status","title":"a few words, in the language they asked in","goal":"...","text":"..."} is for work in the background. start takes title and goal: everything they said about it in their own words, nothing left out and nothing added, and what on the screen it is about when it is about that. tell passes on in text what they say about the work, while it goes on or after it. What they have just said is passed on with both, word for word. status tells how it goes; you are told that with their message too. One is worked on at a time: what you start meanwhile waits and begins by itself when that one is done, so tell them that in one sentence instead. title goes with tell and stop only when it is about one that waits.
         - desktop_later {"action":"set|list|remove","kind":"remind|do","text":"...","at":"2026-12-26T08:00","every":"day","id":1} is for reminders, timers, and what they want done at a time to come or again and again. at is the first time on their clock, or how long from now, such as "+10 minutes". every is left out for once, or is hour, day, weekday, week, month, year or a number of them, such as "20 minutes". For remind, text is what they are to hear, in the language they asked in. For do, text is what you are to do then, in plain words as they would say it, for they are shown it: with all you need to know, since you remember nothing of this by then, but no names of tools and nothing about how. Tell them when it will be. Windfall has to be running then, and it is told or done as soon as the computer is on again.
         """;
 
@@ -191,19 +191,34 @@ public static partial class AssistantPrompt
     /// <param name="isUsedUp">True when the plan gives nothing before then.</param>
     public static string Rests(DateTimeOffset until, bool isUsedUp = false) => $"Resting until {until.ToLocalTime():HH:mm}, {(isUsedUp ? "when your plan gives more again. It goes on by itself then" : "to leave you the rest of your plan. It goes on by itself then, or now if you say so")}";
 
+    /// <summary>How it goes with what has been handed over, for the one that talks with the user: the latest one, the one before that and those that wait.</summary>
+    public static string? AboutWork(JobDesk desk, DateTimeOffset now)
+    {
+        var (latest, waiting) = (AboutWork(desk.Latest, now), desk.Waiting);
+        if (AboutWork(desk.Before, now, isBefore: true) is { } before) latest = latest is null ? before : $"{latest}\n{before}";
+        if (waiting.Count == 0) return latest;
+        var when = desk.IsWorking || (!desk.IsHeld && !waiting[0].IsOld(now)) ? "" : !desk.IsHeld ? "After more than a day none is begun by itself. If the person still wants it, start with the same title begins it."
+            : desk.HeldUntil is { } at ? $"The next one begins {at.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}, when their plan gives more again." : "The next one begins when what stopped the last one is mended.";
+        return $"{latest ?? Heading}\nWaiting for their turn, in this order:{string.Concat(waiting.Select(j => $"\n- \"{SingleLine(j.Title, 60)}\": {SingleLine(j.Goal, 200)}"))}{(when.Length > 0 ? $"\n{when}" : "")}";
+    }
+
+    private const string Heading = "WORK IN THE BACKGROUND (desktop_job)";
+
     /// <summary>How a job stands, for the one that talks with the user.</summary>
-    public static string? AboutWork(Job? job, DateTimeOffset now)
+    /// <param name="isBefore">True for one that another has begun after. Nobody goes on with that one, and it stands below the other.</param>
+    public static string? AboutWork(Job? job, DateTimeOffset now, bool isBefore = false)
     {
         if (job is null || (job.Ended is { } ended && now - ended > TimeSpan.FromHours(24))) return null;
         static string Time(TimeSpan t) => t.TotalMinutes < 1 ? "less than a minute" : t.TotalMinutes < 90 ? $"{t.TotalMinutes:F0} minutes" : $"{t.TotalHours:F1} hours";
         var name = $"\"{SingleLine(job.Title, 60)}\"";
-        return "WORK IN THE BACKGROUND (desktop_job)\n" + job.State switch
+        var more = isBefore ? "" : " tell makes it go on.";
+        return (isBefore ? "Before that: " : Heading + "\n") + job.State switch
         {
             JobState.Working => $"{name} has been going on for {Time(now - job.Begun)}.{(job.Latest.Length > 0 ? $" It said last: \"{SingleLine(job.Latest, 400)}\"" : "")}",
             JobState.Done => $"{name} was finished {Time(now - job.Ended!.Value)} ago. It is in {job.Folder}, with more about it in NOTES.md there. It said: \"{SingleLine(job.Answer, 700)}\"",
-            JobState.Stopped => $"{name} was stopped by the user {Time(now - job.Ended!.Value)} ago. What was done is in {job.Folder}. tell makes it go on.",
-            JobState.Interrupted => $"{name} was interrupted when Windfall was closed, and nobody is working on it now. What was done is in {job.Folder}. tell makes it go on.",
-            _ => $"{name} could not go on, {Time(now - job.Ended!.Value)} ago: {SingleLine(job.Answer, 300)} What was done is in {job.Folder}. tell makes it go on."
+            JobState.Stopped => $"{name} was stopped by the user {Time(now - job.Ended!.Value)} ago. What was done is in {job.Folder}.{more}",
+            JobState.Interrupted => $"{name} was interrupted when Windfall was closed, and nobody is working on it now. What was done is in {job.Folder}.{more}",
+            _ => $"{name} could not go on, {Time(now - job.Ended!.Value)} ago: {SingleLine(job.Answer, 300)} What was done is in {job.Folder}.{more}"
         };
     }
 

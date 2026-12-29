@@ -14,13 +14,13 @@ public sealed partial class AssistantTests
 
     private JobDesk Desk(Func<Actor, string, JsonObject, Task> play, Action<Job>? ended = null, Func<Actor, JsonObject, string>? told = null, bool takesRules = true, JsonNode? modes = null,
         Func<string, OutsideStep, CancellationToken, Task<bool>>? mayDo = null, TimeSpan? pause = null, TimeSpan? longest = null, Assistant? who = null, List<string>? heard = null,
-        Func<JsonNode>? plan = null, Func<JsonNode?>? usedUp = null, string models = Models, Func<string>? known = null, List<string>? course = null, Action<Job>? first = null) =>
+        Func<JsonNode>? plan = null, Func<JsonNode?>? usedUp = null, string models = Models, Func<string>? known = null, List<string>? course = null, Action<Job>? first = null, Func<bool>? needsSignIn = null, Action? due = null) =>
         new("Windfall.Mcp.exe", Path.Combine(_folder, "jobs"), Path.Combine(_folder, "data", "job.json"), () => new AssistantChoice(null, null, null), _ => who ?? Worker, (_, _) =>
         {
-            var actor = new Actor(async (a, p) => { await play(a, p["sessionId"]!.ToString(), p); return EndTurn.DeepClone(); }, plan is null ? null : JsonNode.Parse(models)) { Told = told, TakesRules = takesRules, Modes = modes, Plan = plan, UsedUp = usedUp };
+            var actor = new Actor(async (a, p) => { await play(a, p["sessionId"]!.ToString(), p); return EndTurn.DeepClone(); }, plan is null ? null : JsonNode.Parse(models)) { Told = told, TakesRules = takesRules, Modes = modes, Plan = plan, UsedUp = usedUp, NeedsSignIn = needsSignIn?.Invoke() == true };
             _started.Add(actor);
             return actor.Line;
-        }, pause ?? TimeSpan.FromMilliseconds(1), longest, TimeSpan.FromMilliseconds(100)) { Ended = ended, MayDo = mayDo, MayJudge = () => true, Known = known, Remarked = job => heard?.Add(job.Latest), HasFirst = first,
+        }, pause ?? TimeSpan.FromMilliseconds(1), longest, TimeSpan.FromMilliseconds(100)) { Ended = ended, MayDo = mayDo, MayJudge = () => true, Known = known, Remarked = job => heard?.Add(job.Latest), HasFirst = first, LineIsDue = due,
             Followed = (job, step) => course?.Add(step is null ? $"{job.State}" : step.IsOver ? "stepped" : "steps") };
 
     [Fact]
@@ -72,6 +72,8 @@ public sealed partial class AssistantTests
         // To go on with it is another thing to undo, and stopped it can be undone all the same.
         await desk.TellAsync("And once more", []);
         await working.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        // It is told of on its way here.
+        await Until(() => course.Count == 3);
         Assert.True(desk.Stop());
         Assert.Equal(["Working", "steps", "stepped", "Stopped"], course);
     }
@@ -172,7 +174,6 @@ public sealed partial class AssistantTests
         }, _ => ended++, told: (_, _) => "injected");
         desk.Begin("Film", "Make a film", []);
         await working.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Contains("one job at a time", desk.Begin("Other", "Something else", []));
 
         Assert.Null(await desk.TellAsync("Use a warmer voice", ["Tell it that the voice is cold"]));
         Assert.Contains("Use a warmer voice", _started[0].Sent("_session/steering").Single().ToJsonString());

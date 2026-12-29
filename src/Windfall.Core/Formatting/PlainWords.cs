@@ -116,6 +116,33 @@ public static partial class PlainWords
             pack.Undo.Yes, IsSerious: false, Cancel: pack.Cancel, CancelIn: pack.CancelIn);
     }
 
+    /// <summary>What the user has just stopped of the work in the background.</summary>
+    /// <param name="stopped">The one that was being worked on, or null.</param>
+    /// <param name="gone">Those that waited for their turn, and will not get it now.</param>
+    public static string Stopped(Job? stopped, IReadOnlyList<Job> gone)
+    {
+        var rest = gone.Count switch { 0 => "", 1 => $"“{Short(gone[0].Title, 30)}” will not begin", var many => stopped is null ? $"{many} that waited will not begin" : $"{many} others will not begin" };
+        var what = stopped is null ? "Stopped" : $"Stopped “{Short(stopped.Title, 30)}”. What was done is kept";
+        return rest.Length == 0 ? what : $"{what}. {rest}";
+    }
+
+    /// <summary>What a press in the menu does about the work in the background. A stop is for all of it.</summary>
+    /// <param name="last">The latest one, unless it ended so long ago that nobody looks for it.</param>
+    public static string InMenu(Job? last, IReadOnlyList<Job> waiting) =>
+        last is { IsWorking: true } ? $"Stop “{last.Title}”{Waits(waiting.Count)}" : waiting.Count > 1 ? $"Do not begin the {waiting.Count} that wait" : waiting.Count == 1 ? $"Do not begin “{waiting[0].Title}”" : last is null ? "" : $"Open “{last.Title}”";
+
+    public static string Waits(int many) => many == 0 ? "" : $" · {many} waiting";
+
+    /// <summary>What becomes of those in line, for the end of what is told about one that has ended.</summary>
+    /// <param name="ended">The one that is told about.</param>
+    public static string AfterJob(Job ended, JobDesk desk, DateTimeOffset now)
+    {
+        if (desk is { IsWorking: true, Latest: { } on }) return on.Begun == ended.Begun ? "" : $"Now working on “{on.Title}”.";
+        if (desk.Waiting is not [var next, ..]) return "";
+        if (!desk.IsHeld) return next.IsOld(now) ? $"“{next.Title}” has waited for more than a day. Say so if you still want it." : "";
+        return desk.HeldUntil?.ToLocalTime() is { } at ? $"“{next.Title}” begins {at.ToString(at.Date == now.ToLocalTime().Date ? "'at' HH:mm" : "dddd 'at' HH:mm", CultureInfo.InvariantCulture)}, when your plan gives more again." : $"“{next.Title}” waits until that is mended.";
+    }
+
     /// <summary>Why something is not undone now, or null when it can be.</summary>
     public static string? WhyNoUndo(UndoRecord? record, bool isWorking, bool isTrying) => isTrying ? "Windfall is set to do nothing now" : isWorking ? "Windfall is still working. Say “undo the last job” when it is done"
         : record is null ? "There is nothing left to undo" : record.Changes.Count > 0 ? null : record.Left == 0 ? "Windows could not tell what was changed there, so nothing is undone" : "Files were changed, but it may have been you, or there is no copy of them. They are left as they are";
