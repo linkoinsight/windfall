@@ -96,10 +96,31 @@ public static partial class DictatedText
     {
         var said = gone.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return SaidAnew.Contains(word) && said.Length is >= 1 and <= 4 && said.All(IsNameOrTime) && IsNameOrTime(FirstWord().Match(rest[word.Length..].TrimStart()).Value);
+    }
 
-        // "I" and "I'll" are nobody's name, and what comes after a comma is no part of it.
-        static bool IsNameOrTime(string said) => said.Length > 0 && !said.EndsWith(',') &&
-            (char.IsDigit(said[0]) || said.Length > 1 && char.IsUpper(said[0]) && !(said[0] == 'I' && said[1] is '\'' or '’') || Times.Contains(said));
+    // "I" and "I'll" are nobody's name, and what comes after a comma is no part of it.
+    private static bool IsNameOrTime(string said) => said.Length > 0 && !said.EndsWith(',') &&
+        (char.IsDigit(said[0]) || said.Length > 1 && char.IsUpper(said[0]) && !(said[0] == 'I' && said[1] is '\'' or '’') || Times.Contains(said));
+
+    /// <summary>
+    /// Where the words begin that are said anew from the beginning: "I'll bring the cake on Saturday. Scratch that I'll bring the cake on Sunday". Nobody says the same words twice in a row for nothing,
+    /// so three of them are enough, and two before a name, a day or a time: "Meet at five". Where nothing parts "scratch that" from what comes before, it always takes the name, the day or the time.
+    /// </summary>
+    /// <returns>Less than zero when it does not say the same again, or nothing else after it.</returns>
+    private static int SaidAgainFrom(string sentence, string rest, bool isInOneBreath)
+    {
+        var said = Word().Matches(sentence);
+        var anew = Word().Matches(rest);
+        if (anew.Count == 0 || anew[0].Index > 0) return -1;
+        var (from, most) = (-1, 1);
+        for (var i = said.Count - 2; i >= 0; i--)
+        {
+            var same = 0;
+            while (i + same < said.Count && same < anew.Count && string.Equals(said[i + same].Value.Replace('’', '\''), anew[same].Value.Replace('’', '\''), StringComparison.OrdinalIgnoreCase)) same++;
+            if (same <= most || i + same == said.Count || (same < 3 || isInOneBreath) && !said.Skip(i + same).All(w => IsNameOrTime(w.Value))) continue;
+            (from, most) = (said[i].Index, same);
+        }
+        return from;
     }
 
     // Stands where a sentence has lost its first word, until the next one has got its capital letter.
@@ -115,6 +136,14 @@ public static partial class DictatedText
             // What goes on with a word of the sentence before comes instead of that word and what followed it. What begins anew comes instead of all of it.
             var word = FirstWord().Match(rest).Value;
             var isInOneBreath = back.Groups["breath"].Success;
+            if (SaidAgainFrom(end[sentence..], rest, isInOneBreath) is >= 0 and var begins)
+            {
+                // Its first letter stays as it was: "Hi Emma, can you come on Monday. Scratch that. Can you come on Tuesday."
+                var before = end[..(sentence + begins)];
+                text = $"{before}{(before.AsSpan(sentence).Trim().IsEmpty ? $" {Begins}" : "")}{end[sentence + begins]}{rest[1..]}";
+                from = 0;
+                continue;
+            }
             // Where nothing parts the two, a longer word is more likely what is to be scratched: "strike that clause".
             var again = word.Length > 0 && char.IsLower(word[0]) && (back.Groups["end"].Success || isInOneBreath || word.Length <= 3)
                 ? Regex.Match(end[sentence..], $@"(?<![\p{{L}}\p{{N}}'’\-]){Regex.Escape(word)}(?![\p{{L}}\p{{N}}'’\-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.RightToLeft)
@@ -130,6 +159,9 @@ public static partial class DictatedText
 
     [GeneratedRegex(@"^[\p{L}\p{N}'’\-]+")]
     private static partial Regex FirstWord();
+
+    [GeneratedRegex(@"[\p{L}\p{N}'’\-]+")]
+    private static partial Regex Word();
 
     private static (Regex Filler, Regex Twice, Regex? TakeBack) Make((string Language, string Sounds) of)
     {
