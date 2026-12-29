@@ -366,8 +366,7 @@ public partial class App : Application, ISettingsHost
             _dictation.Stop();
             var byVoice = reason.StartsWith(VoiceStop, StringComparison.Ordinal);
             if (!byVoice) _stoppedByVoice = false;
-            if (IsAboutJob(isAll: !byVoice && reason != StopPressed)) StopJobs();
-            var stopped = _stoppedJobs;
+            var stopped = StopJobsForNow(isAll: !byVoice && reason != StopPressed);
             if (byVoice && _stoppedByVoice && stopped is null) _jobStop.IsForTalk(() => _jobs.IsWorking);
             TakeBack(ref _jobAsks);
             _lastInterruptReason = reason;

@@ -385,19 +385,25 @@ public partial class App
     /// <summary>A stop of the user's own is about all of it, for nothing may begin right after that.</summary>
     private StoppedWork StopJobs()
     {
-        StoppedWork what;
+        // Those that wait first, or the next one would begin.
+        var gone = _jobs.EmptyLine();
+        _jobs.Stop(null, out var stopped);
+        _screen.Release();
+        _ = Dispatcher.BeginInvoke(() => { RefreshTray(); Look.IsInRecordings = false; });
+        return new StoppedWork(stopped, gone);
+    }
+
+    /// <summary>For a stop that has a button to undo it.</summary>
+    /// <returns>What has been stopped since everything stands still, by this press or one before it, or null.</returns>
+    private StoppedWork? StopJobsForNow(bool isAll)
+    {
         // A second press can come before the first one is done with.
         lock (_stopping)
         {
-            // Those that wait first, or the next one would begin.
-            var gone = _jobs.EmptyLine();
-            _jobs.Stop(null, out var stopped);
-            what = new StoppedWork(stopped, gone);
-            if (_inputGuard.IsEmergencyStopped) what = _stoppedJobs = _stoppedJobs?.And(what) ?? what;
+            if (!IsAboutJob(isAll)) return _stoppedJobs;
+            var what = StopJobs();
+            return _stoppedJobs = _stoppedJobs?.And(what) ?? what;
         }
-        _screen.Release();
-        _ = Dispatcher.BeginInvoke(() => { RefreshTray(); Look.IsInRecordings = false; });
-        return what;
     }
 
     /// <summary>The button beside "Stopped", which says what was stopped: all of that goes on. Anything else that lifts a stop is about something new, and what was stopped stays so.</summary>
