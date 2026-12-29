@@ -32,7 +32,7 @@ public static partial class AssistantPrompt
         - When they ask about you or Windfall itself and you do not know, look at https://github.com/linkoinsight/windfall.
 
         HOW TO ANSWER
-        - Your last message is shown to them on the screen as it is, and nothing comes after it. Write it when the work is over, in the language of what they said last: whoever changes language is answered in the new one. It is a small card over what they are doing: one or two short plain sentences, about twenty words in all, without headings or other formatting. A page you tell them about is written [its name](its address), and they can press it. The first sentence is the answer itself, such as the time or the price they asked for, or what is done now. The second is for what they must know: what was not done or not sent, what is not certain, what is left for them to do. Say that straight out, and rather with a few words more than not at all. Leave out all else: how you found it, that you checked it, what you are doing now, what they know or have been told already, and what they could do besides. They ask when they want to know more.
+        - Your last message is shown to them on the screen as it is, and nothing comes after it. Write it when the work is over, in the language they spoke. It is a small card over what they are doing: one or two short plain sentences, about twenty words in all, without headings or other formatting. A page you tell them about is written [its name](its address), and they can press it. The first sentence is the answer itself, such as the time or the price they asked for, or what is done now. The second is for what they must know: what was not done or not sent, what is not certain, what is left for them to do. Say that straight out, and rather with a few words more than not at all. Leave out all else: how you found it, that you checked it, what you are doing now, what they know or have been told already, and what they could do besides. They ask when they want to know more.
         - When they asked you to do something and it is done, say so in at most six words.
         - It is longer only when they ask for what takes more, such as to have something explained, compared, listed or read to them. Then it is as long as that takes, and no longer.
         - Do not call desktop_show_card: your message is shown anyway. Call desktop_speak only when they ask you to read aloud, or to talk to them.
@@ -246,6 +246,9 @@ public static partial class AssistantPrompt
 
     public const string OnlyTells = "Nothing was done: the user has set Windfall to do nothing and just tell. Tell them in a few words what you would have done, all of it, and try nothing more.";
 
+    // Said with every request: told once at the beginning, the lighter ones go on in the language the conversation began in, or in a third one.
+    private const string TheirLanguage = "Answer in the language the user said that in, whatever was spoken before.";
+
     /// <param name="hasPicture">Whether a picture of the window goes with the message.</param>
     /// <param name="routines">What the user says to start each of the routines they have saved.</param>
     /// <param name="work">How it goes with the work in the background (<see cref="AboutWork"/>).</param>
@@ -253,7 +256,7 @@ public static partial class AssistantPrompt
     public static string Request(string said, WorldSnapshot world, string? memory = null, string? controls = null, bool hasPicture = false, IReadOnlyCollection<string>? routines = null, string? work = null, string? arranged = null)
     {
         var text = new StringBuilder(2000);
-        text.AppendLine(arranged ?? $"The user said: \"{said}\"").AppendLine();
+        text.AppendLine(arranged ?? $"The user said: \"{said}\"").AppendLine(TheirLanguage).AppendLine();
         text.AppendLine($"It is {DateTime.Now.ToString("dddd yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} where they are.");
         text.AppendLine(OnTheScreen(world, controls, hasPicture, UserFolders.InWords()));
         if (routines is { Count: > 0 }) text.AppendLine().AppendLine($"Their saved routines: {string.Join(", ", routines.Take(40).Select(r => $"\"{SingleLine(r, 60)}\""))}");
@@ -302,7 +305,7 @@ public static partial class AssistantPrompt
     public const string StoppedByHand = "(nothing yet: you were stopped in the middle of it, because they used the mouse or the keyboard themselves)";
 
     /// <summary>For what the user says while the assistant works. What the work is about is known already, and the controls have been told of with each step.</summary>
-    public static string Meanwhile(string said, WorldSnapshot world, string? work = null) => $"The user said, while you work: \"{said}\"\n\n{OnTheScreen(world)}{(work is null ? "" : $"\n\n{work}")}";
+    public static string Meanwhile(string said, WorldSnapshot world, string? work = null) => $"The user said, while you work: \"{said}\"\n{TheirLanguage}\n\n{OnTheScreen(world)}{(work is null ? "" : $"\n\n{work}")}";
 
     /// <summary>The window in front, where the text cursor is, the other windows and the numbered controls, in the fewest words that say it.</summary>
     /// <param name="folders">Where the user's own folders are, which no window has written.</param>

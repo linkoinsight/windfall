@@ -1529,7 +1529,8 @@ public sealed partial class AssistantTests : IDisposable
         var mail = Window(5, "Hello - Outlook", "outlook");
         var text = AssistantPrompt.Request("fix what I just wrote", new WorldSnapshot(DateTimeOffset.UtcNow, mail, [mail, Window(6, "Plan - Word", "winword")], null, null, [],
             new FocusedInputInfo("Edit", "Message", "helo Anna", new ScreenRect(400, 980, 900, 80))), controls: "[1] Button \"Send\"", hasPicture: true);
-        Assert.StartsWith("The user said: \"fix what I just wrote\"", text);
+        // The lighter ones forget it otherwise, and go on in the language of the request before.
+        Assert.StartsWith("The user said: \"fix what I just wrote\"\nAnswer in the language the user said that in", text.ReplaceLineEndings("\n"));
         Assert.Contains("holds \"helo Anna\"", text);
         Assert.Contains("Plan - Word", text);
         Assert.Equal(text.IndexOf("Hello - Outlook", StringComparison.Ordinal), text.LastIndexOf("Hello - Outlook", StringComparison.Ordinal));
