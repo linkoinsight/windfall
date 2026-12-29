@@ -84,6 +84,14 @@ public sealed class GlobalInputGuard : IDisposable
     /// <summary>How long nobody has touched the mouse or the keyboard. What Windfall does itself does not count.</summary>
     public TimeSpan Untouched => TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref _touchedMs));
 
+    /// <summary>Waits until a hand that has just pressed something of Windfall's has left the mouse, for on its way it would stop what it has just asked for. Whoever goes on using it means to.</summary>
+    public Task UntilStillAsync(CancellationToken ct = default) => UntilStillAsync(() => Untouched, TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(3), ct);
+
+    internal static async Task UntilStillAsync(Func<TimeSpan> untouched, TimeSpan still, TimeSpan atMost, CancellationToken ct = default)
+    {
+        for (var waited = Stopwatch.StartNew(); untouched() < still && waited.Elapsed < atMost;) await Task.Delay(25, ct);
+    }
+
     /// <summary>False until somebody has touched them since Windfall started, which it can do by itself in the night when Windows does.</summary>
     public bool IsTouched => _isTouched;
 

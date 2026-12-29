@@ -190,6 +190,26 @@ public sealed partial class CapsuleOnRealWindowTests
 
 public sealed class HeldStillTests
 {
+    /// <summary>They are asked to keep their hands off only when something is really done.</summary>
+    [Fact]
+    public async Task WhoeverIsToldThatItActs_CanSeeWhetherItOnlyLooks()
+    {
+        var audit = Path.Combine(Path.GetTempPath(), $"windfall-{Guid.NewGuid():N}.jsonl");
+        var registry = new ElementRegistry();
+        var executor = new InputExecutor(registry, new UiTreeInspector(registry), new RiskPolicyEngine(), new GlobalInputGuard(), new AuditLogger(audit), new MacroStore());
+        var seen = new List<bool>();
+        executor.StateChangedHandler = (state, _) => { if (state == AgentVisualState.Acting) seen.Add(executor.OnlyTells); };
+        var what = new ActionBatchRequest([new ActionStep(ActionKind.WaitMs, TimeoutMs: 1)]);
+        try
+        {
+            await executor.ExecuteBatchAsync(what, SafetyMode.DryRun, new WindfallConfig());
+            await executor.ExecuteBatchAsync(what with { DryRunOverride = true }, SafetyMode.TieredLive, new WindfallConfig());
+            await executor.ExecuteBatchAsync(what, SafetyMode.TieredLive, new WindfallConfig());
+            Assert.Equal([true, true, false], seen);
+        }
+        finally { if (File.Exists(audit)) File.Delete(audit); }
+    }
+
     [Fact]
     public async Task NothingIsDoneOnTheScreen_WhileSomebodyWrites()
     {

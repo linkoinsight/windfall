@@ -125,7 +125,7 @@ public partial class App
         {
             _visualState = RestingState;
             // Between two steps it thinks. That is one piece of work to whoever sees it.
-            if (!stopping.IsCancellationRequested && _jobs.Latest is { } job) _ = Dispatcher.BeginInvoke(() => _capsule.Say(Face.Working, job.Title, TimeSpan.FromSeconds(8)));
+            if (!stopping.IsCancellationRequested && _jobs.Latest is { } job) _ = Dispatcher.BeginInvoke(() => _capsule.Say(Face.Working, job.Title, TimeSpan.FromSeconds(8), turn: result.IsOnlyTold ? null : Turn.Windfalls));
         }
         return result.InterruptedByHuman ? result with { Summary = $"{result.Summary} The person has taken the screen back. Go on with what can be done without it, and try again in a few minutes." } : result;
     }
@@ -206,7 +206,7 @@ public partial class App
         var text = PlainWords.Reading(job.Answer);
         if (job.State != JobState.Done)
         {
-            Say(Face.Trouble, $"“{job.Title}” could not go on. {text}", ("Try again", () => { if (_safetyMode == SafetyMode.DryRun) Say(Face.Notice, "Windfall is set to do nothing now"); else _jobs.GoOn(); RefreshTray(); }));
+            Say(Face.Trouble, $"“{job.Title}” could not go on. {text}", ("Try again", () => { if (_safetyMode == SafetyMode.DryRun) Say(Face.Notice, DoesNothing); else _jobs.GoOn(); RefreshTray(); }));
             return;
         }
         var shown = PlainWords.Reading(job.Answer, links: true);

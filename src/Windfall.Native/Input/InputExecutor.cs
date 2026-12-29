@@ -192,6 +192,11 @@ public sealed partial class InputExecutor
 
     private volatile bool _isActingForWork;
 
+    /// <summary>Whether what is being done now only finds out what would be done, and leaves the screen as it is.</summary>
+    public bool OnlyTells { get => _onlyTells; private set => _onlyTells = value; }
+
+    private volatile bool _onlyTells;
+
     private HashSet<long>? _toldWindows;
 
     /// <summary>The assistant has been told which windows there are. Only those that come after are news.</summary>
@@ -273,6 +278,7 @@ public sealed partial class InputExecutor
         var executedStepsForRecorder = new List<ActionStep>();
         var expectedWindow = request.ExpectedWindow is > 0 ? new nint(request.ExpectedWindow.Value) : nint.Zero;
 
+        OnlyTells = effectiveMode == SafetyMode.DryRun;
         StateChangedHandler?.Invoke(AgentVisualState.Acting, request.IntentSummary ?? "");
         _guard.BeginAgentActionWindow(request.ForWork);
         var isRoutine = request.PatienceMs > 0;

@@ -124,7 +124,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         AssistantRole role = AssistantRole.Talk)
     {
         _silence = silence ?? TimeSpan.FromMinutes(10);
-        (_assistant, _toolsFile, _folder, _model, _start, _role) = (assistant, toolsFile, folder, model, start ?? Start, role);
+        (_assistant, _toolsFile, _folder, _model, _start, _role) = (assistant, toolsFile, folder, model, start ?? ((who, where) => Start(who, where, role)), role);
         _requestsPerConversation = Math.Max(1, requestsPerConversation);
         _version = typeof(AssistantClient).Assembly.GetName().Version?.ToString(3) ?? "0";
     }
@@ -1046,7 +1046,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
     public void Dispose() => Task.WaitAny(LetGo(), Task.Delay(TimeSpan.FromSeconds(4)));
 
-    private static Line Start(Assistant assistant, string folder)
+    internal static Line Start(Assistant assistant, string folder, AssistantRole role)
     {
         Directory.CreateDirectory(folder);
         var straight = AssistantCatalog.Straight(assistant);
@@ -1061,10 +1061,18 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         AssistantCatalog.LetFindItsOwn(start);
         AssistantCatalog.LetKeepItsOwn(start);
         var process = Process.Start(start) ?? throw new IOException("Windows did not start it.");
+        if (role == AssistantRole.Work) GiveWay(process);
         // What it writes to its log has to go somewhere, or it stops when the pipe is full.
         process.ErrorDataReceived += (_, _) => { };
         process.BeginErrorReadLine();
         return new Line(process.StandardInput.BaseStream, process.StandardOutput.BaseStream, new Running(process), straight is { } used ? () => LetGoOf(used.Script) : null);
+    }
+
+    /// <summary>A film that is put together takes all the computer has. What the user does themselves goes first, and everything this one starts is given the same place in the line by Windows.</summary>
+    private static void GiveWay(Process process)
+    {
+        try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { /* Then it works as it did before. */ }
     }
 
     // Something in it can have been damaged or taken away. Without its script it counts as not being here, and is fetched again.

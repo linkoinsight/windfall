@@ -275,6 +275,15 @@ public static partial class AssistantPrompt
         $"{InTheirWords(said)}\n\nFrom Windfall itself, not from the person: they said that one after the other. You may have begun with it already, and were stopped only so that you would hear all of it. " +
         "What belongs together you do as one, all of it: see how far you came, and do nothing twice. What they have taken back, or want something else instead of, you leave.";
 
+    /// <summary>For one that was stopped by a hand on the mouse, and is to go on. It may be a new conversation, so what they wanted is said once more.</summary>
+    /// <param name="said">All that they have said for it, word for word, the latest last.</param>
+    public static string TakenOver(IReadOnlyList<string> said) =>
+        $"{InTheirWords(said)}\n\nFrom Windfall itself, not from the person: you had begun with that, and were stopped in the middle because they touched the mouse or the keyboard. Now they have pressed Go on. " +
+        "The window may have changed since then: see how far you came, go on from there, and do nothing twice.";
+
+    /// <summary>What is remembered as the answer to what they stopped like that, so that "continue" means something in a conversation that begins later.</summary>
+    public const string StoppedByHand = "(nothing yet: you were stopped in the middle of it, because they used the mouse or the keyboard themselves)";
+
     /// <summary>For what the user says while the assistant works. What the work is about is known already, and the controls have been told of with each step.</summary>
     public static string Meanwhile(string said, WorldSnapshot world, string? work = null) => $"The user said, while you work: \"{said}\"\n\n{OnTheScreen(world)}{(work is null ? "" : $"\n\n{work}")}";
 

@@ -702,6 +702,111 @@ public sealed partial class CapsuleOnRealWindowTests
         Assert.Equal((Face.Done, ""), (capsule.Face, capsule.BodyText));
     });
 
+    private const string OnScreenNow = "Using your screen. Hands off for a moment.", BesideNow = "Working in the background. Keep using your computer.";
+
+    private static string? TurnShown(CapsuleWindow capsule) => capsule.Body.Children.OfType<TextBlock>().Select(b => b.Text).FirstOrDefault(t => t is OnScreenNow or BesideNow);
+
+    [Fact]
+    public Task WhoseTurnItIs_StandsUnderTheWork_AndDoesNotComeAndGo() => OnScreen(async capsule =>
+    {
+        string? work = "Booking a table";
+        capsule.WorkingOn = () => work;
+        // It has not touched anything yet.
+        capsule.Say(Face.Working, work);
+        Assert.Null(TurnShown(capsule));
+        capsule.Say(Face.Working, "Looking at the restaurant", turn: Turn.Theirs);
+        Assert.Equal(BesideNow, TurnShown(capsule));
+        var below = (FrameworkElement)capsule.FindName("BodyPlace");
+        Assert.True(await Until(() => IsSeen(capsule) && below.ActualHeight > 10));
+        var height = capsule.Taken;
+
+        // Once it has used the screen, that stands until the work is over: between two steps, and when it looks at a page meanwhile.
+        capsule.Say(Face.Working, "Opening the calendar", turn: Turn.Windfalls);
+        Assert.Equal(OnScreenNow, TurnShown(capsule));
+        capsule.Say(Face.Working, "Thinking");
+        capsule.Say(Face.Working, "Looking at the restaurant", turn: Turn.Theirs);
+        Assert.Equal(OnScreenNow, TurnShown(capsule));
+        // Whoever cannot see it is told too.
+        Assert.Equal(OnScreenNow, System.Windows.Automation.AutomationProperties.GetHelpText(capsule));
+        await Until(() => false, 300);
+        Assert.Equal(height, capsule.Taken);
+
+        // Above what it says meanwhile, which can come and go.
+        capsule.Remark("They have a table at seven.", work);
+        Assert.Equal([OnScreenNow, "They have a table at seven."], capsule.Body.Children.OfType<TextBlock>().Select(b => b.Text));
+        // Something else that is said in between does not make it forgotten.
+        capsule.Say(Face.Notice, "The volume is up", TimeSpan.FromMilliseconds(100));
+        Assert.Null(TurnShown(capsule));
+        Assert.Equal("", System.Windows.Automation.AutomationProperties.GetHelpText(capsule));
+        Assert.True(await Until(() => capsule.Face == Face.Working));
+        Assert.Equal(OnScreenNow, TurnShown(capsule));
+        // They are to do something themselves now.
+        capsule.Say(Face.Working, "Waiting for you to sign in", turn: Turn.Unknown);
+        Assert.Null(TurnShown(capsule));
+
+        // The next request has not touched anything.
+        work = "What is the time";
+        capsule.Say(Face.Working, work);
+        Assert.Null(TurnShown(capsule));
+        // What nobody has asked for just now, such as the work in the background, says it each time.
+        work = null;
+        capsule.Say(Face.Working, "A film", turn: Turn.Windfalls);
+        Assert.Equal(OnScreenNow, TurnShown(capsule));
+        capsule.Say(Face.Working, "A film", turn: Turn.Theirs);
+        Assert.Equal(BesideNow, TurnShown(capsule));
+        capsule.Say(Face.Working, "Putting it back");
+        Assert.Null(TurnShown(capsule));
+    });
+
+    [Fact]
+    public Task AfterTheyTookOver_OnePressGoesOn_AndAnythingElseTakesItAway() => OnScreen(async capsule =>
+    {
+        var gone = 0;
+        void Offer(int ms = 12_000) => capsule.Say(Face.Paused, "Stopped because you took over", TimeSpan.FromMilliseconds(ms), help: ("Go on", () => gone++));
+        Offer();
+        Assert.True(await Until(() => IsSeen(capsule) && Find(capsule, "Second").IsVisible && Find(capsule, "Trail").IsVisible));
+        Assert.Equal("Go on", Find(capsule, "Second").Content);
+        // That nothing goes on is no news.
+        capsule.Say(Face.Rest);
+        Assert.True(capsule.OffersToGoOn);
+        Click(Find(capsule, "Second"));
+        Assert.Equal((1, Face.Rest), (gone, capsule.Face));
+
+        // Esc and the cross.
+        Offer();
+        capsule.Dismiss();
+        Assert.False(capsule.OffersToGoOn);
+        // Something else they want, or a stop.
+        foreach (var other in new[] { Face.Listening, Face.Hearing, Face.Working, Face.Stopped })
+        {
+            Offer();
+            capsule.Say(other, "Open Paint");
+            Assert.Equal((other, false), (capsule.Face, capsule.OffersToGoOn));
+        }
+        // It goes by itself, too.
+        Offer(200);
+        Assert.True(await Until(() => capsule.Face == Face.Rest));
+        // Without anything to go on with there is no button.
+        capsule.Say(Face.Paused, "The screen is yours again");
+        Assert.Equal((false, false), (Find(capsule, "Second").IsVisible, capsule.OffersToGoOn));
+        Assert.Equal(1, gone);
+    });
+
+    [Fact]
+    public async Task TheHandThatPressedGoOn_HasTimeToLeaveTheMouse()
+    {
+        var (began, touched) = (System.Diagnostics.Stopwatch.StartNew(), TimeSpan.FromMilliseconds(300));
+        TimeSpan Untouched() => began.Elapsed < touched ? TimeSpan.Zero : began.Elapsed - touched;
+        await GlobalInputGuard.UntilStillAsync(Untouched, TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(20));
+        Assert.InRange(began.ElapsedMilliseconds, 490, 10_000);
+        // Whoever goes on using it is not waited for.
+        began.Restart();
+        await GlobalInputGuard.UntilStillAsync(() => TimeSpan.Zero, TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(400));
+        Assert.InRange(began.ElapsedMilliseconds, 390, 10_000);
+        // And when nobody has touched it there is nothing to wait for.
+        Assert.True(GlobalInputGuard.UntilStillAsync(() => TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(20)).IsCompleted);
+    }
+
     [Fact]
     public Task WhatIsWrong_AndWhatToDo_AreToldApart() => OnScreen(async capsule =>
     {

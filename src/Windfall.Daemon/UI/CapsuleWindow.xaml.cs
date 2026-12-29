@@ -23,6 +23,9 @@ using Size = System.Windows.Size;
 
 namespace Windfall.Daemon.UI;
 
+/// <summary>Whose turn it is on the computer while Windfall works. Once it has used the screen for something, that goes for the rest of it.</summary>
+public enum Turn { Unknown, Theirs, Windfalls }
+
 public enum Face { Rest, Listening, Hearing, Working, Done, Notice, Trouble, Paused, Stopped, Guide, Answer, Question }
 
 /// <summary>
@@ -45,6 +48,9 @@ public partial class CapsuleWindow : Window
     // What is said while the work goes on stays below what is being done until it has been read, whatever is done meanwhile.
     private string _remark = "", _remarkOn = "";
     private readonly DispatcherTimer _remarked = new();
+    // Whose turn it is with what is being worked on, and whether that is told just now.
+    private (Turn Turn, string? On) _whose;
+    private bool _isTurnTold;
     private (string Label, Action Do)? _help;
     private IReadOnlyList<string>? _tries;
     private (string Label, Action Do)? _all;
@@ -226,17 +232,24 @@ public partial class CapsuleWindow : Window
 
     public void Hear(float level) { if (Face is Face.Listening or Face.Hearing) Mark.Level = level; }
 
-    private bool CanBeHelped(Face face) => face is Face.Trouble or Face.Done or Face.Notice or Face.Guide && _help is not null;
+    private bool CanBeHelped(Face face) => face is Face.Trouble or Face.Done or Face.Notice or Face.Guide or Face.Paused && _help is not null;
+
+    /// <summary>Whether they are offered to have Windfall go on with what they stopped by taking over.</summary>
+    public bool OffersToGoOn => Face == Face.Paused && CanBeHelped(Face);
 
     /// <param name="lead">Comes before the text and matters less, such as how far one has come.</param>
     /// <param name="help">A button that takes care of the trouble, or takes back what was done.</param>
     /// <param name="tries">What to begin with, for somebody who is new here. Each is done when it is pressed.</param>
-    public void Say(Face face, string text = "", TimeSpan? stay = null, string lead = "", (string Label, Action Do)? help = null, IReadOnlyList<string>? tries = null)
+    /// <param name="turn">Whose turn it is on the computer from now on. Null when that is as it was, and unknown when it is not to be told beside this.</param>
+    public void Say(Face face, string text = "", TimeSpan? stay = null, string lead = "", (string Label, Action Do)? help = null, IReadOnlyList<string>? tries = null, Turn? turn = null)
     {
+        KeepTurn(turn);
         if (_question is not null) { _behind = (face, text); return; }
         if (face != Face.Stopped && IsStopped?.Invoke() == true) return;
         // An answer stays until it has been read, or until there is something new to say.
         if (Face is Face.Answer or Face.Guide && _later.IsEnabled && help is null && face is Face.Rest or Face.Listening or Face.Done) return;
+        // And so does the button that has it go on.
+        if (OffersToGoOn && _later.IsEnabled && face == Face.Rest) return;
         (_help, _tries) = (help, tries);
         // Trouble that can be helped, and what can be taken back, is a card: what it is, and below it what can be done.
         var end = help is null ? -1 : text.IndexOf(". ", StringComparison.Ordinal);
@@ -256,6 +269,22 @@ public partial class CapsuleWindow : Window
             _ => null
         });
     }
+
+    /// <summary>It acts for half a second and thinks for three. The line about it must not come and go with that, so it stays with the work it was said about.</summary>
+    private void KeepTurn(Turn? turn)
+    {
+        var work = WorkingOn?.Invoke();
+        if (work is null || work != _whose.On) _whose = (Turn.Unknown, work);
+        if (turn > _whose.Turn) _whose.Turn = turn.Value;
+        _isTurnTold = turn != Turn.Unknown;
+    }
+
+    private string? TurnInWords => Face != Face.Working || !_isTurnTold ? null : _whose.Turn switch
+    {
+        Turn.Windfalls => "Using your screen. Hands off for a moment.",
+        Turn.Theirs => "Working in the background. Keep using your computer.",
+        _ => null
+    };
 
     /// <summary>Something said while the work goes on. The work, with its Stop button, stays in the first line.</summary>
     /// <param name="work">What it was said about. That can be over by now, and something else begun.</param>
@@ -557,7 +586,7 @@ public partial class CapsuleWindow : Window
     /// <summary>Takes away an answer or a guide. Nothing happens to a question.</summary>
     public void Dismiss()
     {
-        if (Face is not (Face.Answer or Face.Guide or Face.Notice or Face.Trouble or Face.Done)) return;
+        if (Face is not (Face.Answer or Face.Guide or Face.Notice or Face.Trouble or Face.Done) && !CanBeHelped(Face)) return;
         if (Face == Face.Answer) _closed = _topic;
         _later.Stop();
         Settle();
@@ -643,7 +672,7 @@ public partial class CapsuleWindow : Window
         Trail.ToolTip = face == Face.Working ? "Stop" : "Close";
         AutomationProperties.SetName(Trail, face == Face.Working ? "Stop" : "Close");
 
-        (First.Content, Second.Content) = face switch { Face.Question => (_cancel, (object?)_yes), Face.Answer => ("Copy", _help?.Label), Face.Stopped => (null, "Resume"), Face.Trouble or Face.Done or Face.Notice or Face.Guide => (null, _help?.Label), _ => (null, null) };
+        (First.Content, Second.Content) = face switch { Face.Question => (_cancel, (object?)_yes), Face.Answer => ("Copy", _help?.Label), Face.Stopped => (null, "Resume"), Face.Trouble or Face.Done or Face.Notice or Face.Guide or Face.Paused => (null, _help?.Label), _ => (null, null) };
         ForAll.Content = face == Face.Question ? _all?.Label : null;
         ForAll.Visibility = ForAll.Content is null ? Visibility.Collapsed : Visibility.Visible;
         First.Visibility = First.Content is null ? Visibility.Collapsed : Visibility.Visible;
@@ -717,6 +746,14 @@ public partial class CapsuleWindow : Window
         Body.Children.Clear();
         // An answer is what the user is here for. Beside a question or a title, the rest is only for those who want to know more.
         var colour = Face == Face.Answer ? "Ink" : "Soft";
+        var turn = TurnInWords;
+        AutomationProperties.SetHelpText(this, turn ?? "");
+        if (turn is not null)
+        {
+            var line = new TextBlock { Text = turn, FontSize = 12, LineHeight = 17, TextWrapping = TextWrapping.Wrap };
+            line.SetResourceReference(TextBlock.ForegroundProperty, "Soft");
+            Body.Children.Add(line);
+        }
         foreach (var paragraph in body.ReplaceLineEndings("\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries))
         {
             Add(paragraph, colour);
