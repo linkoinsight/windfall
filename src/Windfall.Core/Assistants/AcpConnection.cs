@@ -19,8 +19,11 @@ public sealed class AcpException(int code, string message, JsonNode? details = n
 /// </summary>
 public sealed class AcpConnection : IDisposable
 {
-    // Long enough for a busy computer. A program that has not read a line by then has stopped reading.
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
+    /// <summary>
+    /// Long enough for a computer that has all of itself in a heavy job, where a step that takes a tenth of a second otherwise has been seen to take more than ten. A program that has not
+    /// read a line by then has stopped reading.
+    /// </summary>
+    internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(45);
 
     private readonly Stream _to;
     private readonly StreamReader _from;
