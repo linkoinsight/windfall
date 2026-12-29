@@ -87,7 +87,7 @@ public static partial class AnswerLinks
 
     // Code first, unless it is an address and nothing else. An address with spaces in it is written within <>, and a place on the computer often without them:
     // that has no other colon in it, and is taken whole or not at all, so that a long answer cannot make this slow.
-    [GeneratedRegex(@"(?<code>^[ \t]*```[\s\S]*?(?:^[ \t]*```|\z)|(?!`https?://[^\s`]+`)`[^`\n]+`)|`(?<bare>https?://[^\s`]+)`|!?\[(?<name>(?:[^\[\]\n]|\[[^\[\]\n]*\])+)\]\((?:(?<url>(?:file:/+(?:[a-z]:)?|[a-z]:[\\/])(?>[^():""\n]*(?:\([^():""\n]*\)[^():""\n]*)*))(?:""[^""\n]*"")?|(?:<(?<url>[^<>\n]*)>|(?<url>[^()\s]*(?:\([^()\s]*\)[^()\s]*)*))(?:\s+""[^""\n]*"")?)\)|<(?<bare>https?://[^\s<>]+)>|(?<bare>https?://[^\s<>""“”‘’«»`|\[\]]+)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+    [GeneratedRegex(@"(?<code>^[ \t]*```[\s\S]*?(?:^[ \t]*```|\z)|(?!`https?://[^\s`]+`)`[^`\n]+`)|`(?<bare>https?://[^\s`]+)`|!?\[(?<name>(?:[^\[\]\n]|\[[^\[\]\n]*\])+)\]\((?:(?<url>(?>(?:file:/+(?:[a-z]:)?|[a-z]:[\\/])[^():""\n]*(?:\([^():""\n]*\)[^():""\n]*)*))(?:(?<=\s)""[^""\n]*"")?|(?:<(?<url>[^<>\n]*)>|(?<url>[^()\s]*(?:\([^()\s]*\)[^()\s]*)*))(?:\s+""[^""\n]*"")?)\)|<(?<bare>https?://[^\s<>]+)>|(?<bare>https?://[^\s<>""“”‘’«»`|\[\]]+)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
     private static partial Regex Written();
 
     [GeneratedRegex("\u0002(?<name>[^\u0002\u0003\u0004]*)\u0003(?<url>[^\u0002\u0003\u0004]*)\u0004")]

@@ -58,6 +58,7 @@ public sealed class InterfaceTests
     [InlineData("[Soup](<https://example.com/a> \"Soup\") and [more](<https://example.com/b>)", "Soup and more", "Soup (https://example.com/a) and more (https://example.com/b)")]
     [InlineData("[paypal.com](<https://evil.example/login>)", "paypal.com (evil.example)", "paypal.com (evil.example) (https://evil.example/login)")]
     [InlineData("See [config](file: not found) and [it](C:\\a.txt (see https://example.com/a)).", "See [config](file: not found) and [it](C:\\a.txt (see example.com/a)).", "See [config](file: not found) and [it](C:\\a.txt (see https://example.com/a)).")]
+    [InlineData("See [it](C:\\a.txt\"see https://example.com/a\").", "See [it](C:\\a.txt\"see example.com/a\").", "See [it](C:\\a.txt\"see https://example.com/a\").")]
     [InlineData("[Plan](C:\\plan.docx) and [run](javascript:alert(1)) and [bank](https://bank.com@evil.example/)", "Plan and run and bank", "Plan and run and bank")]
     [InlineData("Nothing [1] here (yet).", "Nothing [1] here (yet).", "Nothing [1] here (yet).")]
     public void ALinkInAnAnswer_HasAName_AndGoesWhereItSays(string answer, string read, string copied)
@@ -68,13 +69,15 @@ public sealed class InterfaceTests
     }
 
     [Theory]
-    [InlineData("[a](C:\\", ' ', "\"x\"")]
-    [InlineData("[a](C:\\ \"", 'a', "")]
-    [InlineData("[a](<", ' ', "\"x\"")]
-    [InlineData("[a](file:///", '(', "")]
-    public void ALongAnswerWithHalfALink_IsReadAtOnce(string begins, char goesOn, string ends)
+    [InlineData("[a](C:\\", " ", "\"x\"")]
+    [InlineData("[a](C:\\ \"", "a", "")]
+    [InlineData("[a](<", " ", "\"x\"")]
+    [InlineData("[a](file:///", "(", "")]
+    [InlineData("[a](file:", "/", "()()()()")]
+    [InlineData("[a](file:////////////////////////////////////////////////////////////////", "()", "")]
+    public void ALongAnswerWithHalfALink_IsReadAtOnce(string begins, string goesOn, string ends)
     {
-        var read = Task.Run(() => PlainWords.Reading(begins + new string(goesOn, 50_000) + ends));
+        var read = Task.Run(() => PlainWords.Reading(begins + string.Concat(Enumerable.Repeat(goesOn, 50_000)) + ends));
         Assert.True(read.Wait(TimeSpan.FromSeconds(10)));
     }
 
