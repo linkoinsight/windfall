@@ -166,6 +166,12 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
         lock (_gate) _current?.Client.StartOver();
     }
 
+    /// <summary>The assistant has the tools in that conversation (<see cref="AssistantClient.HandsCame"/>).</summary>
+    public void HandsCame(string conversation)
+    {
+        lock (_gate) _current?.Client.HandsCame(conversation);
+    }
+
     /// <summary>The models of the assistant in use, which has to be started to tell.</summary>
     public async Task<IReadOnlyList<AssistantModel>> ModelsAsync()
     {

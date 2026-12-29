@@ -197,6 +197,12 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         return "It cannot be reached just now. Try again in a moment.";
     }
 
+    /// <summary>The one that works has the tools in that conversation (<see cref="AssistantClient.HandsCame"/>).</summary>
+    public void HandsCame(string conversation)
+    {
+        lock (_gate) _client?.HandsCame(conversation);
+    }
+
     /// <summary>Goes on with one that was interrupted, or that something went wrong with.</summary>
     public bool GoOn()
     {

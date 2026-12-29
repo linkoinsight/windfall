@@ -35,6 +35,7 @@ public static class IpcMethods
     public const string Job = "job";
     public const string Later = "later";
     public const string Keep = "keep";
+    public const string Ready = "ready";
 }
 
 /// <param name="Role">What the assistant that asks is for, when Windfall started it itself.</param>

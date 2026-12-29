@@ -59,6 +59,13 @@ public sealed class WindfallPipeClient
         }
     }
 
+    /// <summary>Tells Windfall something, if it is running: it is not started for that. It may take its time to get there, since nobody waits for it and the computer can be at its slowest.</summary>
+    public async Task TellAsync(string method, JsonNode? parameters = null, CancellationToken ct = default)
+    {
+        try { await SendOnceAsync(new IpcRequest(Guid.NewGuid().ToString("N")[..8], method, parameters, _role), timeoutMs: 30_000, ct); }
+        catch { /* Then Windfall does what it does when it hears nothing. */ }
+    }
+
     private async Task<IpcResponse> SendOnceAsync(IpcRequest req, int timeoutMs, CancellationToken ct)
     {
         await using var pipe = new NamedPipeClientStream(".", _name, PipeDirection.InOut, PipeOptions.Asynchronous);

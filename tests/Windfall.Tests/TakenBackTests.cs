@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO;
 using System.IO.Pipes;
 using System.Text;
@@ -24,10 +25,11 @@ public sealed class TakenBackTests
         private readonly WindfallPipeServer _server;
         private readonly Task _running;
 
-        public Rig()
+        public Rig(string? role = null, string? conversation = null)
         {
             _server = new WindfallPipeServer(async (request, ct) =>
             {
+                Asked.Enqueue(request);
                 if (request.Method != IpcMethods.ActBatch) return new IpcResponse(request.Id, true, new JsonObject { ["method"] = request.Method });
                 Batches++;
                 Asking.TrySetResult();
@@ -40,12 +42,13 @@ public sealed class TakenBackTests
             Told = new StreamReader(_told);
             var from = new StreamReader(new AnonymousPipeClientStream(PipeDirection.In, _said.ClientSafePipeHandle));
             var to = new StreamWriter(new AnonymousPipeClientStream(PipeDirection.Out, _told.ClientSafePipeHandle));
-            _running = new McpStdioServer(new WindfallPipeClient("", _name, connectMs: (int)Patience.TotalMilliseconds)).RunAsync(from, to, CancellationToken.None);
+            _running = new McpStdioServer(new WindfallPipeClient("", _name, connectMs: (int)Patience.TotalMilliseconds, role), role, conversation).RunAsync(from, to, CancellationToken.None);
         }
 
         public TaskCompletionSource Asking { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource TakenAway { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Batches { get; private set; }
+        public ConcurrentQueue<IpcRequest> Asked { get; } = new();
         public StreamWriter Say { get; }
         public StreamReader Told { get; }
         public string Name => _name;
@@ -59,6 +62,29 @@ public sealed class TakenBackTests
             _running.Wait(Patience);
             _server.Dispose();
         }
+    }
+
+    /// <summary>What the person has asked for can be waiting for this. An app that Windfall did not start has nothing to tell.</summary>
+    [Theory]
+    [InlineData("Talk", "one", 1)]
+    [InlineData("Work", "two", 1)]
+    [InlineData(null, null, 0)]
+    public async Task WhenTheAssistantHasTheTools_WindfallIsToldOnce(string? role, string? conversation, int times)
+    {
+        using var rig = new Rig(role, conversation);
+        await rig.Say.WriteLineAsync("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}""");
+        await rig.NextAsync();
+        await Task.Delay(100);
+        Assert.Empty(rig.Asked);
+
+        for (var id = 2; id < 4; id++)
+        {
+            await rig.Say.WriteLineAsync($$"""{"jsonrpc":"2.0","id":{{id}},"method":"tools/list"}""");
+            Assert.NotEmpty(JsonNode.Parse(await rig.NextAsync())!["result"]!["tools"]!.AsArray());
+        }
+        for (var i = 0; i < 1000 && rig.Asked.Count < times; i++) await Task.Delay(5);
+        await Task.Delay(200);
+        Assert.Equal(Enumerable.Repeat((IpcMethods.Ready, role, conversation), times), rig.Asked.Select(r => (r.Method, r.Role, r.Params?["conversation"]?.ToString())));
     }
 
     /// <summary>The step that is about to change something waits for this, and it is asked beside whatever else goes on.</summary>

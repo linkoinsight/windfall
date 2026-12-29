@@ -2247,6 +2247,13 @@ public partial class App : Application, ISettingsHost
                 case IpcMethods.Keep:
                     (req.Role switch { nameof(AssistantRole.Work) => _jobTrail, nameof(AssistantRole.Talk) => _trail, _ => null })?.Before(req.Params?["id"]?.ToString() ?? "", req.Params?["given"]?.ToString() ?? "");
                     return new IpcResponse(req.Id, true, new JsonObject());
+
+                case IpcMethods.Ready:
+                    var conversation = req.Params?["conversation"]?.ToString() ?? "";
+                    if (forJob) _jobs.HandsCame(conversation);
+                    else _assistant.HandsCame(conversation);
+                    return new IpcResponse(req.Id, true, new JsonObject());
+
                 case IpcMethods.SessionControl when (req.Params?["action"]?.ToString() is WindfallTools.OpenSettings or WindfallTools.ShowMemory):
                     if (req.Role != nameof(AssistantRole.Talk) || !_assistant.IsBusy || _assistant.Stopping.IsCancellationRequested) return new IpcResponse(req.Id, false, null, "Only the assistant that talks with the user can do that.");
                     var opened = await Dispatcher.InvokeAsync(() =>

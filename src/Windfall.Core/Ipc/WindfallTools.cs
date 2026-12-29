@@ -19,6 +19,9 @@ public static class WindfallTools
     /// <summary>Tells the program with the tools what the assistant that started it is for (<see cref="Assistants.AssistantRole"/>). Without it, it is an app that Windfall did not start.</summary>
     public const string RoleVariable = "WINDFALL_ROLE";
 
+    /// <summary>Tells the same program which conversation it was started for, so that it can say when the assistant has the tools there (<see cref="IpcMethods.Ready"/>).</summary>
+    public const string ConversationVariable = "WINDFALL_CONVERSATION";
+
     /// <summary>Whether that is about being seen in recordings, and then whether Windfall is to be.</summary>
     public static bool? Recording(string? action) => action switch { "show_in_recordings" => true, "hide_in_recordings" => false, _ => null };
 

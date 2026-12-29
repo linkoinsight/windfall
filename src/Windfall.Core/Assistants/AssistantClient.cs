@@ -116,6 +116,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     // Nobody was signed in to it when it was last asked. Only looked at by the one whose turn it is.
     private bool _wasSignedOut;
     private bool _knowsTheRules;
+    // Done when the assistant has the tools in this conversation. What the program with the tools calls the conversation is its state.
+    private volatile TaskCompletionSource _hands = new();
+    private long _openedAt;
     private volatile JsonArray _options = [];
     private volatile JsonObject? _modes;
     private string? _ownModel;
@@ -171,6 +174,16 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
     /// <summary>How old that may be when the user asks something. A job, or another computer, uses the same plan.</summary>
     internal TimeSpan PlanHolds { get; init; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>How long after a conversation was opened the tools are waited for, with an assistant that fetches them meanwhile.</summary>
+    internal TimeSpan HandsComeWithin { get; init; } = TimeSpan.FromSeconds(45);
+
+    /// <summary>The program with the tools says that the assistant has them now. One that was started for an earlier conversation says nothing about this one.</summary>
+    public void HandsCame(string conversation)
+    {
+        var hands = _hands;
+        if (conversation.Equals(hands.Task.AsyncState)) hands.TrySetResult();
+    }
 
     /// <summary>Asks it how much of the user's plan is used. That uses nothing of it.</summary>
     public async Task<IReadOnlyList<PlanLimit>> PlanAsync(CancellationToken ct = default)
@@ -265,6 +278,16 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private async Task<AssistantReply> PutAsync(AssistantRequest request, CancellationToken ct)
     {
         var connection = await OpenConversationAsync(ct);
+        // Without them it says that it cannot reach the computer, for the rest of the conversation. A new one is tried once, and then it is asked as it is.
+        // Work that has begun stays in the conversation it has: nobody else knows what was said there.
+        if (!await HasHandsAsync(connection, ct) && (_asked == 0 || _role == AssistantRole.Talk))
+        {
+            // The old one would go on beside it, on a computer that is slow already.
+            Forgive(connection.CallAsync("session/close", new JsonObject { ["sessionId"] = _conversation }, ct));
+            _startOver = true;
+            connection = await OpenConversationAsync(ct);
+            await HasHandsAsync(connection, ct);
+        }
         await MakeItAskAsync(connection, ct);
         await SetThoughtAsync(connection, request.Thought, ct);
 
@@ -319,6 +342,16 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         }
         finally { _turn = null; }
         return turn.Reply();
+    }
+
+    /// <summary>Waits for the tools in a conversation that has just been opened. In one that has been open for longer, they have come or they will not.</summary>
+    private async Task<bool> HasHandsAsync(AcpConnection connection, CancellationToken ct)
+    {
+        if (_assistant.FetchesTools is null) return true;
+        var left = HandsComeWithin - TimeSpan.FromMilliseconds(Awake.Ms - _openedAt);
+        if (left > TimeSpan.Zero) await Task.WhenAny(_hands.Task, connection.Closed, Task.Delay(left, ct));
+        ct.ThrowIfCancellationRequested();
+        return _hands.Task.IsCompleted;
     }
 
     /// <summary>
@@ -517,12 +550,15 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         (_startOver, _conversation) = (false, null);
         Directory.CreateDirectory(_folder);
         await ToolsProgram.ReadyAsync(_toolsFile).WaitAsync(ct);
+        var name = Guid.NewGuid().ToString("N");
+        _hands = new TaskCompletionSource(name, TaskCreationOptions.RunContinuationsAsynchronously);
         var wanted = new JsonObject
         {
             ["cwd"] = _folder,
             ["mcpServers"] = new JsonArray(new JsonObject
             {
-                ["name"] = "windfall", ["command"] = _toolsFile, ["args"] = new JsonArray(), ["env"] = new JsonArray(new JsonObject { ["name"] = WindfallTools.RoleVariable, ["value"] = _role.ToString() })
+                ["name"] = "windfall", ["command"] = _toolsFile, ["args"] = new JsonArray(),
+                ["env"] = new JsonArray(new JsonObject { ["name"] = WindfallTools.RoleVariable, ["value"] = _role.ToString() }, new JsonObject { ["name"] = WindfallTools.ConversationVariable, ["value"] = name })
             })
         };
         // Told this way, the rules take the place of its own for writing code, and stay when a long conversation is made shorter. For work that takes its time its own are good, and Windfall's are added.
@@ -532,7 +568,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         if ((_role == AssistantRole.Work ? _assistant.AfreshForWork : _assistant.Afresh) is { } afresh && !_withTheirSettings) wanted["_meta"] = JsonNode.Parse(afresh);
         var opened = await connection.CallAsync("session/new", wanted, ct).WaitAsync(Patience, ct);
         var conversation = opened.At("sessionId").Text() ?? throw new IOException("It did not open a conversation.");
-        (_asked, _knowsTheRules) = (0, _takesRules);
+        (_asked, _knowsTheRules, _openedAt) = (0, _takesRules, Awake.Ms);
         KeepOptions(opened.At("configOptions") as JsonArray);
         _modes = opened.At("modes") as JsonObject;
         _conversation = conversation;
@@ -1120,6 +1156,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         if (assistant.AskFirst is { } told) start.Environment[told.Name] = told.Value;
         // Somebody who has already said which one to use has a reason for it.
         if (assistant.Uses is { } uses) start.Environment.TryAdd(uses.Name, uses.Value);
+        if (assistant.FetchesTools is { } longer) start.Environment.TryAdd(longer.Name, longer.Value);
         AssistantCatalog.LetFindItsOwn(start);
         AssistantCatalog.LetKeepItsOwn(start);
         var process = Process.Start(start) ?? throw new IOException("Windows did not start it.");

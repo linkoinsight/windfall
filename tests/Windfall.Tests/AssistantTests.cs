@@ -185,13 +185,13 @@ public sealed partial class AssistantTests : IDisposable
     }
 
     private AssistantClient Client(Func<Actor, string, JsonObject, Task> play, JsonNode? options = null, string? model = null, int perConversation = 25, Assistant? who = null, bool seesPictures = true, bool needsSignIn = false, Task? wakes = null, TimeSpan? silence = null, JsonNode? modes = null, bool refuses = false,
-        Func<Actor, JsonObject, string>? told = null, bool takesRules = false, Func<JsonObject, bool>? isSignedOut = null, Task? hears = null, AssistantRole role = AssistantRole.Talk) =>
+        Func<Actor, JsonObject, string>? told = null, bool takesRules = false, Func<JsonObject, bool>? isSignedOut = null, Task? hears = null, AssistantRole role = AssistantRole.Talk, TimeSpan? handsWithin = null) =>
         new(who ?? Someone, "Windfall.Mcp.exe", _folder, model, perConversation, (_, _) =>
         {
             var actor = new Actor(async (a, p) => { await play(a, p["sessionId"]!.ToString(), p); return EndTurn.DeepClone(); }, options) { SeesPictures = seesPictures, NeedsSignIn = needsSignIn, Wakes = wakes ?? Task.CompletedTask, Modes = modes, Refuses = refuses, Told = told, Hears = hears ?? Task.CompletedTask, TakesRules = takesRules, IsSignedOut = isSignedOut };
             _started.Add(actor);
             return actor.Line;
-        }, silence, role);
+        }, silence, role) { HandsComeWithin = handsWithin ?? TimeSpan.FromSeconds(45) };
 
     [Fact]
     public async Task EveryStep_IsToldOf_FromItsBeginningToItsEnd_SoThatItCanBeUndone()
@@ -657,6 +657,8 @@ public sealed partial class AssistantTests : IDisposable
         File.WriteAllText(Path.Combine(_folder, "claude.cmd"), "");
         var claude = Assert.Single(AssistantCatalog.Installed([_folder]), a => a.Id == "claude");
         await using var client = Client((a, c, _) => { a.Says(c, "Yes."); return Task.CompletedTask; }, who: claude, takesRules: true);
+        await client.PrepareAsync();
+        client.HandsCame(NameOf(_started[0].Sent("session/new")[0]));
         await client.AskAsync(new AssistantRequest("question 1", AssistantPrompt.Rules, Thought.Quick));
         await client.AskAsync(new AssistantRequest("question 2", AssistantPrompt.Rules, Thought.Quick));
 
@@ -1194,6 +1196,158 @@ public sealed partial class AssistantTests : IDisposable
         Assert.Same(first, ToolsProgram.ReadyAsync(file));
         await first.WaitAsync(TimeSpan.FromSeconds(10));
         await ToolsProgram.ReadyAsync(Path.Combine(Path.GetTempPath(), "not-there.exe")).WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    private static readonly Assistant Fetcher = Someone with { FetchesTools = ("WINDFALL_TEST_PATIENCE", "120000") };
+    private static readonly TimeSpan Soon = TimeSpan.FromSeconds(5);
+
+    /// <summary>What the program with the tools is told that the conversation is called.</summary>
+    private static string NameOf(JsonObject opened) => opened["mcpServers"]![0]!["env"]!.AsArray().Single(e => e!["name"]!.ToString() == WindfallTools.ConversationVariable)!["value"]!.ToString();
+
+    private static Task SaysYes(Actor a, string conversation, JsonObject prompt)
+    {
+        a.Says(conversation, "Yes.");
+        return Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task ToolsThatHaveCome_AreNotWaitedFor()
+    {
+        await using var client = Client(SaysYes, who: Fetcher);
+        await client.PrepareAsync();
+        client.HandsCame(NameOf(_started[0].Sent("session/new")[0]));
+        await client.AskAsync(Ask("first")).WaitAsync(Soon);
+        await client.AskAsync(Ask("second")).WaitAsync(Soon);
+        Assert.Equal(["session/new", "session/prompt", "session/prompt"], _started[0].Methods.Where(m => m is "session/new" or "session/prompt" or "session/close"));
+    }
+
+    [Fact]
+    public async Task WhatIsAsked_WaitsForTheToolsOfItsOwnConversation()
+    {
+        await using var client = Client(SaysYes, who: Fetcher);
+        await client.PrepareAsync();
+        client.StartOver();
+        var asked = client.AskAsync(Ask("first"));
+        await Until(() => _started[0].Sent("session/new").Length == 2);
+
+        // The program that was started for the conversation before this one was slow too, and has nothing to do with it.
+        client.HandsCame(NameOf(_started[0].Sent("session/new")[0]));
+        await Task.Delay(200);
+        Assert.Empty(_started[0].Sent("session/prompt"));
+
+        client.HandsCame(NameOf(_started[0].Sent("session/new")[1]));
+        Assert.Equal("Yes.", (await asked.WaitAsync(Soon)).Text);
+        Assert.Equal("talk-2", Assert.Single(_started[0].Sent("session/prompt"))["sessionId"]!.ToString());
+        Assert.Equal(2, _started[0].Sent("session/new").Length);
+    }
+
+    [Fact]
+    public async Task WhenTheToolsNeverCome_ANewConversationIsTriedOnce_AndThenItIsAskedAsItIs()
+    {
+        await using var client = Client(SaysYes, who: Fetcher, handsWithin: TimeSpan.FromMilliseconds(100));
+        Assert.Equal("Yes.", (await client.AskAsync(Ask("first")).WaitAsync(Soon)).Text);
+        Assert.Equal(2, _started[0].Sent("session/new").Length);
+
+        // It has been asked something there, and the new one is told of it as after any other conversation.
+        Assert.Equal("Yes.", (await client.AskAsync(Ask("second") with { Earlier = "EARLIER" }).WaitAsync(Soon)).Text);
+        Assert.Equal(3, _started[0].Sent("session/new").Length);
+        Assert.Equal([("talk-2", "THE RULES\n\nfirst"), ("talk-3", "THE RULES\n\nsecond\n\nEARLIER")], _started[0].Sent("session/prompt").Select(p => (p["sessionId"]!.ToString(), TextOf(p))));
+        // None is left behind.
+        Assert.Equal(["talk-1", "talk-2"], _started[0].Sent("session/close").Select(p => p["sessionId"]!.ToString()));
+
+        // Once they have come, it goes on where it is.
+        client.HandsCame(NameOf(_started[0].Sent("session/new")[2]));
+        await client.AskAsync(Ask("third")).WaitAsync(Soon);
+        Assert.Equal(3, _started[0].Sent("session/new").Length);
+    }
+
+    [Fact]
+    public async Task WorkThatHasBegun_StaysInItsConversation_AlsoWithoutTheTools()
+    {
+        await using var client = Client(SaysYes, who: Fetcher, role: AssistantRole.Work, handsWithin: TimeSpan.FromMilliseconds(100));
+        await client.AskAsync(Ask("make a film")).WaitAsync(Soon);
+        await client.AskAsync(Ask("make it longer")).WaitAsync(Soon);
+        Assert.Equal(["talk-2", "talk-2"], _started[0].Sent("session/prompt").Select(p => p["sessionId"]!.ToString()));
+    }
+
+    [Fact]
+    public async Task OneThatHasItsToolsWhenItOpens_IsNeverWaitedFor()
+    {
+        await using var client = Client(SaysYes);
+        await client.AskAsync(Ask("first")).WaitAsync(Soon);
+        Assert.Single(_started[0].Sent("session/new"));
+    }
+
+    [Fact]
+    public async Task AProgramThatDiesWhileTheToolsAreWaitedFor_IsStartedAgain()
+    {
+        await using var client = Client(SaysYes, who: Fetcher);
+        var asked = client.AskAsync(Ask("first"));
+        await Until(() => _started is [var one] && one.Sent("session/new").Length == 1);
+        _started[0].Dispose();
+        await Until(() => _started.Count == 2 && _started[1].Sent("session/new").Length == 1);
+        client.HandsCame(NameOf(_started[1].Sent("session/new")[0]));
+        Assert.Equal("Yes.", (await asked.WaitAsync(Soon)).Text);
+    }
+
+    [Fact]
+    public async Task WhileTheToolsAreWaitedFor_SomethingElseCanBeAsked_AndItCanBeStopped()
+    {
+        await using var desk = new AssistantDesk("Windfall.Mcp.exe", _folder, () => new AssistantChoice(), _ => Fetcher, (_, _) =>
+        {
+            var actor = new Actor(async (a, p) => { await SaysYes(a, p["sessionId"]!.ToString(), p); return EndTurn.DeepClone(); }, null);
+            _started.Add(actor);
+            return actor.Line;
+        });
+        var first = desk.AskAsync(() => Ask("first"));
+        await Until(() => _started is [var one] && one.Sent("session/new").Length == 1);
+        var second = desk.AskAsync(() => Ask("second"));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first.WaitAsync(Soon));
+        desk.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => second.WaitAsync(Soon));
+
+        var third = desk.AskAsync(() => Ask("third"));
+        desk.HandsCame(NameOf(Assert.Single(_started[0].Sent("session/new"))));
+        Assert.Equal("Yes.", (await third.WaitAsync(Soon)).Reply.Text);
+        Assert.Equal("THE RULES\n\nthird", TextOf(Assert.Single(_started[0].Sent("session/prompt"))));
+    }
+
+    [Fact]
+    public async Task TheOneThatWorksInTheBackground_IsToldOfItsOwnTools()
+    {
+        var finished = new TaskCompletionSource<Job>();
+        await using var desk = Desk(SaysYes, finished.SetResult, who: Worker with { FetchesTools = Fetcher.FetchesTools });
+        desk.Begin("Film", "Make a film", []);
+        await Until(() => _started is [var one] && one.Sent("session/new").Length == 1);
+        await Task.Delay(200);
+        Assert.Empty(_started[0].Sent("session/prompt"));
+        desk.HandsCame(NameOf(_started[0].Sent("session/new")[0]));
+        Assert.Equal("Yes.", (await finished.Task.WaitAsync(Soon)).Answer);
+    }
+
+    [Fact]
+    public void ClaudeHasTwoMinutesToGetItsTools_AndNoOtherIsWaitedFor()
+    {
+        foreach (var file in (string[])["npx.cmd", "node.exe", "claude.cmd", "codex.cmd", "goose.exe", "gemini.cmd"]) Put(file);
+        Assert.Equal([("claude", ("MCP_TIMEOUT", "120000"))], AssistantCatalog.Installed([_folder]).Where(a => a.FetchesTools is not null).Select(a => (a.Id, a.FetchesTools!.Value)));
+    }
+
+    [Theory]
+    [InlineData(null, "120000")]
+    [InlineData("5000", "5000")]
+    public async Task HowLongItWaitsForTheTools_IsTheirsToSay(string? theirs, string given)
+    {
+        var name = Fetcher.FetchesTools!.Value.Name;
+        Environment.SetEnvironmentVariable(name, theirs);
+        try
+        {
+            // It writes what it has been given, and ends.
+            var line = AssistantClient.Start(Fetcher with { File = Path.Combine(Environment.SystemDirectory, "cmd.exe"), Arguments = ["/c", "set", name] }, _folder, AssistantRole.Talk);
+            using var reader = new StreamReader(line.From);
+            Assert.Equal($"{name}={given}", (await reader.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(10))).Trim());
+            line.Program.Dispose();
+        }
+        finally { Environment.SetEnvironmentVariable(name, null); }
     }
 
     [Fact]
