@@ -1919,6 +1919,7 @@ public partial class App : Application, ISettingsHost
         {
             Look.IsDark = Look.ReadIsDark();
             foreach (var window in new Window?[] { _capsule, _typing, _pointer, _overlay, _settings, _activity, _appsWindow, _routinesWindow, _memoryWindow }) if (window is not null) Look.Dress(window);
+            _capsule?.Shade();
         });
     }
 

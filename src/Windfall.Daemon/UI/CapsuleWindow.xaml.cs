@@ -770,12 +770,15 @@ public partial class CapsuleWindow : Window
         }
     }
 
+    /// <summary>The shadow is firmer in the dark.</summary>
+    public void Shade() => (Far.Opacity, Near.Opacity) = Look.IsDark ? (0.34, 0.24) : (0.17, 0.1);
+
     private void Appear()
     {
         _leaving = false;
         Inside.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         Grow(Inside.DesiredSize, 0);
-        (Far.Opacity, Near.Opacity) = Look.IsDark ? (0.34, 0.24) : (0.17, 0.1);
+        Shade();
         if (!IsVisible) Show();
         PutInPlace();
         LookThrough(atOnce: true);

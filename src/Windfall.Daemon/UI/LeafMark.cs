@@ -114,7 +114,7 @@ public sealed class LeafMark : Viewbox
         // In the background it can go on for an hour. Then it goes round slowly, and is drawn no more often than that takes.
         var isBeside = _sign == Sign.BusyLeaf;
         _turn.BeginAnimation(RotateTransform.AngleProperty, (isBeside || _sign == Sign.Working) && IsVisible && Look.Moves
-            ? Calmly(new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(isBeside ? 4000 : 900)), isBeside ? 12 : 30) : null);
+            ? Calmly(new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(isBeside ? 8000 : 900)), isBeside ? 6 : 30) : null);
         Wait(_sign == Sign.Listening);
     }
 
