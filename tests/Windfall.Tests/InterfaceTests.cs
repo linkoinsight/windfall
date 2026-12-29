@@ -53,6 +53,9 @@ public sealed class InterfaceTests
     [InlineData("[Log in](https://\u0430pple.com/)", "Log in", "Log in (https://\u0430pple.com/)")]
     [InlineData("https://\u0430pple.com/", "xn--pple-43d.com", "https://\u0430pple.com/")]
     // What cannot be opened in the browser is no link, and nor is one with a sign-in in it.
+    [InlineData("Open it in [Windfall\\Solar system](<C:\\Users\\Ann B\\Windfall\\Solar system>). Done.", "Open it in Windfall\\Solar system. Done.", "Open it in Windfall\\Solar system. Done.")]
+    [InlineData("[The page](C:\\My things (new)\\Fly around.html) and [this](file:///C:/a b/c.html \"The page\").", "The page and this.", "The page and this.")]
+    [InlineData("[Soup](<https://example.com/a> \"Soup\") and [more](<https://example.com/b>)", "Soup and more", "Soup (https://example.com/a) and more (https://example.com/b)")]
     [InlineData("[Plan](C:\\plan.docx) and [run](javascript:alert(1)) and [bank](https://bank.com@evil.example/)", "Plan and run and bank", "Plan and run and bank")]
     [InlineData("Nothing [1] here (yet).", "Nothing [1] here (yet).", "Nothing [1] here (yet).")]
     public void ALinkInAnAnswer_HasAName_AndGoesWhereItSays(string answer, string read, string copied)
