@@ -81,7 +81,9 @@ public static class AssistantCatalog
     // In the order they are tried when nothing has been chosen.
     private static readonly Known[] All =
     [
-        new("antigravity", "Gemini (Antigravity)", ["agy"], ["acp"]),
+        // Its own way of working on a personal account (antigravity.google/docs/cli/modes): commands run in a box without the web and without other programs, what has to be done outside
+        // it is judged, and what cannot be taken back is asked about. It is offered where Windows has that box. Set to ask first, it had the person say yes to every command that only looks.
+        new("antigravity", "Gemini (Antigravity)", ["agy"], ["acp"], Judges: "auto"),
         new("copilot", "GitHub Copilot", ["copilot"], ["--acp"]),
         new("cursor", "Cursor", ["cursor-agent"], ["acp"]),
         // These two are spoken to through an adapter made by the protocol's own project, run with Node.

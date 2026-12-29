@@ -1385,6 +1385,21 @@ public sealed partial class AssistantTests : IDisposable
         Assert.Equal("antigravity", AssistantCatalog.Choose(null, "", [_folder])?.Id);
         Assert.Equal("goose", AssistantCatalog.Choose("Goose", null, [_folder])?.Id);
         Assert.Null(AssistantCatalog.Choose("copilot", null, [_folder]));
+        // The person is not asked about every command that only looks, by those that tell the harmless from the rest themselves.
+        Assert.Equal([("antigravity", "auto"), ("claude", "auto"), ("goose", null)], AssistantCatalog.Installed([_folder]).Select(a => (a.Id, a.Judges)));
+    }
+
+    [Theory]
+    [InlineData(true, "auto")]
+    [InlineData(false, null)] // an account at work, or a Windows without the box for commands: it goes on asking first
+    public async Task OneThatJudges_DoesSo_WhereThatIsOffered(bool isOffered, string? set)
+    {
+        string[] offered = isOffered ? ["default", "accept-edits", "auto", "plan"] : ["default", "accept-edits", "plan"];
+        var modes = new JsonObject { ["currentModeId"] = "default", ["availableModes"] = new JsonArray([.. offered.Select(id => new JsonObject { ["id"] = id })]) };
+        await using var client = Client((a, c, _) => { a.Says(c, "Yes."); return Task.CompletedTask; }, who: Someone with { Judges = "auto" }, modes: modes);
+        client.MayJudge = () => true;
+        await client.AskAsync(Ask("question 1"));
+        Assert.Equal(set, _started[0].Sent("session/set_mode").SingleOrDefault()?["modeId"]!.ToString());
     }
 
     [Fact]
