@@ -34,6 +34,13 @@ window.WORKS = [
     start: (w, when) => when(() => w.document.body.classList.contains('ready'), () => w.document.querySelector('#go').click()),
   },
   {
+    id: 'calendar', ready: true, kind: 'print', verb: 'Print it', page: 'animal-calendar-2027',
+    said: 'And make a calendar for 2027 that I can print, with a funny animal for every month.', short: '… a calendar for 2027 that I can print …',
+    time: 'about 35 minutes', later: 'About 35 minutes later', what: 'twelve pages to print. The two photos here: U.S. Fish and Wildlife Service, and Christian Mehlführer (CC BY 2.5, cropped, bubble added).',
+    still: 'img/world-calendar.webp', thumb: 'img/thumb-calendar.webp', near: { x: 100, y: 57, zoom: 1.6 },
+    world: { top: '#2e4634', foot: '#233528', ink: '#ffffff', soft: '#dbe8dd', button: '#ffb45c', on: '#23180a', shade: '#2e463400' },
+  },
+  {
     id: 'paris', ready: true, kind: 'play', verb: 'Ride it', page: 'paris-at-sunset',
     said: 'Build me a game where I can ride a bike through Paris at sunset.', short: '… ride a bike through Paris at sunset.',
     time: 'some hours', later: 'Some hours later', what: 'from Notre-Dame to the Eiffel Tower, with sixteen postcards on the way. Made in two requests.',
@@ -72,12 +79,5 @@ window.WORKS = [
     time: '8 minutes', later: '8 minutes later', what: 'Hands Off My Key! Quick games for one to six people, on one laptop or one phone. Made in three requests.',
     still: 'img/world-party.webp', thumb: 'img/thumb-party.webp', near: { x: 100, y: 74, zoom: 1.9 },
     world: { top: '#ffca27', foot: '#ffc21f', ink: '#21153b', soft: '#3a2c58', button: '#21153b', on: '#ffffff', shade: '#ffcc2e00' },
-  },
-  {
-    id: 'calendar', ready: false, kind: 'print', verb: 'Print it', page: 'animal-calendar-2027',
-    said: 'And make a calendar for 2027 that I can print, with a funny animal for every month.', short: '… a calendar for 2027 that I can print …',
-    time: 'about 35 minutes', later: 'About 35 minutes later', what: 'twelve pages to print. The two photos here: U.S. Fish and Wildlife Service, and Christian Mehlführer (CC BY 2.5, cropped, bubble added).',
-    still: 'img/world-calendar.webp', thumb: 'img/thumb-calendar.webp', near: { x: 100, y: 57, zoom: 1.6 },
-    world: { top: '#2e4634', foot: '#233528', ink: '#ffffff', soft: '#dbe8dd', button: '#ffb45c', on: '#23180a', shade: '#2e463400' },
   },
 ];
