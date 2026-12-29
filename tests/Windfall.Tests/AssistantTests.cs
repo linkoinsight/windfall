@@ -359,6 +359,23 @@ public sealed partial class AssistantTests : IDisposable
         Assert.Single(_started);
     }
 
+    [Fact]
+    public async Task ANewConversation_DoesNotWaitUntilGeminiIsDoneWithTheLastOne()
+    {
+        var never = new TaskCompletionSource();
+        await using var client = Client(async (a, c, p) =>
+        {
+            a.Says(c, $"The answer to {TextOf(p).Split(' ')[^1]}.");
+            a.Tell(c, (JsonObject)Counted.DeepClone());
+            await never.Task;
+        });
+        await client.AskAsync(Ask("question 1"));
+        client.StartOver();
+        Assert.Equal("The answer to 2.", (await client.AskAsync(Ask("question 2")).WaitAsync(TimeSpan.FromSeconds(6))).Text);
+        Assert.Equal(["talk-1", "talk-2"], _started[0].Sent("session/prompt").Select(p => p["sessionId"]!.ToString()));
+        never.SetResult();
+    }
+
     [Theory]
     [InlineData("tool_call")]
     [InlineData("agent_thought_chunk")]

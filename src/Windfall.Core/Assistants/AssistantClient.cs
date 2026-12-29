@@ -277,6 +277,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private async Task<AssistantReply> PutAsync(AssistantRequest request, CancellationToken ct)
     {
         var connection = await OpenConversationAsync(ct);
+        if (!await IsDoneAsync(ct)) connection = await OpenConversationAsync(ct);
         await MakeItAskAsync(connection, ct);
         await SetThoughtAsync(connection, request.Thought, ct);
 
@@ -314,7 +315,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                     if (first == turn.SaidAll)
                     {
                         _after = answer;
-                        return turn.Reply();
+                        return await turn.SaidAll;
                     }
                     if (turn.SilentFor < _silence) continue;
                     _ = Close();
@@ -511,7 +512,6 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
     private async Task<AcpConnection> OpenConversationAsync(CancellationToken ct)
     {
-        await BeDoneAsync(ct);
         try { return await TryConversationAsync(ct); }
         catch (IOException) when (_hasAnotherWay)
         {
@@ -521,17 +521,22 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     }
 
     /// <summary>What is asked while it is still busy with the last request would be taken for more about that one. So it is let finish first, which is nearly always over before anybody has said something new.</summary>
-    private async Task BeDoneAsync(CancellationToken ct)
+    /// <returns>False when it never was, and had to be closed.</returns>
+    private async Task<bool> IsDoneAsync(CancellationToken ct)
     {
-        if (_after is not { } after) return;
+        if (_after is not { } after) return true;
         await Task.WhenAny(after, Task.Delay(8000, ct));
         ct.ThrowIfCancellationRequested();
-        if (!after.IsCompleted)
+        var isDone = after.IsCompleted;
+        if (!isDone)
         {
-            await Task.WhenAny(TellToStopAsync(), Task.Delay(1000));
-            if (await Task.WhenAny(after, Task.Delay(4000)) != after) _ = Close();
+            await Task.WhenAny(TellToStopAsync(), Task.Delay(1000, ct));
+            isDone = await Task.WhenAny(after, Task.Delay(4000, ct)) == after;
+            ct.ThrowIfCancellationRequested();
+            if (!isDone) _ = Close();
         }
         _after = null;
+        return isDone;
     }
 
     private async Task<AcpConnection> TryConversationAsync(CancellationToken ct)
@@ -549,7 +554,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
         if (_conversation is not null && !_startOver && _asked < _requestsPerConversation) return connection;
         // If this is stopped half-way, the old conversation must not be taken for the new one.
-        (_startOver, _conversation) = (false, null);
+        (_startOver, _conversation, _after) = (false, null, null);
         Directory.CreateDirectory(_folder);
         await ToolsProgram.ReadyAsync(_toolsFile).WaitAsync(ct);
         // It is read anew with each conversation, and a command of the last one could have written in it.
@@ -667,10 +672,10 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         if (method == "quota/status_update") _plan = PlanLimit.Read(parameters, DateTimeOffset.Now, ModelInUse);
         if (method != "session/update" || parameters["update"] is not JsonObject update || parameters["sessionId"].Text() is not { } conversation || conversation != _conversation) return;
         // What comes after a stop is about something nobody waits for any more.
-        var turn = _turn is { Stopped.IsCancellationRequested: false } going ? going : null;
+        var turn = _turn is { Stopped.IsCancellationRequested: false, IsOver: false } going ? going : null;
         var kind = update["sessionUpdate"].Text();
         // The user has had the answer. What it begins on after that nobody has asked for, and nobody would see.
-        if (_turn is null && kind == "tool_call" && _after is { IsCompleted: false }) Forgive(TellToStopAsync());
+        if (kind == "tool_call" && (_turn is { IsOver: true } || _turn is null && _after is { IsCompleted: false })) Forgive(TellToStopAsync());
         switch (kind)
         {
             // Gemini tells what an answer has cost as soon as the last word of it is written, and is then busy with something of its own for three to five seconds more.
@@ -743,7 +748,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         var turn = _turn;
         var options = (parameters["options"] as JsonArray ?? []).OfType<JsonObject>().ToArray();
         // A question left over from a conversation that has ended is nobody's to answer.
-        if (turn is null || turn.Stopped.IsCancellationRequested || parameters["sessionId"].Text() is not { } conversation || conversation != _conversation) return Outcome(null);
+        if (turn is null || turn.IsOver || turn.Stopped.IsCancellationRequested || parameters["sessionId"].Text() is not { } conversation || conversation != _conversation) return Outcome(null);
 
         var step = turn.Find(parameters["toolCall"] as JsonObject ?? []);
         var allowed = step.IsWindfalls;
@@ -798,11 +803,14 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
         public TimeSpan SilentFor { get { lock (_gate) return _asking > 0 ? TimeSpan.Zero : TimeSpan.FromMilliseconds(Awake.Ms - _heardAt); } }
 
-        private readonly TaskCompletionSource _saidAll = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<AssistantReply> _saidAll = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _heard;
 
-        /// <summary>Done when it has said its last word, for one that lets that be known before it is ready for the next request.</summary>
-        public Task SaidAll => _saidAll.Task;
+        /// <summary>The answer when it has said its last word, for one that lets that be known before it is ready for the next request.</summary>
+        public Task<AssistantReply> SaidAll => _saidAll.Task;
+
+        /// <summary>True when that has been given, and nothing that comes after it can change it.</summary>
+        public bool IsOver => _saidAll.Task.IsCompleted;
 
         /// <summary>What it has written so far has been counted. A step it is about to take follows at once, and when none does that was the answer.</summary>
         public void IsCounted()
@@ -815,7 +823,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             }
             _ = Task.Delay(400).ContinueWith(_ =>
             {
-                lock (_gate) if (_heard == heard && _asking == 0) _saidAll.TrySetResult();
+                lock (_gate) if (_heard == heard && _asking == 0) _saidAll.TrySetResult(Reply());
             }, TaskScheduler.Default);
         }
 
