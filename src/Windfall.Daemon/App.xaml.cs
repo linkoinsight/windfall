@@ -250,6 +250,7 @@ public partial class App : Application, ISettingsHost
             IsAwake = () => _voice.IsSessionActive,
             IsStopped = () => _inputGuard.IsEmergencyStopped && !_stoppedByVoice,
             WorkingOn = () => Volatile.Read(ref _work)?.Text,
+            MakingMeanwhile = () => _shownJob,
             StaysOnScreen = _config.KeepLeafOnScreen,
             IsPageFolded = _config.FoldBackgroundPage,
             Spot = _config.CapsuleAt is [var x, var y] ? new Point(x, y) : null,
@@ -1963,6 +1964,7 @@ public partial class App : Application, ISettingsHost
         _jobItem.Visible = job is not null;
         _jobItem.Text = job is null ? "" : $"{(_jobs.IsWorking ? "Stop" : "Open")} “{job.Title}”";
         ShowComingUp();
+        ShowJob();
         var state = _jobs.IsWorking ? $"Working on “{job!.Title}”" : _voice.IsSessionActive ? "Listening" : wakes ? $"Say “{_config.WakePhrase}”" : "Microphone off";
         // Windows allows 127 characters here.
         _trayIcon.Text = PlainWords.Short($"Windfall. {state}", 120);

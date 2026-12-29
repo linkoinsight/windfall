@@ -284,6 +284,35 @@ public sealed partial class CapsuleOnRealWindowTests
     });
 
     [Fact]
+    public Task WhatIsMadeInTheBackground_IsSeenOnTheLeaf() => OnScreen(async capsule =>
+    {
+        var (mark, words) = ((LeafMark)capsule.FindName("Mark"), (TextBlock)capsule.FindName("Words"));
+        string? made = "Cat and cucumbers";
+        capsule.MakingMeanwhile = () => made;
+        // It takes up no more room than the leaf, and what it is can be read by whoever points at it.
+        capsule.Say(Face.Rest);
+        Assert.True(await Until(() => IsSeen(capsule)));
+        Assert.Equal((Look.Moves, Visibility.Collapsed, 0), (mark.IsMoving, words.Visibility, capsule.Taken));
+        Assert.Equal("Working on “Cat and cucumbers”", ((Border)capsule.FindName("Surface")).ToolTip);
+        // What is said meanwhile comes first, and then it is there again.
+        capsule.Say(Face.Notice, "The first level is done", TimeSpan.FromMilliseconds(200));
+        Assert.Null(((Border)capsule.FindName("Surface")).ToolTip);
+        Assert.True(await Until(() => capsule.Face == Face.Rest));
+        Assert.True(capsule.IsVisible);
+        Assert.Equal(Look.Moves, mark.IsMoving);
+        // With the work goes the leaf.
+        made = null;
+        capsule.Say(Face.Rest);
+        Assert.True(await Until(() => !capsule.IsVisible));
+        Assert.False(mark.IsMoving);
+        // For somebody who always wants to see it, only the ring goes.
+        capsule.StaysOnScreen = true;
+        capsule.Say(Face.Rest);
+        Assert.True(await Until(() => IsSeen(capsule)));
+        Assert.False(mark.IsMoving);
+    });
+
+    [Fact]
     public Task WhatGoesOnForEver_StopsWhenNobodySeesIt() => OnScreen(async capsule =>
     {
         var mark = (LeafMark)capsule.FindName("Mark");

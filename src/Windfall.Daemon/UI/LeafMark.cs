@@ -9,16 +9,18 @@ using Rectangle = System.Windows.Shapes.Rectangle;
 
 namespace Windfall.Daemon.UI;
 
-public enum Sign { Leaf, QuietLeaf, Listening, Working, Check, Careful, Serious, Wrong, Paused, No }
+public enum Sign { Leaf, QuietLeaf, BusyLeaf, Listening, Working, Check, Careful, Serious, Wrong, Paused, No }
 
 /// <summary>
 /// The sign that tells at a glance what is going on: three bars that follow the voice, a ring that goes round while there is work, a sign of its own for what
-/// needs care, and otherwise Windfall's leaf.
+/// needs care, and otherwise Windfall's leaf, with the ring around it while something is made in the background.
 /// </summary>
 public sealed class LeafMark : Viewbox
 {
     private const string Circle = "M12,2 A10,10 0 1 1 11.99,2 Z";
     private static readonly double[] Quiet = [7, 11, 8], Loud = [17, 21, 15];
+    // The leaf inside the ring.
+    private static readonly ScaleTransform Small = Frozen(new(0.56, 0.56, 12, 12));
 
     private readonly Grid _leaf = new(), _bars = new();
     private readonly Path _blade = new() { Data = Geometry.Parse("M5.2,18.8 C3.4,11.2 8.8,4.4 20,4 C20.6,15.2 13.2,20.6 5.2,18.8 Z") };
@@ -69,6 +71,8 @@ public sealed class LeafMark : Viewbox
         IsVisibleChanged += (_, _) => Move();
     }
 
+    private static ScaleTransform Frozen(ScaleTransform scale) { scale.Freeze(); return scale; }
+
     private static Path Stroke(string shape, double width) => new()
     {
         Data = Geometry.Parse(shape), StrokeThickness = width, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round
@@ -80,9 +84,10 @@ public sealed class LeafMark : Viewbox
         _sign = sign;
         static Visibility If(bool seen) => seen ? Visibility.Visible : Visibility.Collapsed;
 
-        _leaf.Visibility = If(sign is Sign.Leaf or Sign.QuietLeaf);
+        _leaf.Visibility = If(sign is Sign.Leaf or Sign.QuietLeaf or Sign.BusyLeaf);
+        _leaf.RenderTransform = sign == Sign.BusyLeaf ? Small : Transform.Identity;
         _bars.Visibility = If(sign == Sign.Listening);
-        _track.Visibility = _ring.Visibility = If(sign == Sign.Working);
+        _track.Visibility = _ring.Visibility = If(sign is Sign.Working or Sign.BusyLeaf);
         _check.Visibility = If(sign == Sign.Check);
         _cross.Visibility = If(sign == Sign.No);
         _plate.Visibility = _glyph.Visibility = If(sign is Sign.Careful or Sign.Serious or Sign.Wrong);
@@ -106,17 +111,20 @@ public sealed class LeafMark : Viewbox
     /// <summary>What goes on for ever goes on only as long as it is seen: everything would be drawn anew sixty times a second for it, also when the capsule has gone.</summary>
     private void Move()
     {
-        _turn.BeginAnimation(RotateTransform.AngleProperty, _sign == Sign.Working && IsVisible && Look.Moves ? Calmly(new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(900))) : null);
+        // In the background it can go on for an hour. Then it goes round slowly, and is drawn no more often than that takes.
+        var isBeside = _sign == Sign.BusyLeaf;
+        _turn.BeginAnimation(RotateTransform.AngleProperty, (isBeside || _sign == Sign.Working) && IsVisible && Look.Moves
+            ? Calmly(new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(isBeside ? 4000 : 900)), isBeside ? 12 : 30) : null);
         Wait(_sign == Sign.Listening);
     }
 
     /// <summary>True while something in it moves that does not end by itself.</summary>
     internal bool IsMoving => _turn.HasAnimatedProperties || ((Rectangle)_bars.Children[0]).HasAnimatedProperties;
 
-    private static DoubleAnimation Calmly(DoubleAnimation moving)
+    private static DoubleAnimation Calmly(DoubleAnimation moving, int aSecond = 30)
     {
         moving.RepeatBehavior = RepeatBehavior.Forever;
-        Timeline.SetDesiredFrameRate(moving, 30);
+        Timeline.SetDesiredFrameRate(moving, aSecond);
         return moving;
     }
 

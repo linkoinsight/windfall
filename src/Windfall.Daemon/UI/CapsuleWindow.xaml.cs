@@ -189,6 +189,9 @@ public partial class CapsuleWindow : Window
     /// <summary>What is being worked on, or null. Work that goes on has its Stop button on the screen, whatever came and went on top of it.</summary>
     public Func<string?>? WorkingOn { get; set; }
 
+    /// <summary>What is being made in the background, or null. The leaf stays for as long as that takes, for otherwise nobody could tell whether anything is going on.</summary>
+    public Func<string?>? MakingMeanwhile { get; set; }
+
     /// <summary>What they press to write instead of speaking, for the button that does the same.</summary>
     public string TypeHint { set => Type.ToolTip = value; }
 
@@ -581,7 +584,9 @@ public partial class CapsuleWindow : Window
         // Something new to say while the last thing is fading away has to bring the capsule back, not fade with it.
         var appearing = _leaving || Whole.Opacity < 0.05 || !IsVisible;
         Face = face;
-        if (face == Face.Rest && !StaysOnScreen) { _live = null; Leave(); return; }
+        var meanwhile = face == Face.Rest ? MakingMeanwhile?.Invoke() : null;
+        Surface.ToolTip = meanwhile is null ? null : $"Working on “{meanwhile}”";
+        if (face == Face.Rest && !StaysOnScreen && meanwhile is null) { _live = null; Leave(); return; }
         // The leaf that is always there must not cost anything worth mentioning.
         _looking.Interval = TimeSpan.FromMilliseconds(face == Face.Rest ? 3000 : 500);
 
@@ -621,7 +626,7 @@ public partial class CapsuleWindow : Window
         Mark.Show(face switch
         {
             Face.Listening or Face.Hearing => Sign.Listening, Face.Working => Sign.Working, Face.Done => Sign.Check, Face.Question => _serious ? Sign.Serious : Sign.Careful, Face.Trouble => Sign.Wrong,
-            Face.Paused or Face.Stopped => Sign.Paused, Face.Notice => Sign.QuietLeaf, _ => Sign.Leaf
+            Face.Paused or Face.Stopped => Sign.Paused, Face.Notice => Sign.QuietLeaf, _ => meanwhile is null ? Sign.Leaf : Sign.BusyLeaf
         });
 
         var trail = face == Face.Working ? "M1.2,0 H7.8 A1.2,1.2 0 0 1 9,1.2 V7.8 A1.2,1.2 0 0 1 7.8,9 H1.2 A1.2,1.2 0 0 1 0,7.8 V1.2 A1.2,1.2 0 0 1 1.2,0 Z"

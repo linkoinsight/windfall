@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.IO;
 using System.Text.Json.Nodes;
+using System.Windows.Threading;
 using Windfall.Core.Assistants;
 using Windfall.Core.Audit;
 using Windfall.Core.Formatting;
@@ -54,6 +55,7 @@ public partial class App
             HasFirst = job => _ = TellFirstAsync(job),
             Ended = job => _ = TellEndAsync(job)
         };
+        _showingJob.Tick += (_, _) => ShowJob();
     }
 
     private bool IsSomeoneHere => HasBeenHere(TimeSpan.FromMinutes(1));
@@ -164,6 +166,19 @@ public partial class App
         if (!IsSomeoneHere || _assistant.IsBusy || Environment.TickCount64 - _remarkedAtMs < BetweenRemarks.TotalMilliseconds) return;
         _remarkedAtMs = Environment.TickCount64;
         Dispatcher.BeginInvoke(() => { if (_capsule.Face is Face.Rest or Face.Listening) _capsule.Say(Face.Notice, PlainWords.Short(PlainWords.Reading(job.Latest), 160)); });
+    }
+
+    // What the leaf shows is being made. Looked at again while there is work, for a film or a game can begin and end meanwhile, and the leaf has no business on top of those.
+    private string? _shownJob;
+    private readonly DispatcherTimer _showingJob = new() { Interval = TimeSpan.FromSeconds(3) };
+
+    private void ShowJob()
+    {
+        _showingJob.IsEnabled = _jobs.IsWorking;
+        var title = _jobs.IsWorking && !FullScreen.IsShown ? _jobs.Latest?.Title : null;
+        if (title == _shownJob) return;
+        _shownJob = title;
+        if (_capsule.Face == Face.Rest) _capsule.Say(Face.Rest);
     }
 
     // How many ended jobs the user has not been told about yet.
