@@ -99,6 +99,7 @@ public sealed record OutOfSight(string ControlType, string Name);
 /// <param name="OutOfSightCount">How many there are in all.</param>
 /// <param name="RanOutOfTime">The program was so slow to tell about its controls that only some of them are here.</param>
 /// <param name="IsMenuOpen">A menu is open, and only what is in it is here. The window under it can not be used before the menu is closed.</param>
+/// <param name="MissesPage">A browser that has not told what is on its page yet. Its own buttons are here.</param>
 public sealed record UiTreeSnapshot(
     long SnapshotId,
     DateTimeOffset CapturedAtUtc,
@@ -109,7 +110,8 @@ public sealed record UiTreeSnapshot(
     bool RanOutOfTime = false,
     IReadOnlyList<OutOfSight>? OutOfSight = null,
     int OutOfSightCount = 0,
-    bool IsMenuOpen = false);
+    bool IsMenuOpen = false,
+    bool MissesPage = false);
 
 public sealed record FocusedInputInfo(
     string ControlType,

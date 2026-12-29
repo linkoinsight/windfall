@@ -232,7 +232,8 @@ public sealed class UiTreeInspector
             // One that nobody waited for can have been finished before a later one began, and still come here after it.
             if (!reading.IsLookedFor && reading.Order < _lastKept) return Nothing(reading);
             _lastKept = Math.Max(_lastKept, reading.Order);
-            return _registry.RegisterSnapshot(reading.Window, elements, live, reading.Visited, reading.IsFull || reading.GoesDeeper || reading.RanOut, keys, reading.RanOut, looked, reading.OutOfSightCount, reading.IsMenuOpen);
+            var kept = _registry.RegisterSnapshot(reading.Window, elements, live, reading.Visited, reading.IsFull || reading.GoesDeeper || reading.RanOut, keys, reading.RanOut, looked, reading.OutOfSightCount, reading.IsMenuOpen);
+            return IsPageMissing(reading, new nint(reading.Window.Handle)) ? kept with { MissesPage = true } : kept;
         }
     }
 

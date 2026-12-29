@@ -147,6 +147,14 @@ public sealed class TrustOnRealWindowTests : IDisposable
         Assert.Contains(seen.Elements, e => e.Name == "Spara");
     }
 
+    [Fact]
+    public void ABrowserThatHasNotToldOfItsPage_SaysSo()
+    {
+        Assert.False(Look().MissesPage);
+        var browser = _window.OpenEmptyBrowser();
+        Assert.True(_inspector.InspectWindow(browser, new WindfallConfig()).MissesPage);
+    }
+
     private UiTreeSnapshot Look() => _inspector.InspectWindow(_window.Handle, new WindfallConfig());
     private static UiElementNode Find(UiTreeSnapshot tree, string name) => tree.Elements.Single(e => e.Name == name);
     private Task<ActionBatchResult> Do(params ActionStep[] steps) => _executor.ExecuteBatchAsync(new ActionBatchRequest(steps), SafetyMode.TieredLive, new WindfallConfig());
@@ -619,6 +627,39 @@ public sealed class TrustOnRealWindowTests : IDisposable
             dialog.Show();
             return new WindowInteropHelper(dialog).Handle;
         });
+
+        /// <summary>A window of the kind Chrome and Edge have, with no page in it. It closes with this one.</summary>
+        public long OpenEmptyBrowser() => _form.Dispatcher.Invoke(() =>
+        {
+            var kind = new WindowKind { Answers = System.Runtime.InteropServices.Marshal.GetFunctionPointerForDelegate(Answers), Name = "Chrome_WidgetWin_1" };
+            RegisterClass(ref kind);
+            const uint visible = 0x10000000, popup = 0x80000000, neverInFront = 0x08000000;
+            return CreateWindowEx(neverInFront, kind.Name, "Windfall testyta utan sida", visible | popup, 0, 0, 200, 120, new WindowInteropHelper(_form).Handle, 0, 0, 0).ToInt64();
+        });
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private struct WindowKind
+        {
+            public uint Style;
+            public nint Answers;
+            public int ClassExtra, WindowExtra;
+            public nint Instance, Icon, Cursor, Background;
+            public string? Menu;
+            public string Name;
+        }
+
+        private delegate nint Answer(nint window, uint message, nint w, nint l);
+        /// <summary>Kept for as long as the program runs, since Windows calls it.</summary>
+        private static readonly Answer Answers = DefWindowProc;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "DefWindowProcW")]
+        private static extern nint DefWindowProc(nint window, uint message, nint w, nint l);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "RegisterClassW", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern ushort RegisterClass(ref WindowKind kind);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "CreateWindowExW", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern nint CreateWindowEx(uint extra, string kind, string title, uint style, int x, int y, int width, int height, nint owner, nint menu, nint instance, nint own);
 
         public T Get<T>(Func<TestWindow, T> read) => _form.Dispatcher.Invoke(() => read(this));
 
