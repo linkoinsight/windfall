@@ -480,7 +480,7 @@ public sealed partial class VoiceSessionTests : IDisposable
     }
 
     [Fact]
-    public async Task ANoByItself_GivesWayToWhatIsSaidRightAfterIt()
+    public async Task ANoByItself_BelongsToWhatIsSaidRightAfterIt()
     {
         if (_voice is null) return;
         _voice.OnHeard("Hey Windfall.", Moment);
@@ -488,7 +488,7 @@ public sealed partial class VoiceSessionTests : IDisposable
         _voice.OnHeard("Back to gold.", Moment);
         Assert.True(await _arrived.WaitAsync(2000));
         Assert.False(await _arrived.WaitAsync(900));
-        Assert.Equal(["Back to gold."], _said);
+        Assert.Equal(["Nope… Back to gold."], _said);
         _said.Clear();
 
         // With nothing after it, it is passed on by itself.
@@ -497,12 +497,13 @@ public sealed partial class VoiceSessionTests : IDisposable
         Assert.Equal(["Nej."], _said);
         _said.Clear();
 
-        foreach (var instead in new[] { "Undo.", "Yes, do it." })
+        // In Spanish the no is what makes it "do not delete".
+        foreach (var (then, arrives) in new[] { ("Undo.", "Undo."), ("Yes, do it.", "No… Yes, do it."), ("borres ese archivo.", "No… borres ese archivo."), ("No!", "No… No!") })
         {
             _voice.OnHeard("No.", Moment);
-            _voice.OnHeard(instead, Moment);
+            _voice.OnHeard(then, Moment);
             Assert.True(await _arrived.WaitAsync(500));
-            Assert.Equal([instead], _said);
+            Assert.Equal([arrives], _said);
             _said.Clear();
         }
 
@@ -544,12 +545,16 @@ public sealed partial class VoiceSessionTests : IDisposable
         _voice.StopSession();
         Assert.False(await _arrived.WaitAsync(300));
         Assert.Empty(_said);
-        _voice.OnHeard("Hey Windfall.", Moment);
         _voice.IsBusy = () => true;
-        _voice.OnHeard("No.", Moment);
-        _voice.StopSession();
-        Assert.True(await _arrived.WaitAsync(500));
-        Assert.Equal(["No."], _said);
+        foreach (var leave in new Action[] { _voice.StopSession, () => _voice.OnHeard("Goodbye.", Moment), () => _voice.OnHeard("Thanks.", Moment) })
+        {
+            _voice.OnHeard("Hey Windfall.", Moment);
+            _voice.OnHeard("No.", Moment);
+            leave();
+            Assert.True(await _arrived.WaitAsync(500));
+            Assert.Equal(["No."], _said);
+            _said.Clear();
+        }
     }
 
     [Fact]

@@ -92,6 +92,7 @@ public sealed class V3SingularityTests
     [InlineData("No, the other one.", 0)]
     [InlineData("No. Yes, do it.", 0)]
     [InlineData("No thanks.", 0)]
+    [InlineData("No, no, no!", 0)]
     [InlineData("Nej tack, det är bra.", 0)]
     public void A_no_by_itself_waits_a_moment_for_what_they_want_instead(string said, int ms)
     {
