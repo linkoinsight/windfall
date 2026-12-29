@@ -318,6 +318,24 @@ public sealed class ConnectorTests : IDisposable
         Assert.Equal($"{path};{own}", start.Environment["PATH"]);
     }
 
+    [Theory]
+    [InlineData("codex-x86_64-pc-windows-msvc.exe")]
+    [InlineData("codex-aarch64-pc-windows-msvc.exe")]
+    public void CodexFromWinget_IsFoundAlsoWhenWindowsMayNotGiveItItsShortName(string packed)
+    {
+        string winget = Directory.CreateDirectory(Path.Combine(_folder, "OpenAI.Codex")).FullName, npm = Directory.CreateDirectory(Path.Combine(_folder, "npm")).FullName;
+        foreach (var other in (string[])["codex-command-runner.exe", "codex-windows-sandbox-setup.exe"]) File.WriteAllText(Path.Combine(winget, other), "");
+        Assert.Null(AssistantCatalog.Find("codex", [winget, npm]));
+        File.WriteAllText(Path.Combine(winget, packed), "");
+        foreach (var node in (string[])["npx.cmd", "node.exe"]) File.WriteAllText(Path.Combine(npm, node), "");
+        Assert.Equal(Path.Combine(winget, packed), AssistantCatalog.Find("codex", [winget, npm]));
+        Assert.Equal(Path.Combine(winget, packed), Assert.Single(AssistantCatalog.Installed([winget, npm]), a => a.Id == "codex").SignIn);
+
+        // One that has the short name is taken first, wherever it is.
+        File.WriteAllText(Path.Combine(npm, "codex.cmd"), "");
+        Assert.Equal(Path.Combine(npm, "codex.cmd"), AssistantCatalog.Find("codex", [winget, npm]));
+    }
+
     [Fact]
     public void AnAssistant_KeepsItsTemporaryFilesApartFromEverybodyElses()
     {

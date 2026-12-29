@@ -212,7 +212,14 @@ public static class AssistantCatalog
     /// <summary>Where a program that is started by name is, or null.</summary>
     internal static string? Find(string command) => Find(command, Folders());
 
+    // Winget gives a program its short name by a link, and only an administrator or a developer may make one. For all others the program keeps the name it was packed with
+    // (github.com/microsoft/winget-cli/issues/6315), in a folder that is put in the user's PATH.
+    private static readonly string[] CodexAsPacked = ["codex-x86_64-pc-windows-msvc.exe", "codex-aarch64-pc-windows-msvc.exe"];
+
     internal static string? Find(string command, IReadOnlyList<string> folders) =>
+        FindNamed(command, folders) ?? (command == "codex" ? CodexAsPacked.Select(c => FindNamed(c, folders)).FirstOrDefault(f => f is not null) : null);
+
+    private static string? FindNamed(string command, IReadOnlyList<string> folders) =>
         folders.SelectMany(_ => Path.GetExtension(command).ToLowerInvariant() is ".exe" or ".cmd" or ".bat" ? (string[])[""] : [".exe", ".cmd", ".bat"], (folder, ext) => Path.Combine(folder, command + ext))
             .FirstOrDefault(f => File.Exists(f) && (command != "npx" || IsNodeOfUse(f, folders)));
 
