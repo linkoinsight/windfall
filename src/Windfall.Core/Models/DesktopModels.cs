@@ -281,14 +281,18 @@ public sealed record ActionBatchRequest(
     /// </summary>
     public static void TakeAsMeant(JsonNode? request)
     {
-        foreach (var step in (request?["steps"] as JsonArray ?? []).OfType<JsonObject>())
+        foreach (var step in ((request as JsonObject)?["steps"] as JsonArray ?? []).OfType<JsonObject>())
         {
             var kind = step["kind"]?.ToString();
-            if (kind is null && step["waitMs"] is not null && step.Count == 1) step["kind"] = kind = nameof(ActionKind.WaitMs);
-            if (Is(ActionKind.WaitMs) && step["timeoutMs"] is null) step["timeoutMs"] = step["waitMs"]?.DeepClone();
-            if ((Is(ActionKind.OpenOrFocusApp) || Is(ActionKind.LaunchApp)) && string.IsNullOrWhiteSpace(step["appOrTitle"]?.ToString())) step["appOrTitle"] = step["targetName"]?.DeepClone();
+            var wait = Told("waitMs") is JsonValue w && w.TryGetValue<int>(out var ms) && ms > 0 ? ms : 0;
+            if (kind is null && wait > 0 && step.Count == 1) step["kind"] = kind = nameof(ActionKind.WaitMs);
+            if (Is(ActionKind.WaitMs) && wait > 0 && Told("timeoutMs") is null) step["timeoutMs"] = wait;
+            if ((Is(ActionKind.OpenOrFocusApp) || Is(ActionKind.LaunchApp)) && string.IsNullOrWhiteSpace(Told("appOrTitle")?.ToString())
+                && Told("targetName") is JsonValue n && n.TryGetValue<string>(out var name) && !string.IsNullOrWhiteSpace(name)) step["appOrTitle"] = name;
 
             bool Is(ActionKind one) => string.Equals(kind, one.ToString(), StringComparison.OrdinalIgnoreCase);
+            // Read as it is read afterwards: in large or small letters.
+            JsonNode? Told(string what) => step.FirstOrDefault(p => string.Equals(p.Key, what, StringComparison.OrdinalIgnoreCase)).Value;
         }
     }
 

@@ -602,11 +602,20 @@ public sealed class HowControlsAreSetTests
     [InlineData("""{"kind":"WaitMs","timeoutMs":500}""", null)]
     [InlineData("""{"waitMs":2000,"targetName":"Save"}""", null)]
     [InlineData("""{"kind":"ClickSemantic","targetName":"Save","waitMs":2000}""", null)]
+    // What is there already is found in large letters too, and nothing is put in place of it.
+    [InlineData("""{"kind":"OpenOrFocusApp","AppOrTitle":"calc","targetName":"Calculator"}""", null)]
+    [InlineData("""{"kind":"WaitMs","TimeoutMs":500,"waitMs":2000}""", null)]
+    [InlineData("""{"kind":"OpenOrFocusApp"}""", null)]
+    [InlineData("""{"kind":"OpenOrFocusApp","targetName":{"a":1}}""", null)]
+    [InlineData("""{"kind":"WaitMs"}""", null)]
+    [InlineData("""{"kind":"WaitMs","waitMs":0}""", null)]
+    [InlineData("""{"waitMs":"soon"}""", null)]
     public void WhatCanOnlyBeMeantInOneWay_IsTakenInThatWay(string given, string? taken)
     {
         var request = new JsonObject { ["steps"] = new JsonArray(JsonNode.Parse(given), null) };
         ActionBatchRequest.TakeAsMeant(request);
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(taken ?? given), request["steps"]![0]), request.ToJsonString());
+        ActionBatchRequest.TakeAsMeant(new JsonArray());
     }
 
     [Fact]
