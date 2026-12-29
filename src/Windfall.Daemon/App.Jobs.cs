@@ -97,8 +97,20 @@ public partial class App
         {
             if (_capsule.Face is not (Face.Rest or Face.Listening)) return;
             if (begun is not null) _capsule.Say(Face.Notice, NowOn(begun));
-            else _capsule.Say(Face.Notice, $"“{next!.Title}” {(next.IsOld(DateTimeOffset.Now) ? "has waited for more than a day" : "still waits")}", help: ("Begin", () => BeginNextJob(next)));
+            else _capsule.Say(Face.Notice, $"“{next!.Title}” {(next.IsOld(DateTimeOffset.Now) ? "has waited for more than a day" : "still waits")}", help: (CapsuleWindow.ToBegin, () => BeginPressed(next)));
         });
+    }
+
+    private void BeginPressed(Job? wanted)
+    {
+        if (BeginNextJob(wanted) is null && _jobs is { IsWorking: true, Latest: { } on }) Say(Face.Notice, NowOn(on));
+    }
+
+    /// <summary>One goes on without a press, and never without a word. It is told once, when there is room for it.</summary>
+    private async Task TellGoingOnAsync(Job job)
+    {
+        bool IsGoingOn() => _jobs.Latest is { IsWorking: true } now && now.Begun == job.Begun;
+        await WhenItMayAsync(() => !IsGoingOn() || (MayTell && _capsule.HasRoomForWork), may => Dispatcher.InvokeAsync(may).Task, () => { if (IsGoingOn()) _capsule.Say(Face.Notice, GoingOnWith(job)); });
     }
 
     /// <summary>The next one in line gets nothing of what the one before it had: not the screen, and not a yes.</summary>
@@ -364,7 +376,7 @@ public partial class App
     /// <summary>
     /// Whether a stop is about the work in the background. Esc twice is about everything. Any other is when that is what can be seen, or when there is nothing else that could be meant.
     /// </summary>
-    private bool IsAboutJob(bool isAll) => (_jobs.IsWorking || _jobs.Waiting.Count > 0 || _jobs.Latest?.SignInTo is not null) && (isAll || _executor.IsActingForWork || Volatile.Read(ref _jobAsks) is not null || (!_assistant.IsBusy && Volatile.Read(ref _routine) is null && _besideNow == _besideForJob &&
+    private bool IsAboutJob(bool isAll) => (_jobs.IsWorking || _jobs.Waiting.Count > 0 || _jobs.Latest is { State: JobState.Failed, SignInTo: not null }) && (isAll || _executor.IsActingForWork || Volatile.Read(ref _jobAsks) is not null || (!_assistant.IsBusy && Volatile.Read(ref _routine) is null && _besideNow == _besideForJob &&
         (_besideForJob > 0 || _visualState is not (AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode))));
 
     /// <summary>A stop of the user's own is about all of it, for nothing may begin right after that.</summary>

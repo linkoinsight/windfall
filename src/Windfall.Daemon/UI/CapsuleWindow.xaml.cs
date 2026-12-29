@@ -245,6 +245,12 @@ public partial class CapsuleWindow : Window
     /// <summary>Whether they are offered to have Windfall go on with what they stopped by taking over.</summary>
     public bool OffersToGoOn => Face == Face.Paused && CanBeHelped(Face);
 
+    /// <summary>The button that begins one that waits for its turn.</summary>
+    public const string ToBegin = "Begin";
+
+    /// <summary>Whether there is room to say that a job goes on. What was offered about those in line is out of date then, and gives way. Anything else is left until they have read it.</summary>
+    public bool HasRoomForWork => Face is Face.Rest or Face.Listening || (Face == Face.Notice && _help is { Label: ToBegin });
+
     /// <param name="lead">Comes before the text and matters less, such as how far one has come.</param>
     /// <param name="help">A button that takes care of the trouble, or takes back what was done.</param>
     /// <param name="tries">What to begin with, for somebody who is new here. Each is done when it is pressed.</param>

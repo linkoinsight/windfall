@@ -540,11 +540,8 @@ public partial class App : Application, ISettingsHost
         if (_config.NotSignedIn.Contains(id) == isSignedIn) Change(c => c with { NotSignedIn = isSignedIn ? [.. c.NotSignedIn.Where(n => n != id)] : [.. c.NotSignedIn, id] }, nameof(WindfallConfig.NotSignedIn));
         if (!isSignedIn || !_jobs.SignedIn(id)) return;
         if (_jobs is not { IsWorking: true, Latest: { } on }) { GoOnWithLine(); return; }
-        _ = Dispatcher.BeginInvoke(() =>
-        {
-            RefreshTray();
-            if (_capsule.Face is Face.Rest or Face.Listening) _capsule.Say(Face.Notice, GoingOnWith(on));
-        });
+        _ = Dispatcher.BeginInvoke(RefreshTray);
+        _ = TellGoingOnAsync(on);
     }
 
     private (string, Action) SigningIn(Assistant who, Action? then = null) =>
@@ -2021,7 +2018,7 @@ public partial class App : Application, ISettingsHost
             _typeItem,
             _wakeItem,
             new Forms.ToolStripSeparator(),
-            _beginItem = new Forms.ToolStripMenuItem("", null, (_, _) => BeginNextJob(_beginItem.Tag as Job)),
+            _beginItem = new Forms.ToolStripMenuItem("", null, (_, _) => BeginPressed(_beginItem.Tag as Job)),
             _jobItem = new Forms.ToolStripMenuItem("", null, (_, _) => OnJobItem()),
             _laterItem = new Forms.ToolStripMenuItem(""),
             new Forms.ToolStripMenuItem("Start over with the assistant", null, (_, _) => { _assistant.StartOver(); lock (_talk) _talk.Clear(); Say(Face.Done, "The next thing you ask starts afresh"); }),

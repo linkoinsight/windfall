@@ -722,6 +722,24 @@ public sealed partial class CapsuleOnRealWindowTests
         }
     });
 
+    [Fact]
+    public Task ThatAJobGoesOn_TakesThePlaceOfAnOfferToBeginOne_AndOfNothingElse() => OnScreen(capsule =>
+    {
+        Assert.True(capsule.HasRoomForWork);
+        capsule.Say(Face.Notice, "“Page” still waits", help: (CapsuleWindow.ToBegin, () => { }));
+        Assert.True(capsule.HasRoomForWork);
+        // Something for somebody new, a button that is offered once, what is being done, and what is to be read.
+        capsule.Say(Face.Notice, "Ask for anything", tries: ["Open Paint"]);
+        Assert.False(capsule.HasRoomForWork);
+        capsule.Say(Face.Notice, "A new version is here", help: ("Restart", () => { }));
+        Assert.False(capsule.HasRoomForWork);
+        capsule.Say(Face.Working, "What is the time?");
+        Assert.False(capsule.HasRoomForWork);
+        capsule.Answer("What is the time?", "Ten past two.", TimeSpan.Zero);
+        Assert.False(capsule.HasRoomForWork);
+        return Task.CompletedTask;
+    });
+
     private const string OnScreenNow = "Using your screen. Hands off for a moment.", BesideNow = "Working in the background. Keep using your computer.";
 
     private static string? TurnShown(CapsuleWindow capsule) => capsule.Body.Children.OfType<TextBlock>().Select(b => b.Text).FirstOrDefault(t => t is OnScreenNow or BesideNow);

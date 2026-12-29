@@ -14,7 +14,7 @@ public enum JobState { Working, Done, Stopped, Failed, Interrupted, Waiting }
 /// <param name="Answer">What it said when it had finished, or why it could not.</param>
 /// <param name="Said">What the user has said about it, word for word. Only that is a request.</param>
 /// <param name="QueuedAt">When it was put in line, for one that waits. What it waited while nothing could be begun is not counted.</param>
-/// <param name="SignInTo">The assistant somebody has to sign in to before it can go on, by its id.</param>
+/// <param name="SignInTo">The assistant somebody had to sign in to before it could go on, by its id. It stands until it is known that somebody has, also when it is tried again before that.</param>
 /// <param name="Id">The same from when it is asked for until it is over, whatever is said about it meanwhile. So it is known again after a restart, and not done twice.</param>
 public sealed record Job(string Title, string Goal, string Folder, DateTimeOffset Begun, JobState State = JobState.Working, string Latest = "", string Answer = "", DateTimeOffset? Ended = null,
     IReadOnlyList<string>? Said = null, DateTimeOffset? QueuedAt = null, string? SignInTo = null, string? Id = null)
@@ -254,18 +254,22 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     /// <summary>Somebody has signed in to that assistant. The one that could not go on without that goes on, before those in line: they asked for it first, and nobody goes on with one that another has begun after.
     /// Nothing else that holds the line is ended by it, such as that the rest of their plan is left to them.</summary>
     /// <param name="assistant">Which one, by its id.</param>
-    /// <returns>Whether that was in the way. Then the next one may begin, unless this one goes on.</returns>
+    /// <returns>Whether something may go on now that could not: that one, or else the next one in line.</returns>
     public bool SignedIn(string assistant)
     {
         lock (_gate)
         {
             // Not known here for certain while nothing may begin. It is found out again, or takes a press.
-            if (_disposed || _going is not null || _job is not { } job || job.SignInTo != assistant || WhyNot?.Invoke() is not null) return false;
+            if (_disposed || _job is not { } job || job.SignInTo != assistant || (_going is null && WhyNot?.Invoke() is not null)) return false;
+            // They have chosen another one since, and that was not what they signed in for.
+            if (_find(_choice())?.Id != assistant) return false;
             Keep(job with { SignInTo = null });
             if (NothingIsReserved) _isStuck = false;
             CountFrom(DateTimeOffset.Now);
+            // Somebody has tried it again already.
+            if (_going is not null) return false;
             // After a day they may have forgotten it.
-            if (DateTimeOffset.Now - job.Ended <= TimeSpan.FromHours(24)) GoOnAgain();
+            if (job.State == JobState.Failed && DateTimeOffset.Now - job.Ended <= TimeSpan.FromHours(24)) GoOnAgain();
             return true;
         }
     }
@@ -423,8 +427,8 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             }
             if (_job is not { IsWorking: true } job)
             {
-                // Nor does it go on when somebody has signed in.
-                if (_job is { SignInTo: not null } waits) Keep(waits with { SignInTo = null });
+                // Nor does it go on when somebody has signed in. Those in line do.
+                if (_job is { State: JobState.Failed, SignInTo: not null } waits) Keep(waits with { State = JobState.Stopped });
                 return "Nothing is being worked on.";
             }
             // It is over now, however long the assistant takes to notice.
@@ -447,7 +451,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         var going = _going = new CancellationTokenSource();
         (_told, _resting, _hasMore, _waitsForFirst) = (null, null, false, job.Made is null);
         // What it said last was about the time before this, such as that it rests.
-        job = job with { Latest = "", SignInTo = null };
+        job = job with { Latest = "" };
         if (_job is { } last && last.Begun != job.Begun) _before = last;
         Wind(going);
         _look.Change(_between, _between);

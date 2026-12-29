@@ -270,7 +270,8 @@ public sealed partial class AssistantTests
             desk.Begin("Film", "Make a film", []);
             await Until(() => ended == 1);
             desk.Stop();
-            Assert.False(desk.SignedIn(Worker.Id));
+            Assert.True(desk.SignedIn(Worker.Id));
+            Assert.Equal((false, false), (desk.IsWorking, desk.IsHeld));
             desk.Begin("Song", "Make a song", []);
             desk.Begin("Page", "Make a page", []);
             await Until(() => ended == 2);
@@ -283,6 +284,39 @@ public sealed partial class AssistantTests
         Assert.True(after.SignedIn(Worker.Id));
         Assert.False(after.IsWorking);
         Assert.Equal("Page", after.BeginNext()!.Title);
+    }
+
+    /// <summary>With the button on its card, or by saying so. Which of the two comes first is not to matter.</summary>
+    [Fact]
+    public async Task ThatSomebodyHasSignedIn_LetsTheLineGo_AlsoWhenTheOneThatNeededItHasBeenTriedAgainBeforeThat()
+    {
+        var (ended, isSignedOut) = (0, true);
+        await using var desk = Desk(Works(() => Task.Delay(Timeout.Infinite)), _ => ended++, needsSignIn: () => isSignedOut);
+        desk.Begin("Film", "Make a film", []);
+        desk.Begin("Page", "Make a page", []);
+        await Until(() => ended == 1);
+        isSignedOut = false;
+        Assert.True(desk.GoOn());
+        // It goes on already, so there is nothing more to begin and nothing to tell.
+        Assert.False(desk.SignedIn(Worker.Id));
+        Assert.Equal((false, "Film"), (desk.IsHeld, desk.Latest!.Title));
+        Assert.Null(desk.Stop("Film"));
+        Assert.Equal("Page", desk.BeginNext()?.Title);
+    }
+
+    [Fact]
+    public async Task SignedInToOneTheyDoNotUseAnyMore_NothingGoesOn()
+    {
+        var ended = 0;
+        await using (var desk = Desk(Works(() => Task.CompletedTask), _ => ended++, needsSignIn: () => true))
+        {
+            desk.Begin("Film", "Make a film", []);
+            await Until(() => ended == 1);
+        }
+        await using var after = Desk(Works(() => Task.CompletedTask), who: Worker with { Id = "another" });
+        Assert.Equal(Worker.Id, after.Latest!.SignInTo);
+        Assert.False(after.SignedIn(Worker.Id));
+        Assert.False(after.IsWorking);
     }
 
     [Fact]
