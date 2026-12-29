@@ -101,17 +101,17 @@ public sealed class GlobalInputGuard : IDisposable
     public long UsedAtMs => Volatile.Read(ref _usedMs);
     public long TypedAtMs => Volatile.Read(ref _typedMs);
     /// <summary>
-    /// How many times somebody has typed or clicked in a program of theirs, and in which window last. To scroll puts the cursor nowhere, to ask or answer Windfall says nothing of where they are,
+    /// How many times somebody has typed or clicked in a program of theirs, and in which window last, or none when it was to go to another. To scroll puts the cursor nowhere, to ask or answer Windfall says nothing of where they are,
     /// and a key or a click that stops Windfall is meant for Windfall.
     /// </summary>
     public (long Times, nint Window) Placed { get { lock (_placing) return _placed; } }
 
-    private void Place(nint window)
+    private void Place(nint window, bool isToGoElsewhere = false)
     {
         if (_isAgentActing || window == nint.Zero) return;
         _ = NativeMethods.GetWindowThreadProcessId(window, out var its);
         if (its == Environment.ProcessId) return;
-        lock (_placing) _placed = (_placed.Times + 1, NativeMethods.GetAncestor(window, NativeMethods.GA_ROOT));
+        lock (_placing) _placed = (_placed.Times + 1, isToGoElsewhere ? nint.Zero : NativeMethods.GetAncestor(window, NativeMethods.GA_ROOT));
     }
 
     public GlobalInputGuard(int doubleEscWindowMs = 900, int mouseInterruptDeltaPx = 14)
@@ -321,7 +321,9 @@ public sealed class GlobalInputGuard : IDisposable
                         Volatile.Write(ref _usedMs, now);
                         Volatile.Write(ref _typedMs, now);
                         // Louder, quieter, play and the like write nothing.
-                        if (info.vkCode is not (>= 0xA6 and <= 0xB7 or 0x14 or 0x2C or 0x90 or 0x91)) Place(NativeMethods.GetForegroundWindow());
+                        if (info.vkCode is not (>= 0xA6 and <= 0xB7 or 0x14 or 0x2C or 0x90 or 0x91))
+                            // Alt+Tab, and what Windows does with its own key, such as locking the computer.
+                            Place(NativeMethods.GetForegroundWindow(), IsKeyDown(NativeMethods.VK_LWIN) || IsKeyDown(NativeMethods.VK_RWIN) || (info.vkCode == NativeMethods.VK_TAB && IsKeyDown(NativeMethods.VK_MENU)));
                     }
 
                     // 3. "Human Wins" physical keyboard override during agent execution.

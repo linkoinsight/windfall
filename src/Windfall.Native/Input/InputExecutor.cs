@@ -913,8 +913,10 @@ public sealed partial class InputExecutor
         if (_isForWork) return;
         var (times, where) = _guard.Placed;
         var front = NativeMethods.GetForegroundWindow();
+        // The Start menu, the taskbar or a locked screen is only on the way to somewhere.
+        if (front == nint.Zero || Islands.IsOfTheDesktop(front) || WindowEnumerator.IsPanel(front)) return;
         var left = new nint(_leftInFront);
-        if (_seenTimes < 0 || (times != _seenTimes && !Islands.IsOfTheDesktop(front) && WentThere(front, where, left, NativeMethods.IsWindowVisible(left) && !NativeMethods.IsIconic(left))))
+        if (_seenTimes < 0 || (times != _seenTimes && WentThere(front, where, left, NativeMethods.IsWindowVisible(left) && !NativeMethods.IsIconic(left))))
             (_theirs, _placedIn) = (front.ToInt64(), 0);
         _seenTimes = times;
     }
@@ -971,16 +973,16 @@ public sealed partial class InputExecutor
     private async Task<LiveElement?> CursorAsync(WindowInfo? window, CancellationToken ct)
     {
         var field = LiveElementReader.Focused();
-        // A game or a drawing program never says more than that, and is asked only once.
-        if (window is null || IsTheirs(window.Handle) || !IsNoField(field) || (_askedIn == window.Handle && !RiskPolicyEngine.IsTextEditor(window))) return field;
-        _askedIn = window.Handle;
+        if (window is null || IsTheirs(window.Handle) || !IsNoField(field) || _askedIn == window.Handle || RiskPolicyEngine.IsBrowser(window.ProcessName) || RiskPolicyEngine.IsTerminal(window, field?.Node)) return field;
         await WaitForAsync(() => !IsNoField(field = LiveElementReader.Focused(250)), window.Handle == _started.Window && Environment.TickCount64 - _started.At < 10_000 ? 3000 : 400, ct);
+        // A game or a drawing program never says more than that, and is not asked again.
+        if (IsNoField(field)) _askedIn = window.Handle;
         return field;
     }
 
     private long _askedIn;
 
-    private static bool IsNoField(LiveElement? field) => field is null or { Node.ControlType: "Window" } or { TopWindow: 0 } || field.TopWindow == NativeMethods.GetDesktopWindow();
+    private static bool IsNoField(LiveElement? field) => field is null or { Node.ControlType: "Window" } or { TopWindow: 0 } || field.TopWindow == NativeMethods.GetDesktopWindow() || Islands.IsOfTheDesktop(field.TopWindow);
 
     private static ActionStepOutcome LeftAlone(int index, ActionStep step, WindowInfo window, string holds, ScreenRect? at) => new(index, step.Kind, false, false, false, "holds_their_text",
         $"Nothing written: '{window.Title}' {holds}. For something new, open a new tab or document there first, mostly with Ctrl+N, and write in that. " +

@@ -260,7 +260,7 @@ public static class WindowEnumerator
         return true;
     }
 
-    private static bool IsPanel(nint hWnd)
+    internal static bool IsPanel(nint hWnd)
     {
         var name = new StringBuilder(64);
         if (hWnd == nint.Zero || NativeMethods.GetClassName(hWnd, name, name.Capacity) <= 0) return false;

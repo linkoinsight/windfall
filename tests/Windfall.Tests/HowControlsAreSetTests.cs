@@ -366,6 +366,9 @@ public sealed class HowControlsAreSetTests
     // From one to the other with Alt+Tab, or with a click on the taskbar.
     [InlineData(2, 1, true, true)]
     [InlineData(2, 3, true, true)]
+    [InlineData(2, 0, true, true)]
+    // They locked the computer, or looked at another window and came back.
+    [InlineData(1, 0, true, false)]
     // They closed what Windfall had left there.
     [InlineData(2, 1, false, false)]
     // They were somewhere else in between, and Windfall's is in front again.
