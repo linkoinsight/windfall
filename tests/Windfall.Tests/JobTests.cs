@@ -153,6 +153,23 @@ public sealed partial class AssistantTests
         Assert.Equal(role == AssistantRole.Work ? "BelowNormal" : "Normal", place);
     }
 
+    /// <summary>Thirty seconds, its own measure, was too little on a slow computer, and then it had no eyes or hands until the next conversation.</summary>
+    [Theory]
+    [InlineData("claude", null, "MCP_TIMEOUT=120000")]
+    [InlineData("claude", "5000", "MCP_TIMEOUT=5000")]
+    [InlineData("codex", null, "")]
+    public async Task ClaudeWaitsLongerForTheTools_UnlessTheyHaveSaidHowLong(string id, string? theirs, string given)
+    {
+        var before = Environment.GetEnvironmentVariable("MCP_TIMEOUT");
+        Environment.SetEnvironmentVariable("MCP_TIMEOUT", theirs);
+        AssistantClient.Line line;
+        try { line = AssistantClient.Start(new Assistant(id, "Made-up", Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/c", "set", "MCP_TIMEOUT"]), _folder, AssistantRole.Talk); }
+        finally { Environment.SetEnvironmentVariable("MCP_TIMEOUT", before); }
+        using var its = new StreamReader(line.From);
+        using var program = line.Program;
+        Assert.Equal(given, (await its.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(60))).Trim());
+    }
+
     [Fact]
     public async Task WhatTheyStopped_IsGoneOnWith_OnlyWhenNothingElseHasBegun()
     {
