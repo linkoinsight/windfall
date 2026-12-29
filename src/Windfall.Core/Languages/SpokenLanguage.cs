@@ -113,6 +113,10 @@ public static class SpokenLanguage
         return scores[best] >= known.Values.DefaultIfEmpty(0).Max() + Clearly ? best : PickBest(known, keep, onlyCyrillic: false);
     }
 
+    /// <summary>The language the words themselves tell of, or null when they do not: a name, a word that several have, or a language that is not one of these, which somebody can write in.</summary>
+    public static string? Told(string? transcript, IReadOnlyCollection<string>? likely = null) =>
+        Detect(transcript, "en", likely) is var language && Detect(transcript, "sv", likely) == language ? language : null;
+
     // More than one word that no other language has.
     private const int Clearly = 6;
 

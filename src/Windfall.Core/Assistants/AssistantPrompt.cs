@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Windfall.Core.Formatting;
+using Windfall.Core.Languages;
 using Windfall.Core.Models;
 
 namespace Windfall.Core.Assistants;
@@ -248,11 +249,11 @@ public static partial class AssistantPrompt
 
     // Said with every request, and by its name: the lighter ones go on in the language of the request before otherwise, or in a third one.
     private static string TheirLanguage(string? language) => language is null ? "Answer in the language the user said that in, whatever was spoken before."
-        : $"Answer in {CultureInfo.GetCultureInfo(language).EnglishName}, which they speak now, unless they have asked for another language.";
+        : $"Answer in {CultureInfo.GetCultureInfo(language).EnglishName}, the language they said that in, unless they have asked for another one.";
 
     /// <param name="hasPicture">Whether a picture of the window goes with the message.</param>
     /// <param name="routines">What the user says to start each of the routines they have saved.</param>
-    /// <param name="language">The code of the language they spoke, such as "sv".</param>
+    /// <param name="language">The code of the language they said it in, such as "sv", or null when the words do not tell (<see cref="SpokenLanguage.Told"/>).</param>
     /// <param name="work">How it goes with the work in the background (<see cref="AboutWork"/>).</param>
     /// <param name="arranged">What is said instead when it was arranged before (<see cref="Then"/>).</param>
     public static string Request(string said, WorldSnapshot world, string? memory = null, string? controls = null, bool hasPicture = false, IReadOnlyCollection<string>? routines = null, string? work = null, string? arranged = null, string? language = null)

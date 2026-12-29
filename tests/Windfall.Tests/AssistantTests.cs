@@ -1543,11 +1543,27 @@ public sealed partial class AssistantTests : IDisposable
     [InlineData("sv", "Answer in Swedish, ")]
     [InlineData("no", "Answer in Norwegian")]
     [InlineData(null, "Answer in the language the user said that in")]
-    public void ARequest_NamesTheLanguageThatIsSpoken(string? language, string told)
+    public void ARequest_NamesTheLanguageItWasSaidIn(string? language, string told)
     {
         var world = new WorldSnapshot(DateTimeOffset.UtcNow, null, [], null, null, []);
         Assert.Contains($"\n{told}", AssistantPrompt.Request("Spotify", world, language: language).ReplaceLineEndings("\n"));
         Assert.Contains($"\n{told}", AssistantPrompt.Meanwhile("Spotify", world, language: language));
+    }
+
+    [Theory]
+    [InlineData("How much space do I have left?", "en")]
+    [InlineData("Hur snabbt är mitt internet?", "sv")]
+    [InlineData("Welche Programme starten von selbst, wenn ich den Computer einschalte?", "de")]
+    [InlineData("Spotify", null)]
+    [InlineData("Bilgisayarımda ne kadar yer kaldı?", null)]
+    [InlineData("このパソコンの空き容量は？", null)]
+    public void TheLanguage_IsNamedOnlyWhenTheWordsTellIt(string said, string? language) => Assert.Equal(language, SpokenLanguage.Told(said, ["sv", "en"]));
+
+    [Fact]
+    public void EveryLanguageWindfallKnows_HasANameToAnswerIn()
+    {
+        var world = new WorldSnapshot(DateTimeOffset.UtcNow, null, [], null, null, []);
+        Assert.All(SpokenLanguage.Languages, l => Assert.DoesNotContain("Unknown", AssistantPrompt.Request("Spotify", world, language: l)));
     }
 
     [Fact]
