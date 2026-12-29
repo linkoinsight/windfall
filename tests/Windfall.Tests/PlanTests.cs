@@ -106,9 +106,11 @@ public sealed partial class AssistantTests
         }, finished.SetResult, told: (_, _) => "injected", plan: () => Plan(Limit("Hours", 91, anew), Limit("Hour", 85, anew.AddHours(-2))));
         desk.Begin("Film", "Make a film", []);
         await Until(() => desk.Latest!.Latest.StartsWith("Resting until"));
+        Assert.Equal((true, true), (desk.IsWorking, desk.IsResting));
 
         Assert.Null(await desk.TellAsync("Go on now", ["Go on now, it is fine"]));
         Assert.Equal(JobState.Done, (await finished.Task.WaitAsync(TimeSpan.FromSeconds(10))).State);
+        Assert.False(desk.IsResting);
         Assert.Contains("Go on now, it is fine", TextOf(_started[0].Sent("session/prompt")[1]));
         Assert.Contains("Go on now, it is fine", desk.Latest!.Said!);
         Assert.Single(_started[0].Sent("_session/steering"));
@@ -278,6 +280,7 @@ public sealed partial class AssistantTests
             await Until(() => desk.Latest!.Latest.StartsWith("Resting until"));
             Assert.True(desk.Stop());
             Assert.Equal((JobState.Stopped, false), (desk.Latest!.State, desk.IsWorking));
+            await Until(() => !desk.IsResting);
             Assert.True(desk.GoOn());
             Assert.Equal("", desk.Latest!.Latest);
             await Until(() => desk.Latest!.Latest.StartsWith("Resting until"));

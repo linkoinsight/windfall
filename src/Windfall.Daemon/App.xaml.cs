@@ -1960,12 +1960,13 @@ public partial class App : Application, ISettingsHost
         _typeItem.ShortcutKeyDisplayString = TypeKeysText;
         _wakeItem.Text = $"Wake when I say “{_config.WakePhrase}”";
         _wakeItem.Checked = wakes;
-        var job = _jobs.Latest is { } last && (_jobs.IsWorking || DateTimeOffset.Now - last.Ended < TimeSpan.FromHours(24)) ? last : null;
+        var works = _jobs.IsWorking;
+        var job = _jobs.Latest is { } last && (works || DateTimeOffset.Now - last.Ended < TimeSpan.FromHours(24)) ? last : null;
         _jobItem.Visible = job is not null;
-        _jobItem.Text = job is null ? "" : $"{(_jobs.IsWorking ? "Stop" : "Open")} “{job.Title}”";
+        _jobItem.Text = job is null ? "" : $"{(works ? "Stop" : "Open")} “{job.Title}”";
         ShowComingUp();
         ShowJob();
-        var state = _jobs.IsWorking ? $"Working on “{job!.Title}”" : _voice.IsSessionActive ? "Listening" : wakes ? $"Say “{_config.WakePhrase}”" : "Microphone off";
+        var state = works && job is not null ? $"Working on “{job.Title}”" : _voice.IsSessionActive ? "Listening" : wakes ? $"Say “{_config.WakePhrase}”" : "Microphone off";
         // Windows allows 127 characters here.
         _trayIcon.Text = PlainWords.Short($"Windfall. {state}", 120);
     }
