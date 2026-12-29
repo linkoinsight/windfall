@@ -286,13 +286,69 @@ public sealed class HowControlsAreSetTests
         return window;
     }
 
+    /// <summary>The window they are in is theirs to write in. Another that is fetched has something of its own in it.</summary>
+    [Fact]
+    public async Task InAnotherWindowThanTheirs_NothingIsWritten_InWhatStandsThere()
+    {
+        using var other = new TestWindow(() => new TextBox { Text = "Their own note", AcceptsReturn = true });
+        using var theirs = await NoteAsync("Where they are");
+        if (theirs is null) return;
+        other.Read(c => c.Focus());
+        var (executor, _, audit) = Hands();
+        try
+        {
+            var result = await executor.ExecuteBatchAsync(new ActionBatchRequest([new ActionStep(ActionKind.FocusWindow, WindowHandle: other.Handle), new ActionStep(ActionKind.SetValueOrType, Text: "Milk")]), SafetyMode.TieredLive, new WindfallConfig());
+            if (NativeMethods.GetForegroundWindow().ToInt64() != other.Handle) return;
+            Assert.Equal("holds_their_text", result.Outcomes[^1].Status);
+            Assert.Equal("Their own note", other.Read(c => ((TextBox)c).Text));
+        }
+        finally { File.Delete(audit); }
+    }
+
+    /// <summary>To mark it all and press a key is to write over it too.</summary>
     [Theory]
-    [InlineData("Document", 20, true)]
-    [InlineData("Edit", 400, true)]
-    [InlineData("Edit", 32, false)]
-    [InlineData("ComboBox", 400, false)]
-    public void APlaceForAWholeText_IsNoneForAWord(string kind, int height, bool expected) =>
-        Assert.Equal(expected, InputExecutor.IsForLongText(new UiElementNode(0, kind, "", null, null, new ScreenRect(0, 0, 300, height), true, true, false, false, 0, null)));
+    [InlineData("Delete")]
+    [InlineData("Backspace")]
+    [InlineData("Ctrl+X")]
+    public async Task AKeyThatTakesTextAway_IsNotPressedThereEither(string keys)
+    {
+        using var window = await NoteAsync("Their own note");
+        if (window is null) return;
+        var (executor, _, audit) = Hands();
+        try
+        {
+            var result = await executor.ExecuteBatchAsync(new ActionBatchRequest([new ActionStep(ActionKind.OpenOrFocusApp, WindowHandle: window.Handle), new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+A"), new ActionStep(ActionKind.KeyCombo, Keys: keys)]), SafetyMode.TieredLive, new WindfallConfig());
+            Assert.Equal("holds_their_text", result.Outcomes[^1].Status);
+            Assert.Equal("Their own note", window.Read(c => ((TextBox)c).Text));
+        }
+        finally { File.Delete(audit); }
+    }
+
+    [Theory]
+    [InlineData("notepad", "Document", 20, true)]
+    [InlineData("notepad", "Edit", 400, true)]
+    [InlineData("notepad", "Edit", 32, false)]
+    [InlineData("notepad", "ComboBox", 400, false)]
+    // It draws its text itself, and says nothing of what stands there.
+    [InlineData("notepad++", "Pane", 400, true)]
+    [InlineData("paint", "Pane", 400, false)]
+    [InlineData("msedge", "Edit", 400, false)]
+    public void APlaceForAWholeText_IsNoneForAWord(string process, string kind, int height, bool expected) =>
+        Assert.Equal(expected, RiskPolicyEngine.HoldsWholeTexts(new WindowInfo(1, "", process, 1, new ScreenRect(0, 0, 800, 600), true, false, false, false),
+            new UiElementNode(0, kind, "", null, null, new ScreenRect(0, 0, 300, height), true, true, false, false, 0, null)));
+
+    [Theory]
+    [InlineData("Ctrl+V", true, false)]
+    [InlineData("Enter", true, false)]
+    [InlineData("Del", true, false)]
+    [InlineData("Ctrl+End", false, true)]
+    [InlineData("Shift+Down", false, true)]
+    [InlineData("Ctrl+A", false, true)]
+    [InlineData("Ctrl+S", false, false)]
+    [InlineData("Ctrl+N", false, false)]
+    [InlineData("A", false, false)]
+    public void WhatAKeyDoesToAText_IsKnown(string keys, bool changes, bool places) =>
+        Assert.Equal((changes, places), (RiskPolicyEngine.ChangesText(keys), RiskPolicyEngine.PlacesCursor(keys)));
 
     [Theory]
     [InlineData("150", 150, true)]

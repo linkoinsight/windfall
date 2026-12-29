@@ -242,7 +242,7 @@ public sealed record ActionStep(
     IReadOnlyList<ScreenPoint>? Points = null,
     // The places are as they are seen in the latest picture, and not on the screen.
     bool InPicture = false,
-    // They asked for the very text that stands there to be added to or changed. Without it nothing is written into what was there when a program was opened.
+    // What stands there is meant to be written in: they asked for that, or it came with something that was just made, such as a signature. See InputExecutor.HoldsTheirs.
     bool InTheirText = false)
 {
     /// <summary>What the Start menu calls the program. Only Windfall itself finds that out: whoever asks cannot give a program another name.</summary>

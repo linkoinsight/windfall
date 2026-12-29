@@ -43,7 +43,7 @@ public sealed class GlobalInputGuard : IDisposable
     private bool _disposed;
     private long _touchedMs = Environment.TickCount64;
     private volatile bool _isTouched;
-    private long _usedMs, _typedMs;
+    private long _usedMs, _typedMs, _placedMs;
 
     public event Action<string>? EmergencyStopTriggered;
     /// <summary>The user took over. Told with why, and whether it was the work in the background that they took over from.</summary>
@@ -98,6 +98,14 @@ public sealed class GlobalInputGuard : IDisposable
     /// <summary>When somebody last typed, clicked or scrolled, in <see cref="Environment.TickCount64"/>. Answering Windfall, or talking to it, does not count.</summary>
     public long UsedAtMs => Volatile.Read(ref _usedMs);
     public long TypedAtMs => Volatile.Read(ref _typedMs);
+    /// <summary>When somebody last typed or clicked in a program of theirs. To scroll puts the cursor nowhere, and to ask or answer Windfall says nothing of where they are.</summary>
+    public long PlacedAtMs => Volatile.Read(ref _placedMs);
+
+    private void Place(nint window)
+    {
+        _ = NativeMethods.GetWindowThreadProcessId(window, out var its);
+        if (its != Environment.ProcessId) Volatile.Write(ref _placedMs, Environment.TickCount64);
+    }
 
     public GlobalInputGuard(int doubleEscWindowMs = 900, int mouseInterruptDeltaPx = 14)
     {
@@ -301,7 +309,12 @@ public sealed class GlobalInputGuard : IDisposable
                         return new nint(1);
                     }
 
-                    if (!IsModifierOnly(info.vkCode)) { Volatile.Write(ref _usedMs, now); Volatile.Write(ref _typedMs, now); }
+                    if (!IsModifierOnly(info.vkCode))
+                    {
+                        Volatile.Write(ref _usedMs, now);
+                        Volatile.Write(ref _typedMs, now);
+                        Place(NativeMethods.GetForegroundWindow());
+                    }
 
                     // 3. "Human Wins" physical keyboard override during agent execution.
                     if (_isAgentActing && !IsModifierOnly(info.vkCode))
@@ -331,6 +344,7 @@ public sealed class GlobalInputGuard : IDisposable
             if (!isInjected && msg is NativeMethods.WM_LBUTTONDOWN or NativeMethods.WM_LBUTTONUP && IsForWindfall(msg == NativeMethods.WM_LBUTTONDOWN, info.pt.X, info.pt.Y)) return new nint(1);
             if (!isInjected && msg is NativeMethods.WM_LBUTTONDOWN or NativeMethods.WM_RBUTTONDOWN or NativeMethods.WM_MBUTTONDOWN or NativeMethods.WM_MOUSEWHEEL) Volatile.Write(ref _usedMs, Environment.TickCount64);
 
+            if (!isInjected && msg == NativeMethods.WM_LBUTTONDOWN) Place(NativeMethods.WindowFromPoint(info.pt));
             if (!isInjected && msg == NativeMethods.WM_LBUTTONDOWN && !_isAgentActing)
             {
                 var cx = info.pt.X;
