@@ -56,6 +56,8 @@ public sealed class InterfaceTests
     [InlineData("Open it in [Windfall\\Solar system](<C:\\Users\\Ann B\\Windfall\\Solar system>). Done.", "Open it in Windfall\\Solar system. Done.", "Open it in Windfall\\Solar system. Done.")]
     [InlineData("[The page](C:\\My things (new)\\Fly around.html) and [this](file:///C:/a b/c.html \"The page\").", "The page and this.", "The page and this.")]
     [InlineData("[Soup](<https://example.com/a> \"Soup\") and [more](<https://example.com/b>)", "Soup and more", "Soup (https://example.com/a) and more (https://example.com/b)")]
+    [InlineData("[paypal.com](<https://evil.example/login>)", "paypal.com (evil.example)", "paypal.com (evil.example) (https://evil.example/login)")]
+    [InlineData("See [config](file: not found) and [it](C:\\a.txt (see https://example.com/a)).", "See [config](file: not found) and [it](C:\\a.txt (see example.com/a)).", "See [config](file: not found) and [it](C:\\a.txt (see https://example.com/a)).")]
     [InlineData("[Plan](C:\\plan.docx) and [run](javascript:alert(1)) and [bank](https://bank.com@evil.example/)", "Plan and run and bank", "Plan and run and bank")]
     [InlineData("Nothing [1] here (yet).", "Nothing [1] here (yet).", "Nothing [1] here (yet).")]
     public void ALinkInAnAnswer_HasAName_AndGoesWhereItSays(string answer, string read, string copied)
@@ -63,6 +65,17 @@ public sealed class InterfaceTests
         var marked = PlainWords.Reading(answer, links: true);
         Assert.Equal((read, read, copied), (PlainWords.Reading(answer), AnswerLinks.Read(marked), AnswerLinks.ToCopy(marked)));
         Assert.All(AnswerLinks.Parts(marked).Where(p => p.Link is not null), p => Assert.Contains(p.Link!.Scheme, new[] { "http", "https" }));
+    }
+
+    [Theory]
+    [InlineData("[a](C:\\", ' ', "\"x\"")]
+    [InlineData("[a](C:\\ \"", 'a', "")]
+    [InlineData("[a](<", ' ', "\"x\"")]
+    [InlineData("[a](file:///", '(', "")]
+    public void ALongAnswerWithHalfALink_IsReadAtOnce(string begins, char goesOn, string ends)
+    {
+        var read = Task.Run(() => PlainWords.Reading(begins + new string(goesOn, 50_000) + ends));
+        Assert.True(read.Wait(TimeSpan.FromSeconds(10)));
     }
 
     [Fact]

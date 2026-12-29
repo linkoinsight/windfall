@@ -380,8 +380,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         }
     }
 
-    // How long each step of a start may take. A job that has the computer to itself makes even the smallest of them slow, and what the user asked would be thrown away.
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(45);
+    // How long each step of a start may take, or what the user asked would be thrown away when a job has the computer to itself.
+    private static readonly TimeSpan Patience = AcpConnection.Patience;
 
     private async Task<T> OneAtATimeAsync<T>(Func<Task<T>> work, CancellationToken ct)
     {
