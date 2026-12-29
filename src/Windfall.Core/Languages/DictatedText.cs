@@ -102,6 +102,18 @@ public static partial class DictatedText
             (char.IsDigit(said[0]) || said.Length > 1 && char.IsUpper(said[0]) && !(said[0] == 'I' && said[1] is '\'' or '’') || Times.Contains(said));
     }
 
+    /// <summary>
+    /// Whether the sentence before is said again from its beginning, when nothing after "scratch that" says that it was meant: "I'll bring the cake on Saturday. Scratch that I'll bring the cake on Sunday".
+    /// Where "scratch that" begins a sentence, three words that are the same are enough. Anywhere else it is a name, a day or a time that has to be said anew: "I saw Tom scratch that, I saw him do it".
+    /// </summary>
+    private static bool IsBegunAnew(string sentence, string rest, bool isASentence)
+    {
+        var (said, anew) = (Word().Matches(sentence), Word().Matches(rest));
+        var same = said.Zip(anew).TakeWhile(w => string.Equals(w.First.Value.Replace('’', '\''), w.Second.Value.Replace('’', '\''), StringComparison.OrdinalIgnoreCase)).Count();
+        if (same < 2 || same == said.Count || same == anew.Count || anew[0].Index > 0) return false;
+        return isASentence && same >= 3 || IsSaidAnew(anew[same - 1].Value, sentence[said[same].Index..], rest[anew[same - 1].Index..]);
+    }
+
     // Stands where a sentence has lost its first word, until the next one has got its capital letter.
     private const char Begins = '\u0001';
 
@@ -115,6 +127,12 @@ public static partial class DictatedText
             // What goes on with a word of the sentence before comes instead of that word and what followed it. What begins anew comes instead of all of it.
             var word = FirstWord().Match(rest).Value;
             var isInOneBreath = back.Groups["breath"].Success;
+            if (!back.Groups["end"].Success && IsBegunAnew(end[sentence..], rest, char.IsUpper(back.Value[0]) || text[..back.Index].TrimEnd() is [.., '.' or '!' or '?' or '…']))
+            {
+                text = $"{end[..sentence]} {Begins}{rest}";
+                from = 0;
+                continue;
+            }
             // Where nothing parts the two, a longer word is more likely what is to be scratched: "strike that clause".
             var again = word.Length > 0 && char.IsLower(word[0]) && (back.Groups["end"].Success || isInOneBreath || word.Length <= 3)
                 ? Regex.Match(end[sentence..], $@"(?<![\p{{L}}\p{{N}}'’\-]){Regex.Escape(word)}(?![\p{{L}}\p{{N}}'’\-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.RightToLeft)
@@ -130,6 +148,9 @@ public static partial class DictatedText
 
     [GeneratedRegex(@"^[\p{L}\p{N}'’\-]+")]
     private static partial Regex FirstWord();
+
+    [GeneratedRegex(@"[\p{L}\p{N}'’\-]+")]
+    private static partial Regex Word();
 
     private static (Regex Filler, Regex Twice, Regex? TakeBack) Make((string Language, string Sounds) of)
     {
