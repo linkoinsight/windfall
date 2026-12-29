@@ -349,12 +349,29 @@ public sealed class HowControlsAreSetTests
     [InlineData("Ctrl+N", false, false)]
     [InlineData("A", true, false)]
     [InlineData("Shift+Enter", true, false)]
+    [InlineData("Shift++", true, false)]
+    [InlineData("Minus", true, false)]
+    [InlineData("Ctrl+Plus", false, false)]
     [InlineData("Ctrl+Shift+V", true, false)]
     // It sends a mail, and is asked about for that.
     [InlineData("Ctrl+Enter", false, false)]
     [InlineData("Alt+F", false, false)]
     public void WhatAKeyDoesToAText_IsKnown(string keys, bool changes, bool places) =>
         Assert.Equal((changes, places), (RiskPolicyEngine.ChangesText(keys), RiskPolicyEngine.PlacesCursor(keys)));
+
+    // 1 is what Windfall left in front, 2 and 3 are others.
+    [Theory]
+    [InlineData(1, 1, true, true)]
+    [InlineData(2, 2, true, true)]
+    // From one to the other with Alt+Tab, or with a click on the taskbar.
+    [InlineData(2, 1, true, true)]
+    [InlineData(2, 3, true, true)]
+    // They closed what Windfall had left there.
+    [InlineData(2, 1, false, false)]
+    // They were somewhere else in between, and Windfall's is in front again.
+    [InlineData(1, 3, true, false)]
+    public void AWindowIsTheirs_WhenTheyWentToItThemselves(int front, int where, bool isLeftStillShown, bool expected) =>
+        Assert.Equal(expected, InputExecutor.WentThere(front, where, 1, isLeftStillShown));
 
     [Theory]
     [InlineData("150", 150, true)]

@@ -45,7 +45,7 @@ public sealed class GlobalInputGuard : IDisposable
     private volatile bool _isTouched;
     private long _usedMs, _typedMs;
     private readonly Lock _placing = new();
-    private (long AtMs, nint Window) _placed;
+    private (long Times, nint Window) _placed;
 
     public event Action<string>? EmergencyStopTriggered;
     /// <summary>The user took over. Told with why, and whether it was the work in the background that they took over from.</summary>
@@ -101,17 +101,17 @@ public sealed class GlobalInputGuard : IDisposable
     public long UsedAtMs => Volatile.Read(ref _usedMs);
     public long TypedAtMs => Volatile.Read(ref _typedMs);
     /// <summary>
-    /// When somebody last typed or clicked in a program of theirs, and in which window. To scroll puts the cursor nowhere, to ask or answer Windfall says nothing of where they are,
+    /// How many times somebody has typed or clicked in a program of theirs, and in which window last. To scroll puts the cursor nowhere, to ask or answer Windfall says nothing of where they are,
     /// and a key or a click that stops Windfall is meant for Windfall.
     /// </summary>
-    public (long AtMs, nint Window) Placed { get { lock (_placing) return _placed; } }
+    public (long Times, nint Window) Placed { get { lock (_placing) return _placed; } }
 
     private void Place(nint window)
     {
-        if (_isAgentActing) return;
+        if (_isAgentActing || window == nint.Zero) return;
         _ = NativeMethods.GetWindowThreadProcessId(window, out var its);
         if (its == Environment.ProcessId) return;
-        lock (_placing) _placed = (Environment.TickCount64, NativeMethods.GetAncestor(window, NativeMethods.GA_ROOT));
+        lock (_placing) _placed = (_placed.Times + 1, NativeMethods.GetAncestor(window, NativeMethods.GA_ROOT));
     }
 
     public GlobalInputGuard(int doubleEscWindowMs = 900, int mouseInterruptDeltaPx = 14)

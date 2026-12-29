@@ -485,7 +485,10 @@ public sealed partial class RiskPolicyEngine
 
     /// <summary>Keys that put something in the place of what is marked, or take it away.</summary>
     public static bool ChangesText(string? keys) => NormalizeKeyCombo(keys ?? "").Split('+') is [.., var key] parts && (key is "delete" or "backspace" ||
-        (parts.Contains("ctrl") ? key is "v" or "x" : !parts.Contains("alt") && !parts.Contains("win") && (key.Length == 1 || key is "enter" or "space" or "tab" || (key == "insert" && parts.Contains("shift")))));
+        (parts.Contains("ctrl") ? key is "v" or "x" : !parts.Contains("alt") && !parts.Contains("win") && (key.Length == 1 || key is "enter" or "space" or "tab" || SignKeys.Contains(key) || (key == "insert" && parts.Contains("shift")))));
+
+    // Signs that are written, by the names that InputExecutor.ParseVirtualKey knows them by.
+    private static readonly HashSet<string> SignKeys = ["plus", "minus", "hyphen", "equals", "period", "dot", "comma", "slash", "backslash", "semicolon", "quote"];
 
     /// <summary>Keys that put the cursor somewhere, or mark something.</summary>
     public static bool PlacesCursor(string? keys) => NormalizeKeyCombo(keys ?? "").Split('+') is [.., var key] parts &&

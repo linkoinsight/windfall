@@ -287,6 +287,7 @@ public sealed partial class InputExecutor
         _guard.BeginAgentActionWindow(request.ForWork);
         _isForWork = request.ForWork;
         SeeWhereTheyAre();
+        var wasInFront = NativeMethods.GetForegroundWindow().ToInt64();
         var isRoutine = request.PatienceMs > 0;
         var thenLook = ParseThenLook(request.ThenLook);
         var i = 0;
@@ -612,7 +613,9 @@ public sealed partial class InputExecutor
         finally
         {
             IsOnScreen = false;
-            _leftInFront = NativeMethods.GetForegroundWindow().ToInt64();
+            // What a job in the background has fetched is no more theirs than anything else. Where they went while it worked is not its business.
+            if (NativeMethods.GetForegroundWindow().ToInt64() is var isInFront && (!_isForWork || isInFront != wasInFront)) _leftInFront = isInFront;
+            if (!_isForWork) _seenTimes = _guard.Placed.Times;
             // Also when it did not come all the way: what was done was done, and the rest comes in the next round.
             if (executedStepsForRecorder.Count > 0) _macros.RecordSuccessfulSteps(executedStepsForRecorder);
             _guard.EndAgentActionWindow();
@@ -891,7 +894,7 @@ public sealed partial class InputExecutor
     /// program, often with some of it marked, and whoever asks for something new does not mean there. It becomes theirs when they type or click in it.
     /// </summary>
     private long _theirs;
-    private long _seenAt = -1;
+    private long _seenTimes = -1;
 
     // What was in front when Windfall had done the last thing.
     private long _leftInFront;
@@ -908,18 +911,25 @@ public sealed partial class InputExecutor
     private void SeeWhereTheyAre()
     {
         if (_isForWork) return;
-        var (at, where) = _guard.Placed;
-        var front = NativeMethods.GetForegroundWindow().ToInt64();
-        if (_seenAt < 0 || (at > _seenAt && (front != _leftInFront || front == where.ToInt64()))) (_theirs, _placedIn) = (front, 0);
-        _seenAt = Environment.TickCount64;
+        var (times, where) = _guard.Placed;
+        var front = NativeMethods.GetForegroundWindow();
+        var left = new nint(_leftInFront);
+        if (_seenTimes < 0 || (times != _seenTimes && !Islands.IsOfTheDesktop(front) && WentThere(front, where, left, NativeMethods.IsWindowVisible(left) && !NativeMethods.IsIconic(left))))
+            (_theirs, _placedIn) = (front.ToInt64(), 0);
+        _seenTimes = times;
     }
+
+    /// <summary>
+    /// Whether they went to the window in front themselves, when they last typed or clicked in another. The one that comes forward because they closed what Windfall had left in front is only what lay behind it.
+    /// </summary>
+    internal static bool WentThere(nint front, nint where, nint left, bool isLeftStillShown) => front == where || (front != left && (where != left || isLeftStillShown));
 
     private void NoteWhatIsWritten(ActionStep step, Target target, ActionStepOutcome done, long before)
     {
         // To ask for a program that is in front already is to ask for something of its own there.
-        if (!_isForWork && step.Kind is ActionKind.OpenOrFocusApp or ActionKind.LaunchApp && done.Executed && before == _theirs && NativeMethods.GetForegroundWindow().ToInt64() == before) _theirs = 0;
+        if (!_isForWork && step.Kind is (ActionKind.OpenOrFocusApp or ActionKind.LaunchApp) && done.Executed && before == _theirs && NativeMethods.GetForegroundWindow().ToInt64() == before) _theirs = 0;
         if (target.Window is not { } window) return;
-        if (done.Executed && (step.Kind == ActionKind.KeyCombo ? RiskPolicyEngine.PlacesCursor(step.Keys)
+        if (!_isForWork && done.Executed && (step.Kind == ActionKind.KeyCombo ? RiskPolicyEngine.PlacesCursor(step.Keys)
             : step.Kind == ActionKind.Drag || (IsClick(step.Kind) && step.Kind is not (ActionKind.RightClickId or ActionKind.RightClickXy) && target.Element is { } pressed && RiskPolicyEngine.HoldsWholeTexts(window, pressed)))) _placedIn = window.Handle;
 
         // What has been added to a text of theirs is still theirs.
@@ -989,14 +999,14 @@ public sealed partial class InputExecutor
         var came = await WaitForAsync(() =>
         {
             // Whether to keep the old one is a question to them, and no new document.
-            if (NativeMethods.GetForegroundWindow() is var front && front.ToInt64() != window.Handle) return front != nint.Zero && ((isAsked = Islands.IsDialog(front)) || true);
+            if (NativeMethods.GetForegroundWindow() is var front && front.ToInt64() != window.Handle) return front != nint.Zero && ((isAsked = Islands.IsDialog(front) || WindowEnumerator.QuestionOver(new nint(window.Handle)) == front) || true);
             var field = LiveElementReader.Focused(250);
             isUnread = field is not null && RiskPolicyEngine.HoldsWholeTexts(window, field.Node) && LiveElementReader.ReadText(field.Handle, 16, out _) is null && WindowEnumerator.GetWindowTitle(front) != window.Title;
             return isUnread || IsBlankDocument(window, field);
         }, 2000, ct) && !isAsked;
         if (isUnread) ItIsOurs(window.Handle, null);
         // They wanted something new, and it is still the old one that lies there.
-        if (!came && _theirs == window.Handle) _theirs = 0;
+        if (!came && !_isForWork && _theirs == window.Handle) _theirs = 0;
         return came;
     }
 
