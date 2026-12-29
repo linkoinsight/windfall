@@ -3,8 +3,10 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Threading;
+using Windfall.Core.Assistants;
 using Windfall.Core.Formatting;
 using Windfall.Core.Models;
+using Windfall.Daemon;
 using Windfall.Daemon.UI;
 using Windfall.Native.Hooks;
 using Windfall.Native.Uia;
@@ -777,6 +779,27 @@ public sealed partial class CapsuleOnRealWindowTests
         Assert.Equal(BesideNow, TurnShown(capsule));
         capsule.Say(Face.Working, "Putting it back");
         Assert.Null(TurnShown(capsule));
+    });
+
+    /// <summary>Nobody has asked for it just now, and it takes one step after the other all the same.</summary>
+    [Fact]
+    public Task WhileTheWorkInTheBackgroundHasTheScreen_TheLineStaysBetweenItsSteps() => OnScreen(capsule =>
+    {
+        var (job, hasScreen) = (new Job("A film", "It", "", DateTimeOffset.Now, Id: "1"), true);
+        capsule.Request = () => App.ShownAs(null, hasScreen ? job : null);
+        capsule.Say(Face.Working, job.Title, turn: Turn.Windfalls);
+        job = job with { Latest = "Cutting the first scene." };
+        capsule.Say(Face.Working, "Opening the editor");
+        Assert.Equal(OnScreenNow, TurnShown(capsule));
+        // The next one has not touched anything yet, and one that has given the screen back does not any more.
+        job = job with { Id = "2" };
+        capsule.Say(Face.Working, job.Title);
+        Assert.Null(TurnShown(capsule));
+        capsule.Say(Face.Working, job.Title, turn: Turn.Windfalls);
+        hasScreen = false;
+        capsule.Say(Face.Working, "Looking for music");
+        Assert.Null(TurnShown(capsule));
+        return Task.CompletedTask;
     });
 
     [Fact]

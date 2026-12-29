@@ -21,6 +21,9 @@ public sealed class SaidTogether
     /// <summary>All of it, the latest last.</summary>
     public IReadOnlyList<string> Now { get { lock (_gate) return [.. _all.Select(s => s.Text)]; } }
 
+    /// <summary>Something they have said has not reached anybody yet, and is on its way.</summary>
+    public bool IsOnItsWay { get { lock (_gate) return _all.Exists(s => !s.IsTaken); } }
+
     /// <param name="goesOn">Whether it is about what was said before. Otherwise that is over, but for what is still on its way.</param>
     public Sentence Add(string text, bool goesOn)
     {

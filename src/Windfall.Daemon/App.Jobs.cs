@@ -28,7 +28,6 @@ public partial class App
 
     // What was said lately and what came of it, for a conversation that begins afresh. Never written down.
     private readonly Queue<(DateTimeOffset At, string Said, string Answered)> _talk = new();
-    private readonly SaidTogether _said = new();
     // Whether the assistant has asked something that has not been answered yet.
     private volatile bool _isOpen;
 
@@ -61,6 +60,10 @@ public partial class App
         };
         _showingJob.Tick += (_, _) => ShowJob();
     }
+
+    /// <summary>What the capsule knows the work by, from one step to the next. It is the same however much has been noted about it meanwhile.</summary>
+    /// <param name="onScreen">The work in the background, when it has the screen.</param>
+    internal static object? ShownAs(object? request, Job? onScreen) => request ?? onScreen?.Id;
 
     private bool IsSomeoneHere => HasBeenHere(TimeSpan.FromMinutes(1));
 
@@ -365,16 +368,16 @@ public partial class App
     }
 
     /// <param name="goesOn">Whether it answers what the assistant asked, or was said while it worked. Anything else is a new request, and what was wanted before is no part of it.</param>
-    private void Heard(string said, bool goesOn) => _said.Take(OnItsWay(said, goesOn));
+    private void Heard(string said, bool goesOn) => _oneBegins.Said.Take(OnItsWay(said, goesOn));
 
     /// <summary>It counts as said, and nobody has heard it yet.</summary>
     private SaidTogether.Sentence OnItsWay(string said, bool goesOn)
     {
         _isOpen = false;
-        return _said.Add(said, goesOn);
+        return _oneBegins.Said.Add(said, goesOn);
     }
 
-    private IReadOnlyList<string> SaidNow() => _said.Now;
+    private IReadOnlyList<string> SaidNow() => _oneBegins.Said.Now;
 
     private void Remember(string said, string answered)
     {

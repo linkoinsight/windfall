@@ -253,7 +253,8 @@ public partial class App : Application, ISettingsHost
             IsAwake = () => _voice.IsSessionActive,
             IsStopped = () => _inputGuard.IsEmergencyStopped && !_stoppedByVoice,
             WorkingOn = () => Volatile.Read(ref _work)?.Text,
-            Request = () => Volatile.Read(ref _work),
+            // Not while the work in the background has a page beside the screen: whose turn it is changes with that.
+            Request = () => ShownAs(Volatile.Read(ref _work), _screen.Has && Volatile.Read(ref _besideForJob) == 0 ? _jobs.Latest : null),
             IsScreenUsed = () => _executor.IsOnScreen || _dictation.IsActive,
             MakingMeanwhile = () => _shownJob,
             StaysOnScreen = _config.KeepLeafOnScreen,
@@ -1024,7 +1025,7 @@ public partial class App : Application, ISettingsHost
                     isMore = _assistant.IsBusy && !IsNo() && Volatile.Read(ref _work) is null or { Arranged: null };
                     mine ??= OnItsWay(evt.Transcript, goesOn: isAnswer || _assistant.IsBusy);
                     // Something else they said has begun a request and taken this along.
-                    if (_said.IsTaken(mine)) return;
+                    if (_oneBegins.Said.IsTaken(mine)) return;
                     // Meant for the one that goes on now, and no other.
                     tells = IsNo() ? Task.FromResult(Said.NotHeard) : _assistant.TellAsync(AssistantPrompt.Meanwhile(evt.Transcript, world, AssistantPrompt.AboutWork(_jobs, DateTimeOffset.Now)), IsNo, () => !IsNo() && _talkAsks is not null);
                 }
@@ -1047,13 +1048,13 @@ public partial class App : Application, ISettingsHost
                 await _oneBegins.WaitAsync();
                 try
                 {
-                    if (_said.IsTaken(mine)) return;
+                    if (_oneBegins.Said.IsTaken(mine)) return;
                     var isAnother = _assistant.IsBusy && _assistant.Stopping != goingOn;
                     // Stopped by them, and not for something else they said.
                     if (said == Said.Overtaken && !isAnother) return;
                     // It began before this was said to it. This belongs there and does not take its place.
                     if (isAnother && !IsNo()) continue;
-                    var all = _said.Begin(mine, isCut: isMore && _assistant.IsBusy, goesOn: isAnswer);
+                    var all = _oneBegins.Said.Begin(mine, isCut: isMore && _assistant.IsBusy, goesOn: isAnswer);
                     NewRequest();
                     asks = AskAssistantAsync(evt.Transcript, world, initialReading: worldRead, all: all, begun: Begun);
                 }
@@ -1063,7 +1064,7 @@ public partial class App : Application, ISettingsHost
             }
         }
         // However it ended, nobody is to wait for it.
-        finally { if (mine is not null) _said.Take(mine); }
+        finally { if (mine is not null) _oneBegins.Said.Take(mine); }
     }
 
     private readonly RequestGate _oneBegins = new();
@@ -1107,7 +1108,7 @@ public partial class App : Application, ISettingsHost
         await _oneBegins.GoOnAsync(since, HasMovedOn, () => world = _worldModel.ForceRefreshNow(), begun =>
         {
             _inputGuard.GoOn();
-            _said.Replace(said);
+            _oneBegins.Said.Replace(said);
             NewRequest();
             _isHandLeaving = 1;
             return AskAssistantAsync(asked, world, all: said, isAgain: true, begun: begun);

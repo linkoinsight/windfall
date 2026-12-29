@@ -8,6 +8,9 @@ public sealed class RequestGate
     private readonly SemaphoreSlim _one = new(1, 1);
     private int _begun;
 
+    /// <summary>What they say. A sentence that is on its way to what they stopped has not begun anything, and is what they want now all the same.</summary>
+    public SaidTogether Said { get; } = new();
+
     /// <summary>How many have begun. What is offered about one of them is over when there are more.</summary>
     public int Begun => Volatile.Read(ref _begun);
 
@@ -32,13 +35,15 @@ public sealed class RequestGate
         await WaitAsync();
         try
         {
-            if (Begun != since || hasMovedOn()) return false;
+            if (HasMovedOn()) return false;
             look();
-            if (Begun != since || hasMovedOn()) return false;
+            if (HasMovedOn()) return false;
             goes = goOn(LetGo);
         }
         finally { LetGo(); }
         await goes;
         return true;
+
+        bool HasMovedOn() => Begun != since || Said.IsOnItsWay || hasMovedOn();
     }
 }

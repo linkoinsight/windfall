@@ -157,6 +157,7 @@ public sealed partial class AssistantTests
     public async Task WhatTheyStopped_IsGoneOnWith_OnlyWhenNothingElseHasBegun()
     {
         var gate = new RequestGate();
+        var said = gate.Said;
         var went = 0;
         Task<bool> GoOn(int since, Func<bool>? hasMovedOn = null, Action? look = null) => gate.GoOnAsync(since, hasMovedOn ?? (() => false), look ?? (() => { }), letGo => { gate.Begins(); went++; letGo(); return Task.CompletedTask; });
 
@@ -173,6 +174,12 @@ public sealed partial class AssistantTests
         var dictates = false;
         Assert.False(await GoOn(gate.Begun, () => dictates, () => dictates = true));
         Assert.False(await GoOn(gate.Begun, () => true, () => Assert.Fail("There is nothing to look for.")));
+        // Said to what they stopped, while that is still ending. It has begun nothing, and is not to be forgotten for what was said before it.
+        var late = said.Add("on Friday instead", goesOn: true);
+        Assert.False(await GoOn(gate.Begun));
+        said.Take(late);
+        Assert.False(await GoOn(gate.Begun, look: () => late = said.Add("for four", goesOn: true)));
+        said.Take(late);
         Assert.Equal(0, went);
 
         // Pressed twice, it is done once, and none of it leaves the gate closed.
