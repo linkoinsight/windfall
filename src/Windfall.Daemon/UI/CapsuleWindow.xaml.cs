@@ -283,8 +283,10 @@ public partial class CapsuleWindow : Window
     /// covered by something that was on its way.
     /// </summary>
     /// <param name="what">Empty when only whose turn it is has something new to it.</param>
+    /// <param name="turn">Unknown when they may not go on using the computer meanwhile. That Windfall uses their screen holds all the same.</param>
     public void GoOnWith(string what, Turn? turn)
     {
+        if (turn == Turn.Unknown && _whose.Turn == Turn.Windfalls) turn = null;
         if (_question is not null && what.Length == 0) KeepTurn(turn);
         else if (Face == Face.Working || _question is not null) Say(Face.Working, what.Length > 0 ? what : TextNow, turn: turn);
     }

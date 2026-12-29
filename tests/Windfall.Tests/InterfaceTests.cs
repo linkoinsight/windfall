@@ -795,6 +795,16 @@ public sealed partial class CapsuleOnRealWindowTests
         capsule.GoOnWith("", null);
         Assert.Equal(("Letar efter enheter i nätverket", BesideNow), (capsule.TextNow, TurnShown(capsule)));
 
+        // One that needs the screen for itself promises them nothing, and the next that does not says so again.
+        capsule.GoOnWith("Räknar i Excel", Turn.Unknown);
+        Assert.Equal(("Räknar i Excel", (string?)null), (capsule.TextNow, TurnShown(capsule)));
+        capsule.GoOnWith("Letar vidare", Turn.Theirs);
+        Assert.Equal(BesideNow, TurnShown(capsule));
+        // Once Windfall uses their screen, that holds for the whole request.
+        capsule.Say(Face.Working, "Writing", turn: Turn.Windfalls);
+        capsule.GoOnWith("Räknar i Excel", Turn.Unknown);
+        Assert.Equal(OnScreenNow, TurnShown(capsule));
+
         // What was on its way when they stopped it, or when the answer came.
         foreach (var face in new[] { Face.Stopped, Face.Paused, Face.Listening })
         {

@@ -694,7 +694,11 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             try { allowed = await ask(step.Service is null ? what with { IsDoubted = _isJudged } : what, turn.Stopped); }
             catch (OperationCanceledException) { return Outcome(null); }
             finally { turn.IsAsking = false; }
-            if (parameters["toolCall"].At("toolCallId").Text() is { Length: > 0 } id) await Task.Run(() => Stepped?.Invoke(step.Seen(id) with { IsAllowed = allowed }));
+            if (parameters["toolCall"].At("toolCallId").Text() is { Length: > 0 } id)
+            {
+                await Task.Run(() => Stepped?.Invoke(step.Seen(id) with { IsAllowed = allowed }));
+                if (turn.Answered(id, allowed) is { } own) Doing?.Invoke(own);
+            }
         }
         if (turn.Stopped.IsCancellationRequested) return Outcome(null);
 
@@ -712,7 +716,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private sealed class Turn(bool isCodex, bool isWork, CancellationToken stopped)
     {
         private readonly Dictionary<string, Step> _steps = [];
-        private readonly HashSet<string> _toldOf = [];
+        private readonly Dictionary<string, string> _toldOf = [];
         private readonly StringBuilder _all = new(), _last = new();
         private readonly Lock _gate = new();
         private long _heardAt = Awake.Ms;
@@ -853,7 +857,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                 var isNew = !_steps.ContainsKey(id);
                 var step = Keep(update);
                 // What a command is, and what it is for, is told a little after that there is one. One that takes minutes has nothing else to show for it.
-                var own = step.IsCommand ? step.Input is not null && _toldOf.Add(id) ? new OwnStep(step.Purpose, true, step.IsBeside) : (OwnStep?)null
+                var own = step.IsCommand ? update["status"].Text() is "completed" or "failed" ? null : Told(id, step)
                     // Its own housekeeping is nothing to show, and "Terminal" tells nobody anything: what they asked for goes on being shown.
                     : !isNew ? null : step.Service is { } service ? new OwnStep(service.What, false, true) : step.IsWindfalls || step.Title.Length == 0 || step.Kind is "other" or "think" or "execute" ? null : new OwnStep(step.Title, false, true);
                 return isNew ? (step.Remark, own) : own is null ? null : ("", own);
@@ -861,6 +865,30 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         }
 
         public Step Find(JsonObject call) { lock (_gate) return Keep(call); }
+
+        /// <summary>What to show of a command they were asked about, now that they have answered. After a no there is nothing, not even when it is told that it is over.</summary>
+        public OwnStep? Answered(string id, bool isAllowed)
+        {
+            lock (_gate)
+            {
+                if (!_steps.TryGetValue(id, out var step) || !step.IsCommand) return null;
+                if (isAllowed) return Told(id, step);
+                _refused.Add(id);
+                return null;
+            }
+        }
+
+        private readonly HashSet<string> _refused = [];
+
+        // The command itself is told first, and what it is for a moment later.
+        private OwnStep? Told(string id, Step step)
+        {
+            if (step.Input is not { Count: > 0 } || _refused.Contains(id)) return null;
+            var purpose = step.Purpose;
+            if (_toldOf.TryGetValue(id, out var before) && (purpose.Length == 0 || purpose == before)) return null;
+            _toldOf[id] = purpose;
+            return new OwnStep(purpose, true, step.IsBeside);
+        }
 
         private Step Keep(JsonObject call)
         {
@@ -925,7 +953,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         /// <summary>Whether they can use the computer meanwhile. A command that starts a program, or works in one they have open, needs it for itself.</summary>
         public bool IsBeside => (Input?["command"] ?? Input?["CommandLine"] ?? Input?["cmd"])?.ToString() is { } command && !NeedsTheScreen().IsMatch(command);
 
-        [GeneratedRegex(@"ComObject|ActiveObject|InvokeMember|Start-Process|Invoke-Item|SendKeys|AppActivate|SetCursorPos|mouse_event|SendInput|(?<![\w\\-])(?:start|ii|saps|explorer|soffice|wscript|cscript|excel|winword|powerpnt|outlook)(?:\.exe)?(?![\w\\-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        // "Explorer" is also a place in the registry, and LibreOffice can work without a window.
+        [GeneratedRegex(@"ComObject|ActiveObject|InvokeMember|Start-Process|Invoke-Item|SendKeys|AppActivate|SetCursorPos|mouse_event|SendInput|(?<![\w\\-])(?:start|ii|saps|explorer|wscript|cscript|excel|winword|powerpnt|outlook)(?![\w\\-])|\\(?:explorer|wscript|cscript|excel|winword|powerpnt|outlook)\.exe|(?<![\w-])soffice(?!.*--headless)", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
         private static partial Regex NeedsTheScreen();
 
         // mcp__windfall__desktop_inspect (Claude, Codex), windfall-desktop_inspect (Copilot), windfall_desktop_inspect (OpenCode), windfall__desktop_inspect (Goose)
