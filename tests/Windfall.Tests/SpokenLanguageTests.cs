@@ -480,6 +480,37 @@ public sealed partial class VoiceSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task ANoByItself_BelongsToWhatIsSaidRightAfterIt()
+    {
+        if (_voice is null) return;
+        _voice.OnHeard("Hey Windfall.", Moment);
+        _voice.OnHeard("Nope.", Moment);
+        _voice.OnHeard("Back to gold.", Moment);
+        Assert.True(await _arrived.WaitAsync(2000));
+        Assert.False(await _arrived.WaitAsync(900));
+        Assert.Equal(["Nope. Back to gold."], _said);
+        _said.Clear();
+
+        // With nothing after it, it is passed on by itself.
+        _voice.OnHeard("Nej.", Moment);
+        Assert.True(await _arrived.WaitAsync(3000));
+        Assert.Equal(["Nej."], _said);
+        _said.Clear();
+
+        _voice.OnHeard("No.", Moment);
+        _voice.OnHeard("Undo.", Moment);
+        Assert.True(await _arrived.WaitAsync(500));
+        Assert.Equal(["Undo."], _said);
+        _said.Clear();
+
+        _voice.OnHeard("No.", Moment);
+        _voice.OnHeard("That's all.", Moment);
+        Assert.False(_voice.IsSessionActive);
+        Assert.False(await _arrived.WaitAsync(900));
+        Assert.Empty(_said);
+    }
+
+    [Fact]
     public async Task ThatsAll_AnswersTheQuestion_AndEndsTheSession()
     {
         if (_voice is null) return;

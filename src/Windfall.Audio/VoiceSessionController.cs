@@ -734,8 +734,11 @@ public sealed class VoiceSessionController : IDisposable
             if (woken) StopSession();
             return;
         }
+        // "No." and a moment later "back to gold" is one sentence. Before "that's all" or "undo", which are understood by themselves, the no adds nothing.
+        var no = isWritten ? null : TakeNo();
         if (IsHideCommand(said) || (addressed && NamedHide.Contains(Letters.Fold(Letters.Plain(said))))) { HideUiRequested?.Invoke(); return; }
         var isSleep = IsSleepCommand(said) || (addressed && NamedSleep.Contains(Letters.Fold(Letters.Plain(said))));
+        if (no is not null && SpokenCommands.Meaning(said) is null) (said, woken, duration) = ($"{no.Transcript} {said}", woken || no.TriggeredByWakeWord, duration + no.AudioDuration);
         if (IsGoodbye(isSleep ? Goodbye.Farewell : Read(said), said, woken || addressed, duration, isWritten)) return;
         if (SpokenCommands.NewWakePhrase(said) is { } name) { NewWakePhraseRequested?.Invoke(name); return; }
 
@@ -860,6 +863,18 @@ public sealed class VoiceSessionController : IDisposable
         Emit(ready);
     }
 
+    /// <summary>The no that waits for what they want instead, when it is a no that waits.</summary>
+    private VoiceUtteranceEvent? TakeNo()
+    {
+        lock (_holdGate)
+        {
+            if (_heldText is not { } held || YesOrNo.Read(held) != false) return null;
+            var no = new VoiceUtteranceEvent(held, _heldWake, _heldDuration);
+            DropHeld();
+            return no;
+        }
+    }
+
     private async Task FlushHeldAsync(int holdMs, CancellationToken ct)
     {
         try
@@ -929,9 +944,10 @@ public sealed class VoiceSessionController : IDisposable
 
     /// <summary>
     /// Whoever has been talking for a while tells about something larger, and thinks between the sentences. A short request is begun on at once; one of half a minute
-    /// can wait two seconds to be whole.
+    /// can wait two seconds to be whole. After a no by itself comes what they want instead: "Nope. Back to gold." The answer to a question on the screen never comes here.
     /// </summary>
     internal static int PauseAfter(string transcript, TimeSpan duration) =>
+        YesOrNo.Read(transcript) == false ? 700 :
         duration.TotalSeconds < 8 || SpokenCommands.Meaning(transcript) is not null ? 0 : (int)Math.Min(2000, 800 + (duration.TotalSeconds - 8) * 55);
 
     public static bool IsLocalStopWord(string transcript) =>
