@@ -244,10 +244,10 @@ public sealed class ConnectorTests : IDisposable
         static string[] Read(IEnumerable<SettingsWindow.Offered> list) => [.. list.Select(o => $"{o.Where}: {o}{(o.ToConnect is null ? "" : " +")}")];
 
         // One that is not among the four that can be fetched is shown as soon as it is on the computer.
-        Assert.Equal(["On this computer: Claude Code", "On this computer: OpenCode", "Available to connect: Connect ChatGPT (Codex)… +", "Available to connect: Connect Gemini (Antigravity)… +", "Available to connect: Connect GitHub Copilot… +"],
+        Assert.Equal(["On this computer: Claude Code", "On this computer: OpenCode", "Available to connect: ChatGPT (Codex)… +", "Available to connect: Gemini (Antigravity)… +", "Available to connect: GitHub Copilot… +"],
             Read(SettingsWindow.ToChoose([claude, open], null, false, null)));
         // With none at all, and while one is on its way.
-        Assert.Equal([": Choose yours", "Available to connect: Connect Claude Code… +"], Read(SettingsWindow.ToChoose([], null, false, null))[..2]);
+        Assert.Equal([": Choose yours", "Available to connect: Claude Code… +"], Read(SettingsWindow.ToChoose([], null, false, null))[..2]);
         Assert.Equal("Available to connect: ChatGPT (Codex) +", Read(SettingsWindow.ToChoose([claude], null, false, "codex"))[1]);
         // The one that was chosen and cannot be used stands first.
         Assert.Equal(": Gemini (Antigravity) (not signed in)", Read(SettingsWindow.ToChoose([claude], "antigravity", true, null))[0]);

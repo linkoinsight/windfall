@@ -207,7 +207,7 @@ public partial class SettingsWindow : Window
         .. gone is null ? [] : new[] { new Offered(gone, $"{AssistantCatalog.NameOf(gone)} ({(isSignedOut ? "not signed in" : "not found")})") },
         .. found.Count == 0 && gone is null ? new[] { new Offered(null, "Choose yours") } : [],
         .. found.Select(a => new Offered(a.Id, a.Name, null, "On this computer")),
-        .. Connector.Besides(found).Select(c => new Offered(c.Id, c.Id == coming ? c.Name : $"Connect {c.Name}…", c, "Available to connect"))
+        .. Connector.Besides(found).Select(c => new Offered(c.Id, c.Id == coming ? c.Name : $"{c.Name}…", c, "Available to connect"))
     ];
 
     /// <summary>For somebody who has just asked for something that takes one.</summary>
@@ -369,8 +369,8 @@ public partial class SettingsWindow : Window
 
     private void OnWhoOpened(object? sender, EventArgs e) => _isChoosing = true;
 
-    // With the Enter key the list closes first, and is chosen from after that.
-    private void OnWhoClosed(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() => _isChoosing = Who.IsDropDownOpen, System.Windows.Threading.DispatcherPriority.ContextIdle);
+    // With the Enter key the list closes first, and is chosen from right after that. The next key comes later.
+    private void OnWhoClosed(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() => _isChoosing = Who.IsDropDownOpen);
 
     private void OnWho(object sender, SelectionChangedEventArgs e)
     {

@@ -89,6 +89,24 @@ public sealed class SettingsWindowTests
     });
 
     [Fact]
+    public Task ALetterInTheOpenList_GoesToTheNextOne_AndFetchesNothing() => InWindow(async (window, host) =>
+    {
+        var who = (ComboBox)window.FindName("Who");
+        who.IsDropDownOpen = true;
+        await Settled();
+        var letter = new TextCompositionEventArgs(Keyboard.PrimaryDevice, new TextComposition(InputManager.Current, who, "g")) { RoutedEvent = UIElement.TextInputEvent };
+        who.RaiseEvent(letter);
+        await Settled();
+        Assert.True(letter.Handled);
+        Assert.Equal(("Claude Code", 0), (who.SelectedItem.ToString(), host.Connected.Count));
+        var next = who.Items.Cast<SettingsWindow.Offered>().First(o => o.Name.StartsWith('G'));
+        Assert.True(((ComboBoxItem)who.ItemContainerGenerator.ContainerFromItem(next)).IsHighlighted);
+        who.IsDropDownOpen = false;
+        await Settled();
+        Assert.Empty(host.Connected);
+    });
+
+    [Fact]
     public Task AnotherThatIsHere_IsUsedAtOnce() => InWindow(async (window, host) =>
     {
         var who = (ComboBox)window.FindName("Who");
