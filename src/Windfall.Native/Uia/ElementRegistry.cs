@@ -227,14 +227,14 @@ public sealed class ElementRegistry
             return Carefully("InvokePattern", inv.Invoke, () => null);
 
         if (TryPattern(live, SelectionItemPattern.Pattern) is SelectionItemPattern sel)
-            return Carefully("SelectionItemPattern", sel.Select, () => WaitFor(() => sel.Current.IsSelected));
+            return Carefully("SelectionItemPattern", sel.Select, () => WaitFor(() => sel.Current.IsSelected, SeenWithinMs));
 
         if (TryPattern(live, TogglePattern.Pattern) is TogglePattern tog)
         {
             ToggleState before;
             try { before = tog.Current.ToggleState; }
             catch { return new InvokeReport(InvokeOutcome.Refused, "TogglePattern", null, "The control could not be read."); }
-            return Carefully("TogglePattern", tog.Toggle, () => WaitFor(() => tog.Current.ToggleState != before));
+            return Carefully("TogglePattern", tog.Toggle, () => WaitFor(() => tog.Current.ToggleState != before, SeenWithinMs));
         }
 
         if (TryPattern(live, ExpandCollapsePattern.Pattern) is ExpandCollapsePattern exp)
@@ -245,7 +245,7 @@ public sealed class ElementRegistry
             return Carefully(
                 "ExpandCollapsePattern",
                 () => { if (before == ExpandCollapseState.Collapsed) exp.Expand(); else exp.Collapse(); },
-                () => WaitFor(() => exp.Current.ExpandCollapseState != before));
+                () => WaitFor(() => exp.Current.ExpandCollapseState != before, SeenWithinMs));
         }
 
         return new InvokeReport(InvokeOutcome.NotSupported);
@@ -365,6 +365,9 @@ public sealed class ElementRegistry
         try { return new InvokeReport(InvokeOutcome.Done, pattern, readBack()); }
         catch { return new InvokeReport(InvokeOutcome.Done, pattern); }
     }
+
+    // A page that draws a lot says that a button is pressed when it has drawn, half a second later and more. Whoever has changed at once is not waited for.
+    internal const int SeenWithinMs = 1200;
 
     internal static bool? WaitFor(Func<bool> condition, int timeoutMs = 350)
     {

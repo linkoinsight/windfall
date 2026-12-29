@@ -116,7 +116,8 @@ public partial class App : Application, ISettingsHost
     private (long Window, long AtMs)? _askedIn;
 
     // The last thing done for the request the assistant is working on, and whether it went well.
-    private (string What, bool Well)? _lastDone;
+    // Well is null when it was carried out, but could not be seen to happen.
+    private (string What, bool? Well)? _lastDone;
     private volatile bool _saidNo;
 
     // What the assistant is working on just now. Each request has one of its own, so that one that ends late does not take away the next one's.
@@ -590,7 +591,7 @@ public partial class App : Application, ISettingsHost
         if (_assistant.IsBusy)
         {
             // There may be more to do. What came of it all is told when the assistant has finished.
-            _lastDone = (result.Succeeded ? what : result.Summary, result.Succeeded && result.Unconfirmed == 0);
+            _lastDone = (result.Succeeded ? what : result.Summary, !result.Succeeded ? false : result.Unconfirmed == 0 ? true : null);
             _saidNo |= result.ConfirmationDenied;
             if (_visualState == AgentVisualState.Acting) _visualState = AgentVisualState.Thinking;
             return;
@@ -1402,7 +1403,7 @@ public partial class App : Application, ISettingsHost
         if (text.Length == 0)
         {
             if (_saidNo) Say(Face.Notice, "Nothing was done");
-            else if (last is { } done) Say(done.Well ? Face.Done : Face.Trouble, done.What, undo);
+            else if (last is { } done) Say(Sign(done.Well), done.Well is null ? $"{done.What}, but I could not see it happen" : done.What, undo);
             else Say(Face.Trouble, $"{name} had no answer. Try asking in another way.");
         }
         // Whoever types needs something to press to answer.
@@ -1410,14 +1411,18 @@ public partial class App : Application, ISettingsHost
         else if (isInTheWay)
         {
             // One line, that goes by itself. With something to press it would be a card.
-            Say(Face.Done, (isShort ? text : PlainWords.Short(PlainWords.First(text), 70)).TrimEnd('.'));
+            Say(last is null ? Face.Done : Sign(last.Value.Well), (isShort ? text : PlainWords.Short(PlainWords.First(text), 70)).TrimEnd('.'));
             if (!isShort || undo is not null) _ = TellAfterwardsAsync(PlainWords.Short(said, 90), shown, undo, _isWritten);
         }
         else if (last is { Well: true } && isShort) Say(Face.Done, text.TrimEnd('.'), undo);
         else if (_saidNo && isShort) Say(Face.Notice, text);
-        else if (last is { Well: false } && isShort) Say(Face.Trouble, text);
+        // The assistant has looked and says what came of it. Only what could not be done is trouble.
+        else if (last is { Well: null or false } seen && isShort) Say(Sign(seen.Well), text);
         else Dispatcher.BeginInvoke(() => _capsule.Answer(PlainWords.Short(said, 90), shown, TimeSpan.Zero, undo, mayReply: _isWritten));
     }
+
+    /// <summary>The sign beside what was done: done, not seen to happen, or not done.</summary>
+    internal static Face Sign(bool? well) => well switch { true => Face.Done, null => Face.Notice, false => Face.Trouble };
 
     /// <summary>The whole answer, when what fills the screen is over and somebody is there. Not when they have gone on to something else by then, or stopped everything.</summary>
     private async Task TellAfterwardsAsync(string title, string shown, (string, Action)? undo, bool mayReply)
