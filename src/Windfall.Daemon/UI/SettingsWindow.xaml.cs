@@ -1,11 +1,14 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media;
 using Windfall.Core.Assistants;
 using Windfall.Core.Languages;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
 using Windfall.Native.Hooks;
+using ComboBox = System.Windows.Controls.ComboBox;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using Shortcut = Windfall.Native.Hooks.Shortcut;
 
@@ -100,7 +103,7 @@ public partial class SettingsWindow : Window
     ];
 
     private readonly ISettingsHost _host;
-    private (string? Id, string Name, Connectable? ToConnect)[] _assistants = [];
+    private Offered[] _assistants = [];
     private (string? Id, string Name)[] _models = [(null, "Automatic")];
     private bool _ready;
     private int _fetch;
@@ -175,13 +178,13 @@ public partial class SettingsWindow : Window
         var coming = _host.Connecting?.What.Id;
         // One that has been taken off the computer, or that nobody is signed in to, is shown as what it is, so that another can be chosen.
         var gone = coming is null && config.Assistant is { Length: > 0 } chosen && found.All(a => !a.Id.Equals(chosen, StringComparison.OrdinalIgnoreCase)) ? chosen : null;
-        _assistants = isOwn ? [(null, "My own", null)]
-            : [.. gone is null ? [] : new[] { ((string?)gone, $"{AssistantCatalog.NameOf(gone)} ({(config.NotSignedIn.Contains(gone, StringComparer.OrdinalIgnoreCase) ? "not signed in" : "not found")})", (Connectable?)null) },
-                .. found.Count == 0 && gone is null ? new[] { ((string?)null, "Choose yours", (Connectable?)null) } : [],
-                .. found.Select(a => ((string?)a.Id, a.Name, (Connectable?)null)), .. Connector.Besides(found).Select(c => ((string?)c.Id, c.Id == coming ? c.Name : $"Connect {c.Name}…", (Connectable?)c))];
+        _assistants = isOwn ? [new(null, "My own")]
+            : ToChoose(found, gone, gone is not null && config.NotSignedIn.Contains(gone, StringComparer.OrdinalIgnoreCase), coming);
         var ready = _ready;
         _ready = false;
-        Who.ItemsSource = _assistants.Select(a => a.Name).ToArray();
+        var shown = new ListCollectionView(_assistants);
+        shown.GroupDescriptions!.Add(new PropertyGroupDescription(nameof(Offered.Where)));
+        Who.ItemsSource = shown;
         Who.SelectedIndex = Math.Max(0, Array.FindIndex(_assistants, a => coming is null ? a.ToConnect is null && a.Id is not null && a.Id.Equals(config.Assistant, StringComparison.OrdinalIgnoreCase) : a.Id == coming));
         _ready = ready;
         // Nothing to choose between is nothing to ask about.
@@ -192,6 +195,20 @@ public partial class SettingsWindow : Window
         ShowModels(null);
         return any;
     }
+
+    /// <summary>One line of the list.</summary>
+    /// <param name="Where">What stands above those that belong together. Nothing, for one that belongs to neither.</param>
+    internal sealed record Offered(string? Id, string Name, Connectable? ToConnect = null, string Where = "") { public override string ToString() => Name; }
+
+    /// <param name="gone">The one that was chosen, when it cannot be used.</param>
+    /// <param name="coming">The one that is being connected.</param>
+    internal static Offered[] ToChoose(IReadOnlyList<Assistant> found, string? gone, bool isSignedOut, string? coming) =>
+    [
+        .. gone is null ? [] : new[] { new Offered(gone, $"{AssistantCatalog.NameOf(gone)} ({(isSignedOut ? "not signed in" : "not found")})") },
+        .. found.Count == 0 && gone is null ? new[] { new Offered(null, "Choose yours") } : [],
+        .. found.Select(a => new Offered(a.Id, a.Name, null, "On this computer")),
+        .. Connector.Besides(found).Select(c => new Offered(c.Id, c.Id == coming ? c.Name : $"{c.Name}…", c, "Available to connect"))
+    ];
 
     /// <summary>For somebody who has just asked for something that takes one.</summary>
     public void OfferAssistants() => Dispatcher.BeginInvoke(() => Who.IsDropDownOpen = Who.IsEnabled, System.Windows.Threading.DispatcherPriority.ContextIdle);
@@ -337,13 +354,39 @@ public partial class SettingsWindow : Window
         }
     }
 
+    /// <summary>The wheel of the mouse moves the page. Over a list that is closed it would change what has been chosen there, such as what Windfall asks about, and nobody would notice.</summary>
+    private void OnWheel(object sender, MouseWheelEventArgs e)
+    {
+        var at = e.OriginalSource as DependencyObject;
+        while (at is not (null or ComboBox)) at = at is Visual ? VisualTreeHelper.GetParent(at) : LogicalTreeHelper.GetParent(at);
+        if (at is not ComboBox { IsDropDownOpen: false }) return;
+        e.Handled = true;
+        var page = (ScrollViewer)sender;
+        page.ScrollToVerticalOffset(page.VerticalOffset - e.Delta / 2.0);
+    }
+
+    private bool _isChoosing;
+
+    private void OnWhoOpened(object? sender, EventArgs e) => _isChoosing = true;
+
+    // With the Enter key the list closes first, and is chosen from right after that. The next key comes later.
+    private void OnWhoClosed(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() => _isChoosing = Who.IsDropDownOpen);
+
     private void OnWho(object sender, SelectionChangedEventArgs e)
     {
-        if (!_ready || Who.SelectedIndex < 0) return;
-        if (_assistants[Who.SelectedIndex].ToConnect is { } what) { Dispatcher.BeginInvoke(() => _host.Connect(what)); return; }
-        if (_assistants[Who.SelectedIndex].Id is null) return;
+        if (!_ready || Who.SelectedItem is not Offered chosen) return;
+        if (chosen.ToConnect is { } what)
+        {
+            // An arrow key goes to the next one in a closed list too, and that is nobody asking for a program to be fetched.
+            if (_isChoosing) { Dispatcher.BeginInvoke(() => _host.Connect(what)); return; }
+            _ready = false;
+            Who.SelectedItem = e.RemovedItems.Count > 0 ? e.RemovedItems[0] : _assistants[0];
+            _ready = true;
+            return;
+        }
+        if (chosen.Id is null) return;
         // One assistant's models are not another's.
-        _host.Change(c => c with { Assistant = _assistants[Who.SelectedIndex].Id, AssistantModel = null }, nameof(WindfallConfig.Assistant), nameof(WindfallConfig.AssistantModel));
+        _host.Change(c => c with { Assistant = chosen.Id, AssistantModel = null }, nameof(WindfallConfig.Assistant), nameof(WindfallConfig.AssistantModel));
         ShowModels(null);
         WhoNote.Text = SignedIn;
         FetchModels();

@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using Windfall.Core.Assistants;
+using Windfall.Daemon.UI;
 using Xunit;
 
 namespace Windfall.Tests;
@@ -229,9 +230,27 @@ public sealed class ConnectorTests : IDisposable
     {
         Assert.Equal(["claude", "codex", "antigravity", "copilot"], Connector.Besides([]).Select(c => c.Id));
         Assert.DoesNotContain(Connector.Besides([new Assistant("codex", "Codex", "npx", [])]), c => c.Id == "codex");
+        // Each is called the same before it is connected and after.
+        Assert.All(Connector.All, c => Assert.Equal(c.Name, AssistantCatalog.NameOf(c.Id)));
         // Each is one that Windfall knows how to start.
         Assert.All(Connector.All, c => Assert.NotEqual(c.Id, AssistantCatalog.NameOf(c.Id)));
         Assert.Equal(["claude", "codex"], Connector.All.Where(c => AssistantCatalog.Adapter(c.Id) is not null).Select(c => c.Id));
+    }
+
+    [Fact]
+    public void ThoseThatAreHere_StandApartFromThoseThatCouldBe()
+    {
+        Assistant claude = new("claude", "Claude Code", "npx", []), open = new("opencode", "OpenCode", "opencode", []);
+        static string[] Read(IEnumerable<SettingsWindow.Offered> list) => [.. list.Select(o => $"{o.Where}: {o}{(o.ToConnect is null ? "" : " +")}")];
+
+        // One that is not among the four that can be fetched is shown as soon as it is on the computer.
+        Assert.Equal(["On this computer: Claude Code", "On this computer: OpenCode", "Available to connect: ChatGPT (Codex)… +", "Available to connect: Gemini (Antigravity)… +", "Available to connect: GitHub Copilot… +"],
+            Read(SettingsWindow.ToChoose([claude, open], null, false, null)));
+        // With none at all, and while one is on its way.
+        Assert.Equal([": Choose yours", "Available to connect: Claude Code… +"], Read(SettingsWindow.ToChoose([], null, false, null))[..2]);
+        Assert.Equal("Available to connect: ChatGPT (Codex) +", Read(SettingsWindow.ToChoose([claude], null, false, "codex"))[1]);
+        // The one that was chosen and cannot be used stands first.
+        Assert.Equal(": Gemini (Antigravity) (not signed in)", Read(SettingsWindow.ToChoose([claude], "antigravity", true, null))[0]);
     }
 
     private sealed class Answers(byte[] body) : HttpMessageHandler

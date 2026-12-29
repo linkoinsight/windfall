@@ -80,11 +80,11 @@ public static class AssistantCatalog
     // In the order they are tried when nothing has been chosen.
     private static readonly Known[] All =
     [
-        new("antigravity", "Antigravity", ["agy"], ["acp"]),
+        new("antigravity", "Gemini (Antigravity)", ["agy"], ["acp"]),
         new("copilot", "GitHub Copilot", ["copilot"], ["--acp"]),
         new("cursor", "Cursor", ["cursor-agent"], ["acp"]),
         // These two are spoken to through an adapter made by the protocol's own project, run with Node.
-        new("codex", "Codex", ["npx"], ["-y", "@agentclientprotocol/codex-acp@2.16.1"], Needs: "codex"),
+        new("codex", "ChatGPT (Codex)", ["npx"], ["-y", "@agentclientprotocol/codex-acp@2.16.1"], Needs: "codex"),
         // The copy of Claude Code that comes with the adapter is looked through by Windows every time it is started, which is at every request: two and a half seconds, against
         // 20 ms for the user's own (measured on 23 December 2026). An older one than this can not be used by the adapter.
         new("claude", "Claude Code", ["npx"], ["-y", "@agentclientprotocol/claude-agent-acp@0.119.2"], Needs: "claude", Uses: ("CLAUDE_CODE_EXECUTABLE", new Version(2, 1, 327)),
