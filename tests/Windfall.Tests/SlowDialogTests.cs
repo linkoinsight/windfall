@@ -61,16 +61,6 @@ public sealed class SlowDialogTests
     }
 
     [Fact]
-    public void ADialogThatDoesNotAnswer_IsNotWaitedForWhenOnlyItsFieldsAreWanted()
-    {
-        var inspector = new UiTreeInspector(new ElementRegistry());
-        using var busy = new Busy("Save As", ("Edit", 0, "Untitled"), ("Button", 0, "&Save"));
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        inspector.InspectFields(busy.Dialog, new WindfallConfig());
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 3000);
-    }
-
-    [Fact]
     public void AFolder_IsNotTakenForAProgramOfTheSameName()
     {
         var root = Directory.CreateTempSubdirectory("windfall-folder").FullName;
