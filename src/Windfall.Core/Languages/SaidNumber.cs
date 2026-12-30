@@ -50,9 +50,9 @@ public sealed class SaidNumber
         bool? yes = null;
         for (var at = 0; label.Length > 0 && at + label.Length <= rest.Length; at++)
             if (rest.AsSpan(at, label.Length).SequenceEqual(label)) { (rest, yes) = ([.. rest[..at], .. rest[(at + label.Length)..]], true); break; }
-        if (rest.Length == 0 || YesOrNo.IsOnlyPolite(rest, languages)) return (true, yes);
-        var told = YesOrNo.Read(string.Join(' ', rest), null, languages);
-        return (told is not null, told);
+        if (rest.Length == 0) return (true, yes);
+        // "Tak" is a yes in Polish, and thanks in Danish.
+        return YesOrNo.Read(string.Join(' ', rest), null, languages) is { } told ? (true, told) : (YesOrNo.IsOnlyPolite(rest, languages), yes);
     }
 
     // "Forty-seven" and "forty seven", "fyrtiosju" and "fyrtio sju". Windows marks where a long word may be broken, and that divides it too.

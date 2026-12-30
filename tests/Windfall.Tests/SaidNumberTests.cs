@@ -28,6 +28,9 @@ public sealed class SaidNumberTests
     [InlineData("I said yes to all forty-seven of them.", null)]
     public void ItIsAnAnswerWithANumberInIt(string said, int? number, bool? yes = true) => Assert.Equal(number is { } n ? (yes, n) : null, In("en").In(said, "Delete it", ["en"]));
 
+    [Fact]
+    public void AYesThatIsOnlyPoliteInAnotherOfTheirLanguages_IsAYes() => Assert.Equal((true, 47), In("pl", "da").In("Tak, 47", null, ["pl", "da"]));
+
     [Theory]
     [InlineData("Delete 2 files, 63.", "Delete 2 files", "en")]
     [InlineData("Radera en fil, 63.", "Radera en fil", "sv")]
