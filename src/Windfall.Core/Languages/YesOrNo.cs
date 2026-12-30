@@ -35,6 +35,13 @@ public static class YesOrNo
         return answers.Length == 0 && SoundsLike(string.Join(' ', words), string.Join(' ', Goodbyes.Split(button))) ? true : null;
     }
 
+    /// <summary>"Please" and "thank you", which are no answer by themselves.</summary>
+    internal static bool IsOnlyPolite(string[] words, IEnumerable<string>? languages)
+    {
+        var spoken = languages?.Select(l => SpokenLanguage.Normalize(l)).ToHashSet();
+        return Phrases.Where(l => spoken is null || spoken.Contains(l.Key)).Any(l => l.Value.Any(p => p.Says == Says.Nothing && p.Words.SequenceEqual(words)));
+    }
+
     // "Send" was heard as "sand", and the letter was not sent. One vowel can be another, when there is enough else to know the word by.
     private static bool SoundsLike(string said, string button)
     {

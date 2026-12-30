@@ -64,7 +64,8 @@ public partial class CapsuleWindow : Window
     private string? _aloud;
     private TaskCompletionSource<bool>? _question;
     // The open question and what its button says, for the thread that hears the user.
-    private volatile Tuple<Task<bool>, string>? _open;
+    private volatile Tuple<Task<bool>, string, SaidNumber?>? _open;
+    private int? _lastNumber;
     private DateTime _askedAt, _opened;
     private string _reason = "";
     private Point? _spot;
@@ -374,9 +375,10 @@ public partial class CapsuleWindow : Window
     /// <param name="serious">True when it cannot be undone or costs money.</param>
     /// <param name="code">A command, a file or an address, shown exactly as it is.</param>
     /// <param name="about">The page in the background that it is about, which then has to be seen.</param>
-    /// <param name="aloud">What the user can say instead of pressing the button, when they can be heard. What is serious always takes a click.</param>
+    /// <param name="aloud">What the user can say instead of pressing the button, when they can be heard.</param>
+    /// <param name="spell">How numbers are said in the languages they may answer in. What is serious takes a click, or a yes with the number that stands beside it.</param>
     /// <param name="all">A button for saying yes to the rest of the same thing too, and what is to be done before that yes is given.</param>
-    public Task<bool> AskAsync(string question, string reason, string yes = "Go ahead", bool serious = false, string? code = null, WebView? about = null, string cancel = "Cancel", string? cancelIn = null, string? aloud = null, (string Label, Action Do)? all = null)
+    public Task<bool> AskAsync(string question, string reason, string yes = "Go ahead", bool serious = false, string? code = null, WebView? about = null, string cancel = "Cancel", string? cancelIn = null, string? aloud = null, (string Label, Action Do)? all = null, IReadOnlyList<Func<int, string?>>? spell = null)
     {
         // Stopped is stopped, and "Resume" stays where it is.
         if (IsStopped?.Invoke() == true) return Task.FromResult(false);
@@ -389,9 +391,11 @@ public partial class CapsuleWindow : Window
         _question = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         StandBack();
         (_reason, _yes, _cancel, _cancelIn, _serious, _code, _about) = (reason, yes, string.IsNullOrWhiteSpace(cancel) ? "Cancel" : cancel, string.IsNullOrWhiteSpace(cancelIn) ? "Cancels itself in {0} s" : cancelIn, serious, code, about);
-        _aloud = serious ? null : aloud;
+        var number = serious && aloud is not null && spell is not null ? new SaidNumber(spell, $"{question} {reason} {code}", _lastNumber) : null;
+        if (number is not null) _lastNumber = number.Number;
+        _aloud = !serious ? aloud : number is null ? null : $"{aloud}, {number.Number}";
         _all = all;
-        _open = Tuple.Create(_question.Task, yes);
+        _open = Tuple.Create(_question.Task, yes, number);
         _ending = null;
         _askedAt = _opened = DateTime.UtcNow;
         _later.Stop();
@@ -510,13 +514,16 @@ public partial class CapsuleWindow : Window
     /// <param name="languages">The languages they can have said it in, or null for all of them.</param>
     public bool Hear(string said, DateTime begun, IEnumerable<string>? languages = null)
     {
-        if (_open is not (var question, var button) || YesOrNo.Read(said, button, languages) is not { } yes) return false;
+        if (_open is not (var question, var button, var number)) return false;
+        // Another number than the one beside the question was heard wrong, or said by somebody who does not see it. It is no new request either.
+        var told = number?.In(said, button, languages);
+        if ((told is not null ? true : YesOrNo.Read(said, button, languages)) is not { } yes) return false;
         Dispatcher.BeginInvoke(() =>
         {
             if (_question?.Task != question) return;
             if (!yes) Reply(false);
-            else if (!_serious && Second.IsEnabled && begun > _askedAt) Reply(true);
-            // It was heard, and this one takes a click: the button says so.
+            else if ((!_serious || (told is not null && told == number!.Number)) && Second.IsEnabled && begun > _askedAt) Reply(true);
+            // It was heard, and this one takes a click or the number: the button says so.
             else Second.BeginAnimation(OpacityProperty, new DoubleAnimation(0.3, 1, TimeSpan.FromMilliseconds(260)) { RepeatBehavior = new RepeatBehavior(3), FillBehavior = FillBehavior.Stop });
         });
         return true;
