@@ -1251,6 +1251,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         // Claude Code gives Windfall's tools 30 seconds to start, and does without them for the whole conversation after that (code.claude.com/docs/en/mcp).
         // A slow computer that has just been switched on needs longer. The first answer waits for them, so a fast one loses nothing.
         if (assistant.Id == "claude") start.Environment.TryAdd("MCP_TIMEOUT", "120000");
+        if (assistant.Id == "codex") start.Environment["CODEX_CONFIG"] = AssistantCatalog.CodexSettings(start.Environment.TryGetValue("CODEX_CONFIG", out var theirs) ? theirs : null);
         AssistantCatalog.LetFindItsOwn(start);
         AssistantCatalog.LetKeepItsOwn(start);
         var process = Process.Start(start) ?? throw new IOException("Windows did not start it.");

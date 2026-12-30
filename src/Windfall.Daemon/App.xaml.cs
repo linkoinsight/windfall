@@ -709,7 +709,9 @@ public partial class App : Application, ISettingsHost
             do await Task.Delay(200);
             while ((face = _capsule.Face) == Face.Notice && _inputGuard.UsedAtMs < shown + ReadMs);
             // Read, or closed by them. When nobody was there after all, or something else came over it at once, it is said another time.
-            var isClosed = face == Face.Rest && _inputGuard.UsedAtMs >= shown && Environment.TickCount64 - shown < stays.TotalMilliseconds - ReadMs;
+            var stood = Environment.TickCount64 - shown;
+            // Escape closes it too, and uses nothing.
+            var isClosed = face == Face.Rest && _inputGuard.IsTouched && _inputGuard.Untouched.TotalMilliseconds < stood && stood < stays.TotalMilliseconds - ReadMs;
             if (isClosed || _inputGuard.UsedAtMs >= shown + ReadMs) Change(c => c with { KnowsWhatGoesAlong = true }, nameof(WindfallConfig.KnowsWhatGoesAlong));
         }
 

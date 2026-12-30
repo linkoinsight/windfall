@@ -170,6 +170,18 @@ public sealed partial class AssistantTests
         Assert.Equal(given, (await its.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(60))).Trim());
     }
 
+    [Theory]
+    [InlineData("codex", true)]
+    [InlineData("claude", false)]
+    public async Task OnlyCodexIsTold_ToShowWindfallsToolsFromTheStart(string id, bool isTold)
+    {
+        var line = AssistantClient.Start(new Assistant(id, "Made-up", Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/c", "set", "CODEX_CONFIG"]), _folder, AssistantRole.Talk);
+        using var its = new StreamReader(line.From);
+        using var program = line.Program;
+        var given = await its.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.Equal(isTold, given.Contains("mcp__windfall", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task WhatTheyStopped_IsGoneOnWith_OnlyWhenNothingElseHasBegun()
     {

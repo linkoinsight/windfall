@@ -1740,6 +1740,20 @@ public sealed partial class AssistantTests : IDisposable
         Assert.DoesNotContain("COM object", AssistantPrompt.Rules);
     }
 
+    // "I'm looking into which devices are connected", and that was all: it had not been shown that it had anything to look with.
+    [Theory]
+    [InlineData(null, """{"features":{"code_mode":{"direct_only_tool_namespaces":["mcp__windfall"]}},"mcp_optional_startup_grace_ms":5000}""")]
+    [InlineData("""{"model":"x","features":{"apps":false,"code_mode":true},"mcp_optional_startup_grace_ms":0}""",
+        """{"model":"x","features":{"apps":false,"code_mode":{"enabled":true,"direct_only_tool_namespaces":["mcp__windfall"]}},"mcp_optional_startup_grace_ms":0}""")]
+    [InlineData("""{"features":{"code_mode":{"direct_only_tool_namespaces":["mcp__calendar"]}}}""",
+        """{"features":{"code_mode":{"direct_only_tool_namespaces":["mcp__calendar","mcp__windfall"]}},"mcp_optional_startup_grace_ms":5000}""")]
+    [InlineData("not this", "not this")]
+    public void Codex_ShowsTheModelWindfallsTools_AndKeepsWhatTheyHaveSet(string? theirs, string all)
+    {
+        Assert.Equal(all, AssistantCatalog.CodexSettings(theirs));
+        Assert.Equal(all, AssistantCatalog.CodexSettings(all));
+    }
+
     [Fact]
     public void ARequest_HoldsWhatIsOnTheScreen_AndTheRulesSayWhoIsAsking()
     {

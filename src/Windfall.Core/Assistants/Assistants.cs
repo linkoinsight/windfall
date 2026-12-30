@@ -76,6 +76,26 @@ public static class AssistantCatalog
         return plain.ToJsonString();
     }
 
+    /// <summary>
+    /// What the adapter for ChatGPT hands on to the Codex it brings along, beside what the user has set there themselves (its README, and config.schema.json of Codex). Codex only tells the
+    /// model that tools can be searched for, and the lighter ones said "I'm looking into it" and stopped, or that something could not be seen. Windfall's own stand before it from the start.
+    /// And it waits a second for them before the first request, which is not always enough.
+    /// </summary>
+    internal static string CodexSettings(string? theirs)
+    {
+        JsonObject all;
+        try { all = JsonNode.Parse(string.IsNullOrWhiteSpace(theirs) ? "{}" : theirs) as JsonObject ?? []; }
+        // Codex cannot read it either, and says so.
+        catch (JsonException) { return theirs!; }
+        if (all["features"] is not JsonObject features) all["features"] = features = [];
+        // It can be a yes or a no, too.
+        if (features["code_mode"] is not JsonObject mode) features["code_mode"] = mode = features["code_mode"] is { } isOn ? new() { ["enabled"] = isOn.DeepClone() } : [];
+        if (mode["direct_only_tool_namespaces"] is not JsonArray shown) mode["direct_only_tool_namespaces"] = shown = [];
+        if (!shown.Any(s => s.Text() == "mcp__windfall")) shown.Add("mcp__windfall");
+        all.TryAdd("mcp_optional_startup_grace_ms", 5000);
+        return all.ToJsonString();
+    }
+
     private static string ClaudeSettings() => Path.Combine(
         Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } own ? own : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude"), "settings.json");
 
