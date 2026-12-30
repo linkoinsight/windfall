@@ -30,7 +30,8 @@ public sealed class ScreenCapturer
     /// <summary>Reads the window again when what is known of it is from before. Numbers from before a page was scrolled would lie beside what they belong to.</summary>
     public UiTreeInspector? Reader { get; init; }
 
-    public ScreenshotResult Capture(ScreenshotRequest request, WindfallConfig config)
+    /// <param name="controls">What was read from the window just before, when nothing has changed in it since.</param>
+    public ScreenshotResult Capture(ScreenshotRequest request, WindfallConfig config, UiTreeSnapshot? controls = null)
     {
         WindowInfo? targetWindow = null;
         ScreenRect sourceBounds;
@@ -113,7 +114,7 @@ public sealed class ScreenCapturer
         var annotatedCount = 0;
         string? numbers = null;
         // Numbers belong on a picture only when they were read from the window in it.
-        if (request.AnnotateSetOfMark && Known(targetWindow, config) is { } snap)
+        if (request.AnnotateSetOfMark && Known(targetWindow, config, controls) is { } snap)
         {
             // A number on something that is covered would stand on whatever covers it.
             var covered = WindowEnumerator.ListCovered(new nint(snap.TargetWindow.Handle));
@@ -142,13 +143,20 @@ public sealed class ScreenCapturer
 
     private const int StillTrueMs = 400;
 
-    private UiTreeSnapshot? Known(WindowInfo? window, WindfallConfig config)
+    private UiTreeSnapshot? Known(WindowInfo? window, WindfallConfig config, UiTreeSnapshot? controls)
     {
         var last = _registry.LatestSnapshot;
         var wanted = window?.Handle ?? NativeMethods.GetForegroundWindow().ToInt64();
         var isIt = last is not null && last.TargetWindow.Handle == wanted;
         if (Reader is null) return isIt || window is null ? last : null;
-        if (isIt && DateTimeOffset.UtcNow - last!.CapturedAtUtc < TimeSpan.FromMilliseconds(StillTrueMs) && !last.Elements.Any(e => e.IsOnTop) && Islands.MenusOver(new nint(wanted), last.TargetWindow.ProcessId).Count == 0) return last;
+        if (isIt)
+        {
+            var hasMenu = last!.Elements.Any(e => e.IsOnTop);
+            var isMenuOver = Islands.MenusOver(new nint(wanted), last.TargetWindow.ProcessId).Count > 0;
+            // What was read since anything changed holds the menu that is open as well.
+            if (last.SnapshotId == controls?.SnapshotId && hasMenu == isMenuOver) return last;
+            if (DateTimeOffset.UtcNow - last.CapturedAtUtc < TimeSpan.FromMilliseconds(StillTrueMs) && !hasMenu && !isMenuOver) return last;
+        }
         if (wanted == 0 || WindowEnumerator.GetWindowInfo(new nint(wanted), config) is not { IsPrivacyExcluded: false, IsMinimized: false }) return null;
         // A picture is waited for as it is, so a slow program gets no longer than it gets in the background.
         // Somebody else can have needed the program just then. What was known before is mostly still true, and it is drawn where it is.

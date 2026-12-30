@@ -85,6 +85,8 @@ public sealed class UiTreeInspector
     {
         /// <summary>Whoever asked wants to know what can be scrolled to as well.</summary>
         public bool LooksFurther;
+        /// <summary>It gets no more time, also when it goes on telling.</summary>
+        public bool HasAtMost;
         private static long _begun;
         /// <summary>Somebody waits for it. What nobody waits for makes way.</summary>
         public readonly bool IsLookedFor = isLookedFor;
@@ -105,7 +107,7 @@ public sealed class UiTreeInspector
         public void HasTold()
         {
             if (partOf is not null) partOf.HasTold();
-            else if (IsLookedFor) GiveUntil(Math.Min(_atMost, Environment.TickCount64 + StillTellingMs));
+            else if (IsLookedFor && !HasAtMost) GiveUntil(Math.Min(_atMost, Environment.TickCount64 + StillTellingMs));
         }
         /// <summary>Somebody who needs all of it has come to wait for a reading that was begun in the background.</summary>
         public void GiveUntil(long later)
@@ -186,25 +188,63 @@ public sealed class UiTreeInspector
     /// <param name="inBackground">Nobody waits for the answer, and a program that is slow is not to be kept busy with it.</param>
     /// <param name="underMenu">Reads the window also while a menu is open over it.</param>
     /// <param name="looksFurther">Also names what the window has to be scrolled to for. In a long web page that takes as long as all the rest, so only who tells about it asks for it.</param>
-    public UiTreeSnapshot InspectWindow(long? windowHandle, WindfallConfig config, int maxDepth = 20, int maxElements = 220, bool includeNonInteractiveText = false, bool inBackground = false, bool underMenu = false, bool looksFurther = false) =>
-        Keep(Read(WindowOf(windowHandle), config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor: !inBackground, underMenu, looksFurther));
+    /// <param name="atMostMs">For whoever has a picture as well: what has been told by then is enough.</param>
+    public UiTreeSnapshot InspectWindow(long? windowHandle, WindfallConfig config, int maxDepth = 20, int maxElements = 220, bool includeNonInteractiveText = false, bool inBackground = false, bool underMenu = false, bool looksFurther = false, int? atMostMs = null) =>
+        Keep(Read(WindowOf(windowHandle), config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor: !inBackground, underMenu, looksFurther, atMostMs));
+
+    /// <summary>
+    /// The fields and buttons of a dialog of the older kind, such as the one where a file is saved, each asked by itself. That is quickly done, and reading all of such a dialog,
+    /// with every folder and file in it, can take seconds.
+    /// </summary>
+    /// <returns>Null when it is another kind of window, or does not answer.</returns>
+    public UiTreeSnapshot? InspectFields(long dialog, WindfallConfig config)
+    {
+        var hWnd = new nint(dialog);
+        // While somebody else asks it, two at once would only make the line longer.
+        if (!Islands.IsDialog(hWnd) || StillAsking.ContainsKey(hWnd) || WindowEnumerator.GetWindowInfo(hWnd, config) is not { IsPrivacyExcluded: false, IsNotAnswering: false } window) return null;
+        var reading = new Reading(window, Environment.TickCount64 + FieldsMs, isLookedFor: false);
+        var fields = LiveElementReader.Bounded(() =>
+        {
+            ReadFields(hWnd, 4, 100, false, reading);
+            return reading;
+            // One that is still opening tells about them one by one.
+        }, FieldsMs);
+        if (fields is null) (fields, reading.RanOut) = (reading.AsFarAsItCame(isLookedFor: false), true);
+        if (fields.Elements.Count == 0) return null;
+        var keys = fields.Live.Where(l => fields.Keys.ContainsKey(l.Value)).ToDictionary(l => l.Key, l => fields.Keys[l.Value]);
+        return _registry.RegisterSnapshot(window, fields.Elements, fields.Live, fields.Visited, truncated: true, keys, isPart: true);
+    }
+
+    private const int FieldsMs = 700;
+
+    private static void ReadFields(nint dialog, int maxDepth, int maxElements, bool includeNonInteractiveText, Reading reading)
+    {
+        foreach (var field in OldControls.FieldsIn(dialog))
+        {
+            if (reading.IsFull || reading.IsTimeUp) return;
+            try { Walk(AutomationElement.FromHandle(field).GetUpdatedCache(InOneCall), 1, null, maxDepth, maxElements, includeNonInteractiveText, reading); }
+            catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or InvalidOperationException) { continue; }
+            // The dialog itself tells about it once more.
+            reading.ReadBefore.Add(field);
+        }
+    }
 
     /// <summary>
     /// For an assistant, who looks once and believes what it sees. A browser nobody has read for a while tells what is on the page only about a second after it was
     /// first asked. Until then there are its own buttons, and nothing to say that a page is missing. A window that has no page is waited for once, and not each time.
     /// </summary>
-    public async Task<UiTreeSnapshot> InspectWithPageAsync(long? windowHandle, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, CancellationToken ct = default)
+    public async Task<UiTreeSnapshot> InspectWithPageAsync(long? windowHandle, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, CancellationToken ct = default, int? atMostMs = null)
     {
         var window = WindowOf(windowHandle);
         var started = Environment.TickCount64;
-        var reading = Read(window, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor: true, looksFurther: true);
+        var reading = Read(window, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor: true, looksFurther: true, atMostMs: atMostMs);
         if (!IsPageMissing(reading, window) || HasBeenWaitedFor(window)) return Keep(reading);
         while (IsPageMissing(reading, window) && Environment.TickCount64 - started < ReadingMs)
         {
             await Task.Delay(120, ct).ConfigureAwait(false);
             // It may have been closed meanwhile, and then what was seen last is what there is to tell.
             if (!NativeMethods.IsWindowVisible(window)) break;
-            reading = Read(window, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor: true, looksFurther: true);
+            reading = Read(window, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor: true, looksFurther: true, atMostMs: atMostMs);
         }
         if (IsPageMissing(reading, window)) _waitedFor = (window, Environment.TickCount64);
         return Keep(reading);
@@ -248,9 +288,9 @@ public sealed class UiTreeInspector
 
     private static UiTreeSnapshot Nothing(Reading reading) => new(0, DateTimeOffset.UtcNow, reading.Window, [], reading.Visited, true, RanOutOfTime: true);
 
-    private static Reading Read(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, bool isLookedFor = false, bool underMenu = false, bool looksFurther = false)
+    private static Reading Read(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, bool isLookedFor = false, bool underMenu = false, bool looksFurther = false, int? atMostMs = null)
     {
-        var reading = ReadOnce(hWnd, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor, underMenu, looksFurther);
+        var reading = ReadOnce(hWnd, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor, underMenu, looksFurther, atMostMs);
         // While a slow window was still telling, the menu that somebody is waiting for can have come up over it.
         if (!isLookedFor || underMenu || reading.IsMenuOpen || reading.IsGivenUp || reading.Window is { IsPrivacyExcluded: true } or { IsNotAnswering: true } ||
             !Islands.PopupsOf(hWnd, reading.Window.ProcessId).Any(p => Islands.IsMenuWindow(p) && !Islands.IsKeyHint(p) && !reading.WasOpen.Contains(p))) return reading;
@@ -260,12 +300,13 @@ public sealed class UiTreeInspector
         return IsDone(Task.Run(() => ReadInto(menu, hWnd, config, maxDepth, maxElements, includeNonInteractiveText)), menu) && menu.IsMenuOpen ? menu : reading;
     }
 
-    private static Reading ReadOnce(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, bool isLookedFor, bool underMenu, bool looksFurther)
+    private static Reading ReadOnce(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, bool isLookedFor, bool underMenu, bool looksFurther, int? atMostMs)
     {
         var winInfo = WindowEnumerator.GetWindowInfo(hWnd, config)
             ?? new WindowInfo(hWnd.ToInt64(), "Desktop", "explorer", 0, WindowEnumerator.GetVirtualScreenBounds(), true, false, false, false);
         var slow = TooSlow.GetValueOrDefault(winInfo.ProcessName);
-        var patience = PatienceMs(slow, isLookedFor, LastWhole.TryGetValue(winInfo.ProcessName, out var whole) ? whole : null);
+        var usual = PatienceMs(slow, isLookedFor, LastWhole.TryGetValue(winInfo.ProcessName, out var whole) ? whole : null);
+        var patience = Math.Min(atMostMs ?? int.MaxValue, usual);
         var until = Environment.TickCount64 + patience;
         var reading = new Reading(winInfo, until);
         // A program that is stuck can not be asked anything, and is not a slow one for that.
@@ -275,7 +316,7 @@ public sealed class UiTreeInspector
         Task asking;
         while (true)
         {
-            var mine = fresh = new Reading(winInfo, Environment.TickCount64 + patience, isLookedFor) { IsSteady = Steady.TryGetValue(hWnd, out var pace), PaceMs = pace, GoesUnderMenu = underMenu, LooksFurther = looksFurther };
+            var mine = fresh = new Reading(winInfo, Environment.TickCount64 + patience, isLookedFor) { IsSteady = Steady.TryGetValue(hWnd, out var pace), PaceMs = pace, GoesUnderMenu = underMenu, LooksFurther = looksFurther, HasAtMost = atMostMs is not null };
             asking = new Task(() => ReadInto(mine, hWnd, config, maxDepth, maxElements, includeNonInteractiveText));
             if (StillAsking.TryAdd(hWnd, (asking, mine))) break;
             // Somebody else is asking it. Two at once only make the line longer, so that one is let finish first, and when it does not answer, what it told by then is what there is.
@@ -318,7 +359,11 @@ public sealed class UiTreeInspector
             reading.GiveUp();
             return reading;
         }
-        if (reading.RanOut)
+        if (reading.RanOut && atMostMs < usual)
+        {
+            // It had less time than it may need, which says nothing about how slow it is.
+        }
+        else if (reading.RanOut)
         {
             TooSlow[winInfo.ProcessName] = slow + 1;
             // It had more than the time it once took. What it needs now is not known.
@@ -370,6 +415,8 @@ public sealed class UiTreeInspector
             var root = hWnd != nint.Zero
                 ? AutomationElement.FromHandle(hWnd)
                 : AutomationElement.RootElement;
+            // In the dialog where a file is saved the folders and files come first and take seconds, and what it is about comes last.
+            if (Islands.IsDialog(hWnd)) ReadFields(hWnd, maxDepth, maxElements, includeNonInteractiveText, reading);
             if (root is not null)
                 Walk(root.GetUpdatedCache(InOneCall), 0, null, maxDepth, maxElements, includeNonInteractiveText, reading);
             ReadParts(Islands.In(hWnd), maxDepth, maxElements, includeNonInteractiveText, reading);

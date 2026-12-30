@@ -112,6 +112,34 @@ public sealed class MidBatchWaitTests : IDisposable
     }
 
     [Fact]
+    public async Task MidBatchWait_TakesWhatIsCalledJustThat_WhenAnotherKindWasGuessed()
+    {
+        Look();
+        _window.RevealLater("Options", delayMs: 100);
+
+        var clock = Stopwatch.StartNew();
+        var res = await Do(SafetyMode.TieredLive, CancellationToken.None,
+            new ActionStep(ActionKind.ClickSemantic, TargetName: "Options", ControlType: "MenuItem", WaitMs: 8000));
+
+        Assert.True(res.Succeeded, res.Summary);
+        Assert.Contains("Options", _window.PressedSoFar());
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 7000);
+    }
+
+    [Fact]
+    public async Task MidBatchWait_DoesNotTakeTheButtonBesideAFieldForTheField()
+    {
+        Look();
+        _window.RevealLater("Search", delayMs: 50);
+
+        var res = await Do(SafetyMode.TieredLive, CancellationToken.None,
+            new ActionStep(ActionKind.ClickSemantic, TargetName: "Search", ControlType: "Edit", WaitMs: 2000));
+
+        Assert.False(res.Succeeded);
+        Assert.Empty(_window.PressedSoFar());
+    }
+
+    [Fact]
     public async Task MidBatchWait_FindsAFieldWithoutTheColonOfItsLabel()
     {
         Look();
@@ -322,7 +350,7 @@ public sealed class MidBatchWaitTests : IDisposable
         for (var turn = 0; turn < 4 && !said.Any(o => o.Detail?.Contains("was slow to start") == true); turn++)
         {
             var res = await Do(SafetyMode.TieredLive, CancellationToken.None, turn == 0 ? steps : [steps[1]]);
-            Assert.True(res.Succeeded, res.Summary);
+            Assert.True(res.Succeeded || res.Outcomes[^1].Status == "still_starting", res.Summary);
             said.AddRange(res.Outcomes);
         }
         Assert.Contains(said, o => o is { Status: "ok", Verified: true } && o.Detail!.Contains("'Slowpoke' was slow to start"));

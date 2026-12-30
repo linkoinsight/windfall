@@ -95,7 +95,8 @@ public sealed class ElementRegistry
         bool ranOutOfTime = false,
         IReadOnlyList<OutOfSight>? outOfSight = null,
         int outOfSightCount = 0,
-        bool isMenuOpen = false)
+        bool isMenuOpen = false,
+        bool isPart = false)
     {
         lock (_gate)
         {
@@ -143,7 +144,8 @@ public sealed class ElementRegistry
                 OutOfSight: outOfSight,
                 OutOfSightCount: outOfSightCount,
                 IsMenuOpen: isMenuOpen);
-            _latestSnapshot = snap;
+            // A few controls that were asked for by name are not what the window looks like.
+            if (!isPart) _latestSnapshot = snap;
             // Of a window that has become private nothing is kept.
             if (outOfSight is not null || (window.IsPrivacyExcluded && _outOfSight.Window == window.Handle)) _outOfSight = (window.Handle, outOfSight ?? []);
             return snap;
@@ -223,6 +225,9 @@ public sealed class ElementRegistry
         if (node.ControlType == "TreeItem" && IsOfWindows(live))
             return new InvokeReport(InvokeOutcome.NotSupported);
 
+        if (NeedsAClick(node, live))
+            return new InvokeReport(InvokeOutcome.NotSupported);
+
         if (TryPattern(live, InvokePattern.Pattern) is InvokePattern inv)
             return Carefully("InvokePattern", inv.Invoke, () => null);
 
@@ -257,6 +262,19 @@ public sealed class ElementRegistry
     private static bool IsFileList(AutomationElement item)
     {
         try { return item.Current.FrameworkId is "DirectUI" or "Win32" && item.TryGetCurrentPattern(InvokePattern.Pattern, out _); }
+        catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or InvalidOperationException) { return false; }
+    }
+
+    /// <summary>
+    /// The menus of the newer programs, File Explorer among them. A line with a further menu in it, asked to open, says that it has, and the whole menu goes away.
+    /// Any other line in there does what it is for and leaves the keyboard with the menu that is gone, so that the next key is lost. And a button that opens such a menu
+    /// brings its window forward as well: when that comes last, it closes the menu again. A click does all three right.
+    /// </summary>
+    private static bool NeedsAClick(UiElementNode node, AutomationElement item)
+    {
+        // What is out of sight can only be asked.
+        if (node.ControlType != "MenuItem" && !(node is { ControlType: "Button", IsOffscreen: false } && node.Capabilities.HasFlag(UiaCapabilities.ExpandCollapse))) return false;
+        try { return item.Current.FrameworkId == "XAML"; }
         catch (Exception ex) when (ex is ElementNotAvailableException or System.Runtime.InteropServices.COMException or InvalidOperationException) { return false; }
     }
 
