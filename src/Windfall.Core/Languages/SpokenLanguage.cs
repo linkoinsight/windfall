@@ -121,7 +121,39 @@ public static class SpokenLanguage
         string[] theirs = likely is null ? OrderedLanguages : [.. likely.Select(Normalize), "en"];
         if (!theirs.Any(l => l is "ru" or "uk" or "bg")) theirs = [.. theirs, "ru", "uk", "bg"];
         if (theirs.Select(b => Detect(transcript, b, likely)).Distinct().Take(2).ToArray() is not [var language]) return null;
-        return Letters.Words(transcript!).Any(w => WordWeights.TryGetValue(w.Text, out var of) && of.Any(o => o.Lang == language)) ? language : null;
+        var words = Letters.Words(transcript!);
+        if (language == "en") return IsClearlyEnglish(words, theirs) ? language : null;
+        return words.Any(w => IsOf(language, w.Text)) ? language : null;
+    }
+
+    private static bool IsOf(string language, string word) => WordWeights.TryGetValue(word, out var of) && of.Any(o => o.Lang == language);
+
+    // Everybody says "email" and "file", and "in", "me" and "do" are words of many languages: with these alone it can be any language, also one that Windfall does not know.
+    private static readonly HashSet<string> Borrowed = new(StringComparer.Ordinal)
+    {
+        "email", "mail", "file", "files", "message", "window", "windows", "show", "check", "click", "send", "save", "delete", "close", "press", "chat", "link", "online", "offline", "download", "update",
+        "open", "in", "an", "on", "me", "do", "to", "a", "i", "of", "for", "is", "it", "not", "make", "stop", "ok", "okay", "start", "play", "mute", "pause", "so", "no", "as", "at", "or", "all", "am", "has", "was", "will", "man"
+    };
+
+    // Those that nearly every English sentence has some of, beside the ones above that are used to tell the languages apart.
+    private static readonly HashSet<string> Common = new(StringComparer.Ordinal)
+    {
+        "was", "were", "will", "has", "had", "be", "been", "am", "by", "at", "as", "or", "if", "so", "no", "all", "any", "some", "one", "out", "up", "down", "off", "over", "then", "than", "but", "just", "now", "too", "get", "give", "tell", "did", "does",
+        "he", "she", "we", "they", "its", "his", "her", "our", "their", "them", "us", "who", "why", "much", "many", "more", "most", "need", "want", "know", "take", "put", "turn", "look", "s", "t", "m", "re", "ll", "ve", "d", "whats", "dont", "im", "cant", "isnt", "lets"
+    };
+
+    /// <summary>At least one word that only English has, none that belongs to another language, and about half of it words that English sentences are made of: a title or a loan word is none.</summary>
+    private static bool IsClearlyEnglish(IReadOnlyList<SpokenWord> words, IReadOnlyCollection<string> theirs)
+    {
+        var (counted, english, only) = (0, 0, false);
+        foreach (var word in words.Select(w => w.Text).Where(w => !w.All(char.IsDigit)))
+        {
+            counted++;
+            if (Common.Contains(word) || IsOf("en", word)) { english++; only |= !Borrowed.Contains(word) && !theirs.Any(l => l != "en" && IsOf(l, word)); }
+            // Many who speak something else have nothing but English in Windows.
+            else if (WordWeights.ContainsKey(word)) return false;
+        }
+        return only && english * 2 >= counted;
     }
 
     // More than one word that no other language has.

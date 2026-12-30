@@ -1760,10 +1760,44 @@ public sealed partial class AssistantTests : IDisposable
 
     [Theory]
     [InlineData("Open Spotify", "nl", null)] // the same in Dutch and in English
-    [InlineData("Open Spotify", "sv", "en")]
+    [InlineData("Open Spotify", "sv", null)] // and in more languages than Windfall knows
+    [InlineData("Open the calculator", "sv", "en")]
     [InlineData("Send rapporten til Kari", "nb-NO", "no")]
     [InlineData("Сколько места осталось на диске?", "ru", "ru")]
     public void AWordThatTwoOfTheirLanguagesHave_TellsNothing(string said, string theirs, string? language) => Assert.Equal(language, SpokenLanguage.Told(said, [theirs, "en-US"]));
+
+    // "Answer in English, the language they said that in" stood under each of these, and an email to a customer in Portugal would have come in English.
+    [Theory]
+    [InlineData("pt", "Resuma este email|Me manda um email|Me ajuda|Leia o meu email")]
+    [InlineData("es", "Lee este email|Responde a este email|Busca el file")]
+    [InlineData("nl", "Open de laatste email|Toon me de file")]
+    [InlineData("de", "Neue Email an Peter|Mach das Update|Show mir die Files")]
+    [InlineData("sv", "Boka in Anna i morgon|Mata in siffrorna|Logga in|Öppna What We Do in the Shadows på Netflix|Spela The Real Slim Shady")]
+    [InlineData("cs", "Pošli email Petrovi")]
+    [InlineData("it", "Manda una email a Marco|Metti in pausa")]
+    [InlineData("fr", "Lis cet email|Fais un check de mes mails")]
+    [InlineData("tr", "Bana bir email yaz|Bu file ne?")]
+    [InlineData("id", "Buka file laporan di desktop|Kirim email ke Budi")]
+    public void ALoanWordOrATitle_MakesNoSentenceEnglish(string theirs, string said)
+    {
+        foreach (var one in said.Split('|'))
+        {
+            Assert.True(SpokenLanguage.Told(one, [theirs, "en-US"]) != "en", one);
+            // With nothing but English in Windows, as many have who speak something else.
+            Assert.True(SpokenLanguage.Told(one, ["en-US"]) != "en", one);
+        }
+    }
+
+    [Theory]
+    [InlineData("What's the weather in Gothenburg tomorrow?")]
+    [InlineData("How many photos do I have, and which year are they from?")]
+    [InlineData("Turn the volume down to 20 percent")]
+    [InlineData("Is any program using my microphone or camera?")]
+    [InlineData("Where is that board game I made this morning? I want the A4 one.")]
+    [InlineData("Why did my computer restart?")]
+    [InlineData("Write an email to Anna and tell her that I'm late")]
+    [InlineData("Set a timer for the pasta")]
+    public void AnEnglishSentence_IsSaidToBeEnglish(string said) => Assert.All(new[] { "sv", "de", "pt", "fr", "es", "it", "da", "tr" }, theirs => Assert.True(SpokenLanguage.Told(said, [theirs, "en-US"]) == "en", $"{theirs}: {said}"));
 
     [Fact]
     public void EveryLanguageWindfallKnows_HasANameToAnswerIn()
