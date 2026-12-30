@@ -87,7 +87,7 @@ public sealed class GlobalInputGuard : IDisposable
     public TimeSpan Untouched => TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref _touchedMs));
 
     /// <summary>Waits until a hand that has just pressed something of Windfall's has left the mouse, for on its way it would stop what it has just asked for. Whoever goes on using it means to.</summary>
-    public Task UntilStillAsync(CancellationToken ct = default) => UntilStillAsync(() => Untouched, TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(3), ct);
+    public Task UntilStillAsync(TimeSpan atMost, CancellationToken ct = default) => UntilStillAsync(() => Untouched, TimeSpan.FromMilliseconds(500), atMost, ct);
 
     internal static async Task UntilStillAsync(Func<TimeSpan> untouched, TimeSpan still, TimeSpan atMost, CancellationToken ct = default)
     {

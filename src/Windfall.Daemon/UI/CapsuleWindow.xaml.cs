@@ -307,6 +307,15 @@ public partial class CapsuleWindow : Window
         if (turn is { } now) _isTurnTold = now != Turn.Unknown;
     }
 
+    /// <summary>They have been told that they can go on using the computer, and now the screen is needed all the same.</summary>
+    /// <returns>True when they had been told so.</returns>
+    public bool AsksForTheScreen()
+    {
+        if (TurnInWords is null || _whose.Turn != Turn.Theirs) return false;
+        GoOnWith("", Turn.Windfalls);
+        return true;
+    }
+
     /// <summary>What was said of whose turn it is does not hold any more, such as when Windfall is set to do nothing from now on.</summary>
     public void ForgetTurn()
     {

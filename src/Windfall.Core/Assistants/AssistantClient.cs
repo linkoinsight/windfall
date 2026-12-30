@@ -19,7 +19,11 @@ public enum Thought { Quick, Thorough }
 /// <param name="Picture">The window as a JPEG picture, when the question is about how something looks.</param>
 /// <param name="Earlier">What was said in the conversation before this one. Told only when a new one begins.</param>
 /// <param name="Computer">What seldom changes about the computer. Told only then too.</param>
-public sealed record AssistantRequest(string Text, string Rules, Thought Thought, byte[]? Picture = null, string? Earlier = null, string? Computer = null);
+public sealed record AssistantRequest(string Text, string Rules, Thought Thought, byte[]? Picture = null, string? Earlier = null, string? Computer = null)
+{
+    /// <summary>True when it is listened to until its turn is over, also when it seems to have said its last word before that.</summary>
+    public bool IsHeardOut { get; init; }
+}
 
 /// <summary>What an assistant is wanted for: to talk with and do what is asked at once, or to do a piece of work that takes its time.</summary>
 public enum AssistantRole { Talk, Work }
@@ -156,6 +160,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     /// <summary>Whether it may judge by itself what is safe, for those that can, and ask only about the rest. Otherwise it asks about everything.</summary>
     public Func<bool>? MayJudge { get; set; }
 
+    /// <summary>It began on something after what was taken for its last word, and was stopped.</summary>
+    public Action? HadMore { get; set; }
+
     /// <summary>Finds out whether somebody is signed in without starting it, or null when that cannot be told.</summary>
     public Func<Assistant, CancellationToken, Task<bool?>>? IsSignedIn { get; set; }
 
@@ -204,6 +211,12 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         }, ct);
         // Nobody waits for this one.
         Forgive(PlanAsync(ct));
+    }
+
+    /// <summary>In the middle of a request, for when it may no longer judge by itself: what it has not done yet it asks about.</summary>
+    public void AskFromNowOn()
+    {
+        if (_isJudged && _turn is { } turn && _connection is { } connection) Forgive(MakeItAskAsync(connection, turn.Stopped));
     }
 
     /// <summary>The next request begins a new conversation.</summary>
@@ -299,7 +312,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         if (request.Picture is { } picture && _seesPictures)
             content.Add(new JsonObject { ["type"] = "image", ["mimeType"] = "image/jpeg", ["data"] = Convert.ToBase64String(picture) });
 
-        var turn = new Turn(_assistant.Id == "codex", _role == AssistantRole.Work, ct);
+        var turn = new Turn(_assistant.Id == "codex", _role == AssistantRole.Work, ct) { IsHeardOut = request.IsHeardOut };
         _turn = turn;
         _asked++;
         Task answer = Task.CompletedTask;
@@ -680,13 +693,17 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             var isOver = turn is null ? _turn is null && _after is { IsCompleted: false } : !turn.GoesOn();
             if (isOver) turn = null;
             // The user has had the answer. What it begins on after that nobody has asked for, and nobody would see.
-            if (isOver && kind == "tool_call") Forgive(TellToStopAsync());
+            if (isOver && kind == "tool_call")
+            {
+                Forgive(TellToStopAsync());
+                HadMore?.Invoke();
+            }
         }
         switch (kind)
         {
             // Gemini tells what an answer has cost as soon as the last word of it is written, and is then busy with something of its own for three to five seconds more.
-            case "usage_update" when _assistant.Id == "antigravity" && _role == AssistantRole.Talk:
-                turn?.IsCounted();
+            case "usage_update" when _assistant.Id == "antigravity" && _role == AssistantRole.Talk && turn is { IsHeardOut: false }:
+                turn.IsCounted();
                 break;
             case "agent_message_chunk":
                 var words = update["content"].At("text").Text();
@@ -759,8 +776,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         {
             turn.IsAsking = true;
             var what = step.Outside();
-            // That a connected service is asked about is Windfall's own doing and no doubt of its judge's.
-            try { allowed = await ask(step.Service is null ? what with { IsDoubted = _isJudged } : what, turn.Stopped); }
+            // That a connected service is asked about is Windfall's own doing and no doubt of its judge's. Gemini's judge looks at commands alone, and about each page the program asks without it (antigravity.google/docs/cli/permissions).
+            var isDoubted = _isJudged && !(_assistant.AsksBefore && what.Kind is "read" or "search" or "fetch");
+            try { allowed = await ask(step.Service is null ? what with { IsDoubted = isDoubted } : what, turn.Stopped); }
             catch (OperationCanceledException) { return Outcome(null); }
             finally { turn.IsAsking = false; }
             if (parameters["toolCall"].At("toolCallId").Text() is { Length: > 0 } id)
@@ -795,6 +813,8 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         private bool _isHeld, _hasBegun;
 
         public CancellationToken Stopped { get; } = stopped;
+
+        public bool IsHeardOut { get; init; }
 
         /// <summary>True when the request is on its way, so that nothing said after it can come before it.</summary>
         public bool IsPut { get => _isPut; set => _isPut = value; }

@@ -395,8 +395,9 @@ public sealed partial class AssistantTests : IDisposable
     }
 
     [Fact]
-    public async Task WhatGeminiBeginsOnAfterItsAnswer_IsStopped()
+    public async Task WhatGeminiBeginsOnAfterItsAnswer_IsStopped_AndWindfallHearsThatThereWasMore()
     {
+        var more = new TaskCompletionSource();
         await using var client = Client(async (a, c, _) =>
         {
             a.Says(c, "It is noon.");
@@ -405,8 +406,25 @@ public sealed partial class AssistantTests : IDisposable
             a.Tell(c, Call("1", kind: "execute", title: "Get-Date"));
             await a.Cancelled.Task;
         });
+        client.HadMore = () => more.TrySetResult();
         Assert.Equal("It is noon.", (await client.AskAsync(Ask("question 1"))).Text);
         await _started[0].Cancelled.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        await more.Task.WaitAsync(TimeSpan.FromSeconds(20));
+    }
+
+    // "I'll look for the big files", and on a busy computer the look itself came later than Windfall had waited.
+    [Fact]
+    public async Task HeardOut_GeminiIsWaitedFor_AlsoWhenItsNextStepIsLate()
+    {
+        await using var client = Client(async (a, c, _) =>
+        {
+            a.Says(c, "I'll look for the big files.");
+            a.Tell(c, (JsonObject)Counted.DeepClone());
+            await Task.Delay(1500);
+            a.Tell(c, Call("1", kind: "execute", title: "Get-ChildItem"));
+            a.Says(c, "There are three.");
+        });
+        Assert.EndsWith("There are three.", (await client.AskAsync(Ask("question 1") with { IsHeardOut = true })).Text);
     }
 
     [Theory]

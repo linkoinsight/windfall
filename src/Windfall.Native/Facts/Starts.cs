@@ -80,9 +80,9 @@ internal static class Starts
     }
 
     // "C:\Windows\servicing\TrustedInstaller.exe (NAME-OF-THE-COMPUTER)"
-    private static string By(string program)
+    internal static string By(string program)
     {
-        var name = Named(Path.GetFileNameWithoutExtension(program.Split(" (")[0]), 60);
+        var name = Named(Path.GetFileNameWithoutExtension(program.LastIndexOf(" (", StringComparison.Ordinal) is > 0 and var end ? program[..end] : program), 60);
         return name.ToLowerInvariant() is "trustedinstaller" or "mousocoreworker" or "usoclient" or "wuauclt" ? "Windows Update restarted it"
             : name.ToLowerInvariant() is "explorer" or "startmenuexperiencehost" or "shellhost" or "winlogon" ? "somebody turned it off or restarted it" : $"it was turned off or restarted through {name}";
     }

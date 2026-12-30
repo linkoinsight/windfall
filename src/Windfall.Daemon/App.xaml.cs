@@ -240,14 +240,16 @@ public partial class App : Application, ISettingsHost
         {
             MayDo = (name, step, ct) => MayDoAsync(name, step, ct),
             MayJudge = () => _safetyMode != SafetyMode.DryRun,
+            HadMore = () => _ = Task.Run(HearOutAsync),
             IsSignedIn = async (who, ct) => Connector.All.FirstOrDefault(c => c.Id == who.Id) is { } what ? await _connector.IsSignedInAsync(what, ct) : null,
             Doing = ShowOwnStep,
             Stepped = step => _trail?.Saw(step),
             Remarked = text => Remark(PlainWords.Reading(text), aloud: true)
         };
-        _facts = new ComputerFacts(() => _config.TellAboutComputer, name => ConfigLoader.IsWindowPrivacyExcluded(name, name, _config));
+        _facts = new ComputerFacts(() => _config is { TellAboutComputer: true } and ({ KnowsWhatGoesAlong: true } or { Introduced: false }), name => ConfigLoader.IsPrivateName(name, _config));
         SetUpJobs();
         SetUpLater();
+        if (_config is { Introduced: true, KnowsWhatGoesAlong: false, TellAboutComputer: true }) _ = TellWhatGoesAlongAsync();
 
         _overlay = new OverlayWindow();
         _pointer = new PointerWindow();
@@ -499,6 +501,13 @@ public partial class App : Application, ISettingsHost
         SystemEvents.UserPreferenceChanged += OnLooksChanged;
     }
 
+    /// <summary>Nothing of the conversation goes along with what is asked next, nor of those before it.</summary>
+    private void StartOver()
+    {
+        _assistant.StartOver();
+        lock (_talk) _talk.Clear();
+    }
+
     private AgentVisualState RestingState => _voice.IsSessionActive ? AgentVisualState.Listening : AgentVisualState.Idle;
 
     private void Say(Face face, string text = "", (string Label, Action Do)? help = null, Turn? turn = null) => Dispatcher.BeginInvoke(() => _capsule.Say(face, text, help: help, turn: turn));
@@ -677,8 +686,17 @@ public partial class App : Application, ISettingsHost
         if (_capsule.Face is not (Face.Rest or Face.Notice or Face.Listening)) return;
         Offer(inWriting ? $"Try Windfall. Pick one of these and watch. No microphone was found, so for everything else press {TalkKeysText} and type it."
             : $"Try Windfall. Pick one of these and watch, or {(_config.EnableWakeWord ? $"say “{_config.WakePhrase}”" : $"press {TalkKeysText}")} and say what you want done.");
-        Change(c => c with { Introduced = true }, nameof(WindfallConfig.Introduced));
+        Change(c => c with { Introduced = true, KnowsWhatGoesAlong = true }, nameof(WindfallConfig.Introduced), nameof(WindfallConfig.KnowsWhatGoesAlong));
     });
+
+    /// <summary>For somebody who had Windfall before it told the assistant about the computer: said once, when they are there to see it. Until then nothing of it goes along.</summary>
+    private async Task TellWhatGoesAlongAsync()
+    {
+        while (!(await Dispatcher.InvokeAsync(() => IsDoingNothing) && IsSomeoneHere)) await Task.Delay(TimeSpan.FromSeconds(3));
+        Say(Face.Notice, "Your AI now gets to know this computer. Disk space, sound, network and which programs run go along with what you ask, so that it answers faster.",
+            ("Turn off", () => Change(c => c with { TellAboutComputer = false }, nameof(WindfallConfig.TellAboutComputer))));
+        Change(c => c with { KnowsWhatGoesAlong = true }, nameof(WindfallConfig.KnowsWhatGoesAlong));
+    }
 
     // Seen in seconds, and nothing that anybody would want undone.
     private static readonly string[] TriesByItself = ["Search YouTube for calm piano music", "Open Paint"];
@@ -1123,13 +1141,20 @@ public partial class App : Application, ISettingsHost
     // They have just pressed Go on, and the first step waits until that hand is still.
     private int _isHandLeaving;
 
-    private Task HandLeavesAsync(CancellationToken ct) => Interlocked.Exchange(ref _isHandLeaving, 0) == 1 ? _inputGuard.UntilStillAsync(ct) : Task.CompletedTask;
+    private async Task HandLeavesAsync(CancellationToken ct)
+    {
+        var isLeaving = Interlocked.Exchange(ref _isHandLeaving, 0) == 1;
+        // They were told to go on using the computer, and need more than a moment to see that this is over.
+        if (await Dispatcher.InvokeAsync(_capsule.AsksForTheScreen)) await _inputGuard.UntilStillAsync(TimeSpan.FromSeconds(15), ct);
+        else if (isLeaving) await _inputGuard.UntilStillAsync(TimeSpan.FromSeconds(3), ct);
+    }
 
     /// <summary>Goes on with a request that a hand on the mouse stopped. A yes they gave for it then is not one for now.</summary>
     /// <param name="asked">The one it was shown as.</param>
     /// <param name="said">All that they had said for it.</param>
     /// <param name="since">How many requests there had been when it was offered.</param>
-    private async Task GoOnAsync(string asked, IReadOnlyList<string> said, int since)
+    /// <param name="byMistake">True when nobody stopped it but Windfall.</param>
+    private async Task GoOnAsync(string asked, IReadOnlyList<string> said, int since, bool byMistake = false)
     {
         if (_safetyMode == SafetyMode.DryRun) { Say(Face.Notice, DoesNothing); return; }
         WorldSnapshot world = null!;
@@ -1139,13 +1164,24 @@ public partial class App : Application, ISettingsHost
             _oneBegins.Said.Replace(said);
             NewRequest();
             _isHandLeaving = 1;
-            return AskAssistantAsync(asked, world, all: said, isAgain: true, begun: begun);
+            return AskAssistantAsync(asked, world, all: said, again: AssistantPrompt.TakenOver(said, byMistake), begun: begun);
         });
 
         // They have stopped it for good, dictate, or have something else done. What was stopped may still be ending, and that is no reason to wait.
         bool HasMovedOn() => _inputGuard.IsEmergencyStopped || _dictation.IsActive || Volatile.Read(ref _work) is not null || Volatile.Read(ref _routine) is not null ||
             (_assistant.IsBusy && !_assistant.Stopping.IsCancellationRequested);
     }
+
+    /// <summary>The assistant said something and seemed to be done, and then it began on what it had just said that it would do. It goes on, and is heard to the end this time.</summary>
+    private async Task HearOutAsync()
+    {
+        var since = _oneBegins.Begun;
+        // What it said is on its way to the screen.
+        for (var i = 0; i < 200 && Volatile.Read(ref _work) is not null; i++) await Task.Delay(25);
+        if (_lastWork?.Asked is { } asked && _safetyMode != SafetyMode.DryRun && SaidNow() is { Count: > 0 } said) await GoOnAsync(asked, said, since, byMistake: true);
+    }
+
+    private volatile Work? _lastWork;
 
     private DictationTarget? CaptureDictationTarget() =>
         DictationFocus.Capture(_config, w => w.ProcessId == Environment.ProcessId);
@@ -1345,9 +1381,9 @@ public partial class App : Application, ISettingsHost
     /// <param name="arranged">What was asked for before, for now, and what was said of it when it was begun once already.</param>
     /// <param name="shown">What is said instead when they have done a step they were shown (<see cref="AssistantPrompt.Shown"/>).</param>
     /// <param name="all">All they have said for it, when it takes the place of what they said before (<see cref="AssistantPrompt.CutShort"/>).</param>
-    /// <param name="isAgain">True when they took over in the middle of it, and have pressed Go on (<see cref="AssistantPrompt.TakenOver"/>).</param>
+    /// <param name="again">What is said instead when it was stopped in the middle, and goes on (<see cref="AssistantPrompt.TakenOver"/>).</param>
     /// <param name="begun">Called as soon as what else they say can be told to this one.</param>
-    private async Task<HowItEnded> AskAssistantAsync(string said, WorldSnapshot world, string? more = null, RoutineRescue? rescue = null, TimeSpan initialReading = default, (Arranged What, string? Before)? arranged = null, string? shown = null, IReadOnlyList<string>? all = null, bool isAgain = false, Action? begun = null)
+    private async Task<HowItEnded> AskAssistantAsync(string said, WorldSnapshot world, string? more = null, RoutineRescue? rescue = null, TimeSpan initialReading = default, (Arranged What, string? Before)? arranged = null, string? shown = null, IReadOnlyList<string>? all = null, string? again = null, Action? begun = null)
     {
         (_askedNow, _isNextStep) = (said, shown is not null);
         var clock = Stopwatch.StartNew();
@@ -1370,7 +1406,7 @@ public partial class App : Application, ISettingsHost
             _wasFilled = FullScreen.IsShown;
             if (_tts.Enabled) HaveVoice(isAsked: false);
             _tts.GetReady();
-            Volatile.Write(ref _work, work);
+            Volatile.Write(ref _work, _lastWork = work);
             Say(Face.Working, work.Text);
 
             // The actions come back seconds later through the pipe. Until then, remember which window the user was talking about.
@@ -1384,8 +1420,8 @@ public partial class App : Application, ISettingsHost
             var picture = world.ActiveWindow is { IsPrivacyExcluded: false } && (Questions.IsAboutLooks(whole) || world.ActiveUiTree is not { Elements.Count: >= 6, RanOutOfTime: false }) ? Photograph() : null;
             var (once, always) = _facts.Told(facts);
             var request = AssistantPrompt.Request(said, world, _memory.FormatCompactPromptHeader(), controls, picture is not null, [.. _macros.ListAll().Select(m => MacroStore.Phrases(m)[0])],
-                AssistantPrompt.AboutWork(_jobs, DateTimeOffset.Now), arranged is { } then ? AssistantPrompt.Then(then.What, DateTime.Now, IsSomeoneHere, then.Before) : all is null ? shown : isAgain ? AssistantPrompt.TakenOver(all) : AssistantPrompt.CutShort(all), SpokenLanguage.Told(arranged?.What.Asked ?? whole, UserLanguages.InWindows.Languages), always);
-            return new AssistantRequest(request + (more is null ? "" : $"\n\n{more}"), AssistantPrompt.Rules, thought, picture, EarlierTalk(), once);
+                AssistantPrompt.AboutWork(_jobs, DateTimeOffset.Now), arranged is { } then ? AssistantPrompt.Then(then.What, DateTime.Now, IsSomeoneHere, then.Before) : again ?? (all is null ? shown : AssistantPrompt.CutShort(all)), SpokenLanguage.Told(arranged?.What.Asked ?? whole, UserLanguages.InWindows.Languages), always);
+            return new AssistantRequest(request + (more is null ? "" : $"\n\n{more}"), AssistantPrompt.Rules, thought, picture, EarlierTalk(), once) { IsHeardOut = again is not null || work.Asked is null };
         }
 
         void Log(string what, bool well, string came) => _audit.Log(new AuditEntry(
@@ -1476,7 +1512,7 @@ public partial class App : Application, ISettingsHost
         var isInTheWay = !_wasFilled && !_hasAsked && !_saidNo && _lastDone is not { Well: false } && FullScreen.IsShown;
         if (_tts.Enabled && text.Length > 0 && !reply.ShowedAnswer && !_hasRead) _tts.SpeakAsync(isInTheWay ? PlainWords.First(text) : text);
         // The guide is on the screen already, and what was arranged is told when it has gone.
-        if (guiding) return;
+        if (guiding) { RestCapsule(); return; }
         // Nothing is remembered behind their back.
         var changed = ChangedNow();
         var all = string.Join("\n\n", new[] { shown, changed?.Text ?? "" }.Where(t => t.Length > 0));
@@ -1488,7 +1524,7 @@ public partial class App : Application, ISettingsHost
             else Dispatcher.BeginInvoke(() => _capsule.Answer(PlainWords.Short(said, 90), all, TimeSpan.Zero, takeBack));
             return;
         }
-        if (reply.ShowedAnswer) return;
+        if (reply.ShowedAnswer) { RestCapsule(); return; }
 
         var last = _lastDone;
         if (rescue is not null && !_saidNo && !_hasAsked && last is { Well: true } &&
@@ -1523,6 +1559,12 @@ public partial class App : Application, ISettingsHost
         else if (last is { Well: null or false } seen && isShort) Say(Sign(seen.Well), text, undo);
         else Dispatcher.BeginInvoke(() => _capsule.Answer(PlainWords.Short(said, 90), shown, TimeSpan.Zero, undo, mayReply: _isWritten));
     }
+
+    /// <summary>What was pointed out or shown can be closed before the work is over, and then the capsule tells of the work again. Nothing else tells it that it is over.</summary>
+    private void RestCapsule() => Dispatcher.BeginInvoke(() =>
+    {
+        if (_capsule.Face == Face.Working && Volatile.Read(ref _work) is null && !_assistant.IsBusy) _capsule.Say(_voice.IsSessionActive ? Face.Listening : Face.Rest);
+    });
 
     /// <summary>Whether it went well: null when it was carried out, but not all of it could be seen to happen.</summary>
     internal static bool? Went(bool succeeded, int unconfirmed) => !succeeded ? false : unconfirmed == 0 ? true : null;
@@ -1936,10 +1978,11 @@ public partial class App : Application, ISettingsHost
         }
 
         // What was told of the computer stands in the conversation, and goes with every message in it.
-        if (before.TellAboutComputer && !_config.TellAboutComputer) _assistant.StartOver();
+        if (before.TellAboutComputer && !_config.TellAboutComputer) StartOver();
         var didNothing = _safetyMode == SafetyMode.DryRun;
         _safetyMode = names.Contains(nameof(WindfallConfig.DefaultSafetyMode)) ? _config.DefaultSafetyMode : _safetyMode;
         SyncModeLook();
+        if (!didNothing && _safetyMode == SafetyMode.DryRun) _assistant.AskFromNowOn();
         // One that is being connected is chosen before it is known to work, and those in line wait for that.
         var isOther = _connecting is null && (before.Assistant, before.AssistantCommand, before.AssistantModel) != (_config.Assistant, _config.AssistantCommand, _config.AssistantModel);
         if (isOther) _jobs.LetLineGo();
@@ -2047,7 +2090,7 @@ public partial class App : Application, ISettingsHost
             _beginItem = new Forms.ToolStripMenuItem("", null, (_, _) => BeginPressed(_beginItem.Tag as Job)),
             _jobItem = new Forms.ToolStripMenuItem("", null, (_, _) => OnJobItem()),
             _laterItem = new Forms.ToolStripMenuItem(""),
-            new Forms.ToolStripMenuItem("Start over with the assistant", null, (_, _) => { _assistant.StartOver(); lock (_talk) _talk.Clear(); Say(Face.Done, "The next thing you ask starts afresh"); }),
+            new Forms.ToolStripMenuItem("Start over with the assistant", null, (_, _) => { StartOver(); Say(Face.Done, "The next thing you ask starts afresh"); }),
             new Forms.ToolStripMenuItem("Settings…", null, (_, _) => OpenSettings()),
             new Forms.ToolStripSeparator(),
             new Forms.ToolStripMenuItem("Quit Windfall", null, (_, _) => Shutdown(0))
@@ -2239,6 +2282,7 @@ public partial class App : Application, ISettingsHost
                     if (newMode > _safetyMode)
                         return new IpcResponse(req.Id, false, null, "Only the user can loosen the safety mode, in Windfall's settings.");
                     _safetyMode = newMode;
+                    if (newMode == SafetyMode.DryRun) _assistant.AskFromNowOn();
                     SyncModeLook();
                     return new IpcResponse(req.Id, true, new JsonObject { ["mode"] = _safetyMode.ToString() });
                 }

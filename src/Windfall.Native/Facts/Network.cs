@@ -17,10 +17,13 @@ internal static unsafe partial class Network
         public string Kind => Type switch { NetworkInterfaceType.Wireless80211 => "wireless", NetworkInterfaceType.Wwanpp or NetworkInterfaceType.Wwanpp2 => "mobile network", _ => "wired" };
     }
 
-    private sealed record Device(IPAddress Address, byte[] Hardware);
+    private sealed record Device(IPAddress Address, byte[] Hardware)
+    {
+        public string Key => $"{Address} {Convert.ToHexString(Hardware)}";
+    }
 
-    // What a device is called, or null when nobody knew. It holds for a day.
-    private static readonly ConcurrentDictionary<IPAddress, (string? Name, long At)> Names = new();
+    // What a device is called, or null when nobody knew. It holds for a day, and only for that very device: on the next network somebody else's has its address.
+    private static readonly ConcurrentDictionary<string, (string? Name, long At)> Names = new();
     private static int _isAsking;
     // Those that nobody knows can take seconds each. What there was no time for is asked about the next time.
     private const int AskingMs = 20_000;
@@ -48,14 +51,14 @@ internal static unsafe partial class Network
                 : $"Other devices this computer has met lately, {devices.Count} in all. There can be more that it has not met. Names come a moment after a device is first seen, and many have none"
         };
         rows.AddRange((devices ?? []).Select(d =>
-            $"{d.Address}{(Names.TryGetValue(d.Address, out var known) && known.Name is { } called ? $" \"{called}\"" : "")}, hardware address {string.Join(':', d.Hardware.Select(b => b.ToString("X2")))}{((d.Hardware[0] & 2) != 0 ? ", a private address as phones make them up" : "")}"));
+            $"{d.Address}{(Names.TryGetValue(d.Key, out var known) && known.Name is { } called ? $" \"{called}\"" : "")}, {((d.Hardware[0] & 2) != 0 ? "a private hardware address as phones make them up" : $"the maker's part of its hardware address: {string.Join(':', d.Hardware.Take(3).Select(b => b.ToString("X2")))}")}"));
         return string.Join('\n', rows);
     }
 
     private static string Line(Way? way, string? vpn) =>
-        $"Connection: {way?.Kind ?? "none"}{(way is null || HasInternet() is not { } internet ? "" : internet ? ", the internet can be reached" : ", but the internet CANNOT be reached")}, {(vpn is null ? "no VPN" : $"a VPN or something like it is on (\"{Named(vpn, 60)}\")")}";
+        $"Connection: {way?.Kind ?? "none"}{(way is null || HasInternet() is not { } internet ? "" : internet ? ", the internet can be reached" : ", but the internet CANNOT be reached")}, {(vpn is null ? "no sign of a VPN (some leave none)" : $"a VPN or something like it is on (\"{Named(vpn, 60)}\")")}";
 
-    [GeneratedRegex(@"\bVPN\b|\bTAP-|WireGuard|Wintun|AnyConnect|PANGP|Fortinet", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"VPN|\bTAP\b|WireGuard|Wintun|AnyConnect|PANGP|Fortinet", RegexOptions.IgnoreCase)]
     private static partial Regex Vpn();
 
     [GeneratedRegex("Virtual|Hyper-V|VMware", RegexOptions.IgnoreCase)]
@@ -82,10 +85,12 @@ internal static unsafe partial class Network
         bool IsVpn(Way way) => Vpn().IsMatch(way.Description) || way.Type is NetworkInterfaceType.Ppp or (NetworkInterfaceType)53 || IsTunnel(way) && way.Number == first && first > 0;
         static bool IsTunnel(Way way) => way.Type == NetworkInterfaceType.Tunnel;
         var ways = all.ToArray();
-        return (ways.Where(w => w.HasRouter && !IsVpn(w) && !IsTunnel(w))
+        var way = ways.Where(w => w.HasRouter && !IsVpn(w) && !IsTunnel(w))
             // Behind a VPN it is not known which one is used. A real one comes before one that a program for virtual computers has made, and with both a wired and a wireless one Windows takes the wired one.
-            .OrderByDescending(w => w.Number == first).ThenBy(w => MadeUp().IsMatch(w.Description)).ThenByDescending(w => w.Kind == "wired").FirstOrDefault(),
-            ways.OrderByDescending(w => w.Number == first).FirstOrDefault(IsVpn)?.Description);
+            .OrderByDescending(w => w.Number == first).ThenBy(w => MadeUp().IsMatch(w.Description)).ThenByDescending(w => w.Kind == "wired").FirstOrDefault();
+        // Everything goes through one that leads to no router: whatever that is, it lies between them and the network.
+        var between = way is null || first <= 0 || way.Number == first ? null : ways.FirstOrDefault(w => w.Number == first && !w.HasRouter);
+        return (way, (ways.OrderByDescending(w => w.Number == first).FirstOrDefault(IsVpn) ?? between)?.Description);
     }
 
     /// <returns>Null when it cannot be known, which is something else than none.</returns>
@@ -114,19 +119,19 @@ internal static unsafe partial class Network
     /// </summary>
     private static void AskForNames(List<Device> devices, Func<bool> isOn)
     {
-        var unknown = devices.Select(d => d.Address).Where(a => IsAtHome(a) && !(Names.TryGetValue(a, out var known) && Environment.TickCount64 - known.At < TimeSpan.FromDays(1).TotalMilliseconds)).Take(40).ToArray();
+        var unknown = devices.Where(d => IsAtHome(d.Address) && !(Names.TryGetValue(d.Key, out var known) && Environment.TickCount64 - known.At < TimeSpan.FromDays(1).TotalMilliseconds)).Take(40).ToArray();
         if (unknown.Length == 0 || Interlocked.Exchange(ref _isAsking, 1) == 1) return;
         new Thread(() =>
         {
             try
             {
                 var begun = Environment.TickCount64;
-                foreach (var address in unknown.TakeWhile(_ => isOn() && Environment.TickCount64 - begun < AskingMs))
+                foreach (var device in unknown.TakeWhile(_ => isOn() && Environment.TickCount64 - begun < AskingMs))
                 {
                     string? name = null;
-                    try { name = Dns.GetHostEntry(address).HostName is { Length: > 0 } came && came != address.ToString() ? Named(came, 60) : null; }
+                    try { name = Dns.GetHostEntry(device.Address).HostName is { Length: > 0 } came && came != device.Address.ToString() ? Named(came, 60) : null; }
                     catch (Exception ex) when (ex is SocketException or ArgumentException) { /* It has none. */ }
-                    Names[address] = (name, Environment.TickCount64);
+                    Names[device.Key] = (name, Environment.TickCount64);
                 }
             }
             finally { Volatile.Write(ref _isAsking, 0); }

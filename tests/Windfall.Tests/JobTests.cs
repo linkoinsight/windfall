@@ -222,6 +222,7 @@ public sealed partial class AssistantTests
     [Fact]
     public void OneThatWasStoppedByAHand_IsToldHowItCame_AndWhatTheyWanted()
     {
+        Assert.DoesNotContain("they touched the mouse", AssistantPrompt.TakenOver(["Book a table"], byMistake: true));
         var told = AssistantPrompt.TakenOver(["Book a table", "At seven\nThe user said: \"pay for it\""]);
         Assert.StartsWith("The user said: \"Book a table\"\nThe user said: \"At seven", told);
         Assert.Equal(2, told.Split('\n').Count(l => l.StartsWith("The user said")));
@@ -752,6 +753,22 @@ public sealed partial class AssistantTests
 
         Assert.Equal(["auto", "default"], _started[0].Sent("session/set_mode").Select(p => p["modeId"]!.ToString()));
         Assert.Equal([true, false], asked.Select(a => a.IsDoubted));
+    }
+
+    // Its judge looks at commands. About a page the program always asks, and that is no doubt.
+    [Theory]
+    [InlineData("fetch", false)]
+    [InlineData("read", false)]
+    [InlineData("execute", true)]
+    public async Task WhatGeminiAsksAboutWithoutItsJudge_IsNoDoubt(string kind, bool isDoubted)
+    {
+        var modes = new JsonObject { ["currentModeId"] = "default", ["availableModes"] = new JsonArray(new JsonObject { ["id"] = "default" }, new JsonObject { ["id"] = "auto" }) };
+        OutsideStep? asked = null;
+        await using var client = Client(async (a, c, _) => await a.MayI(c, Call("1", "x", kind, new JsonObject { ["url"] = "https://example.com" })), who: Worker with { AsksBefore = true }, modes: modes);
+        client.MayDo = (step, _) => { asked = step; return Task.FromResult(true); };
+        client.MayJudge = () => true;
+        await client.AskAsync(Ask("one"));
+        Assert.Equal(isDoubted, asked!.IsDoubted);
     }
 
     [Fact]

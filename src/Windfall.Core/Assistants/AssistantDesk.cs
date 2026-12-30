@@ -52,6 +52,9 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
     /// <summary>Whether it may judge by itself what is safe, for those that can.</summary>
     public Func<bool>? MayJudge { get; init; }
 
+    /// <summary>It began on something after what was taken for its last word, and was stopped.</summary>
+    public Action? HadMore { get; init; }
+
     /// <summary>Finds out whether somebody is signed in to it without starting it, or null when that cannot be told.</summary>
     public Func<Assistant, CancellationToken, Task<bool?>>? IsSignedIn { get; init; }
 
@@ -72,6 +75,14 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
 
     /// <summary>Goes off when what the assistant is doing just now is stopped or replaced.</summary>
     public CancellationToken Stopping { get { lock (_gate) return _request?.Token ?? CancellationToken.None; } }
+
+    /// <summary>From its next step on it asks, also in the middle of what it does.</summary>
+    public void AskFromNowOn()
+    {
+        AssistantClient? client;
+        lock (_gate) client = _askedOf;
+        client?.AskFromNowOn();
+    }
 
     /// <summary>Starts the program in the background. Nobody waits for it, so what goes wrong is told when something is asked.</summary>
     public void GetReady() => _ = Task.Run(ModelsAsync);
@@ -225,7 +236,7 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
         if (_find(choice) is not { } assistant) return null;
         var client = new AssistantClient(assistant, _toolsFile, _folder, choice.Model, start: _start)
         {
-            MayDo = async (step, ct) => MayDo is { } ask && await ask(assistant.Name, step, ct), MayJudge = MayJudge, IsSignedIn = IsSignedIn
+            MayDo = async (step, ct) => MayDo is { } ask && await ask(assistant.Name, step, ct), MayJudge = MayJudge, IsSignedIn = IsSignedIn, HadMore = () => HadMore?.Invoke()
         };
         client.Doing += what => Doing?.Invoke(what);
         client.Writing += text => Writing?.Invoke(text);

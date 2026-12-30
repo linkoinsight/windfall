@@ -159,7 +159,7 @@ public partial class App
         if (!ReferenceEquals(_lesson, lesson) || _assistant.IsBusy || _inputGuard.IsEmergencyStopped)
         {
             Interlocked.CompareExchange(ref _lesson, null, lesson);
-            _ = Dispatcher.BeginInvoke(() => { if (_capsule.Face == Face.Working && Volatile.Read(ref _work) is null && !_assistant.IsBusy) _capsule.Say(Face.Rest); });
+            RestCapsule();
             return;
         }
         await AskAssistantAsync(lesson.Asked, _worldModel.ForceRefreshNow(), shown: AssistantPrompt.Shown(lesson.Asked, step));

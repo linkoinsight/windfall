@@ -162,7 +162,7 @@
                         <CheckBox x:Name="Tells" Style="{StaticResource OnOff}" AutomationProperties.Name="Let my AI know about this computer" Click="OnTells"/>
                         <StackPanel Style="{StaticResource Text}">
                             <TextBlock Text="Let my AI know about this computer"/>
-                            <TextBlock Style="{StaticResource Why}" Text="So that it can answer questions about it at once."/>
+                            <TextBlock Style="{StaticResource Why}" Text="Disks, battery, sound, network and which programs run go along with what you ask, so that it can answer at once."/>
                         </StackPanel>
                     </DockPanel>
                     <Rectangle Style="{StaticResource Between}"/>

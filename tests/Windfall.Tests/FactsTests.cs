@@ -101,10 +101,15 @@ public sealed class FactsTests
     [Fact]
     public void OfDevicesAndDocuments_OnlyTheNumberIsToldUnasked()
     {
-        Assert.Matches(@"^Documents opened today or the two days before: \d+$", WorkedOn.HowMany(Nothing));
-        Assert.Matches(@"^Connection: (none|wired|wireless|mobile network)[\w ,]*(\(""[^""]+""\))?(\. Other devices seen on the network: \d+)?$", Network.Connection(() => false));
+        Assert.Matches(@"^Documents opened today or the two days before: \d+$", WorkedOn.HowMany(Nothing) ?? "Documents opened today or the two days before: 0");
+        Assert.Matches(@"^Connection: (none|wired|wireless|mobile network)[\w ,]*(\((""[^""]+""|some leave none)\))?(\. Other devices seen on the network: \d+)?$", Network.Connection(() => false));
         Assert.Matches("^In use just now by other programs than Windfall: microphone (YES|no), camera (YES|no)$", ComputerFacts.Try(Listeners.Now) ?? "In use just now by other programs than Windfall: microphone no, camera no");
     }
+
+    [Theory]
+    [InlineData(@"C:\Program Files (x86)\Maker\updater.exe (THE-COMPUTER)", "it was turned off or restarted through updater")]
+    [InlineData(@"C:\Windows\servicing\TrustedInstaller.exe (THE-COMPUTER)", "Windows Update restarted it")]
+    public void WhatRestartedIt_IsAProgramAndNoFolder(string program, string told) => Assert.Equal(told, Starts.By(program));
 
     [Fact]
     public void WhatWasInstalledLately_HasItsDays_AndNamesNothingThatIsPrivate()
@@ -129,13 +134,16 @@ public sealed class FactsTests
     [InlineData("wired", null, "6 Realtek", "131 Microsoft Teredo Tunneling Adapter")]
     [InlineData("wired", "Work", "6 Realtek", "131 Work *")]
     [InlineData("wired", "TAP-Windows Adapter V9", "6 TAP-Windows Adapter V9 *", "6 Realtek")]
+    [InlineData("wireless", "ExpressVPN TAP Adapter", "6 ExpressVPN TAP Adapter", "71 Wi-Fi *")]
+    // Nobody knows it, and everything goes through it without a router.
+    [InlineData("wireless", "Something New", "6 Something New !*", "71 Wi-Fi")]
     // A virtual one is the way when the real one has been made a part of it.
     [InlineData("wired", null, "6 Hyper-V Virtual Ethernet Adapter *")]
     [InlineData("wireless", null, "6 Realtek", "71 Wi-Fi *")]
     [InlineData(null, null)]
     public void TheWayToTheNetwork_IsTheRealOne_AlsoBehindAVpn(string? kind, string? vpn, params string[] all)
     {
-        var ways = all.Select((a, i) => new Network.Way((System.Net.NetworkInformation.NetworkInterfaceType)int.Parse(a.Split(' ')[0]), a[(a.IndexOf(' ') + 1)..].TrimEnd('*', ' '), i + 1, true)).ToArray();
+        var ways = all.Select((a, i) => new Network.Way((System.Net.NetworkInformation.NetworkInterfaceType)int.Parse(a.Split(' ')[0]), a[(a.IndexOf(' ') + 1)..].TrimEnd('*', '!', ' '), i + 1, !a.Contains('!'))).ToArray();
         var (way, on) = Network.Choose(ways, Array.FindIndex(all, a => a.EndsWith('*')) + 1);
         Assert.Equal((kind, vpn), (way?.Kind, on));
     }
@@ -185,8 +193,9 @@ public sealed class FactsTests
     public void WhatIsPrivate_IsNotNamed_ButThatItIsThereIsSaid()
     {
         var config = new WindfallConfig();
-        bool IsPrivate(string name) => ConfigLoader.IsWindowPrivacyExcluded(name, name, config);
+        bool IsPrivate(string name) => ConfigLoader.IsPrivateName(name, config);
         Assert.Equal("Spotify (1 private, not named)", Programs.Listed(["Spotify", "KeePass"], IsPrivate, 10));
+        Assert.Equal("Consent form.docx (2 private, not named)", Programs.Listed(["LastPass Universal Windows Installer", "lastpass_vault_export.csv", "Consent form.docx"], IsPrivate, 10));
         Assert.Equal("a, b and 1 more", Programs.Listed(["a", "b", "c"], Nothing, 2));
         Assert.All(Busy.Now(_ => true).Split("Most memory: ")[1].Split(". Most")[0].Split(", "), row => Assert.StartsWith("a private program ", row));
         Assert.EndsWith("not named): ", Busy.Everything(_ => true));

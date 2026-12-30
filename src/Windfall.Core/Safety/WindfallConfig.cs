@@ -39,6 +39,9 @@ public sealed record WindfallConfig
     // True once the user has been told how to begin.
     public bool Introduced { get; init; }
 
+    // True once the user knows that what Windfall reads about the computer goes along with what they ask.
+    public bool KnowsWhatGoesAlong { get; init; }
+
     // Answers are shown, and read aloud only for those who want it.
     public bool EnableLocalTts { get; init; } = false;
 
@@ -300,6 +303,11 @@ public static class ConfigLoader
             ProtectedControlPatterns = protectedControls
         };
     }
+
+    /// <summary>Whether a program or a file with that name is one the user keeps from the assistant. "LastPass Universal Windows Installer" is LastPass, and so is lastpass_export.csv.</summary>
+    public static bool IsPrivateName(string name, WindfallConfig config) => IsWindowPrivacyExcluded(name, name, config) ||
+        // Windows' own dialog for giving somebody rights has an everyday word for a name.
+        config.PrivacyExcludeProcesses.Concat(BuiltIn.PrivacyExcludeProcesses).Any(p => p != "consent" && name.Contains(p, StringComparison.OrdinalIgnoreCase));
 
     public static bool IsWindowPrivacyExcluded(string processName, string title, WindfallConfig config)
     {

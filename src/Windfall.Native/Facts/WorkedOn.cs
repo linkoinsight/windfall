@@ -14,12 +14,19 @@ internal static class WorkedOn
 {
     internal sealed record Document(string Name, string? Folder, DateTime At);
 
-    public static string HowMany(Func<string, bool> isPrivate) => $"Documents opened today or the two days before: {Lately(isPrivate).Count()}";
+    // Those who have switched the list off in Windows have opened documents all the same.
+    private const string NoList = "Windows keeps no list here of what has been opened";
 
-    public static string? Latest(Func<string, bool> isPrivate) =>
+    private static bool IsKept => Directory.Exists(Recent) && Directory.EnumerateFiles(Recent, "*.lnk").Any();
+
+    private static string Recent => Environment.GetFolderPath(Environment.SpecialFolder.Recent);
+
+    public static string? HowMany(Func<string, bool> isPrivate) => IsKept ? $"Documents opened today or the two days before: {Lately(isPrivate).Count()}" : null;
+
+    public static string? Latest(Func<string, bool> isPrivate) => !IsKept ? NoList :
         string.Join('\n', Lately(isPrivate).Take(15).Select(d => $"\"{Named(d.Name, 120)}\"{(d.Folder is null ? "" : $" in {Named(d.Folder, 200)}")}, {d.At.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}"));
 
-    private static IEnumerable<Document> Lately(Func<string, bool> isPrivate) => In(Environment.GetFolderPath(Environment.SpecialFolder.Recent), DateTime.Today.AddDays(-2)).Where(d => !isPrivate(d.Name) && !(d.Folder is { } folder && isPrivate(folder)));
+    private static IEnumerable<Document> Lately(Func<string, bool> isPrivate) => In(Recent, DateTime.Today.AddDays(-2)).Where(d => !isPrivate(d.Name) && !(d.Folder is { } folder && isPrivate(folder)));
 
     internal static IEnumerable<Document> In(string folder, DateTime since) =>
         !Directory.Exists(folder) ? [] : new DirectoryInfo(folder).EnumerateFiles("*.lnk").Where(f => f.LastWriteTime >= since).OrderByDescending(f => f.LastWriteTime).Select(Read).OfType<Document>();
