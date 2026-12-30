@@ -1,4 +1,5 @@
 using System.IO;
+using Windfall.Core.Assistants;
 using Windfall.Core.Languages;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
@@ -175,6 +176,8 @@ public sealed class FewerQuestionsTests
             Assert.Equal(folder + @"\", InputExecutor.AsFolder(inShell));
             Assert.Equal(Path.Combine(folder, "notes.txt"), InputExecutor.AsFolder($@"{inShell}\notes.txt"));
             Assert.Equal("shell:Downloads", InputExecutor.AsFolder("shell:Downloads"));
+            Assert.Equal(UserFolders.Downloads(), UserFolders.Named("shell:Downloads"));
+            Assert.Null(UserFolders.Named("shell:Startup"));
         }
         finally { Directory.Delete(folder, true); }
     }

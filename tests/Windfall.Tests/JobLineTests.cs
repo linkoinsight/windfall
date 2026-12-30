@@ -120,6 +120,8 @@ public sealed partial class AssistantTests
         desk.Begin("Page", "Make a page", ["a page"]);
         desk.Begin("Song", "Make a song", []);
         var folder = desk.Latest!.Folder;
+        // Stopped before it has begun, on a computer that is busy, it never starts an assistant at all.
+        await Until(() => _started.Count == 1 && _started[0].Sent("session/prompt").Any());
         StoppedWork Stop()
         {
             var gone = desk.EmptyLine();

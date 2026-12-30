@@ -1,5 +1,6 @@
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Windows.Threading;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
 using Windfall.Native.Input;
@@ -38,6 +39,25 @@ public sealed class SlowDialogTests
         // Windows turns the one behind off for as long as the other is open.
         using var behind = new Busy("Options", isOff: true, parts);
         Assert.Null(OldControls.WordsIn(behind.Dialog));
+    }
+
+    [Fact]
+    public void TheFieldsOfADialog_AreKnownBeforeTheRestOfItIsRead()
+    {
+        var registry = new ElementRegistry();
+        var inspector = new UiTreeInspector(registry);
+        using var save = new Busy("Save As", isOff: false, isAnswering: true, ("Static", 0, "File name:"), ("Edit", 0, "Untitled"), ("Button", 0, "&Save"), ("Button", 0, "Cancel"));
+        var fields = inspector.InspectFields(save.Dialog, new WindfallConfig());
+        Assert.NotNull(fields);
+        Assert.Contains(fields.Elements, e => e is { ControlType: "Button", Name: "Save" });
+        Assert.Contains(fields.Elements, e => e.ControlType == "Edit");
+        // It is not what the window looks like, so nobody is told that this is all there is in it.
+        Assert.True(fields.Truncated);
+        Assert.Null(registry.LatestSnapshot);
+        // Read as a whole, each of them is there once.
+        var whole = inspector.InspectWindow(save.Dialog, new WindfallConfig());
+        Assert.Single(whole.Elements, e => e.Name == "Save");
+        Assert.Single(whole.Elements, e => e.ControlType == "Edit");
     }
 
     [Fact]
@@ -100,9 +120,13 @@ public sealed class SlowDialogTests
         public nint Dialog { get; private set; }
         public uint Thread { get; private set; }
 
-        public Busy(string title, params (string Kind, uint Style, string Text)[] parts) : this(title, false, parts) { }
+        private Dispatcher? _answers;
 
-        public Busy(string title, bool isOff, (string Kind, uint Style, string Text)[] parts)
+        public Busy(string title, params (string Kind, uint Style, string Text)[] parts) : this(title, false, false, parts) { }
+
+        public Busy(string title, bool isOff, (string Kind, uint Style, string Text)[] parts) : this(title, isOff, false, parts) { }
+
+        public Busy(string title, bool isOff, bool isAnswering, params (string Kind, uint Style, string Text)[] parts)
         {
             using var ready = new ManualResetEventSlim();
             _thread = new Thread(() =>
@@ -118,8 +142,10 @@ public sealed class SlowDialogTests
                     if (first == 0 && kind != "Static") first = part;
                 }
                 SetFocus(first);
+                if (isAnswering) _answers = Dispatcher.CurrentDispatcher;
                 ready.Set();
-                _done.Wait();
+                if (isAnswering) Dispatcher.Run();
+                else _done.Wait();
                 DestroyWindow(Dialog);
             }) { IsBackground = true };
             _thread.Start();
@@ -129,6 +155,7 @@ public sealed class SlowDialogTests
         public void Dispose()
         {
             _done.Set();
+            _answers?.InvokeShutdown();
             _thread.Join(TimeSpan.FromSeconds(5));
         }
 

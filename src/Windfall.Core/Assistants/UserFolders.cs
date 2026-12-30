@@ -40,7 +40,15 @@ public static class UserFolders
     {
         const string shell = "shell:";
         if (!address.StartsWith(shell, StringComparison.OrdinalIgnoreCase) || address.IndexOfAny(['\\', '/']) is not (> 6 and var end) || address[(end + 1)..].Trim('\\', '/', ' ') is not { Length: > 0 } rest || rest.Contains(':')) return null;
-        var folder = address[shell.Length..end].Trim().ToLowerInvariant() switch
+        var folder = Named(address[shell.Length..end]);
+        return string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, rest);
+    }
+
+    /// <returns>Where one of the user's own folders is, by the name Windows has for it, with "shell:" before it or without. Null for any other.</returns>
+    public static string? Named(string name)
+    {
+        const string shell = "shell:";
+        var folder = (name.StartsWith(shell, StringComparison.OrdinalIgnoreCase) ? name[shell.Length..] : name).Trim().ToLowerInvariant() switch
         {
             "downloads" => Downloads(),
             "desktop" => Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
@@ -51,7 +59,7 @@ public static class UserFolders
             "profile" => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             _ => null
         };
-        return string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, rest);
+        return string.IsNullOrEmpty(folder) ? null : folder;
     }
 
     public static string? Downloads()
