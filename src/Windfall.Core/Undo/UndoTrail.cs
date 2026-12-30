@@ -192,5 +192,5 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
     /// <summary>Passwords and keys: nobody wants a second copy of them, or hears of them in a list.</summary>
     public static bool HoldsKeys(string path) => Secret.IsMatch(path);
 
-    private static readonly Regex Secret = new(@"\\\.(?:ssh|gnupg|aws|azure|kube)\\|\\\.env[^\\]*$|\.(?:kdbx|pfx|p12|pem|key)$", RegexOptions.IgnoreCase);
+    private static readonly Regex Secret = new(@"\\\.(?:ssh|gnupg|aws|azure|kube)(?:\\|$)|\\\.env[^\\]*$|\.(?:kdbx|pfx|p12|pem|key)$", RegexOptions.IgnoreCase);
 }

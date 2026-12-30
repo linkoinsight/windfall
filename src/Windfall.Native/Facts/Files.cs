@@ -19,10 +19,13 @@ internal static class Files
     private const double GB = 1 << 30, MB = 1 << 20;
 
     // How many are told of the largest, the latest and those there twice, and how many are kept for it, since some of them may not be named.
-    private const int Told = 12, Kept = 60;
+    private const int Told = 10, Kept = 60;
 
     // Smaller ones are there twice by the thousand without anybody having put them there, and give no place back.
     private const int SmallestTwice = 4096;
+
+    // Each hand keeps no more than so many files to compare. Nobody has as many of their own, and a program's do not have to fill the memory.
+    private const int MostCompared = 40_000;
 
     private static readonly Dictionary<string, string> Kinds = new(
         from kind in new (string Name, string Ends)[]
@@ -50,7 +53,7 @@ internal static class Files
         var rows = Heaviest(walk.Folders, least, isPrivate).Select(f => (f.Path, f.Size)).Concat(large.Where(f => MayBeNamed(f.Path, isPrivate)).Select(f => (f.Path, f.Size)))
             .OrderByDescending(r => r.Size).Take(20).Select(r => $"{Named(r.Path, 200)}, {Much(r.Size)}").ToArray();
         return [.. rows.Length > 0 ? rows : [$"nothing in it takes more than {Much(least)}"],
-            .. walk.IsWhole ? [] : new[] { "Not all of it could be looked through in the time there was: these are the least they can be" },
+            .. walk.IsWhole ? [] : new[] { "Not all of it could be looked through: these are the least they can be" },
             .. root.Equals(Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase) ? new[] { "Some files stand in two places in the Windows folder and are counted twice there" } : [],
             "Folders that only an administrator may open are not counted"];
     }
@@ -73,27 +76,28 @@ internal static class Files
         using var hands = new ThreadLocal<Tally>(() => new(now), trackAllValues: true);
         // What programs keep for themselves is nobody's "my files": it is hidden, begins with a dot, or is what a project was built from.
         var walk = Walk.Through(places, atMost * 0.7, (path, says) => (says & (FileAttributes.Hidden | FileAttributes.System)) != 0 ||
-            Path.GetFileName(path) is var name && (name is ['.', ..] or "node_modules" or "AppData" or "__pycache__" or "venv" || isPrivate(name)), f => hands.Value!.Add(f));
+            Path.GetFileName(path) is var name && (name is ['.', ..] or "node_modules" or "AppData" or "__pycache__" or "venv" or "bin" or "obj" || isPrivate(name)), f => hands.Value!.Add(f));
+        foreach (var hand in hands.Values) hand.LeaveFolder();
         var all = hands.Values.SelectMany(t => t.Sums).ToArray();
 
         var rows = new List<string>
         {
             $"Counted: {string.Join(", ", places.Select(p => Named(p, 200)))}, with all folders in them but hidden ones and what programs keep for themselves",
-            $"{Total(all)}{(walk.IsWhole ? "" : ". Not all of it could be looked through in the time there was, so there are more")}{(walk.HasUnfetched ? ". Folders that are only on the web were not looked into" : "")}"
+            $"{Total(all)}{(walk.IsWhole ? "" : ". Not all of it could be looked through, so there are more")}{(walk.HasUnfetched ? ". Folders that are only on the web were not looked into" : "")}"
         };
         rows.AddRange(from s in all group s by s.Key.Kind into them orderby them.Key == Other, them.Sum(s => s.Value.Files) descending
-                      let most = them.GroupBy(s => s.Key.In).Select(g => (g.Key.Path, Files: g.Sum(s => s.Value.Files))).MaxBy(g => g.Files)
-                      select $"{them.Key}: {Total(them)}{(them.Key is "photos" or "films" ? $". By the year of the file: {Years(them)}" : "")}. The folder with the most of them: {Named(most.Path, 200)}, {Count(most.Files)}");
+                      let most = hands.Values.Where(t => t.Most.ContainsKey(them.Key)).Select(t => t.Most[them.Key]).MaxBy(m => m.Files)
+                      select $"{them.Key}: {Total(them)}{(them.Key is "photos" or "films" ? $". By the year of the file: {Years(them)}" : "")}. The folder with the most of them: {Named(most.In.Path, 200)}, {Count(most.Files)}");
         rows.AddRange(Rows("The largest", hands.Values.SelectMany(t => t.Largest.UnorderedItems).OrderByDescending(f => f.Priority).Select(f => f.Element)));
         rows.AddRange(Rows("Changed last", hands.Values.SelectMany(t => t.Latest.UnorderedItems).OrderByDescending(f => f.Priority).Select(f => f.Element)));
 
         var twice = Twice(hands.Values.SelectMany(t => t.MayBeTwice).Where(f => MayBeNamed(f.Name, isPrivate)), atMost - time.Elapsed, out var isWhole);
         var among = all.Any(s => s.Value.OnWeb > 0) ? " Those only on the web were not compared." : "";
-        rows.Add((twice.Count, walk.IsWhole && isWhole) switch
+        rows.Add((twice.Count, walk.IsWhole && isWhole && hands.Values.All(t => t.MayBeTwice.Count < MostCompared)) switch
         {
             (0, true) => $"No document, picture, film, sound or packed file of 4 kB or more is there twice.{among}",
-            (0, false) => $"The time did not suffice to say whether anything is there twice.{among}",
-            (_, var isAll) => $"The very same in more than one place{(isAll ? "" : ", as far as the time sufficed")} (of large ones the beginning, the middle and the end were compared).{among}"
+            (0, false) => $"Nothing was found twice, but not all could be compared.{among}",
+            (_, var isAll) => $"The very same in more than one place{(isAll ? "" : ", as far as could be compared")} (of large ones the beginning, the middle and the end were compared).{among}"
         });
         rows.AddRange(twice);
         return string.Join('\n', rows);
@@ -108,7 +112,12 @@ internal static class Files
     /// <summary>What one hand has seen. Each has its own, so that none waits for another, and only what is told is kept: there may be a million files.</summary>
     private sealed class Tally(DateTime now)
     {
-        public Dictionary<(string Kind, int Year, Walk.Folder In), Sum> Sums { get; } = [];
+        // A folder is gone through by one hand from its beginning to its end, so its files come one after the other.
+        private readonly Dictionary<string, int> _inThis = [];
+        private Walk.Folder? _this;
+
+        public Dictionary<(string Kind, int Year), Sum> Sums { get; } = [];
+        public Dictionary<string, (Walk.Folder In, int Files)> Most { get; } = [];
         public PriorityQueue<Walk.Seen, long> Largest { get; } = new();
         public PriorityQueue<Walk.Seen, DateTime> Latest { get; } = new();
         public List<Walk.Seen> MayBeTwice { get; } = [];
@@ -117,12 +126,22 @@ internal static class Files
         {
             if (f.Name is ['.', ..] or ['~', '$', ..] or "desktop.ini" or "Thumbs.db") return;
             var kind = Kinds.GetValueOrDefault(Path.GetExtension(f.Name));
-            ref var sum = ref CollectionsMarshal.GetValueRefOrAddDefault(Sums, (kind ?? Other, kind is "photos" or "films" ? f.Changed.Year : 0, f.In), out _);
+            ref var sum = ref CollectionsMarshal.GetValueRefOrAddDefault(Sums, (kind ?? Other, kind is "photos" or "films" ? f.Changed.Year : 0), out _);
             sum = f.IsHere ? sum with { Files = sum.Files + 1, Here = sum.Here + f.Size } : sum with { Files = sum.Files + 1, OnWeb = sum.OnWeb + 1, Web = sum.Web + f.Size };
+            if (f.In != _this) LeaveFolder();
+            _this = f.In;
+            _inThis[kind ?? Other] = _inThis.GetValueOrDefault(kind ?? Other) + 1;
             Keep(Largest, f, f.Size);
             // A day that has not come yet says nothing about when it was changed.
             if (f.Changed <= now.AddDays(1)) Keep(Latest, f, f.Changed);
-            if (kind is not null && f is { IsHere: true, Size: >= SmallestTwice }) MayBeTwice.Add(f);
+            if (kind is not null && f is { IsHere: true, Size: >= SmallestTwice } && MayBeTwice.Count < MostCompared) MayBeTwice.Add(f);
+        }
+
+        /// <summary>Called once more when all is over, for the last one.</summary>
+        public void LeaveFolder()
+        {
+            foreach (var (kind, files) in _inThis) if (!Most.TryGetValue(kind, out var most) || files > most.Files) Most[kind] = (_this!, files);
+            _inThis.Clear();
         }
 
         private static void Keep<T>(PriorityQueue<Walk.Seen, T> those, Walk.Seen f, T by)
@@ -132,13 +151,13 @@ internal static class Files
         }
     }
 
-    private static string Total(IEnumerable<KeyValuePair<(string Kind, int Year, Walk.Folder In), Sum>> of)
+    private static string Total(IEnumerable<KeyValuePair<(string Kind, int Year), Sum>> of)
     {
         var all = of.Aggregate(new Sum(), (s, one) => new(s.Files + one.Value.Files, s.OnWeb + one.Value.OnWeb, s.Here + one.Value.Here, s.Web + one.Value.Web));
         return $"{Count(all.Files)} files, {Much(all.Here)}{(all.OnWeb == 0 ? "" : $", and {Count(all.OnWeb)} of them only on the web, another {Much(all.Web)}")}";
     }
 
-    private static string Years(IEnumerable<KeyValuePair<(string Kind, int Year, Walk.Folder In), Sum>> of)
+    private static string Years(IEnumerable<KeyValuePair<(string Kind, int Year), Sum>> of)
     {
         var years = of.GroupBy(s => s.Key.Year).OrderByDescending(y => y.Key).Select(y => (y.Key, Files: y.Sum(s => s.Value.Files))).ToArray();
         return string.Join(", ", years.Take(15).Select(y => $"{y.Key}: {Count(y.Files)}").Concat(years.Length > 15 ? [$"earlier: {Count(years.Skip(15).Sum(y => y.Files))}"] : []));
@@ -170,6 +189,8 @@ internal static class Files
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            // It was cut or grew since it was counted.
+            if (file.Length != size) return null;
             var buffer = new byte[Piece];
             foreach (var at in size <= Piece * 3 ? Enumerable.Range(0, (int)(size / Piece) + 1).Select(i => (long)i * Piece) : [0, size / 2, size - Piece])
             {
@@ -185,7 +206,7 @@ internal static class Files
 
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-    private static string[] OwnPlaces(Func<string, bool> isPrivate) => Apart([Home, .. UserFolders.All(Home).Select(f => f.Path).Where(f => Directory.Exists(f) && !isPrivate(Path.GetFileName(f)))]);
+    private static string[] OwnPlaces(Func<string, bool> isPrivate) => Apart([Home, .. UserFolders.All(Home).Select(f => f.Path).Where(f => Directory.Exists(f) && MayBeNamed(f, isPrivate))]);
 
     /// <summary>Without those that lie in another one of them, or what is in them would be counted twice.</summary>
     internal static string[] Apart(IEnumerable<string> places)

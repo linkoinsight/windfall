@@ -36,8 +36,8 @@ internal sealed class Walk
     /// <summary>Folders that lie deeper are counted in those around them and not kept: there are hundreds of thousands on a disk.</summary>
     public const int Deepest = 5;
 
-    // What Windows sets on what has to be fetched before it can be read (winnt.h).
-    private const FileAttributes FetchedWhenOpened = (FileAttributes)0x00040000, OnlyOnTheWeb = (FileAttributes)0x00400000 | FetchedWhenOpened | FileAttributes.Offline;
+    // What Windows sets on a file or a folder that has to be fetched before it can be read (winnt.h).
+    private const FileAttributes OnlyOnTheWeb = (FileAttributes)0x00400000 | (FileAttributes)0x00040000 | FileAttributes.Offline;
 
     private static readonly EnumerationOptions All = new() { AttributesToSkip = 0, IgnoreInaccessible = true, ReturnSpecialDirectories = false, BufferSize = 64 * 1024 };
 
@@ -110,7 +110,7 @@ internal sealed class Walk
                 {
                     var path = Path.Combine(folder.Path, it.Name);
                     if (skips?.Invoke(path, it.Attributes) == true) continue;
-                    if ((it.Attributes & FetchedWhenOpened) != 0) _hasUnfetched = true;
+                    if ((it.Attributes & OnlyOnTheWeb) != 0) _hasUnfetched = true;
                     else if ((it.Attributes & FileAttributes.ReparsePoint) == 0 || !IsLink(path)) Wait(new Folder(folder, path));
                     continue;
                 }

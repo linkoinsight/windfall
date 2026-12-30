@@ -136,7 +136,7 @@ public sealed class FactsTests
         try
         {
             Assert.False(Walk.Through([place], TimeSpan.Zero).IsWhole);
-            Assert.Contains("Not all of it could be looked through", Files.Own([place], TimeSpan.Zero, Nothing, DateTime.Now), StringComparison.Ordinal);
+            Assert.Contains("Not all of it could be looked through, so there are more", Files.Own([place], TimeSpan.Zero, Nothing, DateTime.Now), StringComparison.Ordinal);
             Assert.Contains(Files.Space(place, 1, TimeSpan.Zero, Nothing), r => r.StartsWith("Not all of it could be looked through", StringComparison.Ordinal));
         }
         finally { Directory.Delete(place, true); }
