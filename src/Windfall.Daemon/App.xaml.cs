@@ -622,7 +622,7 @@ public partial class App : Application, ISettingsHost
             if (result.InterruptedByHuman || result.EmergencyStopped) return;
             // Done is done and can be seen. The assistant's work, with its Stop button, goes on.
             if (result.Succeeded || result.ConfirmationDenied) Say(Face.Working, Volatile.Read(ref _work)?.Text ?? "Working");
-            else Say(Face.Trouble, PlainWords.Trouble(result.Summary));
+            else Say(Face.Trouble, PlainWords.Trouble(result));
             if (onlyTold is not null) Remark(onlyTold);
             return;
         }
@@ -647,7 +647,7 @@ public partial class App : Application, ISettingsHost
         if (onlyTold is not null) Say(Face.Notice, onlyTold);
         else if (result.Succeeded && result.Unconfirmed == 0) Say(Face.Done, what);
         else if (result.Succeeded) Say(Face.Notice, $"{what}, but I could not see it happen");
-        else Say(Face.Trouble, PlainWords.Trouble(result.Summary));
+        else Say(Face.Trouble, PlainWords.Trouble(result));
     }
 
     /// <summary>What the assistant does without Windfall's tools: a command of its own, a page it reads, a service they have connected.</summary>

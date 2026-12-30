@@ -289,6 +289,8 @@ public sealed partial class InputExecutor
         SeeWhereTheyAre();
         var wasInFront = NativeMethods.GetForegroundWindow().ToInt64();
         var isRoutine = request.PatienceMs > 0;
+        // What was marked before it began is not for a routine.
+        if (isRoutine) _placedIn = 0;
         var thenLook = ParseThenLook(request.ThenLook);
         var i = 0;
         BeforeUi? beforeUi = null;
@@ -505,11 +507,18 @@ public sealed partial class InputExecutor
                     Acts?.Invoke(request.IntentSummary ?? "");
                 }
                 var inFront = NativeMethods.GetForegroundWindow().ToInt64();
-                var stepOutcome = await ExecuteSingleStepAsync(i, step, target, i + 1 < request.Steps.Count, isLookNext: !isRoutine && i + 1 == request.Steps.Count, outcomes.LastOrDefault(), config, ct);
+                var meant = step;
+                var stepOutcome = await DoAsync();
+                if (isRoutine && stepOutcome.Status == "holds_their_text" && MacroStore.IsForTheirText(request.Steps, i))
+                {
+                    meant = step with { InTheirText = true };
+                    stepOutcome = await DoAsync();
+                }
+                Task<ActionStepOutcome> DoAsync() => ExecuteSingleStepAsync(i, meant, target, i + 1 < request.Steps.Count, isLookNext: !isRoutine && i + 1 == request.Steps.Count, outcomes.LastOrDefault(), config, ct);
                 StandBack?.Invoke();
                 if (openBefore is not null && stepOutcome.Executed)
                     stepOutcome = await WithWhatStartedAsync(stepOutcome, new nint(target.Window!.Handle), openBefore, request.Steps.Skip(i + 1).FirstOrDefault(s => s.Kind is not (ActionKind.WaitMs or ActionKind.WaitUiChange)), config, ct);
-                NoteWhatIsWritten(step, target, stepOutcome, inFront);
+                NoteWhatIsWritten(meant, target, stepOutcome, inFront);
                 if (menusBefore is not null && stepOutcome.Executed) stepOutcome = await WithMenuAsync(stepOutcome, target, menusBefore, ct);
                 if (!isRoutine && _opened.Name is not null && stepOutcome.Executed && (step.Kind == ActionKind.WaitMs || stepOutcome.Status == "no_visible_change"))
                 {
@@ -933,6 +942,8 @@ public sealed partial class InputExecutor
         if (target.Window is not { } window) return;
         if (!_isForWork && done.Executed && (step.Kind == ActionKind.KeyCombo ? RiskPolicyEngine.PlacesCursor(step.Keys)
             : step.Kind == ActionKind.Drag || (IsClick(step.Kind) && step.Kind is not (ActionKind.RightClickId or ActionKind.RightClickXy) && target.Element is { } pressed && RiskPolicyEngine.HoldsWholeTexts(window, pressed)))) _placedIn = window.Handle;
+        // What was marked to be copied is not marked to be written over. "Copy all" marks everything.
+        if (_placedIn == window.Handle && step.Kind == ActionKind.KeyCombo && RiskPolicyEngine.NormalizeKeyCombo(step.Keys ?? "") == "ctrl+c") _placedIn = 0;
 
         // What has been added to a text of theirs is still theirs.
         var isWritten = step.Kind is ActionKind.TypeText or ActionKind.SetValueOrType || (step.Kind == ActionKind.KeyCombo && RiskPolicyEngine.ChangesText(step.Keys));
@@ -983,6 +994,16 @@ public sealed partial class InputExecutor
     private long _askedIn;
 
     private static bool IsNoField(LiveElement? field) => field is null or { Node.ControlType: "Window" } or { TopWindow: 0 } || field.TopWindow == NativeMethods.GetDesktopWindow() || Islands.IsOfTheDesktop(field.TopWindow);
+
+    /// <summary>What happens to be marked in a text of theirs would be gone, so what comes there comes at the end. Where Windfall has put the cursor itself, that is the place.</summary>
+    /// <returns>False when Windows did not take the key.</returns>
+    private async Task<bool> SpareMarkedAsync(WindowInfo window, LiveElement field, CancellationToken ct)
+    {
+        if (_placedIn == window.Handle || (LiveElementReader.ReadText(field.Handle, 16, out _) is not null && !LiveElementReader.HasMarked(field.Handle))) return true;
+        if (!SendKeyCombo("ctrl+end")) return false;
+        await Task.Delay(22, ct);
+        return true;
+    }
 
     private static ActionStepOutcome LeftAlone(int index, ActionStep step, WindowInfo window, string holds, ScreenRect? at) => new(index, step.Kind, false, false, false, "holds_their_text",
         $"Nothing written: '{window.Title}' {holds}. For something new, open a new tab or document there first, mostly with Ctrl+N, and write in that. " +
@@ -2137,8 +2158,12 @@ public sealed partial class InputExecutor
                 if (RiskPolicyEngine.NormalizeKeyCombo(step.Keys) == "win+r")
                     return await OpenRunBoxAsync(index, step, ct);
 
-                if (!step.InTheirText && RiskPolicyEngine.ChangesText(step.Keys) && target.Window is { } its && !IsTheirs(its.Handle) && await CursorAsync(its, ct) is { } has && HoldsTheirs(its, has) is { } holds)
-                    return LeftAlone(index, step, its, holds, null);
+                if (RiskPolicyEngine.ChangesText(step.Keys) && target.Window is { } its && !IsTheirs(its.Handle) && await CursorAsync(its, ct) is { } has && HoldsTheirs(its, has) is { } holds)
+                {
+                    if (!step.InTheirText) return LeftAlone(index, step, its, holds, null);
+                    // Those that only take away are for what is marked.
+                    if (RiskPolicyEngine.NormalizeKeyCombo(step.Keys) is not ("delete" or "backspace" or "ctrl+x") && !await SpareMarkedAsync(its, has, ct)) return InputBlocked(index, step.Kind);
+                }
 
                 if (RiskPolicyEngine.NormalizeKeyCombo(step.Keys) == "enter" && target.Context.Focused is { ControlType: "Edit", IsPassword: false })
                 {
@@ -2297,8 +2322,10 @@ public sealed partial class InputExecutor
                 if (focus is { Executed: true, Verified: true } && step.OpenNewTabIfRunning && WindowEnumerator.GetForegroundWindowInfo(config) is { IsPrivacyExcluded: false } front)
                 {
                     // It says where the cursor is a moment after it has come. A program that has just started brings back what was open in it the last time.
+                    // Only an editor is waited for until it has its text. A browser or a spreadsheet has none to wait for.
                     LiveElement? field = null;
-                    await WaitForAsync(() => (field = LiveElementReader.Focused(250)) is { } now && RiskPolicyEngine.HoldsWholeTexts(front, now.Node), isStarted ? 3000 : 800, ct);
+                    if (RiskPolicyEngine.IsTextEditor(front)) await WaitForAsync(() => (field = LiveElementReader.Focused(250)) is { } now && RiskPolicyEngine.HoldsWholeTexts(front, now.Node), isStarted ? 3000 : 800, ct);
+                    else field = await CursorAsync(front, ct);
                     if (IsBlankDocument(front, field) || (isStarted && (field is null || !RiskPolicyEngine.HoldsWholeTexts(front, field.Node)))) return focus;
                     if (CheckInterrupted()) return InterruptedOutcome(index, step.Kind);
                     if (!SendKeyCombo("ctrl+n")) return InputBlocked(index, step.Kind);
@@ -2676,12 +2703,7 @@ public sealed partial class InputExecutor
         if (field is not null && target.Window is { } window && HoldsTheirs(window, field) is { } theirs)
         {
             if (!step.InTheirText) return LeftAlone(index, step, window, theirs, targetEl?.Bounds);
-            // What happened to be marked there would be gone.
-            if (!step.ClearFirst && _placedIn != window.Handle && (LiveElementReader.ReadText(field.Handle, 16, out _) is null || LiveElementReader.HasMarked(field.Handle)))
-            {
-                if (!SendKeyCombo("ctrl+end")) return InputBlocked(index, step.Kind);
-                await Task.Delay(22, ct);
-            }
+            if (!step.ClearFirst && !await SpareMarkedAsync(window, field, ct)) return InputBlocked(index, step.Kind);
         }
 
         if (step.ClearFirst)

@@ -200,6 +200,10 @@ public static partial class PlainWords
         return Short(end > 0 ? plain[..end] : plain.TrimEnd('.'), 160);
     }
 
+    /// <summary>The same for what came of something they asked for themselves. What is said of a text of theirs is written to an assistant.</summary>
+    public static string Trouble(ActionBatchResult came) => came.Outcomes is [.., { Status: "holds_their_text" }]
+        ? "There is a text there already: say “new document”, or “clear all” if it may go, and then ask again" : Trouble(came.Summary);
+
     [GeneratedRegex(@" \(\d+ ms\)| (?:after|in) \d+ ms")]
     private static partial Regex Milliseconds();
 

@@ -210,6 +210,34 @@ public sealed class HowControlsAreSetTests
         finally { File.Delete(audit); }
     }
 
+    /// <summary>A routine they have saved, and what they order themselves, is written there. What happened to be marked still stands, and nothing takes the place of all of it.</summary>
+    [Theory]
+    [InlineData(true, "ok", "Their own note Milk", "type")]
+    [InlineData(true, "holds_their_text", "Their own note", "over")]
+    [InlineData(true, "holds_their_text", "Their own note", "Ctrl+A", "type")]
+    [InlineData(true, "holds_their_text", "Their own note", "Ctrl+A", "Delete")]
+    [InlineData(false, "ok", "Their own note Milk", "type")]
+    [InlineData(false, "ok", "Their own note\r\n", "Enter")]
+    [InlineData(false, "ok", " Milk", "Ctrl+A", "type")]
+    [InlineData(false, "ok", "", "Ctrl+A", "Backspace")]
+    // To copy it, all of it was marked.
+    [InlineData(false, "ok", "Their own note Milk", "Ctrl+A", "Ctrl+C", "type")]
+    public async Task WhatTheyHaveSavedOrOrder_IsWrittenThere_AndSparesWhatIsMarked(bool isRoutine, string status, string stands, params string[] does)
+    {
+        using var window = await NoteAsync("Their own note");
+        if (window is null) return;
+        window.Read(c => { ((TextBox)c).Select(0, 5); return true; });
+        var (executor, _, audit) = Hands();
+        try
+        {
+            var steps = does.Select(d => d is "type" or "over" ? new ActionStep(ActionKind.SetValueOrType, Text: " Milk", ClearFirst: d == "over", InTheirText: !isRoutine) : new ActionStep(ActionKind.KeyCombo, Keys: d, InTheirText: !isRoutine));
+            var result = await executor.ExecuteBatchAsync(new ActionBatchRequest([new ActionStep(ActionKind.OpenOrFocusApp, WindowHandle: window.Handle), .. steps], PatienceMs: isRoutine ? MacroStore.PatienceMs : 0), SafetyMode.TieredLive, new WindfallConfig());
+            Assert.Equal(status, result.Outcomes[^1].Status);
+            Assert.Equal(stands, window.Read(c => ((TextBox)c).Text));
+        }
+        finally { File.Delete(audit); }
+    }
+
     /// <summary>What is written there afterwards is Windfall's own, and there is no more to ask about.</summary>
     [Fact]
     public async Task ABlankOne_IsWrittenIn_AndSoIsTheRestOfIt()
