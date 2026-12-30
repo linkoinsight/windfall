@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Windfall.Core.Assistants;
 
@@ -57,6 +58,7 @@ public sealed class ComputerFacts
 
     internal static IReadOnlyList<Fact> All(Func<bool> isOn, Func<string, bool> isPrivate) =>
     [
+        new(ToldWhen.Once, Itself),
         new(ToldWhen.Once, Hardware.Computer),
         new(ToldWhen.Once, Graphics.Cards),
         new(ToldWhen.Once, () => Programs.StartingByThemselves(isPrivate)),
@@ -75,7 +77,7 @@ public sealed class ComputerFacts
 
     internal static IReadOnlyDictionary<string, Func<string?>> AllAsked(Func<bool> isOn, Func<string, bool> isPrivate) => new Dictionary<string, Func<string?>>
     {
-        ["computer"] = Hardware.Computer,
+        ["computer"] = () => $"{Try(Hardware.Computer)}\n{Itself()}",
         ["graphics"] = () => $"{Try(Graphics.Cards)}\n{Graphics.Screens()}",
         ["disks"] = Hardware.Disks,
         ["protection"] = Protection.Now,
@@ -135,6 +137,12 @@ public sealed class ComputerFacts
             return (what, await reading is { } text ? new JsonArray([.. text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(row => (JsonNode)row)]) : "There is nothing to tell about that on this computer.");
         }));
         return new JsonObject(answers.Select(a => KeyValuePair.Create(a.what, (JsonNode?)a.came)));
+    }
+
+    private static string Itself()
+    {
+        using var its = Process.GetCurrentProcess();
+        return FormattableString.Invariant($"Windfall itself: version {typeof(ComputerFacts).Assembly.GetName().Version?.ToString(3)}, running since {its.StartTime:dddd yyyy-MM-dd HH:mm}");
     }
 
     /// <summary>Something that is missing here, broken or not allowed takes nothing else with it.</summary>

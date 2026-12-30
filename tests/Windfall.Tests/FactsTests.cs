@@ -103,6 +103,13 @@ public sealed class FactsTests
         Assert.Matches("^In use just now by other programs than Windfall: microphone (YES|no), camera (YES|no)$", ComputerFacts.Try(Listeners.Now) ?? "In use just now by other programs than Windfall: microphone no, camera no");
     }
 
+    [Fact]
+    public async Task WindfallKnowsWhichVersionItIs_AndSinceWhenItRuns()
+    {
+        var told = TextOf(await new ComputerFacts(() => true, Nothing).AnswerAsync(["computer"]));
+        Assert.Matches(@"Windfall itself: version \d+\.\d+\.\d+, running since \w+day \d{4}-\d\d-\d\d \d\d:\d\d", told);
+    }
+
     [Theory]
     [InlineData("wireless", null, "71 Wi-Fi", "6 Hyper-V Virtual Ethernet Adapter")]
     [InlineData("wireless", "Wintun Userspace Tunnel", "53 Wintun Userspace Tunnel *", "6 Hyper-V Virtual Ethernet Adapter", "71 Wi-Fi")]
