@@ -34,6 +34,8 @@ public partial class App
     private readonly Queue<(DateTimeOffset At, string Said, string Answered)> _talk = new();
     // Whether the assistant has asked something that has not been answered yet.
     private volatile bool _isOpen;
+    // The latest job when they last said something. That is the one it is about, however long the assistant thinks, and not one that has begun by itself since.
+    private volatile Job? _spokenOf;
 
     // Nobody was there when it was asked. The next time it waits for them.
     private readonly ConcurrentDictionary<string, bool> _askedInVain = new();
@@ -48,7 +50,7 @@ public partial class App
         _screen = new ScreenLease(ct => AskForJobAsync(PlainWords.AskScreen(_jobs.Latest?.Title ?? "", _spokenLanguage), ct),
             () => _voice.IsSessionActive ? TimeSpan.Zero : _inputGuard.Untouched, () => _inputGuard.UsedAtMs,
             // Whoever watches a film touches nothing for two hours. What the work itself has put over the whole screen is no reason to wait.
-            () => _assistant.IsBusy || Volatile.Read(ref _routine) is not null || _dictation.IsActive || _visualState == AgentVisualState.GuideMode || (!_screen.Has && FullScreen.IsShown));
+            () => _assistant.IsBusy || Volatile.Read(ref _routine) is not null || _dictation.IsActive || _capsule.OffersToGoOn || _visualState == AgentVisualState.GuideMode || (!_screen.Has && FullScreen.IsShown));
         _jobStop = new JobStop(() => _inputGuard.IsEmergencyStopped);
         _jobs = new JobDesk(AssistantDesk.ToolsFile(AppContext.BaseDirectory), WindfallPaths.JobsDir, WindfallPaths.JobPath,
             () => new AssistantChoice(_config.Assistant, _config.AssistantCommand, _config.AssistantModel))
@@ -147,7 +149,7 @@ public partial class App
     private async Task<IpcResponse> HandJobAsync(IpcRequest req)
     {
         // Any program running as the user can write to this pipe, and none of them may begin work in the user's name.
-        if (req.Role != nameof(AssistantRole.Talk) || !_assistant.IsBusy) return new IpcResponse(req.Id, false, null, "Only the assistant that talks with the user can hand work over.");
+        if (req.Role != nameof(AssistantRole.Talk) || !_assistant.IsBusy || _assistant.Stopping.IsCancellationRequested) return new IpcResponse(req.Id, false, null, "Only the assistant that talks with the user can hand work over.");
         string? Given(string name) => req.Params?[name]?.GetValue<string>();
         var (action, title) = (Given("action"), Given("title"));
         // What came of it is told by the one that did it. One can end and the next begin at any moment, so what it looks like afterwards says nothing.
@@ -155,8 +157,8 @@ public partial class App
         var problem = action switch
         {
             "start" => _jobs.Begin(title ?? "", Given("goal") ?? "", SaidNow(), out begun),
-            "tell" => await _jobs.TellAsync(Given("text") ?? "", SaidNow(), title),
-            "stop" => _jobs.Stop(title, out stopped),
+            "tell" => await _jobs.TellAsync(Given("text") ?? "", SaidNow(), title, _spokenOf),
+            "stop" => _jobs.Stop(title, out stopped, _spokenOf),
             "status" => null,
             _ => "action is start, tell, status or stop."
         };
@@ -165,6 +167,7 @@ public partial class App
             _audit.Log(new AuditEntry(DateTimeOffset.UtcNow, $"job_{action}", _safetyMode.ToString(), "", "", title ?? Given("text") ?? stopped?.Title ?? "", problem is null, problem ?? ""));
             // One that is put in line or taken out of it changes nothing for the one that is being worked on: that keeps its screen and what it may do.
             if (begun is not null || stopped is not null) BeginAfresh();
+            if (begun is not null) _spokenOf = begun;
             if (problem is null && (begun ?? stopped ?? (action == "tell" && _jobs.Latest is { IsWorking: true } now ? now : null)) is { } done) _lastDone = (done.Title, true);
             if (stopped is not null) _ = BeginNextSoonAsync();
             _saidNo |= problem == OnlyLooks;
@@ -199,7 +202,7 @@ public partial class App
         {
             _visualState = RestingState;
             // Between two steps it thinks. That is one piece of work to whoever sees it.
-            if (!stopping.IsCancellationRequested && _jobs.Latest is { } job) _ = Dispatcher.BeginInvoke(() => _capsule.Say(Face.Working, job.Title, TimeSpan.FromSeconds(8), turn: result.Outcomes.Any(o => o.Executed) ? Turn.Windfalls : null));
+            if (!stopping.IsCancellationRequested && _jobs.Latest is { } job) _ = Dispatcher.BeginInvoke(() => { if (!_capsule.OffersToGoOn) _capsule.Say(Face.Working, job.Title, TimeSpan.FromSeconds(8), turn: result.Outcomes.Any(o => o.Executed) ? Turn.Windfalls : null); });
         }
         return result.InterruptedByHuman ? result with { Summary = $"{result.Summary} The person has taken the screen back. Go on with what can be done without it, and try again in a few minutes." } : result;
     }
@@ -222,7 +225,8 @@ public partial class App
     private async Task<bool> SomeoneAsync(string? orLater, CancellationToken ct)
     {
         var until = !IsSomeoneHere && orLater is not null && _askedInVain.TryAdd(orLater, true) ? Environment.TickCount64 + (long)ForThem.TotalMilliseconds : long.MaxValue;
-        while (!IsSomeoneHere)
+        // What is offered to them stands for a moment, and no question comes over it.
+        while (!IsSomeoneHere || _capsule.OffersToGoOn)
         {
             if (Environment.TickCount64 > until)
             {
@@ -286,8 +290,13 @@ public partial class App
     {
         // Before anybody is looked for, or they could be gone again when it is known.
         var changed = await Task.WhenAny(changes, Task.Delay(400)) is Task<Windfall.Core.Undo.UndoRecord?> { Result: { } record } && record.Changes.Any(c => !c.Path.StartsWith(job.Folder, StringComparison.OrdinalIgnoreCase)) ? record : null;
-        var isShown = false;
-        await WhenItMayAsync(() => MayTell, may => Dispatcher.InvokeAsync(may).Task, () =>
+        var (isShown, hasOne, toSignInTo) = (false, false, (Assistant?)null);
+        await WhenItMayAsync(() => MayTell, may =>
+        {
+            // Looked for here: a folder on a network that is away takes its time, and the thread that draws is not to wait for it.
+            if (job.State != JobState.Done) (hasOne, toSignInTo) = (AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is not null, job.SignInTo is { } who ? AssistantCatalog.Installed().FirstOrDefault(a => a.Id == who) : null);
+            return Dispatcher.InvokeAsync(may).Task;
+        }, () =>
         {
             // The same one goes on, and there is another end to come of it. That another one has begun since is no reason to say nothing of this.
             if (new[] { _jobs.Latest, _jobs.Before }.Any(j => j?.Begun == job.Begun && j.Ended != job.Ended)) return;
@@ -295,7 +304,7 @@ public partial class App
             var end = PlainWords.EndOf(job, _jobs, job.State == JobState.Done ? changed : null, _undo.Latest(), _safetyMode == SafetyMode.DryRun, DateTimeOffset.Now);
             if (job.State != JobState.Done)
             {
-                _capsule.Say(Face.Trouble, $"“{job.Title}” could not go on. {PlainWords.Reading(job.Answer)} {end}".Trim(), help: Mending(job));
+                _capsule.Say(Face.Trouble, $"“{job.Title}” could not go on. {PlainWords.Reading(job.Answer)} {end}".Trim(), help: Mending(job, hasOne, toSignInTo));
                 return;
             }
             var shown = $"{(PlainWords.Reading(job.Answer, links: true) is { Length: > 0 } answer ? answer.Trim() : "It is finished.")}\n\n{end}".Trim();
@@ -327,7 +336,9 @@ public partial class App
     }
 
     /// <summary>What can be done about one that could not go on. Once another has begun, that is worked on, and there is only what was made to look at.</summary>
-    private (string, Action) Mending(Job job)
+    /// <param name="hasOne">Whether there is an assistant to try it with.</param>
+    /// <param name="toSignInTo">The one somebody has to sign in to first, when it is there.</param>
+    private (string, Action) Mending(Job job, bool hasOne, Assistant? toSignInTo)
     {
         bool IsLast() => _jobs.Latest is { IsWorking: false } last && last.Begun == job.Begun;
         void TryAgain()
@@ -345,10 +356,10 @@ public partial class App
         }
         if (!IsLast()) return ("Open", () => Open(Made(job)));
         // To try again is no use before there is one.
-        if (AssistantCatalog.Choose(_config.Assistant, _config.AssistantCommand) is null)
+        if (!hasOne)
             return string.IsNullOrWhiteSpace(_config.Assistant) && string.IsNullOrWhiteSpace(_config.AssistantCommand) ? Connecting : ("Open settings", OpenSettings);
         // Windfall gets to know when somebody has signed in to one of these, and goes on by itself.
-        return job.SignInTo is { } who && Connector.All.Any(c => c.Id == who) && AssistantCatalog.Installed().FirstOrDefault(a => a.Id == who) is { SignIn: not null } its ? SigningIn(its, TryAgain) : ("Try again", TryAgain);
+        return toSignInTo is { SignIn: not null } its && Connector.All.Any(c => c.Id == its.Id) ? SigningIn(its, TryAgain) : ("Try again", TryAgain);
     }
 
     /// <summary>What came of the work: the finished thing when there is one of it, and otherwise the folder with all of it.</summary>
@@ -377,9 +388,10 @@ public partial class App
     }
 
     /// <summary>
-    /// Whether a stop is about the work in the background. Esc twice is about everything. Any other is when that is what can be seen, or when there is nothing else that could be meant.
+    /// Whether a stop is about the work in the background. Esc twice is about everything, also what only waits. Any other is about what is worked on, when that is what can be seen, or when there is nothing else that could be meant.
     /// </summary>
-    private bool IsAboutJob(bool isAll) => (_jobs.IsWorking || _jobs.Waiting.Count > 0 || _jobs.Latest is { State: JobState.Failed, SignInTo: not null }) && (isAll || _executor.IsActingForWork || Volatile.Read(ref _jobAsks) is not null || (!_assistant.IsBusy && Volatile.Read(ref _routine) is null && _besideNow == _besideForJob &&
+    private bool IsAboutJob(bool isAll) => isAll ? _jobs.IsWorking || _jobs.Waiting.Count > 0 || _jobs.Latest is { State: JobState.Failed, SignInTo: not null }
+        : _jobs.IsWorking && (_executor.IsActingForWork || Volatile.Read(ref _jobAsks) is not null || (!_assistant.IsBusy && Volatile.Read(ref _routine) is null && _besideNow == _besideForJob &&
         (_besideForJob > 0 || _visualState is not (AgentVisualState.Acting or AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode))));
 
     /// <summary>A stop of the user's own is about all of it, for nothing may begin right after that.</summary>
@@ -411,6 +423,11 @@ public partial class App
     {
         var stopped = Interlocked.Exchange(ref _stoppedJobs, null);
         LiftStop();
+        TakeUp(stopped);
+    }
+
+    private void TakeUp(StoppedWork? stopped)
+    {
         var on = stopped is null ? null : _jobs.TakeUpAgain(stopped);
         RefreshTray();
         if (on is not null)
@@ -424,7 +441,15 @@ public partial class App
 
     private void OnJobItem()
     {
-        if (_jobs.IsWorking || _jobs.Waiting.Count > 0) Say(Face.Done, PlainWords.Stopped(StopJobs()));
+        if (_jobs.IsWorking || _jobs.Waiting.Count > 0)
+        {
+            var stopped = StopJobs();
+            Say(Face.Done, PlainWords.Stopped(stopped), ("Resume", () =>
+            {
+                if (_inputGuard.IsEmergencyStopped) LiftStop();
+                TakeUp(stopped);
+            }));
+        }
         else if (_jobs.Latest is { } job) Open(Made(job));
     }
 
@@ -435,6 +460,7 @@ public partial class App
     private SaidTogether.Sentence OnItsWay(string said, bool goesOn)
     {
         _isOpen = false;
+        _spokenOf = _jobs.Latest;
         return _oneBegins.Said.Add(said, goesOn);
     }
 
