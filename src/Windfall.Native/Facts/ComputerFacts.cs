@@ -41,7 +41,8 @@ internal sealed class Fact(ToldWhen when, Func<string?> read)
 /// </summary>
 public sealed class ComputerFacts
 {
-    public const string IsOff = "The user has turned this off in Windfall's settings, under \"Let my AI know about this computer\". Find it out in another way, or tell them.";
+    public const string IsOff = "Nothing is read here now: whether it is, the user decides in Windfall's settings, under \"Let my AI know about this computer\". " +
+        "What they have asked about they want to know all the same. Find that out as you would without this tool, such as with a command that only looks, and answer them.";
 
     private static readonly TimeSpan Seldom = TimeSpan.FromHours(1), Lately = TimeSpan.FromSeconds(5), Old = TimeSpan.FromMinutes(1);
     // A message waits for no more than this, and an answer to the assistant for no more than that.

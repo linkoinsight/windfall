@@ -314,8 +314,10 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             content.Add(new JsonObject { ["type"] = "image", ["mimeType"] = "image/jpeg", ["data"] = Convert.ToBase64String(picture) });
 
         var turn = new Turn(_assistant.Id == "codex", _role == AssistantRole.Work, ct) { IsHeardOut = request.HadMore is null };
-        _turn = turn;
+        // Known before anything is asked: what it begins on can come in the very moment its last word has been taken.
+        (_hadMore, _turn) = (request.HadMore, turn);
         _asked++;
+        var isEarly = false;
         Task answer = Task.CompletedTask;
         try
         {
@@ -331,7 +333,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                     ct.ThrowIfCancellationRequested();
                     if (first == turn.SaidAll)
                     {
-                        (_hadMore, _after) = (request.HadMore, answer);
+                        (isEarly, _after) = (true, answer);
                         return await turn.SaidAll;
                     }
                     if (turn.SilentFor < _silence) continue;
@@ -352,7 +354,11 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             if (await Task.WhenAny(answer, Task.Delay(4000)) != answer) _ = Close();
             throw;
         }
-        finally { _turn = null; }
+        finally
+        {
+            _turn = null;
+            if (!isEarly) _hadMore = null;
+        }
         return turn.Reply();
     }
 

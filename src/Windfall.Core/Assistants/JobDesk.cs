@@ -654,7 +654,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         DateTimeOffset? until;
         bool isStuck;
         string? signInTo;
-        var rests = 0;
+        var (rests, outOfReach) = (0, 0);
         for (var tries = 0; ; tries++)
         {
             // What was in the way of the last try is not in the way of this one.
@@ -697,7 +697,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
                 if (tries >= 5 || (tries == 0 && got < _pause))
                 {
                     // When it could not even be reached, the next one in line would get no further. They all keep their places, and this one is tried again in a quarter of an hour.
-                    if (_isReached || Waiting.Count == 0 || rests++ >= MostRests) break;
+                    if (_isReached || Waiting.Count == 0 || outOfReach++ >= MostOutOfReach) break;
                     // They may choose another assistant meanwhile.
                     lock (_gate) if (_going == going) Forget();
                     try { request = await RestAsync(DateTimeOffset.Now + _pause * 45, going, trouble: ex.Message); }
@@ -753,6 +753,8 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     private sealed record Line(IReadOnlyList<Job>? Waiting, Job? Before, DateTimeOffset? HeldUntil, bool IsStuck);
 
     private const int MostRests = 20;
+    // Two hours in all. What lasts longer than that is not a line that is down for a while, and those behind it are not to wait for it.
+    private const int MostOutOfReach = 8;
 
     private Told? ToldLast { get { lock (_gate) return _told; } }
 

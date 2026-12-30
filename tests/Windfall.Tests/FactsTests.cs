@@ -93,7 +93,8 @@ public sealed class FactsTests
         var reading = facts.Refresh(forMessage: true);
         Assert.True(reading.IsCompleted);
         Assert.Equal((null, null), facts.Told(reading));
-        Assert.Contains("turned this off", TextOf(await facts.AnswerAsync(["network"])));
+        // "Is the sound on?" was answered with "I can't check, that is turned off in Windfall", though one command tells it.
+        Assert.Contains("Find that out as you would without this tool", TextOf(await facts.AnswerAsync(["network"])));
         Assert.Equal(0, read);
         Assert.True(new WindfallConfig().TellAboutComputer);
     }

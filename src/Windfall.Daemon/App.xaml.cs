@@ -708,9 +708,9 @@ public partial class App : Application, ISettingsHost
             Face face;
             do await Task.Delay(200);
             while ((face = _capsule.Face) == Face.Notice && _inputGuard.UsedAtMs < shown + ReadMs);
-            var stood = Environment.TickCount64 - shown;
             // Read, or closed by them. When nobody was there after all, or something else came over it at once, it is said another time.
-            if (stood < stays.TotalMilliseconds && (stood >= ReadMs || face == Face.Rest)) Change(c => c with { KnowsWhatGoesAlong = true }, nameof(WindfallConfig.KnowsWhatGoesAlong));
+            var isClosed = face == Face.Rest && _inputGuard.UsedAtMs >= shown && Environment.TickCount64 - shown < stays.TotalMilliseconds - ReadMs;
+            if (isClosed || _inputGuard.UsedAtMs >= shown + ReadMs) Change(c => c with { KnowsWhatGoesAlong = true }, nameof(WindfallConfig.KnowsWhatGoesAlong));
         }
 
         bool Tell()

@@ -460,7 +460,8 @@ public partial class App
     private SaidTogether.Sentence OnItsWay(string said, bool goesOn)
     {
         _isOpen = false;
-        _spokenOf = _jobs.Latest;
+        // A word more, and the answer to a question, are about the same as what was said before.
+        if (!goesOn) _spokenOf = _jobs.Latest;
         return _oneBegins.Said.Add(said, goesOn);
     }
 
