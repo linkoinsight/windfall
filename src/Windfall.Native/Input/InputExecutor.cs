@@ -302,7 +302,7 @@ public sealed partial class InputExecutor
         using var ahead = isRoutine || thenLook == ThenLookMode.None || effectiveMode == SafetyMode.DryRun ? null : new ReadAhead<(long Window, UiTreeSnapshot? Controls)>(async until =>
         {
             var window = ResolveLookWindow(lastWindowHandle, beforeUi, config);
-            return (window, window == 0 ? null : thenLook == ThenLookMode.Screenshot ? _inspector.InspectWindow(window, config, inBackground: true, atMostMs: NumbersMs)
+            return (window, window == 0 ? null : thenLook == ThenLookMode.Screenshot ? _inspector.InspectWindow(window, config, inBackground: true, atMostMs: NumbersMs, ct: until)
                 : await InspectAfterTransitionAsync(window, thenLook == ThenLookMode.Text, waitIfSparse: lastOpeningStep is not null && MaySwitchWindow(lastOpeningStep), config, until));
         }, ct);
 
@@ -1940,7 +1940,7 @@ public sealed partial class InputExecutor
                 return null;
 
             // Use synchronous InspectWindow on retries so we never nest InspectWithPageAsync's 1500 ms wait inside this 750 ms loop.
-            snap = _inspector.InspectWindow(hwnd, config, maxDepth: 25, maxElements: maxElements, includeNonInteractiveText: includeText, looksFurther: true, atMostMs: ListMs);
+            snap = _inspector.InspectWindow(hwnd, config, maxDepth: 25, maxElements: maxElements, includeNonInteractiveText: includeText, looksFurther: true, atMostMs: ListMs, ct: ct);
             if (snap.TargetWindow.IsPrivacyExcluded)
                 return null;
             if (snap.Truncated || snap.Elements.Count >= 6)
@@ -2484,14 +2484,13 @@ public sealed partial class InputExecutor
 
         var handle = _registry.GetHandle(el.Id);
         if (el.IsOffscreen && handle is not null && UiTreeInspector.ScrollTo(handle) is { } nowAt) el = el with { Bounds = nowAt, IsOffscreen = false };
-        // Beside its window there is something else, and that would get the click.
-        if (el.IsOffscreen && handle is not null && LiveElementReader.TopWindowOf(handle) is var its && its != nint.Zero && !WindowEnumerator.GetAccurateWindowBounds(its).Contains(el.Bounds.CenterX, el.Bounds.CenterY))
-            return new ActionStepOutcome(index, kind, false, false, false, "out_of_sight", $"Nothing clicked: '{Label(el)}' is out of sight, and could not be scrolled to.", el.Bounds);
-        if (await ExposeAsync(el, handle, window, ct) is { } covered)
-            return new ActionStepOutcome(index, kind, false, false, false, "covered", covered, el.Bounds);
-
         for (var hasMoved = false; ; hasMoved = true)
         {
+            // Beside its window there is something else, and that would get the click.
+            if (el.IsOffscreen && handle is not null && LiveElementReader.TopWindowOf(handle) is var its && its != nint.Zero && !WindowEnumerator.GetAccurateWindowBounds(its).Contains(el.Bounds.CenterX, el.Bounds.CenterY))
+                return new ActionStepOutcome(index, kind, false, false, false, "out_of_sight", $"Nothing clicked: '{Label(el)}' is out of sight, and could not be scrolled to.", el.Bounds);
+            if (await ExposeAsync(el, handle, window, ct) is { } covered)
+                return new ActionStepOutcome(index, kind, false, false, false, "covered", covered, el.Bounds);
             if (!MoveMouseAbsolute(el.Bounds.CenterX, el.Bounds.CenterY))
                 return InputBlocked(index, kind);
             if (InTheWay(el, el.Bounds.CenterX, el.Bounds.CenterY) is { } inTheWay)
@@ -2504,10 +2503,10 @@ public sealed partial class InputExecutor
             var still = _registry.Check(el.Id);
             if (still.State != ElementState.Present)
                 return new ActionStepOutcome(index, kind, false, false, false, "element_gone", $"Nothing clicked: '{Label(el)}' is no longer there.", el.Bounds);
-            if (still.Now is not { Bounds: var at } || at.Contains(el.Bounds.CenterX, el.Bounds.CenterY)) break;
+            if (still.Now is not { Bounds: var at, IsOffscreen: var isAway } || at.Contains(el.Bounds.CenterX, el.Bounds.CenterY)) break;
             if (hasMoved)
                 return new ActionStepOutcome(index, kind, false, false, false, "element_gone", $"Nothing clicked: '{Label(el)}' is moving. Look again when it stands still.", el.Bounds);
-            el = el with { Bounds = at };
+            el = el with { Bounds = at, IsOffscreen = isAway };
         }
         if (!SendMouseClick(right, twice))
             return InputBlocked(index, kind);

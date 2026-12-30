@@ -189,8 +189,8 @@ public sealed class UiTreeInspector
     /// <param name="underMenu">Reads the window also while a menu is open over it.</param>
     /// <param name="looksFurther">Also names what the window has to be scrolled to for. In a long web page that takes as long as all the rest, so only who tells about it asks for it.</param>
     /// <param name="atMostMs">For whoever has a picture as well: what has been told by then is enough.</param>
-    public UiTreeSnapshot InspectWindow(long? windowHandle, WindfallConfig config, int maxDepth = 20, int maxElements = 220, bool includeNonInteractiveText = false, bool inBackground = false, bool underMenu = false, bool looksFurther = false, int? atMostMs = null) =>
-        Keep(Read(WindowOf(windowHandle), config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor: !inBackground, underMenu, looksFurther, atMostMs));
+    public UiTreeSnapshot InspectWindow(long? windowHandle, WindfallConfig config, int maxDepth = 20, int maxElements = 220, bool includeNonInteractiveText = false, bool inBackground = false, bool underMenu = false, bool looksFurther = false, int? atMostMs = null, CancellationToken ct = default) =>
+        Keep(Read(WindowOf(windowHandle), config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor: !inBackground, underMenu, looksFurther, atMostMs, ct), ct);
 
     /// <summary>
     /// The fields and buttons of a dialog of the older kind, such as the one where a file is saved, each asked by itself. That is quickly done, and reading all of such a dialog,
@@ -238,7 +238,7 @@ public sealed class UiTreeInspector
         var window = WindowOf(windowHandle);
         var started = Environment.TickCount64;
         var reading = Read(window, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor: true, looksFurther: true, atMostMs: atMostMs, ct: ct);
-        if (!IsPageMissing(reading, window) || HasBeenWaitedFor(window)) return Keep(reading);
+        if (!IsPageMissing(reading, window) || HasBeenWaitedFor(window)) return Keep(reading, ct);
         while (IsPageMissing(reading, window) && Environment.TickCount64 - started < ReadingMs)
         {
             await Task.Delay(120, ct).ConfigureAwait(false);
@@ -247,7 +247,7 @@ public sealed class UiTreeInspector
             reading = Read(window, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor: true, looksFurther: true, atMostMs: atMostMs, ct: ct);
         }
         if (IsPageMissing(reading, window)) _waitedFor = (window, Environment.TickCount64);
-        return Keep(reading);
+        return Keep(reading, ct);
     }
 
     private static bool IsPageMissing(Reading reading, nint window) =>
@@ -262,11 +262,11 @@ public sealed class UiTreeInspector
     private static nint WindowOf(long? handle) => handle is > 0 ? new nint(handle.Value) : NativeMethods.GetForegroundWindow();
 
     /// <summary>Gives the controls their lasting numbers. Only a reading that is told about is kept.</summary>
-    private UiTreeSnapshot Keep(Reading reading)
+    private UiTreeSnapshot Keep(Reading reading, CancellationToken ct)
     {
         if (reading.Window.IsPrivacyExcluded) return _registry.RegisterSnapshot(reading.Window, [], null, 0, false);
-        // Somebody else has asked since, and what they were told is what counts.
-        if (reading.IsGivenUp) return Nothing(reading);
+        // Somebody else has asked since, and what they were told is what counts. Or nobody wants it any more.
+        if (reading.IsGivenUp || ct.IsCancellationRequested) return Nothing(reading);
         var (elements, live) = PruneOccludedBackgroundWebAreas(reading.Window, reading.Elements, reading.Live);
         var keys = new Dictionary<int, string>(elements.Count);
         foreach (var (id, control) in live ?? new Dictionary<int, AutomationElement>())
@@ -292,7 +292,7 @@ public sealed class UiTreeInspector
     {
         var reading = ReadOnce(hWnd, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor, underMenu, looksFurther, atMostMs, ct);
         // While a slow window was still telling, the menu that somebody is waiting for can have come up over it.
-        if (!isLookedFor || underMenu || reading.IsMenuOpen || reading.IsGivenUp || reading.Window is { IsPrivacyExcluded: true } or { IsNotAnswering: true } ||
+        if (!isLookedFor || underMenu || reading.IsMenuOpen || reading.IsGivenUp || ct.IsCancellationRequested || reading.Window is { IsPrivacyExcluded: true } or { IsNotAnswering: true } ||
             !Islands.PopupsOf(hWnd, reading.Window.ProcessId).Any(p => Islands.IsMenuWindow(p) && !Islands.IsKeyHint(p) && !reading.WasOpen.Contains(p))) return reading;
         // Not in line behind the window: that may still be busy with the last question about it.
         var menu = new Reading(reading.Window, Environment.TickCount64 + ReadingMs) { IsOnlyMenu = true };
@@ -316,6 +316,7 @@ public sealed class UiTreeInspector
         Task asking;
         while (true)
         {
+            if (ct.IsCancellationRequested) return reading;
             var mine = fresh = new Reading(winInfo, Environment.TickCount64 + patience, isLookedFor) { IsSteady = Steady.TryGetValue(hWnd, out var pace), PaceMs = pace, GoesUnderMenu = underMenu, LooksFurther = looksFurther, HasAtMost = atMostMs is not null };
             asking = new Task(() => ReadInto(mine, hWnd, config, maxDepth, maxElements, includeNonInteractiveText));
             if (StillAsking.TryAdd(hWnd, (asking, mine))) break;
@@ -344,7 +345,7 @@ public sealed class UiTreeInspector
         }
         reading = fresh;
         fresh.Begin();
-        // Whoever wanted it does not any more, and nothing of it is kept.
+        // Whoever wanted it may not want it any more.
         using var unwanted = ct.Register(fresh.GiveUp);
         var began = Stopwatch.GetTimestamp();
         var entry = (asking, fresh);
