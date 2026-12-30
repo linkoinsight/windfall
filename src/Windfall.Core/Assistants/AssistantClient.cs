@@ -118,6 +118,9 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private volatile string? _conversation;
     private int _asked;
     private volatile bool _startOver;
+    // The conversation before this one. With some each is a program of its own, which goes on taking memory until it is told that it is over.
+    private string? _before;
+    private volatile bool _canBeOver;
     // It could not be started the way it was, and can be in another.
     private volatile bool _hasAnotherWay;
     private volatile bool _seesPictures, _takesRules, _hearsMeanwhile, _hasSaidHello, _tellsPlan;
@@ -212,6 +215,22 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         }, ct);
         // Nobody waits for this one.
         Forgive(PlanAsync(ct));
+    }
+
+    /// <summary>Nobody has needed it for a while. What was said is over, and whatever comes next finds a new conversation waiting for it.</summary>
+    public Task BeginAnewAsync(CancellationToken ct = default) => OneAtATimeAsync(async () =>
+    {
+        if (!await IsDoneAsync(ct)) return false;
+        _startOver |= _asked > 0;
+        IsOver(await OpenConversationAsync(ct));
+        return true;
+    }, ct);
+
+    // What it has begun, such as a page that is shown from this computer, ends with the conversation. So the last one is kept until there is another, or nobody has needed it for a while.
+    private void IsOver(AcpConnection connection)
+    {
+        if (_before is { } over && _canBeOver) Forgive(connection.CallAsync("session/close", new JsonObject { ["sessionId"] = over }, CancellationToken.None));
+        _before = null;
     }
 
     /// <summary>In the middle of a request, for when it may no longer judge by itself: what it has not done yet it asks about.</summary>
@@ -528,6 +547,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         _takesRules = hello.At("agentCapabilities").At("sessionCapabilities").At("systemPrompt").At("mode").At("override") is JsonObject;
         _hearsMeanwhile = Is(hello.At("_meta").At("steering").At("supported"));
         _tellsPlan = hello.At("agentCapabilities").At("quota") is JsonObject;
+        _canBeOver = hello.At("agentCapabilities").At("sessionCapabilities").At("close") is JsonObject;
         _hasSaidHello = true;
 
         static bool Is(JsonNode? said) => said is JsonValue value && value.TryGetValue<bool>(out var can) && can;
@@ -576,6 +596,11 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         var connection = _connection ?? throw new IOException("It has closed.");
 
         if (_conversation is not null && !_startOver && _asked < _requestsPerConversation) return connection;
+        if (_conversation is { } last)
+        {
+            IsOver(connection);
+            _before = last;
+        }
         // If this is stopped half-way, the old conversation must not be taken for the new one.
         (_startOver, _conversation, _after) = (false, null, null);
         Directory.CreateDirectory(_folder);
@@ -1204,7 +1229,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         {
             if (which is not null && _line != which) return Task.CompletedTask;
             (connection, line) = (_connection, _line);
-            (_connection, _line, _opening, _conversation) = (null, null, null, null);
+            (_connection, _line, _opening, _conversation, _before) = (null, null, null, null, null);
             _running.Clear();
         }
         return connection is null || line is null ? Task.CompletedTask : End(connection, line);

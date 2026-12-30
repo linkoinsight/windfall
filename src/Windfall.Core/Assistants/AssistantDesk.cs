@@ -55,6 +55,9 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
     /// <summary>Finds out whether somebody is signed in to it without starting it, or null when that cannot be told.</summary>
     public Func<Assistant, CancellationToken, Task<bool?>>? IsSignedIn { get; init; }
 
+    /// <summary>Whether it may go on waiting when nobody has needed it for a while. Otherwise it is let go, and the next request has to wait until it has been started.</summary>
+    public Func<bool>? MayStay { get; init; }
+
     /// <summary>What the assistant is doing by itself, in its own words.</summary>
     public Action<OwnStep>? Doing { get; init; }
 
@@ -269,14 +272,25 @@ public sealed class AssistantDesk : IAsyncDisposable, IDisposable
 
     private void Rest()
     {
-        AssistantClient? old;
+        var mayStay = MayStay?.Invoke() == true;
+        AssistantClient? client;
         lock (_gate)
         {
             if (_disposed) return;
             if (_request is not null || _preparing > 0) { RestLater(); return; }
-            (old, _current) = (_current?.Client, null);
+            client = _current?.Client;
+            if (mayStay) RestLater();
+            else _current = null;
         }
-        if (old is not null) _ = old.DisposeAsync().AsTask();
+        if (client is null) return;
+        if (mayStay) _ = BeginAnewAsync(client);
+        else _ = client.DisposeAsync().AsTask();
+    }
+
+    private static async Task BeginAnewAsync(AssistantClient client)
+    {
+        try { await client.BeginAnewAsync(); }
+        catch (Exception ex) when (ex is AssistantProblem or ObjectDisposedException) { /* Told when something is asked. */ }
     }
 
     private AssistantClient? End()

@@ -51,6 +51,9 @@ internal static class Hardware
         return $"Battery: {power.Percent} %{(power.Line switch { 1 => (power.Flag & 8) != 0 ? ", charging" : ", plugged in and not charging", 0 => $", on battery{left}", _ => "" })}{(power.Saver == 1 ? ", battery saver is on" : "")}";
     }
 
+    /// <summary>True when they have asked Windows to save the battery, or it does so by itself because there is little left.</summary>
+    public static bool SavesPower() => GetSystemPowerStatus(out var power) && power.Saver == 1;
+
     /// <summary>What stands there, cleaned like everything that comes from outside.</summary>
     public static string? Text(RegistryKey? key, string name) => key?.GetValue(name) is string { Length: > 0 } text && Named(text) is { Length: > 0 } clean ? clean : null;
 

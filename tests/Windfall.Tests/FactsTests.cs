@@ -252,4 +252,12 @@ public sealed class FactsTests
         }
         finally { Directory.Delete(folder, recursive: true); }
     }
+
+    [Theory]
+    [InlineData(16, 32, true)]
+    [InlineData(4, 8, true)]
+    // Enough for the assistant, and not for what they do beside it.
+    [InlineData(2, 8, false)]
+    [InlineData(5, 32, false)]
+    public void WhatWaitsInTheMemory_WaitsOnlyWhereThereIsRoom(int free, int all, bool may) => Assert.Equal(may, Busy.HasRoom((ulong)free << 30, (ulong)all << 30));
 }
