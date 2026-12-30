@@ -233,7 +233,7 @@ public partial class App : Application, ISettingsHost
             MayDoze = () => _assistant?.IsBusy == true && !_dictation.IsActive && _visualState is not (AgentVisualState.AwaitingConfirmation or AgentVisualState.GuideMode),
             HasAsked = () => _hasAsked,
             IsDictating = () => _dictation.IsActive,
-            Answers = (said, begun) => _capsule.Hear(said, begun, [_spokenLanguage, "en", .. UserLanguages.InWindows.Languages])
+            Answers = (said, begun) => _capsule.Hear(said, begun, AnswerLanguages)
         };
         _assistant = new AssistantDesk(
             AssistantDesk.ToolsFile(AppContext.BaseDirectory), WindfallPaths.WorkDir, () => new AssistantChoice(_config.Assistant, _config.AssistantCommand, _config.AssistantModel))
@@ -1675,6 +1675,8 @@ public partial class App : Application, ISettingsHost
     }
 
     // What to say instead of pressing the button, when Windfall can hear it.
+    private string[] AnswerLanguages => [_spokenLanguage, "en", .. UserLanguages.InWindows.Languages];
+
     private string? SayYes => YesOrNo.Yes(_spokenLanguage) is var yes && _voice.IsSessionActive ? yes : _voice.IsWakeWordEnabled && _voice.IsHearing ? $"{_config.WakePhrase}, {yes}" : null;
 
     /// <summary>Asks on the screen and waits for the answer. What has been stopped already is not asked about.</summary>
@@ -1700,7 +1702,7 @@ public partial class App : Application, ISettingsHost
             if (asker is { Arranged.IsLeft: false } && !IsSomeoneHere) return LeaveIt();
             var answer = await Dispatcher.InvokeAsync(() => ct.IsCancellationRequested || _inputGuard.IsEmergencyStopped
                 ? (Asked: false, Task: Task.FromResult(false))
-                : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page, question.Cancel, question.CancelIn, SayYes, question.All)));
+                : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page, question.Cancel, question.CancelIn, SayYes, question.All, [.. AnswerLanguages.Select(l => SpokenLanguage.Normalize(l)).Distinct().Select(SpelledNumbers.In)])));
             if (!answer.Asked) return false;
             using var _ = ct.Register(() => Dispatcher.BeginInvoke(() => _capsule.Deny(answer.Task)));
             using var waiting = _timings.MeasureWaitingForUser();
