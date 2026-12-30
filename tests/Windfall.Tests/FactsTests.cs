@@ -33,6 +33,115 @@ public sealed class FactsTests
         }
     }
 
+    /// <summary>A small place of its own: 3 MB of film, the same letter twice, two photos from different years, a hidden folder and what a project was built from.</summary>
+    private static string Place()
+    {
+        var place = Directory.CreateTempSubdirectory("windfall-files-").FullName;
+        void Put(string path, int size, byte with, DateTime changed)
+        {
+            var file = Path.Combine(place, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllBytes(file, [.. Enumerable.Repeat(with, size)]);
+            File.SetLastWriteTime(file, changed);
+        }
+        Put(@"Films\holiday.mp4", 3 << 20, 1, new(2025, 7, 1, 12, 0, 0));
+        Put(@"Letters\letter.docx", 5000, 2, new(2026, 3, 1, 12, 0, 0));
+        Put(@"Letters\passwords.kdbx", 6000, 2, new(2026, 12, 30, 9, 45, 0));
+        Put(@"Letters\Old\letter (2).docx", 5000, 2, new(2026, 3, 2, 12, 0, 0));
+        Put(@"Letters\other.docx", 5000, 3, new(2026, 3, 3, 12, 0, 0));
+        Put(@"Photos\one.jpg", 700, 4, new(2024, 1, 1, 12, 0, 0));
+        Put(@"Photos\two.JPG", 800, 5, new(2026, 12, 30, 9, 15, 0));
+        Put(@"Photos\secret.jpg", 900, 5, new(2026, 12, 30, 9, 30, 0));
+        Put(@"site\node_modules\a.md", 5000, 2, new(2026, 12, 30, 10, 0, 0));
+        Put(@".tool\b.md", 5000, 2, new(2026, 12, 30, 10, 0, 0));
+        Put(@"secret plans\letter.docx", 5000, 2, new(2026, 12, 30, 10, 0, 0));
+        return place;
+    }
+
+    [Fact]
+    public void TheirOwnFiles_AreToldByKindYearAndSize_AndWhatIsThereTwice()
+    {
+        var place = Place();
+        try
+        {
+            var told = Files.Own([place], TimeSpan.FromSeconds(60), name => name.Contains("secret", StringComparison.Ordinal), new DateTime(2026, 12, 30, 12, 0, 0));
+            Assert.Contains("\n8 files, 3 MB\n", told, StringComparison.Ordinal);
+            Assert.Contains($"\nphotos: 3 files, 2 kB. By the year of the file: 2026: 2, 2024: 1. The folder with the most of them: {place}\\Photos, 3\n", told, StringComparison.Ordinal);
+            Assert.Contains($"\nother files: 1 files, 6 kB. The folder with the most of them: {place}\\Letters, 1\n", told, StringComparison.Ordinal);
+            Assert.Contains($"\nThe largest:\n{place}\\Films\\holiday.mp4, 3 MB, 2025-07-01 12:00\n", told, StringComparison.Ordinal);
+            Assert.Contains($"\nChanged last:\n{place}\\Photos\\two.JPG, 1 kB, 2026-12-30 09:15\n", told, StringComparison.Ordinal);
+            Assert.EndsWith($"\nThe very same in more than one place (of large ones the beginning, the middle and the end were compared).\n{place}\\Letters\\letter.docx = {place}\\Letters\\Old\\letter (2).docx, 5 kB each", told, StringComparison.Ordinal);
+            Assert.DoesNotContain("secret", told, StringComparison.Ordinal);
+            Assert.DoesNotContain("passwords", told, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(place, true); }
+    }
+
+    [Fact]
+    public void WhatIsOnlyOnTheWeb_IsToldApart_AndNeverReadToCompareIt()
+    {
+        var place = Place();
+        try
+        {
+            foreach (var file in (string[])[@"Letters\letter.docx", @"Films\holiday.mp4"]) File.SetAttributes(Path.Combine(place, file), FileAttributes.Offline);
+            var told = Files.Own([place], TimeSpan.FromSeconds(60), Nothing, new DateTime(2026, 12, 30, 12, 0, 0));
+            Assert.Contains("\nfilms: 1 files, 0 kB, and 1 of them only on the web, another 3 MB. ", told, StringComparison.Ordinal);
+            Assert.Contains("\\holiday.mp4, 3 MB, 2025-07-01 12:00, only on the web\n", told, StringComparison.Ordinal);
+            Assert.Contains("Those only on the web were not compared.", told, StringComparison.Ordinal);
+            Assert.DoesNotContain("Letters\\letter.docx =", told, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(place, true); }
+    }
+
+    [Fact]
+    public void PlacesThatLieInAnother_AreNotCountedTwice() =>
+        Assert.Equal([@"C:\Users\ann", @"D:\", @"E:\Ann"], Files.Apart([@"C:\Users\ann", @"C:\Users\ann\Documents\", @"D:\Photos", @"D:\", @"e:\ann\music", @"E:\Ann", @"c:\users\Ann"]));
+
+    [Fact]
+    public void WhatTakesThePlace_IsToldWhereItLies_AndNotForEachFolderAroundIt()
+    {
+        var place = Place();
+        try
+        {
+            // Nothing here is worth naming on a disk that holds a hundred times more.
+            Assert.Equal(["nothing in it takes more than 100 MB", "Folders that only an administrator may open are not counted"], Files.Space(place, 300L << 20, TimeSpan.FromSeconds(60), Nothing));
+            var folders = Walk.Through([place], TimeSpan.FromSeconds(60)).Folders;
+            Assert.Equal(3 << 20, folders.Single(f => f.Path.EndsWith("Films", StringComparison.Ordinal)).Size);
+            Assert.Equal((3 << 20) + 5000 * 6 + 6000 + 700 + 800 + 900, folders.Single(f => f.Depth == 0).Size);
+            Assert.Equal([$"{place}\\Films"], Files.Heaviest(folders, 1 << 20, Nothing).Select(f => f.Path));
+            Assert.Empty(Files.Heaviest(folders, 1 << 20, name => name == "Films"));
+        }
+        finally { Directory.Delete(place, true); }
+    }
+
+    [Fact]
+    public void WhatLiesDeep_IsCountedInTheFoldersAroundIt_AndTheDeepestOfThoseThatAreNamedIsTold()
+    {
+        var place = Directory.CreateTempSubdirectory("windfall-deep-").FullName;
+        try
+        {
+            var deep = Directory.CreateDirectory(Path.Combine(place, @"1\2\3\4\5\6\7")).FullName;
+            File.WriteAllBytes(Path.Combine(deep, "big.bin"), new byte[2 << 20]);
+            var folders = Walk.Through([place], TimeSpan.FromSeconds(60)).Folders;
+            Assert.All(folders, f => Assert.Equal(2 << 20, f.Size));
+            Assert.Equal([$@"{place}\1\2\3\4\5"], Files.Heaviest(folders, 1 << 20, Nothing).Select(f => f.Path));
+        }
+        finally { Directory.Delete(place, true); }
+    }
+
+    [Fact]
+    public void WhenTheTimeIsOver_ItSaysSo_AndTellsWhatItHas()
+    {
+        var place = Place();
+        try
+        {
+            Assert.False(Walk.Through([place], TimeSpan.Zero).IsWhole);
+            Assert.Contains("Not all of it could be looked through, so there are more", Files.Own([place], TimeSpan.Zero, Nothing, DateTime.Now), StringComparison.Ordinal);
+            Assert.Contains(Files.Space(place, 1, TimeSpan.Zero, Nothing), r => r.StartsWith("Not all of it could be looked through", StringComparison.Ordinal));
+        }
+        finally { Directory.Delete(place, true); }
+    }
+
     [Fact]
     public async Task WhatCannotBeRead_TakesNothingElseWithIt()
     {

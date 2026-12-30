@@ -46,7 +46,7 @@ public sealed class ComputerFacts
 
     private static readonly TimeSpan Seldom = TimeSpan.FromHours(1), Lately = TimeSpan.FromSeconds(5), Old = TimeSpan.FromMinutes(1);
     // A message waits for no more than this, and an answer to the assistant for no more than that.
-    private const int MessageWaitsMs = 150, AnswerWaitsMs = 3000;
+    private const int MessageWaitsMs = 150, AnswerWaitsMs = 3000, CountWaitsMs = 9000;
 
     private readonly Func<bool> _isOn;
     private readonly IReadOnlyList<Fact> _facts;
@@ -90,7 +90,9 @@ public sealed class ComputerFacts
         ["battery"] = Hardware.Battery,
         ["busy"] = () => Busy.Everything(isPrivate),
         ["network"] = () => Network.Everything(isOn),
-        ["worked_on"] = () => WorkedOn.Latest(isPrivate)
+        ["worked_on"] = () => WorkedOn.Latest(isPrivate),
+        ["space"] = () => Files.Space(isPrivate),
+        ["files"] = () => Files.Own(isPrivate)
     };
 
     /// <summary>Reads in the background what may have changed. Called when the user begins to speak or to type, and once more when the message is put together.</summary>
@@ -133,7 +135,7 @@ public sealed class ComputerFacts
         {
             if (!_asked.TryGetValue(what, out var read)) return (what, came: (JsonNode)$"Not known. Ask for one or more of these: {string.Join(", ", _asked.Keys)}.");
             var reading = Task.Run(() => Try(read));
-            if (await Task.WhenAny(reading, Task.Delay(AnswerWaitsMs)) != reading) return (what, "It could not be read in time.");
+            if (await Task.WhenAny(reading, Task.Delay(what is "space" or "files" ? CountWaitsMs : AnswerWaitsMs)) != reading) return (what, "It could not be read in time.");
             // A row for each, so that no name can make one of its own.
             return (what, await reading is { } text ? new JsonArray([.. text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(row => (JsonNode)row)]) : "There is nothing to tell about that on this computer.");
         }));
