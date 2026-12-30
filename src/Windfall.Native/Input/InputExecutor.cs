@@ -361,7 +361,7 @@ public sealed partial class InputExecutor
                 if (stepPatienceMs > 0 && beforeKey is not null && !string.IsNullOrWhiteSpace(step.TargetName))
                     await ScreenWait.UntilItCameAsync(beforeKey, Math.Min(stepPatienceMs, 3000), () => Halted() is not null, ct);
                 // Nothing is on its way, so what is not there has to be out of sight.
-                var isStill = i == 0 || stepPatienceMs == 0;
+                var isStill = i == 0 || stepPatienceMs == 0 || outcomes.LastOrDefault()?.Status == NotThere;
                 Target target;
                 while (true)
                 {
@@ -377,12 +377,12 @@ public sealed partial class InputExecutor
                     var isExpected = stepPatienceMs > 0 && !isRoutine && waited.ElapsedMilliseconds < Math.Min(stepPatienceMs, StepControlSettledMs);
                     target = ResolveTarget(step, config, matchExactly, forceRefresh: pollAttempt > 0, isExpected, isRoutine || !IsClick(step.Kind) ? OtherKind.No : isStill ? OtherKind.Anywhere : OtherKind.InMenu);
                     // It may be further down in the window. All of the window has to be searched for it, so not while something is still coming.
-                    if (target.Status == "element_not_found" && effectiveMode != SafetyMode.DryRun && isStill && Halted() is null && ScrolledTo(step, target.Window, config, matchExactly) is var (inView, many))
+                    if (target.Status == "element_not_found" && effectiveMode != SafetyMode.DryRun && isStill && !step.IfThere && Halted() is null && ScrolledTo(step, target.Window, config, matchExactly) is var (inView, many))
                         target = inView ? ResolveTarget(step, config, matchExactly, forceRefresh: true)
                             : many > 1 ? Target.Refuse("ambiguous", $"Nothing done: {many} controls called '{step.TargetName}' are out of sight in '{target.Window?.Title}'. Scroll to the right one and use its number.", window: target.Window) : target;
                     if (program is not null && target.Refusal is null && !program.Equals(target.Window?.ProcessName, StringComparison.OrdinalIgnoreCase))
                         target = Target.Refuse("element_not_found", $"Nothing done: {program} is no longer in front.", target.Element, target.Window);
-                    if (target.Status is not ("element_not_found" or "element_gone") || (waited.ElapsedMilliseconds >= stepPatienceMs && !isExpected)) break;
+                    if (target.Status is not ("element_not_found" or "element_gone") || (waited.ElapsedMilliseconds >= stepPatienceMs && !isExpected) || (step.IfThere && isStill)) break;
                     pollAttempt++;
                     // Seeing that something came takes no time, and asking a program what is in its window does. It is asked all the same when nothing came: not all can be seen.
                     // Where something moves all the time, such as a film, it never stands still.
@@ -396,6 +396,11 @@ public sealed partial class InputExecutor
                 if (isAhead && target is { Refusal: not null, Status: not ("hard_blocked" or "invalid_args") })
                 {
                     outcomes.Add(Ahead(i, step));
+                    continue;
+                }
+                if (step.IfThere && target.Status is "element_not_found" or "element_gone")
+                {
+                    outcomes.Add(new ActionStepOutcome(i, step.Kind, false, false, false, NotThere, $"'{step.TargetName}' did not come up, so this step was left out."));
                     continue;
                 }
                 if (target.Refusal is not null)
@@ -743,11 +748,11 @@ public sealed partial class InputExecutor
     /// <summary>Bounded wait budget for a live step that waits mid-batch for a named control to appear.</summary>
     internal static int StepControlWaitMs(ActionStep step, SafetyMode effectiveMode)
     {
-        if (effectiveMode == SafetyMode.DryRun || step.WaitMs is not > 0)
+        if (effectiveMode == SafetyMode.DryRun || (step.WaitMs ?? (step.IfThere ? MayComeWithinMs : 0)) is not (> 0 and var asked))
             return 0;
         if (!TakesElement(step.Kind) || step.ElementId is not null || string.IsNullOrWhiteSpace(step.TargetName))
             return 0;
-        return Math.Clamp(step.WaitMs.Value, 0, MaxControlWaitMs);
+        return Math.Clamp(asked, 0, MaxControlWaitMs);
     }
 
     private (bool InView, int Many) ScrolledTo(ActionStep step, WindowInfo? window, WindfallConfig config, bool exactly)
@@ -1469,6 +1474,9 @@ public sealed partial class InputExecutor
         kind is not (ActionKind.TypeText or ActionKind.SetValueOrType or ActionKind.Scroll or ActionKind.WaitMs or ActionKind.WaitUiChange or ActionKind.HoverId or ActionKind.HoverXy);
 
     private static string Label(UiElementNode el) => el.Name.Length > 0 ? el.Name : el.AutomationId ?? el.ControlType;
+
+    private const string NotThere = "not_there";
+    private const int MayComeWithinMs = 2000;
 
     private static ActionStepOutcome Ahead(int index, ActionStep step) =>
         new(index, step.Kind, false, true, false, ActionBatchResult.OnlyTold, "What is there by then is not known.");
