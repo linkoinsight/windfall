@@ -2498,16 +2498,25 @@ public sealed partial class InputExecutor
         if (await ExposeAsync(el, handle, window, ct) is { } covered)
             return new ActionStepOutcome(index, kind, false, false, false, "covered", covered, el.Bounds);
 
-        if (!MoveMouseAbsolute(el.Bounds.CenterX, el.Bounds.CenterY))
-            return InputBlocked(index, kind);
-        if (InTheWay(el, el.Bounds.CenterX, el.Bounds.CenterY) is { } inTheWay)
-            return new ActionStepOutcome(index, kind, false, false, false, "covered", inTheWay, el.Bounds);
-        // It says itself that it is out of sight, and some that say so are not. What lies in its place tells.
-        if (el.IsOffscreen && handle is not null && !LiveElementReader.IsAt(handle, el.Bounds.CenterX, el.Bounds.CenterY))
-            return new ActionStepOutcome(index, kind, false, false, false, "out_of_sight", $"Nothing clicked: '{Label(el)}' is out of sight, and could not be scrolled to.", el.Bounds);
-        // A menu can have closed since, and a page can have moved on. What is behind it has not been judged.
-        if (handle is not null && _registry.Check(el.Id).State == ElementState.Gone)
-            return new ActionStepOutcome(index, kind, false, false, false, "element_gone", $"Nothing clicked: '{Label(el)}' is no longer there.", el.Bounds);
+        for (var hasMoved = false; ; hasMoved = true)
+        {
+            if (!MoveMouseAbsolute(el.Bounds.CenterX, el.Bounds.CenterY))
+                return InputBlocked(index, kind);
+            if (InTheWay(el, el.Bounds.CenterX, el.Bounds.CenterY) is { } inTheWay)
+                return new ActionStepOutcome(index, kind, false, false, false, "covered", inTheWay, el.Bounds);
+            // It says itself that it is out of sight, and some that say so are not. What lies in its place tells.
+            if (el.IsOffscreen && handle is not null && !LiveElementReader.IsAt(handle, el.Bounds.CenterX, el.Bounds.CenterY))
+                return new ActionStepOutcome(index, kind, false, false, false, "out_of_sight", $"Nothing clicked: '{Label(el)}' is out of sight, and could not be scrolled to.", el.Bounds);
+            if (handle is null) break;
+            // A menu can have closed since, and a page can have moved on. What is there instead has not been judged.
+            var still = _registry.Check(el.Id);
+            if (still.State != ElementState.Present)
+                return new ActionStepOutcome(index, kind, false, false, false, "element_gone", $"Nothing clicked: '{Label(el)}' is no longer there.", el.Bounds);
+            if (still.Now is not { Bounds: var at } || at.Contains(el.Bounds.CenterX, el.Bounds.CenterY)) break;
+            if (hasMoved)
+                return new ActionStepOutcome(index, kind, false, false, false, "element_gone", $"Nothing clicked: '{Label(el)}' is moving. Look again when it stands still.", el.Bounds);
+            el = el with { Bounds = at };
+        }
         if (!SendMouseClick(right, twice))
             return InputBlocked(index, kind);
         return !right && !twice && handle is not null && el.ControlType == "TreeItem" && ElementRegistry.IsOfWindows(handle) &&
@@ -3458,6 +3467,7 @@ public sealed partial class InputExecutor
 
     private static bool WholeWords(string text, string part)
     {
+        if (part.Length == 0) return false;
         for (var at = text.IndexOf(part, StringComparison.OrdinalIgnoreCase); at >= 0; at = text.IndexOf(part, at + 1, StringComparison.OrdinalIgnoreCase))
         {
             var end = at + part.Length;

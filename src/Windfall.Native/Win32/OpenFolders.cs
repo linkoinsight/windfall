@@ -21,7 +21,7 @@ internal static class OpenFolders
     {
         var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         var info = new ShellFile();
-        return SHGetFileInfo(path, 0, ref info, Marshal.SizeOf<ShellFile>(), DisplayName) != nint.Zero && info.Name is { Length: > 0 } name ? name : Path.GetFileName(path);
+        return SHGetFileInfo(path, 0, ref info, Marshal.SizeOf<ShellFile>(), DisplayName) != nint.Zero && info.Name is { Length: > 0 } name ? name : Path.GetFileName(path) is { Length: > 0 } last ? last : path;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
