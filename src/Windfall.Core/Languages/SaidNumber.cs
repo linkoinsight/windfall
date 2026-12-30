@@ -28,26 +28,31 @@ public sealed class SaidNumber
         Number = usable.Length == 0 ? 47 : usable[(pick ?? RandomNumberGenerator.GetInt32)(usable.Length)];
     }
 
-    /// <summary>The number in what was said, when all the rest of it is a yes or nothing: "47", "yes, forty-seven", "delete it, 47 please".</summary>
+    /// <summary>An answer with a number in it: "yes, forty-seven", "delete it, 47 please", "no, 47". With the number alone it is none yet, and no new request either.</summary>
     /// <param name="button">What the button that goes ahead says.</param>
-    public int? In(string? said, string? button = null, IEnumerable<string>? languages = null)
+    /// <returns>Null when it is about something else.</returns>
+    public (bool? Yes, int Number)? In(string? said, string? button = null, IEnumerable<string>? languages = null)
     {
         var words = Goodbyes.Split(said);
         if (words.Length is 0 or > 12) return null;
         // The longest that is a number: "forty-seven" is not 40 and something else.
         for (var length = Math.Min(words.Length, 6); length > 0; length--)
             for (var at = 0; at + length <= words.Length; at++)
-                if (_numbers.TryGetValue(Joined(words.AsSpan(at, length)), out var number))
-                    return IsYesOrNothing([.. words[..at], .. words[(at + length)..]], button, languages) ? number : null;
+                // "Delete 2 files, 63": the button has a number as well, and "a" is one in many languages.
+                if (_numbers.TryGetValue(Joined(words.AsSpan(at, length)), out var number) && Answer([.. words[..at], .. words[(at + length)..]], button, languages) is (true, var yes))
+                    return (yes, number);
         return null;
     }
 
-    private static bool IsYesOrNothing(string[] rest, string? button, IEnumerable<string>? languages)
+    private static (bool IsOne, bool? Yes) Answer(string[] rest, string? button, IEnumerable<string>? languages)
     {
         var label = Goodbyes.Split(button);
+        bool? yes = null;
         for (var at = 0; label.Length > 0 && at + label.Length <= rest.Length; at++)
-            if (rest.AsSpan(at, label.Length).SequenceEqual(label)) { rest = [.. rest[..at], .. rest[(at + label.Length)..]]; break; }
-        return rest.Length == 0 || YesOrNo.Read(string.Join(' ', rest), null, languages) == true || YesOrNo.IsOnlyPolite(rest, languages);
+            if (rest.AsSpan(at, label.Length).SequenceEqual(label)) { (rest, yes) = ([.. rest[..at], .. rest[(at + label.Length)..]], true); break; }
+        if (rest.Length == 0 || YesOrNo.IsOnlyPolite(rest, languages)) return (true, yes);
+        var told = YesOrNo.Read(string.Join(' ', rest), null, languages);
+        return (told is not null, told);
     }
 
     // "Forty-seven" and "forty seven", "fyrtiosju" and "fyrtio sju". Windows marks where a long word may be broken, and that divides it too.

@@ -10,21 +10,29 @@ public sealed class SaidNumberTests
     private static SaidNumber In(params string[] languages) => new(languages.Select(SpelledNumbers.In));
 
     [Theory]
-    [InlineData("47", 47)]
-    [InlineData("Forty-seven.", 47)]
+    [InlineData("47", 47, null)]
+    [InlineData("Forty-seven.", 47, null)]
+    [InlineData("47, please.", 47, null)]
+    [InlineData("No, 47.", 47, false)]
+    [InlineData("No thanks, forty-seven.", 47, false)]
     [InlineData("Yes, forty seven.", 47)]
     [InlineData("Yes, 83!", 83)]
     [InlineData("Yes, delete it, sixty-two.", 62)]
     [InlineData("Delete it, 62, please.", 62)]
     [InlineData("Yes, forty.", 40)]
-    [InlineData("no, 47", null)]
     [InlineData("yes", null)]
     [InlineData("", null)]
     [InlineData("Yes, one hundred forty-seven.", null)]
     [InlineData("Set the volume to 47.", null)]
     [InlineData("Remind me in forty-seven minutes.", null)]
     [InlineData("I said yes to all forty-seven of them.", null)]
-    public void ItIsANumberWithAYesOrAlone(string said, int? number) => Assert.Equal(number, In("en").In(said, "Delete it", ["en"]));
+    public void ItIsAnAnswerWithANumberInIt(string said, int? number, bool? yes = true) => Assert.Equal(number is { } n ? (yes, n) : null, In("en").In(said, "Delete it", ["en"]));
+
+    [Theory]
+    [InlineData("Delete 2 files, 63.", "Delete 2 files", "en")]
+    [InlineData("Radera en fil, 63.", "Radera en fil", "sv")]
+    [InlineData("Ja, radera en fil, sextiotre.", "Radera en fil", "sv")]
+    public void TheButtonCanHaveANumberToo(string said, string button, string language) => Assert.Equal((true, 63), In(language, "en").In(said, button, [language, "en"]));
 
     [Theory]
     [InlineData("sv", "Ja, fyrtiosju.")]
@@ -39,7 +47,7 @@ public sealed class SaidNumberTests
     [InlineData("uk", "Так, сорок сім.")]
     [InlineData("nl", "Ja, zevenenveertig.")]
     [InlineData("el", "Ναι, σαράντα επτά.")]
-    public void WindowsKnowsHowItIsSaid(string language, string said) => Assert.Equal(47, In(language, "en").In(said, null, [language, "en"]));
+    public void WindowsKnowsHowItIsSaid(string language, string said) => Assert.Equal((true, 47), In(language, "en").In(said, null, [language, "en"]));
 
     [Fact]
     public void EveryNumberThatIsShown_IsKnownAgain_InEveryLanguage()
@@ -47,7 +55,12 @@ public sealed class SaidNumberTests
         foreach (var language in Goodbyes.Lists.Keys)
         {
             var numbers = In(language);
-            for (var n = 21; n < 100; n++) Assert.Equal(n, numbers.In(SpelledNumbers.In(language)(n), null, [language]));
+            for (var n = 21; n < 100; n++)
+            {
+                var word = SpelledNumbers.In(language)(n);
+                Assert.True(word is not null && word.All(c => !char.IsDigit(c)), $"{language}: {word}");
+                Assert.Equal((null, n), numbers.In(word, null, [language]));
+            }
         }
     }
 

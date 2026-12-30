@@ -41,13 +41,24 @@ public sealed partial class CapsuleOnRealWindowTests
         Assert.InRange(number, 21, 98);
         // Without the number, and with another one, it is heard and stays open.
         Assert.True(capsule.Hear("yes", DateTime.UtcNow, ["en"]));
+        Assert.True(capsule.Hear($"{number}", DateTime.UtcNow, ["en"]));
         Assert.True(capsule.Hear($"yes, {(number == 47 ? 48 : 47)}", DateTime.UtcNow, ["en"]));
         // Begun before the question could be read.
         Assert.True(capsule.Hear($"yes, {number}", DateTime.UtcNow - TimeSpan.FromMinutes(1), ["en"]));
         await Task.Delay(200);
         Assert.False(answer.IsCompleted);
         Assert.True(capsule.Hear($"Yes, {SpelledNumbers.In("en")(number)}.", DateTime.UtcNow, ["en"]));
-        Assert.True(await answer);
+        Assert.True(await answer.WaitAsync(TimeSpan.FromSeconds(10)));
+
+        // A no is one with a number as well, whichever it is. And the number of the question before is not the one of this.
+        answer = capsule.AskAsync("Delete these files?", "", "Delete them", serious: true, aloud: "yes", spell: spell);
+        Assert.True(await Until(() => Find(capsule, "Second").IsEnabled));
+        Assert.True(capsule.Hear($"yes, {number}", DateTime.UtcNow, ["en"]));
+        await Task.Delay(200);
+        Assert.False(answer.IsCompleted);
+        number = NumberShown(capsule);
+        Assert.True(capsule.Hear($"no, {number}", DateTime.UtcNow, ["en"]));
+        Assert.False(await answer.WaitAsync(TimeSpan.FromSeconds(10)));
 
         // Never the same one twice running, and none at all when nobody can be heard.
         answer = capsule.AskAsync("Delete these files?", "", "Delete them", serious: true, aloud: "yes", spell: spell);

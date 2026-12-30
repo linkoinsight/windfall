@@ -1702,7 +1702,7 @@ public partial class App : Application, ISettingsHost
             if (asker is { Arranged.IsLeft: false } && !IsSomeoneHere) return LeaveIt();
             var answer = await Dispatcher.InvokeAsync(() => ct.IsCancellationRequested || _inputGuard.IsEmergencyStopped
                 ? (Asked: false, Task: Task.FromResult(false))
-                : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page, question.Cancel, question.CancelIn, SayYes, question.All, [.. AnswerLanguages.Distinct().Select(SpelledNumbers.In)])));
+                : (Asked: true, Task: _capsule.AskAsync(question.Text, question.Why, question.Yes, question.IsSerious, question.Code, question.Page, question.Cancel, question.CancelIn, SayYes, question.All, [.. AnswerLanguages.Select(l => SpokenLanguage.Normalize(l)).Distinct().Select(SpelledNumbers.In)])));
             if (!answer.Asked) return false;
             using var _ = ct.Register(() => Dispatcher.BeginInvoke(() => _capsule.Deny(answer.Task)));
             using var waiting = _timings.MeasureWaitingForUser();

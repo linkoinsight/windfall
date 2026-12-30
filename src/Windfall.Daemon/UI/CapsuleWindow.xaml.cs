@@ -391,7 +391,7 @@ public partial class CapsuleWindow : Window
         _question = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         StandBack();
         (_reason, _yes, _cancel, _cancelIn, _serious, _code, _about) = (reason, yes, string.IsNullOrWhiteSpace(cancel) ? "Cancel" : cancel, string.IsNullOrWhiteSpace(cancelIn) ? "Cancels itself in {0} s" : cancelIn, serious, code, about);
-        var number = serious && aloud is not null && spell is not null ? new SaidNumber(spell, $"{question} {reason} {code}", _lastNumber) : null;
+        var number = serious && aloud is not null && spell is not null ? new SaidNumber(spell, $"{question} {reason} {code} {yes}", _lastNumber) : null;
         if (number is not null) _lastNumber = number.Number;
         _aloud = !serious ? aloud : number is null ? null : $"{aloud}, {number.Number}";
         _all = all;
@@ -516,13 +516,14 @@ public partial class CapsuleWindow : Window
     {
         if (_open is not (var question, var button, var number)) return false;
         // Another number than the one beside the question was heard wrong, or said by somebody who does not see it. It is no new request either.
-        var told = number?.In(said, button, languages);
-        if ((told is not null ? true : YesOrNo.Read(said, button, languages)) is not { } yes) return false;
+        var numbered = number?.In(said, button, languages);
+        var yes = numbered is { } told ? told.Yes : YesOrNo.Read(said, button, languages);
+        if (numbered is null && yes is null) return false;
         Dispatcher.BeginInvoke(() =>
         {
             if (_question?.Task != question) return;
-            if (!yes) Reply(false);
-            else if ((!_serious || (told is not null && told == number!.Number)) && Second.IsEnabled && begun > _askedAt) Reply(true);
+            if (yes == false) Reply(false);
+            else if (yes == true && (!_serious || (numbered is { } with && with.Number == number!.Number)) && Second.IsEnabled && begun > _askedAt) Reply(true);
             // It was heard, and this one takes a click or the number: the button says so.
             else Second.BeginAnimation(OpacityProperty, new DoubleAnimation(0.3, 1, TimeSpan.FromMilliseconds(260)) { RepeatBehavior = new RepeatBehavior(3), FillBehavior = FillBehavior.Stop });
         });
