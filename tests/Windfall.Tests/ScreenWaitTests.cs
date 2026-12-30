@@ -62,4 +62,108 @@ public class ScreenWaitTests
     [Fact]
     public async Task AShortWait_IsNotCutShorter() =>
         Assert.False(await Wait(300, hasChanged: true, () => false));
+
+    private static async Task<(ScreenWait.Ending How, long Ms)> Rests(Func<int, bool> changed, bool hasChanged = false)
+    {
+        var (looks, clock) = (0, System.Diagnostics.Stopwatch.StartNew());
+        var how = await ScreenWait.UntilRestsAsync(800, 1800, hasChanged, () => changed(++looks), () => false, () => false, CancellationToken.None);
+        return (how, clock.ElapsedMilliseconds);
+    }
+
+    [Fact]
+    public async Task BeforeALook_WhereNothingBegins_ItLooksSoon()
+    {
+        var (how, ms) = await Rests(_ => false);
+        Assert.Equal(ScreenWait.Ending.NothingSeen, how);
+        Assert.InRange(ms, 780, 1790);
+    }
+
+    [Fact]
+    public async Task BeforeALook_WhatGoesOnIsWaitedFor_ButNotWithoutEnd()
+    {
+        var (how, ms) = await Rests(_ => true);
+        Assert.Equal(ScreenWait.Ending.TimeIsUp, how);
+        Assert.InRange(ms, 1780, 10000);
+        Assert.Equal(ScreenWait.Ending.StoodStill, (await Rests(look => look <= 2)).How);
+    }
+
+    [Fact]
+    public async Task WhatChangesAtTheVeryEnd_IsTold()
+    {
+        // Every look says no, and the one after the time is up says yes.
+        var (clock, told) = (System.Diagnostics.Stopwatch.StartNew(), new List<bool>());
+        var how = await ScreenWait.UntilSettledAsync(300, hasChanged: true, isLookNext: true, () => clock.ElapsedMilliseconds >= 300, () => false, () => false, CancellationToken.None, told.Add);
+        Assert.Equal(ScreenWait.Ending.TimeIsUp, how);
+        Assert.True(told[^1]);
+    }
+
+    /// <returns>How often the screen was looked at before it went on.</returns>
+    private static async Task<int> LooksUntilItCame(Func<int, bool> isAnotherInFront, Func<int, bool> changed, Func<int, bool> isAnswering, int atMostMs = 5000)
+    {
+        var looks = 0;
+        await ScreenWait.UntilItCameAsync(() => isAnotherInFront(looks), () => changed(++looks), () => isAnswering(looks), atMostMs, () => false, CancellationToken.None);
+        return looks;
+    }
+
+    [Fact]
+    public async Task AfterAKey_ItGoesOnAsSoonAsAnotherWindowIsInFront_AlsoWhileTheScreenIsStillMoving() =>
+        Assert.Equal(3, await LooksUntilItCame(looks => looks == 3, _ => true, _ => true));
+
+    [Fact]
+    public async Task AfterAKey_WhatChangedHasToStandStillFirst()
+    {
+        var looks = await LooksUntilItCame(_ => false, n => n <= 6, _ => true);
+        Assert.InRange(looks, 7, 14);
+    }
+
+    [Fact]
+    public async Task AfterAKey_AFilmThatPlaysIsNotWaitedFor()
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await LooksUntilItCame(_ => false, _ => true, _ => true, atMostMs: 20000);
+        Assert.InRange(clock.ElapsedMilliseconds, 900, 10000);
+    }
+
+    [Fact]
+    public async Task AfterAKeyThatDoesNothing_ItGoesOnSoon()
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await LooksUntilItCame(_ => false, _ => false, _ => true);
+        Assert.InRange(clock.ElapsedMilliseconds, 450, 3000);
+    }
+
+    [Fact]
+    public async Task AfterAKey_AProgramThatDoesNotAnswerIsStillAtIt_ButIsNotWaitedForWithoutEnd()
+    {
+        // It answers at the twelfth look.
+        Assert.True(await LooksUntilItCame(_ => false, _ => false, looks => looks >= 12) >= 12);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await LooksUntilItCame(_ => false, _ => false, _ => false, atMostMs: 700);
+        Assert.InRange(clock.ElapsedMilliseconds, 650, 3000);
+    }
+
+    /// <returns>What was told each time the screen was looked at.</returns>
+    private static async Task<List<bool>> Told(int askedMs, bool hasChanged, Func<int, bool> changed, Func<int, bool> starting)
+    {
+        var (looks, told) = (0, new List<bool>());
+        await ScreenWait.UntilSettledAsync(askedMs, hasChanged, isLookNext: true, () => changed(++looks), () => starting(looks), () => false, CancellationToken.None, told.Add);
+        return told;
+    }
+
+    [Fact]
+    public async Task WhoeverReadsMeanwhile_IsToldOfEachChange_AndWhenItStandsStill() =>
+        Assert.Equal([true, true, false], (await Told(3000, hasChanged: true, look => look <= 2, _ => false)).Take(3));
+
+    [Fact]
+    public async Task WhileAProgramIsStarting_ThereIsNothingToRead() =>
+        Assert.All(await Told(700, hasChanged: true, _ => false, _ => true), Assert.True);
+
+    [Fact]
+    public async Task WhereNothingHasChangedYet_ItIsNotReadAtOnce()
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        long? first = null;
+        await ScreenWait.UntilSettledAsync(3000, hasChanged: false, isLookNext: true, () => false, () => false, () => false, CancellationToken.None, _ => first ??= clock.ElapsedMilliseconds);
+        Assert.True(first is null or >= 240, $"{first}");
+    }
 }

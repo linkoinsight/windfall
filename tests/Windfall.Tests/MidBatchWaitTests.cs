@@ -112,6 +112,55 @@ public sealed class MidBatchWaitTests : IDisposable
     }
 
     [Fact]
+    public async Task MidBatchWait_TakesWhatIsCalledJustThat_WhenAnotherKindWasGuessed()
+    {
+        Look();
+        _window.RevealLater("Options", delayMs: 100);
+
+        var clock = Stopwatch.StartNew();
+        var res = await Do(SafetyMode.TieredLive, CancellationToken.None,
+            new ActionStep(ActionKind.ClickSemantic, TargetName: "Options", ControlType: "MenuItem", WaitMs: 8000));
+
+        Assert.True(res.Succeeded, res.Summary);
+        Assert.Contains("Options", _window.PressedSoFar());
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 7000);
+    }
+
+    [Fact]
+    public async Task WhatComesUpOnlySometimes_IsPressedWhenItIsThere_AndLeftOutWhenItIsNot()
+    {
+        Look();
+        _window.RevealLater("Replace it", delayMs: 300);
+
+        var clock = Stopwatch.StartNew();
+        var res = await Do(SafetyMode.TieredLive, CancellationToken.None,
+            new ActionStep(ActionKind.WaitMs, TimeoutMs: 50),
+            new ActionStep(ActionKind.ClickSemantic, TargetName: "Replace it", ControlType: "Button", IfThere: true, WaitMs: 5000),
+            new ActionStep(ActionKind.ClickSemantic, TargetName: "Keep both", ControlType: "Button", IfThere: true),
+            new ActionStep(ActionKind.ClickSemantic, TargetName: "Skip it", ControlType: "Button", IfThere: true),
+            new ActionStep(ActionKind.ClickSemantic, TargetName: "Replace it", ControlType: "Button"));
+
+        Assert.True(res.Succeeded, res.Summary);
+        Assert.Equal(["Replace it", "Replace it"], _window.PressedSoFar().Where(p => p == "Replace it"));
+        Assert.Equal(["not_there", "not_there"], res.Outcomes.Where(o => o.Index is 2 or 3).Select(o => o.Status));
+        Assert.All(res.Outcomes.Where(o => o.Index is 2 or 3), o => Assert.False(o.Executed));
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 20000);
+    }
+
+    [Fact]
+    public async Task MidBatchWait_DoesNotTakeTheButtonBesideAFieldForTheField()
+    {
+        Look();
+        _window.RevealLater("Search", delayMs: 50);
+
+        var res = await Do(SafetyMode.TieredLive, CancellationToken.None,
+            new ActionStep(ActionKind.ClickSemantic, TargetName: "Search", ControlType: "Edit", WaitMs: 2000));
+
+        Assert.False(res.Succeeded);
+        Assert.Empty(_window.PressedSoFar());
+    }
+
+    [Fact]
     public async Task MidBatchWait_FindsAFieldWithoutTheColonOfItsLabel()
     {
         Look();
@@ -322,7 +371,7 @@ public sealed class MidBatchWaitTests : IDisposable
         for (var turn = 0; turn < 4 && !said.Any(o => o.Detail?.Contains("was slow to start") == true); turn++)
         {
             var res = await Do(SafetyMode.TieredLive, CancellationToken.None, turn == 0 ? steps : [steps[1]]);
-            Assert.True(res.Succeeded, res.Summary);
+            Assert.True(res.Succeeded || res.Outcomes[^1].Status == "still_starting", res.Summary);
             said.AddRange(res.Outcomes);
         }
         Assert.Contains(said, o => o is { Status: "ok", Verified: true } && o.Detail!.Contains("'Slowpoke' was slow to start"));

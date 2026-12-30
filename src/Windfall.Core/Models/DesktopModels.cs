@@ -246,7 +246,9 @@ public sealed record ActionStep(
     // The places are as they are seen in the latest picture, and not on the screen.
     bool InPicture = false,
     // What stands there is meant to be written in: they asked for that, or it came with something that was just made, such as a signature. See InputExecutor.HoldsTheirs.
-    bool InTheirText = false)
+    bool InTheirText = false,
+    // For what comes up only sometimes, such as a question whether to replace a file: done when its control is there, and left out when it is not.
+    bool IfThere = false)
 {
     /// <summary>What the Start menu calls the program. Only Windfall itself finds that out: whoever asks cannot give a program another name.</summary>
     [JsonIgnore]

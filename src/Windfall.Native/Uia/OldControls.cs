@@ -68,6 +68,18 @@ internal static class OldControls
         return isAll && words.Count > 1 ? string.Join(". ", words) : null;
     }
 
+    /// <summary>The fields and buttons that are windows of their own, as they are in every dialog of the older kind. The one where a file is saved has its folders and files drawn, and those are left out.</summary>
+    public static IReadOnlyList<nint> FieldsIn(nint dialog)
+    {
+        var fields = new List<nint>();
+        NativeMethods.EnumChildWindows(dialog, (part, _) =>
+        {
+            if (NativeMethods.IsWindowVisible(part) && KindOf(part) is "Edit" or "Button" or "ComboBox" && !fields.Contains(NativeMethods.GetAncestor(part, NativeMethods.GA_PARENT))) fields.Add(part);
+            return fields.Count < 60;
+        }, nint.Zero);
+        return fields;
+    }
+
     // What lies in such a dialog and asks nothing: what is in them is the user's own, or stands on a button.
     private static readonly HashSet<string> Silent = new(StringComparer.OrdinalIgnoreCase)
     {
