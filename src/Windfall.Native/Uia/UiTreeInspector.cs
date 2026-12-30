@@ -237,14 +237,14 @@ public sealed class UiTreeInspector
     {
         var window = WindowOf(windowHandle);
         var started = Environment.TickCount64;
-        var reading = Read(window, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor: true, looksFurther: true, atMostMs: atMostMs);
+        var reading = Read(window, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor: true, looksFurther: true, atMostMs: atMostMs, ct: ct);
         if (!IsPageMissing(reading, window) || HasBeenWaitedFor(window)) return Keep(reading);
         while (IsPageMissing(reading, window) && Environment.TickCount64 - started < ReadingMs)
         {
             await Task.Delay(120, ct).ConfigureAwait(false);
             // It may have been closed meanwhile, and then what was seen last is what there is to tell.
             if (!NativeMethods.IsWindowVisible(window)) break;
-            reading = Read(window, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor: true, looksFurther: true, atMostMs: atMostMs);
+            reading = Read(window, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor: true, looksFurther: true, atMostMs: atMostMs, ct: ct);
         }
         if (IsPageMissing(reading, window)) _waitedFor = (window, Environment.TickCount64);
         return Keep(reading);
@@ -288,9 +288,9 @@ public sealed class UiTreeInspector
 
     private static UiTreeSnapshot Nothing(Reading reading) => new(0, DateTimeOffset.UtcNow, reading.Window, [], reading.Visited, true, RanOutOfTime: true);
 
-    private static Reading Read(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, bool isLookedFor = false, bool underMenu = false, bool looksFurther = false, int? atMostMs = null)
+    private static Reading Read(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, bool isLookedFor = false, bool underMenu = false, bool looksFurther = false, int? atMostMs = null, CancellationToken ct = default)
     {
-        var reading = ReadOnce(hWnd, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor, underMenu, looksFurther, atMostMs);
+        var reading = ReadOnce(hWnd, config, maxDepth, maxElements, includeNonInteractiveText, isLookedFor, underMenu, looksFurther, atMostMs, ct);
         // While a slow window was still telling, the menu that somebody is waiting for can have come up over it.
         if (!isLookedFor || underMenu || reading.IsMenuOpen || reading.IsGivenUp || reading.Window is { IsPrivacyExcluded: true } or { IsNotAnswering: true } ||
             !Islands.PopupsOf(hWnd, reading.Window.ProcessId).Any(p => Islands.IsMenuWindow(p) && !Islands.IsKeyHint(p) && !reading.WasOpen.Contains(p))) return reading;
@@ -300,7 +300,7 @@ public sealed class UiTreeInspector
         return IsDone(Task.Run(() => ReadInto(menu, hWnd, config, maxDepth, maxElements, includeNonInteractiveText)), menu) && menu.IsMenuOpen ? menu : reading;
     }
 
-    private static Reading ReadOnce(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, bool isLookedFor, bool underMenu, bool looksFurther, int? atMostMs)
+    private static Reading ReadOnce(nint hWnd, WindfallConfig config, int maxDepth, int maxElements, bool includeNonInteractiveText, bool isLookedFor, bool underMenu, bool looksFurther, int? atMostMs, CancellationToken ct)
     {
         var winInfo = WindowEnumerator.GetWindowInfo(hWnd, config)
             ?? new WindowInfo(hWnd.ToInt64(), "Desktop", "explorer", 0, WindowEnumerator.GetVirtualScreenBounds(), true, false, false, false);
@@ -344,6 +344,8 @@ public sealed class UiTreeInspector
         }
         reading = fresh;
         fresh.Begin();
+        // Whoever wanted it does not any more, and nothing of it is kept.
+        using var unwanted = ct.Register(fresh.GiveUp);
         var began = Stopwatch.GetTimestamp();
         var entry = (asking, fresh);
         asking.Start(TaskScheduler.Default);
