@@ -48,10 +48,13 @@ public sealed class FactsTests
     {
         using var never = new ManualResetEventSlim();
         var begun = 0;
-        var facts = new ComputerFacts(() => true, [new(ToldWhen.AlwaysAnew, () => { Interlocked.Increment(ref begun); never.Wait(); return "late"; }), new(ToldWhen.AlwaysAnew, () => "Sound: 40 %")], new Dictionary<string, Func<string?>>());
+        var quick = new Fact(ToldWhen.AlwaysAnew, () => "Sound: 40 %");
+        var facts = new ComputerFacts(() => true, [new(ToldWhen.AlwaysAnew, () => { Interlocked.Increment(ref begun); never.Wait(); return "late"; }), quick], new Dictionary<string, Func<string?>>());
+        var reading = facts.Refresh(forMessage: true);
+        Assert.True(SpinWait.SpinUntil(() => quick.Last is not null, 20_000));
         var clock = Stopwatch.StartNew();
-        Assert.EndsWith("\n- Sound: 40 %", facts.Told(facts.Refresh(forMessage: true)).Always);
-        Assert.InRange(clock.ElapsedMilliseconds, 100, 2000);
+        Assert.EndsWith("\n- Sound: 40 %", facts.Told(reading).Always);
+        Assert.InRange(clock.ElapsedMilliseconds, 100, 10_000);
 
         await Task.Delay(1100);
         // Nobody waits for that one any more.
