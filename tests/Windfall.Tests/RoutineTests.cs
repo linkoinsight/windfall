@@ -301,6 +301,23 @@ public sealed class RoutineTests : IDisposable
         Assert.Contains("Look before you do it again", rest);
     }
 
+    /// <summary>One that was saved by 0.16.1 says nothing of whose text it is for. It adds to what stands there, and does not take the place of it.</summary>
+    [Theory]
+    [InlineData(true, "{\"kind\":\"SetValueOrType\",\"text\":\"30 December\"}")]
+    [InlineData(true, "{\"kind\":\"KeyCombo\",\"keys\":\"Ctrl+End\"}", "{\"kind\":\"KeyCombo\",\"keys\":\"Enter\"}")]
+    [InlineData(true, "{\"kind\":\"KeyCombo\",\"keys\":\"Ctrl+A\"}", "{\"kind\":\"KeyCombo\",\"keys\":\"Ctrl+End\"}", "{\"kind\":\"KeyCombo\",\"keys\":\"Ctrl+V\"}")]
+    [InlineData(false, "{\"kind\":\"SetValueOrType\",\"text\":\"30 December\",\"clearFirst\":true}")]
+    [InlineData(false, "{\"kind\":\"KeyCombo\",\"keys\":\"Ctrl+A\"}", "{\"kind\":\"KeyCombo\",\"keys\":\"Delete\"}")]
+    [InlineData(false, "{\"kind\":\"KeyCombo\",\"keys\":\"control + a\"}", "{\"kind\":\"WaitMs\",\"timeoutMs\":200}", "{\"kind\":\"TypeText\",\"text\":\"30 December\"}")]
+    public void ASavedRoutine_IsMeantForTheTextThatStandsThere_ButNotToTakeAllOfItAway(bool isMeant, params string[] steps)
+    {
+        File.WriteAllText(Path.Combine(_folder, "my-log.json"),
+            $"{{\"name\":\"my-log\",\"description\":\"\",\"scope\":\"global\",\"voiceTriggers\":[\"my log\"],\"parameters\":[],\"steps\":[{{\"kind\":\"OpenOrFocusApp\",\"appOrTitle\":\"notepad.exe\"}},{string.Join(',', steps)}],\"createdAtUtc\":\"2026-12-20T08:00:00+00:00\"}}");
+        var bound = MacroStore.BindParameters(_store.MatchVoiceTrigger("my log")!, null);
+        Assert.Equal(steps.Length + 1, bound.Count);
+        Assert.Equal(isMeant, MacroStore.IsForTheirText(bound, bound.Count - 1));
+    }
+
     [Fact]
     public void TheWakePhrase_IsNotAName() => Assert.NotNull(MacroStore.Problem("Hey Windfall", "hey windfall"));
 }

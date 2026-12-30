@@ -712,6 +712,26 @@ public sealed class TrustRulesTests
     public void ANameGivenWithANumber_HasToFitIt(string said, string actual, bool agrees) =>
         Assert.Equal(agrees, LocalIntentRouter.NamesAgree(said, El("Button", actual)));
 
+    /// <summary>What they order themselves is for the text in front of them, also when Windfall has opened it. What is opened to be written in is for something new.</summary>
+    [Theory]
+    [InlineData("type buy milk", true)]
+    [InlineData("type: buy milk", true)]
+    [InlineData("write buy milk", true)]
+    [InlineData("type buy milk and press enter", true)]
+    [InlineData("paste", true)]
+    [InlineData("press enter", true)]
+    [InlineData("clear all", true)]
+    [InlineData("select all and delete", true)]
+    [InlineData("cut everything", true)]
+    [InlineData("klistra in", true)]
+    [InlineData("open notepad and type buy milk", false)]
+    public void WhatTheyOrderThemselves_IsMeantForTheTextInFrontOfThem(string said, bool isMeant)
+    {
+        var writes = LocalIntentRouter.TryMatch(said)!.Steps.Where(s => s.Kind == ActionKind.SetValueOrType || RiskPolicyEngine.ChangesText(s.Keys)).ToArray();
+        Assert.NotEmpty(writes);
+        Assert.All(writes, s => Assert.Equal(isMeant, s.InTheirText));
+    }
+
     // ---- Routines, prompt, pictures ------------------------------------------------------------------------------
 
     [Fact]

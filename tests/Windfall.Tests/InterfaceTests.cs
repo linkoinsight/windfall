@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Threading;
 using Windfall.Core.Assistants;
+using Windfall.Core.FastPath;
 using Windfall.Core.Formatting;
 using Windfall.Core.Models;
 using Windfall.Daemon;
@@ -171,6 +172,22 @@ public sealed class InterfaceTests
     [InlineData("Started calc.exe, but no new window has come to the front after 1802 ms. (1840 ms)", "Started calc.exe, but no new window has come to the front")]
     [InlineData("Windows has not started Paint after 8003 ms and may be asking the user about it. Look at the screen before trying again.", "Windows has not started Paint and may be asking the user about it")]
     public void Trouble_IsToldWithoutWhatOnlyAnAssistantNeeds(string why, string told) => Assert.Equal(told, PlainWords.Trouble(why));
+
+    /// <summary>What is said of a text of theirs is written to an assistant. Without one, they are the one who reads it.</summary>
+    [Fact]
+    public void ATextThatIsLeftAlone_IsToldToThem_WithWhatToSay()
+    {
+        ActionBatchResult Came(string status, string why) => new(false, false, false, false, false, 5, why, [new(0, ActionKind.OpenOrFocusApp, true, false, false, "ok"), new(1, ActionKind.SetValueOrType, false, false, false, status, why)]);
+        var told = PlainWords.Trouble(Came("holds_their_text", "Nothing written: 'Prov' already holds a text of theirs, 14 characters. For something new, open a new tab."));
+        Assert.DoesNotContain("theirs", told, StringComparison.Ordinal);
+        // What it tells them to say has to be understood.
+        foreach (var said in new[] { "new document", "clear all" })
+        {
+            Assert.Contains($"“{said}”", told, StringComparison.Ordinal);
+            Assert.NotNull(LocalIntentRouter.TryMatch(said));
+        }
+        Assert.Equal("Nothing typed: the window went away", PlainWords.Trouble(Came("window_gone", "Nothing typed: the window went away. Look again.")));
+    }
 
     [Theory]
     [InlineData("Ctrl+Space", "Ctrl+Space")]

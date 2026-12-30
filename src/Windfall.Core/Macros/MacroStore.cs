@@ -228,6 +228,13 @@ public sealed class MacroStore
     /// </summary>
     public static ActionStep Portable(ActionStep step) => step with { ElementId = null, WindowHandle = null, WaitMs = null };
 
+    /// <summary>
+    /// Whether a step of a routine is meant for a text of theirs that stands there already. They have saved it themselves, so what it adds is. To take the place of all of it is not,
+    /// unless the step says so: there may have been nothing there when it was saved.
+    /// </summary>
+    public static bool IsForTheirText(IReadOnlyList<ActionStep> steps, int index) => !steps[index].ClearFirst &&
+        RiskPolicyEngine.NormalizeKeyCombo(steps.Take(index).LastOrDefault(s => s.Kind is not (ActionKind.WaitMs or ActionKind.WaitUiChange))?.Keys ?? "") != "ctrl+a";
+
     public static IReadOnlyList<ActionStep> BindParameters(
         MacroDefinition macro,
         IReadOnlyDictionary<string, string>? args)

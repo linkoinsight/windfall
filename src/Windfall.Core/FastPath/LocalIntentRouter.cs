@@ -219,6 +219,7 @@ public static partial class LocalIntentRouter
         }
 
         // 3. "open/launch <app> and write/type <text>" (handles polite prefixes & phonetic near-misses!)
+        // That is for something new, and not for what was left open there. What is typed into the window in front of them is.
         var openAndType = OpenAndTypeRegex().Match(clean);
         if (openAndType.Success)
         {
@@ -340,8 +341,8 @@ public static partial class LocalIntentRouter
                 return new LocalFastPathMatch(
                     $"Type \"{Truncate(text, 22)}\" + {keyName}",
                     [
-                        new ActionStep(ActionKind.SetValueOrType, Text: text),
-                        new ActionStep(ActionKind.KeyCombo, Keys: keyName)
+                        new ActionStep(ActionKind.SetValueOrType, Text: text, InTheirText: true),
+                        new ActionStep(ActionKind.KeyCombo, Keys: keyName, InTheirText: true)
                     ],
                     isGuess);
             }
@@ -356,7 +357,7 @@ public static partial class LocalIntentRouter
             {
                 return new LocalFastPathMatch(
                     $"Type \"{Truncate(text, 28)}\"",
-                    [new ActionStep(ActionKind.SetValueOrType, Text: text)],
+                    [new ActionStep(ActionKind.SetValueOrType, Text: text, InTheirText: true)],
                     isGuess);
             }
         }
@@ -373,18 +374,18 @@ public static partial class LocalIntentRouter
         "scroll up" => new LocalFastPathMatch("Scroll up", [new ActionStep(ActionKind.Scroll, ScrollDelta: 480)]),
         "scroll up more" or "page up" => new LocalFastPathMatch("Page up", [new ActionStep(ActionKind.KeyCombo, Keys: "PageUp")]),
         "copy" or "copy that" => new LocalFastPathMatch("Copy", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+C")]),
-        "paste" or "paste it" => new LocalFastPathMatch("Paste", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+V")]),
+        "paste" or "paste it" => new LocalFastPathMatch("Paste", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+V", InTheirText: true)]),
         "undo" or "undo that" => new LocalFastPathMatch("Undo", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+Z")]),
         "redo" => new LocalFastPathMatch("Redo", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+Y")]),
         "select all" => new LocalFastPathMatch("Select all", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+A")]),
         "select all and copy" or "copy all" or "copy everything" => new LocalFastPathMatch("Select all + Copy", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+A"), new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+C")]),
-        "select all and delete" or "clear all" or "delete everything" => new LocalFastPathMatch("Select all + Clear", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+A"), new ActionStep(ActionKind.KeyCombo, Keys: "Backspace")]),
-        "select all and cut" or "cut all" or "cut everything" => new LocalFastPathMatch("Select all + Cut", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+A"), new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+X")]),
+        "select all and delete" or "clear all" or "delete everything" => new LocalFastPathMatch("Select all + Clear", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+A"), new ActionStep(ActionKind.KeyCombo, Keys: "Backspace", InTheirText: true)]),
+        "select all and cut" or "cut all" or "cut everything" => new LocalFastPathMatch("Select all + Cut", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+A"), new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+X", InTheirText: true)]),
         "save" or "save file" => new LocalFastPathMatch("Save", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+S")]),
         "new tab" or "open new tab" or "open a new tab" => new LocalFastPathMatch("New tab", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+T")]),
         "new file" or "new document" => new LocalFastPathMatch("New document", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+N")]),
         "close tab" => new LocalFastPathMatch("Close tab", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+W")]),
-        "press enter" or "hit enter" or "enter" => new LocalFastPathMatch("Enter", [new ActionStep(ActionKind.KeyCombo, Keys: "Enter")]),
+        "press enter" or "hit enter" or "enter" => new LocalFastPathMatch("Enter", [new ActionStep(ActionKind.KeyCombo, Keys: "Enter", InTheirText: true)]),
         "go back" => new LocalFastPathMatch("Back", [new ActionStep(ActionKind.KeyCombo, Keys: "Alt+Left")]),
         "go forward" => new LocalFastPathMatch("Forward", [new ActionStep(ActionKind.KeyCombo, Keys: "Alt+Right")]),
         "reopen tab" => new LocalFastPathMatch("Reopen tab", [new ActionStep(ActionKind.KeyCombo, Keys: "Ctrl+Shift+T")]),
