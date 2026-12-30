@@ -92,6 +92,8 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     private volatile bool _waitsForFirst;
     // The user has said something after it was told to rest and before it did, without knowing of that. It does what they said first.
     private bool _hasMore;
+    // It has done something since it was last asked, so what goes wrong after that is not that it cannot be reached.
+    private volatile bool _isReached;
 
     /// <param name="root">The folder that gets a folder for each job.</param>
     /// <param name="memo">The file that remembers the job when Windfall is closed.</param>
@@ -318,20 +320,22 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     /// <param name="text">What it is, as the one that talks with the user has understood it.</param>
     /// <param name="said">What the user has said, word for word.</param>
     /// <param name="title">Which one, when it is about another than the latest.</param>
+    /// <param name="about">The latest one when they said it. Without a title it is about that one, and is not told to another that has begun since.</param>
     /// <returns>Why it was not told, or null.</returns>
-    public async Task<string?> TellAsync(string text, IReadOnlyList<string> said, string? title = null)
+    public async Task<string?> TellAsync(string text, IReadOnlyList<string> said, string? title = null, Job? about = null)
     {
         if (string.IsNullOrWhiteSpace(text)) return "Say what it should be told.";
         text = text.Trim();
         lock (_gate)
         {
-            if (Find(title, out var at) is { } unknown) return unknown;
+            if (Find(title, about, out var at) is { } unknown) return unknown;
             if (at >= 0)
             {
                 _line[at] = _line[at] with { Goal = $"{_line[at].Goal}\n{text}", Said = [.. _line[at].Said ?? [], .. said] };
                 KeepLine();
                 return null;
             }
+            about = _job;
         }
         // It can be on its way there, between two tries, or finish in this very moment. So it is looked at anew each time.
         for (var i = 0; i < 40; i++)
@@ -342,7 +346,8 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             lock (_gate)
             {
                 if (_disposed) return "Windfall is closing.";
-                if (_job is null) return "There is no job. Begin one with start.";
+                if (_job is null || about is null) return "There is no job. Begin one with start.";
+                if (_job.Begun != about.Begun) return IsOver(about);
                 if (_going is null)
                 {
                     if (WhyNot?.Invoke() is { } no) return no;
@@ -368,7 +373,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             {
                 lock (_gate)
                 {
-                    if (_job is { } job) Keep(job with { Said = [.. job.Said ?? [], .. said] });
+                    if (_job is { } job && job.Begun == about.Begun) Keep(job with { Said = [.. job.Said ?? [], .. said] });
                     // Somebody follows it and wants more of it. One that finishes to leave them the rest of their plan does so all the same.
                     if (!_disposed && _going is { } on && on.Token == going)
                     {
@@ -386,17 +391,22 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     }
 
     /// <summary>Finds the one they mean. Called with the gate held.</summary>
+    /// <param name="about">The latest one when they said it, if that is known.</param>
     /// <param name="at">Where it stands in line, or less than 0 when it is the latest one.</param>
-    /// <returns>What to answer when there is none of that name, or null.</returns>
-    private string? Find(string? title, out int at)
+    /// <returns>What to answer when there is none of that name, or another has begun since, or null.</returns>
+    private string? Find(string? title, Job? about, out int at)
     {
         at = -1;
-        if (string.IsNullOrWhiteSpace(title) || (_job is { IsWorking: true } on && IsCalled(on, title))) return null;
+        if (string.IsNullOrWhiteSpace(title)) return about is null || _job?.Begun == about.Begun ? null : IsOver(about);
+        if (_job is { IsWorking: true } on && IsCalled(on, title)) return null;
         at = _line.FindIndex(j => IsCalled(j, title));
         if (at >= 0 || (_job is not null && IsCalled(_job, title))) return null;
         Job[] all = [.. _job is null ? [] : new[] { _job }, .. _line];
         return $"There is no job called \"{Short(title)}\". {(all.Length == 0 ? "There is none at all." : $"There is {Names(all)}.")}";
     }
+
+    // Called with the gate held.
+    private string IsOver(Job about) => $"Nothing was told or stopped: \"{about.Title}\" has ended, and \"{_job?.Title}\" has begun since. Tell them so. If they want more of the first, begin that with start. It is in {about.Folder}. If they mean the one that has begun since, give its title.";
 
     /// <summary>Goes on with one that was interrupted, or that something went wrong with.</summary>
     public bool GoOn()
@@ -440,14 +450,15 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
 
     /// <summary>Stops the one that is worked on, or takes the one with that title out of the line.</summary>
     /// <param name="stopped">The one that was worked on and is stopped now, or null. Another can begin or end in the same moment, so it cannot be seen from outside.</param>
+    /// <param name="about">The latest one when they said it. Without a title no other is stopped.</param>
     /// <returns>Why nothing was stopped, or null.</returns>
-    public string? Stop(string? title, out Job? stopped)
+    public string? Stop(string? title, out Job? stopped, Job? about = null)
     {
         CancellationTokenSource? going;
         stopped = null;
         lock (_gate)
         {
-            if (Find(title, out var at) is { } unknown) return unknown;
+            if (Find(title, about, out var at) is { } unknown) return unknown;
             if (at >= 0)
             {
                 _line.RemoveAt(at);
@@ -582,8 +593,9 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
     /// <summary>Nothing is used meanwhile, and the clock for the longest time stands still.</summary>
     /// <param name="said">What it said before that, such as an answer to the user.</param>
     /// <param name="isUsedUp">True when the plan gives nothing before then, whatever the user says.</param>
+    /// <param name="trouble">What went wrong, when it rests because the assistant cannot be reached.</param>
     /// <returns>What it is told when it goes on.</returns>
-    private async Task<string> RestAsync(DateTimeOffset until, CancellationTokenSource going, string said = "", bool isUsedUp = false)
+    private async Task<string> RestAsync(DateTimeOffset until, CancellationTokenSource going, string said = "", bool isUsedUp = false, string? trouble = null)
     {
         var woken = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         TimeSpan left;
@@ -596,7 +608,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
             _soonOver.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             _resting = woken;
             if (_hasMore) woken.SetResult(AssistantPrompt.WorkBeforeRest);
-            Keep(job = _job! with { Latest = $"{said}\n\n{AssistantPrompt.Rests(until, isUsedUp)}".Trim() });
+            Keep(job = _job! with { Latest = $"{said}\n\n{AssistantPrompt.Rests(until, isUsedUp, trouble)}".Trim() });
         }
         if (!woken.Task.IsCompleted && until > DateTimeOffset.Now) Remarked?.Invoke(job);
         try
@@ -638,7 +650,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         for (var tries = 0; ; tries++)
         {
             // What was in the way of the last try is not in the way of this one.
-            (until, isStuck, signInTo) = (null, false, null);
+            (until, isStuck, signInTo, _isReached) = (null, false, null, false);
             var begun = Environment.TickCount64;
             try
             {
@@ -673,7 +685,18 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
                 }
                 // A lost connection in the middle of an hour's work is no reason to give it up. One that fails at once, or again and again, does so for a reason.
                 var got = TimeSpan.FromMilliseconds(Environment.TickCount64 - begun);
-                if (ex.SignInTo is not null || ex.NothingInstalled || ex.ChosenIsGone || tries >= 5 || (tries == 0 && got < _pause)) break;
+                if (ex.SignInTo is not null || ex.NothingInstalled || ex.ChosenIsGone) break;
+                if (tries >= 5 || (tries == 0 && got < _pause))
+                {
+                    // When it could not even be reached, the next one in line would get no further. They all keep their places, and this one is tried again in a quarter of an hour.
+                    if (_isReached || Waiting.Count == 0 || rests++ >= MostRests) break;
+                    // They may choose another assistant meanwhile.
+                    lock (_gate) if (_going == going) Forget();
+                    try { request = await RestAsync(DateTimeOffset.Now + _pause * 45, going, trouble: ex.Message); }
+                    catch (OperationCanceledException) { (state, answer) = TooLong; break; }
+                    tries = -1;
+                    continue;
+                }
                 request = AssistantPrompt.WorkAgain(Latest ?? job);
                 // Ten minutes in all: a router that starts again, or a train in a tunnel.
                 try { await Task.Delay(_pause * (1 << tries), going.Token); }
@@ -745,7 +768,7 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         client.Remarked += text => { if (Note(client, text) is { } now) Remarked?.Invoke(now); };
         // What is kept of a job is what it says to them, not what each command of it is for.
         client.Doing += step => { if (!step.IsCommand && Latest is { Latest.Length: 0 }) Note(client, step.What); };
-        client.Stepped += step => { if (Latest is { } job) Followed?.Invoke(job, step); if (step.IsOver) LookForFirst(client); };
+        client.Stepped += step => { _isReached = true; if (Latest is { } job) Followed?.Invoke(job, step); if (step.IsOver) LookForFirst(client); };
         lock (_gate)
         {
             // It can have been stopped while this was on its way.

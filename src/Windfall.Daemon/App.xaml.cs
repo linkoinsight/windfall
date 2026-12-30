@@ -342,12 +342,18 @@ public partial class App : Application, ISettingsHost
             if (state != AgentVisualState.Acting) return;
             // What is done on the screen has nothing to do with the page in the background.
             if (_besideNow == 0) { _seen = null; _ = Dispatcher.BeginInvoke(() => _capsule.ShowPage(null)); }
-            Say(Face.Working, OnScreenNow(text));
+            SayOnScreen(text);
         };
         // Not before: what was refused or got a no has not touched anything. Most of what needs no thought is over before anybody could read whose turn it is, and what they
         // dictate they do themselves.
-        _executor.Acts = text => Say(Face.Working, OnScreenNow(text), turn: _quick.Value is not null || _dictation.IsActive ? null : Turn.Windfalls);
-        string OnScreenNow(string text) => text.Length > 0 ? text : (_executor.IsActingForWork ? _jobs.Latest?.Title : Volatile.Read(ref _work)?.Text) ?? "Working";
+        _executor.Acts = text => SayOnScreen(text, _quick.Value is not null || _dictation.IsActive ? null : Turn.Windfalls);
+        void SayOnScreen(string text, Turn? turn = null)
+        {
+            var forJob = _executor.IsActingForWork;
+            if (text.Length == 0) text = (forJob ? _jobs.Latest?.Title : Volatile.Read(ref _work)?.Text) ?? "Working";
+            // The work in the background does not take away what is offered to them.
+            _ = Dispatcher.BeginInvoke(() => { if (!forJob || !_capsule.OffersToGoOn) _capsule.Say(Face.Working, text, turn: turn); });
+        }
 
         _inputGuard.PhysicalLeftClickObserved += (x, y) => Dispatcher.BeginInvoke(() => _overlay.NotifyPhysicalClick(x, y));
         _inputGuard.SingleEscapePressed += () =>

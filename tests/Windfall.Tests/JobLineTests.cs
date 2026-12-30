@@ -532,6 +532,109 @@ public sealed partial class AssistantTests
         Assert.True(desk.IsWorking);
     }
 
+    /// <summary>The assistant thinks for a while about what they said, and the next one begins by itself.</summary>
+    [Fact]
+    public async Task WhatWasSaidOfOneThatHasEnded_NeitherReachesNorStopsTheNext()
+    {
+        var (ended, enough) = (0, new TaskCompletionSource());
+        await using var desk = Desk(async (a, c, p) => { await (TextOf(p).Contains("Make a film") ? enough.Task : Task.Delay(Timeout.Infinite)); a.Says(c, "Ready."); }, _ => ended++, told: (_, _) => "injected");
+        desk.Begin("Film", "Make a film", []);
+        desk.Begin("Page", "Make a page", []);
+        var film = desk.Latest!;
+        enough.SetResult();
+        await Until(() => ended == 1);
+        Assert.Equal("Page", desk.BeginNext()!.Title);
+        var stopping = desk.Stopping;
+        var why = desk.Stop(null, out var stopped, film);
+        Assert.StartsWith("Nothing was told or stopped: \"Film\" has ended, and \"Page\" has begun since.", why);
+        Assert.Equal(why, await desk.TellAsync("Make it shorter", ["make the film shorter"], about: film));
+        Assert.Equal((null, false, 0), (stopped, stopping.IsCancellationRequested, desk.Latest!.Said!.Count));
+
+        // With its title there is no doubt.
+        Assert.Null(desk.Stop("Page", out stopped, film));
+        Assert.Equal("Page", stopped!.Title);
+    }
+
+    /// <summary>Whether it had heard it or not.</summary>
+    [Theory]
+    [InlineData("injected")]
+    [InlineData("promptRequired")]
+    public async Task OneThatEndsWhileItIsTold_LeavesNothingOfThatToTheNext(string outcome)
+    {
+        var (ended, enough) = (0, new TaskCompletionSource());
+        JobDesk desk = null!;
+        await using var _ = desk = Desk(async (a, c, p) => { await (TextOf(p).Contains("Make a film") ? enough.Task : Task.Delay(Timeout.Infinite)); a.Says(c, "Ready."); }, _ => ended++, told: (_, _) =>
+        {
+            enough.TrySetResult();
+            SpinWait.SpinUntil(() => ended == 1, TimeSpan.FromSeconds(20));
+            desk.BeginNext();
+            return outcome;
+        });
+        desk.Begin("Film", "Make a film", []);
+        desk.Begin("Page", "Make a page", []);
+        await desk.TellAsync("Make it shorter", ["make the film shorter"]);
+        Assert.Equal("Page", desk.Latest!.Title);
+        Assert.Empty(desk.Latest.Said!);
+        Assert.Single(_started.SelectMany(a => a.Sent("_session/steering")));
+    }
+
+    /// <summary>The internet can be gone for half a night.</summary>
+    [Fact]
+    public async Task WhenItCannotBeReached_TheSameOneIsTriedAgain_AndTheOthersKeepTheirPlaces()
+    {
+        var (tries, ended, heard, isLined) = (0, new List<string>(), new List<string>(), new TaskCompletionSource());
+        await using var desk = Desk(async (a, c, _) => { await isLined.Task; if (++tries < 9) a.Dispose(); else a.Says(c, "Ready."); }, job => ended.Add($"{job.Title}: {job.State}"), heard: heard);
+        desk.Begin("Film", "Make a film", []);
+        desk.Begin("Page", "Make a page", []);
+        desk.Begin("Song", "Make a song", []);
+        isLined.SetResult();
+        await Until(() => ended.Count == 1);
+        Assert.Equal((9, "Film: Done"), (tries, ended[0]));
+        Assert.Contains(heard, h => h.StartsWith("Resting until") && h.Contains("tried again then"));
+        Assert.Equal(["Page", "Song"], desk.Waiting.Select(j => j.Title));
+        Assert.Equal("Page", desk.BeginNext()!.Title);
+        await Until(() => ended.Count == 2);
+        Assert.Equal("Page: Done", ended[1]);
+    }
+
+    [Fact]
+    public async Task WhileItCannotBeReached_AWordOfTheirsIsEnoughToTryAtOnce()
+    {
+        var (ended, isThere, isLined) = (0, false, new TaskCompletionSource());
+        await using var desk = Desk(async (a, c, _) => { await isLined.Task; if (isThere) a.Says(c, "Ready."); else a.Dispose(); }, _ => ended++, pause: TimeSpan.FromMinutes(1));
+        desk.Begin("Film", "Make a film", []);
+        desk.Begin("Page", "Make a page", []);
+        isLined.SetResult();
+        await Until(() => desk.IsResting);
+        Assert.Equal((0, "Page"), (ended, desk.Waiting.Single().Title));
+        isThere = true;
+        Assert.Null(await desk.TellAsync("Try again", ["it is back, try again"]));
+        await Until(() => ended == 1);
+        Assert.Equal(("Film", JobState.Done), (desk.Latest!.Title, desk.Latest.State));
+    }
+
+    [Fact]
+    public async Task OneThatFailsForAReasonOfItsOwn_HoldsNobodyUp()
+    {
+        var (ended, heard, isLined) = (0, new List<string>(), new TaskCompletionSource());
+        await using var desk = Desk(async (a, c, p) =>
+        {
+            await isLined.Task;
+            if (!TextOf(p).Contains("Make a film")) { a.Says(c, "Ready."); return; }
+            a.Tell(c, Call("1", kind: "execute"));
+            a.Dispose();
+        }, _ => ended++, heard: heard);
+        desk.Begin("Film", "Make a film", []);
+        desk.Begin("Page", "Make a page", []);
+        isLined.SetResult();
+        await Until(() => ended == 1);
+        Assert.Equal((JobState.Failed, false), (desk.Latest!.State, desk.IsHeld));
+        Assert.DoesNotContain(heard, h => h.Contains("Resting until"));
+        Assert.Equal("Page", desk.BeginNext()!.Title);
+        await Until(() => ended == 2);
+        Assert.Equal(JobState.Done, desk.Latest.State);
+    }
+
     [Fact]
     public async Task WhatTheyLetOneGoBeyond_StaysTheirs_WhenThatIsDone_AndWhenAnotherWas()
     {

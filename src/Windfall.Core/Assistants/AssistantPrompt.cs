@@ -185,7 +185,7 @@ public static partial class AssistantPrompt
 
     /// <summary>For one that has rested. It may not remember anything.</summary>
     public static string WorkRested(Job job) =>
-        $"{Said(job.Said ?? [], job.Goal)}\n\nFrom Windfall itself, not from the person: you rested for the sake of their plan, and now you can go on with this work in {job.Folder}. If you do not remember it, read NOTES.md there and look at what is done and what may be half done.";
+        $"{Said(job.Said ?? [], job.Goal)}\n\nFrom Windfall itself, not from the person: you rested, and now you can go on with this work in {job.Folder}. If you do not remember it, read NOTES.md there and look at what is done and what may be half done.";
 
     /// <summary>For a job that was told to rest and then something by the user, who knew nothing of the rest.</summary>
     public const string WorkBeforeRest = "From Windfall itself, not from the person: after you were told to rest, the person said something. If that is not done yet, do it now and nothing else of the work. When it is done, tell them so in a sentence, and end with the word " + Resting + " on a line of its own. " + UseTheRest;
@@ -195,7 +195,8 @@ public static partial class AssistantPrompt
 
     /// <summary>What is told about a job while it rests.</summary>
     /// <param name="isUsedUp">True when the plan gives nothing before then.</param>
-    public static string Rests(DateTimeOffset until, bool isUsedUp = false) => $"Resting until {until.ToLocalTime():HH:mm}, {(isUsedUp ? "when your plan gives more again. It goes on by itself then" : "to leave you the rest of your plan. It goes on by itself then, or now if you say so")}";
+    /// <param name="trouble">What went wrong, when the assistant cannot be reached.</param>
+    public static string Rests(DateTimeOffset until, bool isUsedUp = false, string? trouble = null) => $"Resting until {until.ToLocalTime():HH:mm}, {(trouble is not null ? $"and tried again then, or now if you say so. {trouble}" : isUsedUp ? "when your plan gives more again. It goes on by itself then" : "to leave you the rest of your plan. It goes on by itself then, or now if you say so")}";
 
     /// <summary>How it goes with what has been handed over, for the one that talks with the user: the latest one, the one before that and those that wait.</summary>
     public static string? AboutWork(JobDesk desk, DateTimeOffset now)

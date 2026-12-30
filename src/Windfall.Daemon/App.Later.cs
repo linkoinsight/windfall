@@ -190,6 +190,7 @@ public partial class App
         _askedMeanwhile = null;
         _spokenLanguage = SpokenLanguage.Detect(what.Asked, _spokenLanguage, UserLanguages.InWindows.Languages);
         _oneBegins.Said.Replace(what.Said);
+        _spokenOf = _jobs.Latest;
         _doing = DoAsync();
 
         async Task DoAsync()
