@@ -14,13 +14,13 @@ public sealed partial class AssistantTests
 
     private JobDesk Desk(Func<Actor, string, JsonObject, Task> play, Action<Job>? ended = null, Func<Actor, JsonObject, string>? told = null, bool takesRules = true, JsonNode? modes = null,
         Func<string, OutsideStep, CancellationToken, Task<bool>>? mayDo = null, TimeSpan? pause = null, TimeSpan? longest = null, Assistant? who = null, List<string>? heard = null,
-        Func<JsonNode>? plan = null, Func<JsonNode?>? usedUp = null, string models = Models, Func<string>? known = null, List<string>? course = null, Action<Job>? first = null, Func<bool>? needsSignIn = null, Action? due = null, Func<string?>? whyNot = null) =>
+        Func<JsonNode>? plan = null, Func<JsonNode?>? usedUp = null, string models = Models, Func<string>? known = null, List<string>? course = null, Action<Job>? first = null, Func<bool>? needsSignIn = null, Action? due = null, Func<string?>? whyNot = null, Func<bool>? mayJudge = null) =>
         new("Windfall.Mcp.exe", Path.Combine(_folder, "jobs"), Path.Combine(_folder, "data", "job.json"), () => new AssistantChoice(null, null, null), _ => who ?? Worker, (_, _) =>
         {
             var actor = new Actor(async (a, p) => { await play(a, p["sessionId"]!.ToString(), p); return EndTurn.DeepClone(); }, plan is null ? null : JsonNode.Parse(models)) { Told = told, TakesRules = takesRules, Modes = modes, Plan = plan, UsedUp = usedUp, NeedsSignIn = needsSignIn?.Invoke() == true };
             _started.Add(actor);
             return actor.Line;
-        }, pause ?? TimeSpan.FromMilliseconds(1), longest, TimeSpan.FromMilliseconds(100)) { Ended = ended, MayDo = mayDo, MayJudge = () => true, Known = known, Remarked = job => heard?.Add(job.Latest), HasFirst = first, LineIsDue = due, WhyNot = whyNot,
+        }, pause ?? TimeSpan.FromMilliseconds(1), longest, TimeSpan.FromMilliseconds(100)) { Ended = ended, MayDo = mayDo, MayJudge = mayJudge ?? (() => true), Known = known, Remarked = job => heard?.Add(job.Latest), HasFirst = first, LineIsDue = due, WhyNot = whyNot,
             Followed = (job, step) => course?.Add(step is null ? $"{job.State}" : step.IsOver ? "stepped" : "steps") };
 
     [Fact]
@@ -753,6 +753,35 @@ public sealed partial class AssistantTests
 
         Assert.Equal(["auto", "default"], _started[0].Sent("session/set_mode").Select(p => p["modeId"]!.ToString()));
         Assert.Equal([true, false], asked.Select(a => a.IsDoubted));
+    }
+
+    // "Do nothing, just tell" was chosen while the job wrote files, and it went on writing them.
+    [Fact]
+    public async Task WhenNothingIsToBeDoneAnyMore_AJobAsksFromItsNextStepOn()
+    {
+        var modes = new JsonObject { ["currentModeId"] = "default", ["availableModes"] = new JsonArray(new JsonObject { ["id"] = "default" }, new JsonObject { ["id"] = "auto" }) };
+        var (mayJudge, works, finished) = (true, new TaskCompletionSource(), new TaskCompletionSource());
+        string[] Set() => [.. _started[0].Sent("session/set_mode").Select(p => p["modeId"]!.ToString())];
+        await using var desk = Desk(async (_, _, _) => { works.TrySetResult(); await Until(() => Set().Length == 2); }, _ => finished.TrySetResult(), modes: modes, mayJudge: () => mayJudge);
+        desk.AskFromNowOn();
+        Assert.Null(desk.Begin("Page", "a page", ["a page"], out _));
+        await works.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal(["auto"], Set());
+        mayJudge = false;
+        desk.AskFromNowOn();
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal(["auto", "default"], Set());
+    }
+
+    [Fact]
+    public async Task WhatTheyChooseWhileARequestIsOnItsWay_HoldsForThatOneToo()
+    {
+        var modes = new JsonObject { ["currentModeId"] = "default", ["availableModes"] = new JsonArray(new JsonObject { ["id"] = "default" }, new JsonObject { ["id"] = "auto" }) };
+        var (looked, before) = (0, Array.Empty<string>());
+        await using var client = Client((a, _, _) => { before = [.. a.Sent("session/set_mode").Select(p => p["modeId"]!.ToString())]; return Task.CompletedTask; }, who: Worker, modes: modes);
+        client.MayJudge = () => looked++ == 0;
+        await client.AskAsync(Ask("one"));
+        Assert.Equal(["auto", "default"], before);
     }
 
     // Its judge looks at commands. About a page the program always asks, and that is no doubt.

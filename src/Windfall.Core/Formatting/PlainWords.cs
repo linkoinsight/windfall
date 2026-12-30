@@ -316,8 +316,7 @@ public static partial class PlainWords
     /// <summary>The program's own name, which Windows programs put last in the title, after the document or the page.</summary>
     public static string? Program(WindowInfo? window)
     {
-        // The desktop has no name, or is called "Program Manager" where nobody sees it.
-        if (window is null || (window.Title is "" or "Program Manager" && window.ProcessName.Equals("explorer", StringComparison.OrdinalIgnoreCase))) return null;
+        if (window is null || window.IsTheDesktop()) return null;
         var last = window.Title.Split([" - ", " – ", " — ", " | "], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
         return Short(string.IsNullOrWhiteSpace(last) ? window.ProcessName : last, 32);
     }

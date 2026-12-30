@@ -63,6 +63,9 @@ public sealed record WindowInfo(
     [JsonIgnore]
     public bool IsDialog { get; init; }
 
+    /// <summary>What lies behind all windows. It has no name, or one that nobody has ever seen.</summary>
+    public bool IsTheDesktop() => Title is "" or "Program Manager" && ProcessName.Equals("explorer", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>What a private window is called. Its own title can hold the name of a page, a bank or an account, and titles go to the assistant and the log.</summary>
     public const string Private = "Private window";
 
@@ -254,7 +257,7 @@ public sealed record ActionStep(
 }
 
 /// <param name="ExpectedWindow">The window the user was in when they asked. Keys and text without a target go there and nowhere else.</param>
-/// <param name="PatienceMs">How long to wait for a control or a program that is not there yet. Nobody looks between the steps of a saved routine.</param>
+/// <param name="PatienceMs">How long to wait for a control or a program that is not there yet. Nobody looks between the steps of a saved routine. Only Windfall itself says so.</param>
 /// <param name="ThenLook">Optional read right after the batch finishes ("none", "controls", "text", or "screenshot") to avoid a follow-up inspect/screenshot round.</param>
 public sealed record ActionBatchRequest(
     IReadOnlyList<ActionStep> Steps,
@@ -262,7 +265,7 @@ public sealed record ActionBatchRequest(
     string? IntentSummary = null,
     string? WorkspacePath = null,
     long? ExpectedWindow = null,
-    int PatienceMs = 0,
+    [property: JsonIgnore] int PatienceMs = 0,
     string? ThenLook = null)
 {
     /// <summary>Whether it is the work in the background that asks. Only Windfall itself says so.</summary>

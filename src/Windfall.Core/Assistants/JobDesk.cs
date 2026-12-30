@@ -390,6 +390,14 @@ public sealed class JobDesk : IAsyncDisposable, IDisposable
         return "It cannot be reached just now. Try again in a moment.";
     }
 
+    /// <summary>From its next step on it asks, also in the middle of what it does.</summary>
+    public void AskFromNowOn()
+    {
+        AssistantClient? client;
+        lock (_gate) client = _client;
+        client?.AskFromNowOn();
+    }
+
     /// <summary>Finds the one they mean. Called with the gate held.</summary>
     /// <param name="about">The latest one when they said it, if that is known.</param>
     /// <param name="at">Where it stands in line, or less than 0 when it is the latest one.</param>

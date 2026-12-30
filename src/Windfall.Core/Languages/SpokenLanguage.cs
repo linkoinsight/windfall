@@ -128,11 +128,11 @@ public static class SpokenLanguage
 
     private static bool IsOf(string language, string word) => WordWeights.TryGetValue(word, out var of) && of.Any(o => o.Lang == language);
 
-    // Everybody says "email" and "file", and "in", "me" and "do" are words of many languages: with these alone it can be any language, also one that Windfall does not know.
+    // Everybody says "email" and "file", "in", "me" and "do" are words of many languages, and "d" and "s" are what is left before or after an apostrophe in several: with these alone it can be any language, also one that Windfall does not know.
     private static readonly HashSet<string> Borrowed = new(StringComparer.Ordinal)
     {
         "email", "mail", "file", "files", "message", "window", "windows", "show", "check", "click", "send", "save", "delete", "close", "press", "chat", "link", "online", "offline", "download", "update",
-        "open", "in", "an", "on", "me", "do", "to", "a", "i", "of", "for", "is", "it", "not", "make", "stop", "ok", "okay", "start", "play", "mute", "pause", "so", "no", "as", "at", "or", "all", "am", "has", "was", "will", "man"
+        "open", "in", "an", "on", "me", "do", "to", "a", "i", "of", "for", "is", "it", "not", "make", "stop", "ok", "okay", "start", "play", "mute", "pause", "so", "no", "as", "at", "or", "all", "am", "has", "was", "will", "man", "s", "t", "m", "d", "re", "ll", "ve"
     };
 
     // Those that nearly every English sentence has some of, beside the ones above that are used to tell the languages apart.

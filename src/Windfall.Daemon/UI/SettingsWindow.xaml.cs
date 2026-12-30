@@ -476,7 +476,8 @@ public partial class SettingsWindow : Window
         _host.Change(c => c with { KeepLeafOnScreen = Stays.IsChecked == true }, nameof(WindfallConfig.KeepLeafOnScreen));
 
     private void OnTells(object sender, RoutedEventArgs e) =>
-        _host.Change(c => c with { TellAboutComputer = Tells.IsChecked == true }, nameof(WindfallConfig.TellAboutComputer));
+        // Whoever has the switch before them has read what it is about.
+        _host.Change(c => c with { TellAboutComputer = Tells.IsChecked == true, KnowsWhatGoesAlong = true }, nameof(WindfallConfig.TellAboutComputer), nameof(WindfallConfig.KnowsWhatGoesAlong));
 
     private void OnUpdates(object sender, RoutedEventArgs e) =>
         _host.Change(c => c with { KeepUpToDate = Updates.IsChecked == true }, nameof(WindfallConfig.KeepUpToDate));

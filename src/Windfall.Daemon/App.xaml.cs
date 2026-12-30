@@ -240,7 +240,6 @@ public partial class App : Application, ISettingsHost
         {
             MayDo = (name, step, ct) => MayDoAsync(name, step, ct),
             MayJudge = () => _safetyMode != SafetyMode.DryRun,
-            HadMore = () => _ = Task.Run(HearOutAsync),
             IsSignedIn = async (who, ct) => Connector.All.FirstOrDefault(c => c.Id == who.Id) is { } what ? await _connector.IsSignedInAsync(what, ct) : null,
             Doing = ShowOwnStep,
             Stepped = step => _trail?.Saw(step),
@@ -698,10 +697,29 @@ public partial class App : Application, ISettingsHost
     /// <summary>For somebody who had Windfall before it told the assistant about the computer: said once, when they are there to see it. Until then nothing of it goes along.</summary>
     private async Task TellWhatGoesAlongAsync()
     {
-        while (!(await Dispatcher.InvokeAsync(() => IsDoingNothing) && IsSomeoneHere)) await Task.Delay(TimeSpan.FromSeconds(3));
-        Say(Face.Notice, "Your AI now gets to know this computer. Disk space, sound, network and which programs run go along with what you ask, so that it answers faster.",
-            ("Turn off", () => Change(c => c with { TellAboutComputer = false }, nameof(WindfallConfig.TellAboutComputer))));
-        Change(c => c with { KnowsWhatGoesAlong = true }, nameof(WindfallConfig.KnowsWhatGoesAlong));
+        const int ReadMs = 5000;
+        var stays = TimeSpan.FromMinutes(1);
+        // They may find the switch in the settings meanwhile, and know then.
+        while (_config is { TellAboutComputer: true, KnowsWhatGoesAlong: false })
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            if (!HasBeenHere(TimeSpan.FromSeconds(10)) || !await Dispatcher.InvokeAsync(Tell)) continue;
+            var shown = Environment.TickCount64;
+            Face face;
+            do await Task.Delay(200);
+            while ((face = _capsule.Face) == Face.Notice && _inputGuard.UsedAtMs < shown + ReadMs);
+            var stood = Environment.TickCount64 - shown;
+            // Read, or closed by them. When nobody was there after all, or something else came over it at once, it is said another time.
+            if (stood < stays.TotalMilliseconds && (stood >= ReadMs || face == Face.Rest)) Change(c => c with { KnowsWhatGoesAlong = true }, nameof(WindfallConfig.KnowsWhatGoesAlong));
+        }
+
+        bool Tell()
+        {
+            if (!IsDoingNothing) return false;
+            _capsule.Say(Face.Notice, "Your AI now gets to know this computer. Disk space, sound, network and which programs run go along with what you ask, so that it answers faster.", stays,
+                help: ("Turn off", () => Change(c => c with { TellAboutComputer = false, KnowsWhatGoesAlong = true }, nameof(WindfallConfig.TellAboutComputer), nameof(WindfallConfig.KnowsWhatGoesAlong))));
+            return true;
+        }
     }
 
     // Seen in seconds, and nothing that anybody would want undone.
@@ -1133,6 +1151,13 @@ public partial class App : Application, ISettingsHost
     /// <summary>What they asked for is kept in the log on this computer. A password is not, whoever says or types one.</summary>
     private static string ForTheLog(string said) => SecretFields.MayHold(said) ? "Something with a password, a code or a card number in it" : said;
 
+    /// <summary>Nothing is to be done any more. What works just now, also in the background, asks about its next step, and gets a no.</summary>
+    private void AskFromNowOn()
+    {
+        _assistant.AskFromNowOn();
+        _jobs.AskFromNowOn();
+    }
+
     private void NewRequest()
     {
         _oneBegins.Begins();
@@ -1179,15 +1204,13 @@ public partial class App : Application, ISettingsHost
     }
 
     /// <summary>The assistant said something and seemed to be done, and then it began on what it had just said that it would do. It goes on, and is heard to the end this time.</summary>
-    private async Task HearOutAsync()
+    /// <param name="since">How many requests there had been when this one began.</param>
+    private async Task HearOutAsync(Work work, string asked, int since)
     {
-        var since = _oneBegins.Begun;
         // What it said is on its way to the screen.
-        for (var i = 0; i < 200 && Volatile.Read(ref _work) is not null; i++) await Task.Delay(25);
-        if (_lastWork?.Asked is { } asked && _safetyMode != SafetyMode.DryRun && SaidNow() is { Count: > 0 } said) await GoOnAsync(asked, said, since, byMistake: true);
+        for (var i = 0; i < 200 && Volatile.Read(ref _work) == work; i++) await Task.Delay(25);
+        if (_safetyMode != SafetyMode.DryRun && SaidNow() is { Count: > 0 } all) await GoOnAsync(asked, all, since, byMistake: true);
     }
-
-    private volatile Work? _lastWork;
 
     private DictationTarget? CaptureDictationTarget() =>
         DictationFocus.Capture(_config, w => w.ProcessId == Environment.ProcessId);
@@ -1398,6 +1421,7 @@ public partial class App : Application, ISettingsHost
         if (Interlocked.Exchange(ref _undone, null) is { } undone) more = more is null ? undone : $"{more}\n\n{undone}";
         var work = new Work(PlainWords.Short(said, 60), arranged?.What) { Asked = arranged is null && rescue is null && shown is null ? said : null };
         var whole = all is null ? said : string.Join(" ", all);
+        var since = _oneBegins.Begun;
         var thought = ThoughtSwitch.For(whole, _config.DefaultBrainGear);
         using var timing = _timings.BeginTask("assistant", thoughtGear: thought.ToString(), hasAi: true, initialReading: initialReading);
 
@@ -1412,7 +1436,7 @@ public partial class App : Application, ISettingsHost
             _wasFilled = FullScreen.IsShown;
             if (_tts.Enabled) HaveVoice(isAsked: false);
             _tts.GetReady();
-            Volatile.Write(ref _work, _lastWork = work);
+            Volatile.Write(ref _work, work);
             Say(Face.Working, work.Text);
 
             // The actions come back seconds later through the pipe. Until then, remember which window the user was talking about.
@@ -1427,7 +1451,10 @@ public partial class App : Application, ISettingsHost
             var (once, always) = _facts.Told(facts);
             var request = AssistantPrompt.Request(said, world, _memory.FormatCompactPromptHeader(), controls, picture is not null, [.. _macros.ListAll().Select(m => MacroStore.Phrases(m)[0])],
                 AssistantPrompt.AboutWork(_jobs, DateTimeOffset.Now), arranged is { } then ? AssistantPrompt.Then(then.What, DateTime.Now, IsSomeoneHere, then.Before) : again ?? (all is null ? shown : AssistantPrompt.CutShort(all)), SpokenLanguage.Told(arranged?.What.Asked ?? whole, UserLanguages.InWindows.Languages), always);
-            return new AssistantRequest(request + (more is null ? "" : $"\n\n{more}"), AssistantPrompt.Rules, thought, picture, EarlierTalk(), once) { IsHeardOut = again is not null || work.Asked is null };
+            return new AssistantRequest(request + (more is null ? "" : $"\n\n{more}"), AssistantPrompt.Rules, thought, picture, EarlierTalk(), once)
+            {
+                HadMore = again is null && work.Asked is { } what ? () => _ = Task.Run(() => HearOutAsync(work, what, since)) : null
+            };
         }
 
         void Log(string what, bool well, string came) => _audit.Log(new AuditEntry(
@@ -1988,7 +2015,7 @@ public partial class App : Application, ISettingsHost
         var didNothing = _safetyMode == SafetyMode.DryRun;
         _safetyMode = names.Contains(nameof(WindfallConfig.DefaultSafetyMode)) ? _config.DefaultSafetyMode : _safetyMode;
         SyncModeLook();
-        if (!didNothing && _safetyMode == SafetyMode.DryRun) _assistant.AskFromNowOn();
+        if (!didNothing && _safetyMode == SafetyMode.DryRun) AskFromNowOn();
         // One that is being connected is chosen before it is known to work, and those in line wait for that.
         var isOther = _connecting is null && (before.Assistant, before.AssistantCommand, before.AssistantModel) != (_config.Assistant, _config.AssistantCommand, _config.AssistantModel);
         if (isOther) _jobs.LetLineGo();
@@ -2288,7 +2315,7 @@ public partial class App : Application, ISettingsHost
                     if (newMode > _safetyMode)
                         return new IpcResponse(req.Id, false, null, "Only the user can loosen the safety mode, in Windfall's settings.");
                     _safetyMode = newMode;
-                    if (newMode == SafetyMode.DryRun) _assistant.AskFromNowOn();
+                    if (newMode == SafetyMode.DryRun) AskFromNowOn();
                     SyncModeLook();
                     return new IpcResponse(req.Id, true, new JsonObject { ["mode"] = _safetyMode.ToString() });
                 }

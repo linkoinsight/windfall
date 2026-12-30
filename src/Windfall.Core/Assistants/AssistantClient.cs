@@ -21,8 +21,11 @@ public enum Thought { Quick, Thorough }
 /// <param name="Computer">What seldom changes about the computer. Told only then too.</param>
 public sealed record AssistantRequest(string Text, string Rules, Thought Thought, byte[]? Picture = null, string? Earlier = null, string? Computer = null)
 {
-    /// <summary>True when it is listened to until its turn is over, also when it seems to have said its last word before that.</summary>
-    public bool IsHeardOut { get; init; }
+    /// <summary>
+    /// Called once when it begins on something after what was taken for its last word, and is stopped. Without this it is listened to until its turn is over, also when it seems to have
+    /// said its last word before that.
+    /// </summary>
+    public Action? HadMore { get; init; }
 }
 
 /// <summary>What an assistant is wanted for: to talk with and do what is asked at once, or to do a piece of work that takes its time.</summary>
@@ -131,6 +134,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
     private volatile Turn? _turn;
     // A request that has had its answer while the assistant was still busy with something of its own.
     private volatile Task? _after;
+    private Action? _hadMore;
     // What it has begun and not waited for, such as a film that is put together, by the number it goes by. A turn it takes by itself afterwards is one of them.
     private readonly ConcurrentDictionary<string, (string Name, bool IsTurn)> _running = new();
 
@@ -159,9 +163,6 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
 
     /// <summary>Whether it may judge by itself what is safe, for those that can, and ask only about the rest. Otherwise it asks about everything.</summary>
     public Func<bool>? MayJudge { get; set; }
-
-    /// <summary>It began on something after what was taken for its last word, and was stopped.</summary>
-    public Action? HadMore { get; set; }
 
     /// <summary>Finds out whether somebody is signed in without starting it, or null when that cannot be told.</summary>
     public Func<Assistant, CancellationToken, Task<bool?>>? IsSignedIn { get; set; }
@@ -312,12 +313,14 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
         if (request.Picture is { } picture && _seesPictures)
             content.Add(new JsonObject { ["type"] = "image", ["mimeType"] = "image/jpeg", ["data"] = Convert.ToBase64String(picture) });
 
-        var turn = new Turn(_assistant.Id == "codex", _role == AssistantRole.Work, ct) { IsHeardOut = request.IsHeardOut };
+        var turn = new Turn(_assistant.Id == "codex", _role == AssistantRole.Work, ct) { IsHeardOut = request.HadMore is null };
         _turn = turn;
         _asked++;
         Task answer = Task.CompletedTask;
         try
         {
+            // Since it was asked above they may have said that nothing is to be done.
+            if (_isJudged && MayJudge?.Invoke() != true) await MakeItAskAsync(connection, ct);
             while (true)
             {
                 answer = connection.CallAsync("session/prompt", new JsonObject { ["sessionId"] = _conversation, ["prompt"] = content }, CancellationToken.None);
@@ -328,7 +331,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
                     ct.ThrowIfCancellationRequested();
                     if (first == turn.SaidAll)
                     {
-                        _after = answer;
+                        (_hadMore, _after) = (request.HadMore, answer);
                         return await turn.SaidAll;
                     }
                     if (turn.SilentFor < _silence) continue;
@@ -696,7 +699,7 @@ public sealed partial class AssistantClient : IAsyncDisposable, IDisposable
             if (isOver && kind == "tool_call")
             {
                 Forgive(TellToStopAsync());
-                HadMore?.Invoke();
+                Interlocked.Exchange(ref _hadMore, null)?.Invoke();
             }
         }
         switch (kind)

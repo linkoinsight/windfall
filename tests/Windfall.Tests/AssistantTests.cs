@@ -397,19 +397,22 @@ public sealed partial class AssistantTests : IDisposable
     [Fact]
     public async Task WhatGeminiBeginsOnAfterItsAnswer_IsStopped_AndWindfallHearsThatThereWasMore()
     {
-        var more = new TaskCompletionSource();
+        var more = 0;
         await using var client = Client(async (a, c, _) =>
         {
             a.Says(c, "It is noon.");
             a.Tell(c, (JsonObject)Counted.DeepClone());
             await Task.Delay(1500);
             a.Tell(c, Call("1", kind: "execute", title: "Get-Date"));
+            a.Tell(c, Call("2", kind: "execute", title: "Get-TimeZone"));
             await a.Cancelled.Task;
         });
-        client.HadMore = () => more.TrySetResult();
-        Assert.Equal("It is noon.", (await client.AskAsync(Ask("question 1"))).Text);
+        Assert.Equal("It is noon.", (await client.AskAsync(Ask("question 1") with { HadMore = () => Interlocked.Increment(ref more) })).Text);
         await _started[0].Cancelled.Task.WaitAsync(TimeSpan.FromSeconds(20));
-        await more.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        for (var i = 0; i < 400 && Volatile.Read(ref more) == 0; i++) await Task.Delay(50);
+        await Task.Delay(300);
+        // Once, however much it begins on: it is asked to go on for each.
+        Assert.Equal(1, more);
     }
 
     // "I'll look for the big files", and on a busy computer the look itself came later than Windfall had waited.
@@ -424,7 +427,7 @@ public sealed partial class AssistantTests : IDisposable
             a.Tell(c, Call("1", kind: "execute", title: "Get-ChildItem"));
             a.Says(c, "There are three.");
         });
-        Assert.EndsWith("There are three.", (await client.AskAsync(Ask("question 1") with { IsHeardOut = true })).Text);
+        Assert.EndsWith("There are three.", (await client.AskAsync(Ask("question 1") with { HadMore = null })).Text);
     }
 
     [Theory]
@@ -450,7 +453,7 @@ public sealed partial class AssistantTests : IDisposable
         Assert.True(so());
     }
 
-    private static AssistantRequest Ask(string text, Thought thought = Thought.Quick, byte[]? picture = null) => new(text, "THE RULES", thought, picture);
+    private static AssistantRequest Ask(string text, Thought thought = Thought.Quick, byte[]? picture = null) => new(text, "THE RULES", thought, picture) { HadMore = () => { } };
 
     private static string TextOf(JsonObject prompt) => prompt["prompt"]![0]!["text"]!.ToString();
 
@@ -1743,8 +1746,9 @@ public sealed partial class AssistantTests : IDisposable
         var mail = Window(5, "Hello - Outlook", "outlook");
         var text = AssistantPrompt.Request("fix what I just wrote", new WorldSnapshot(DateTimeOffset.UtcNow, mail, [mail, Window(6, "Plan - Word", "winword")], null, null, [],
             new FocusedInputInfo("Edit", "Message", "helo Anna", new ScreenRect(400, 980, 900, 80))), controls: "[1] Button \"Send\"", hasPicture: true);
+        Assert.StartsWith("The user said: \"fix what I just wrote\"\n\nIt is ", text.ReplaceLineEndings("\n"));
         // The lighter ones forget it otherwise, and go on in the language of the request before.
-        Assert.StartsWith("The user said: \"fix what I just wrote\"\nAnswer in the language the user said that in", text.ReplaceLineEndings("\n"));
+        Assert.EndsWith("\n\nAnswer what the user said in the language they said it in, whatever was spoken before.", text.ReplaceLineEndings("\n"));
         Assert.Contains("holds \"helo Anna\"", text);
         Assert.Contains("Plan - Word", text);
         Assert.Equal(text.IndexOf("Hello - Outlook", StringComparison.Ordinal), text.LastIndexOf("Hello - Outlook", StringComparison.Ordinal));
@@ -1753,15 +1757,27 @@ public sealed partial class AssistantTests : IDisposable
     }
 
     [Theory]
-    [InlineData("en", "Answer in English, ")]
-    [InlineData("sv", "Answer in Swedish, ")]
-    [InlineData("no", "Answer in Norwegian")]
-    [InlineData(null, "Answer in the language the user said that in")]
+    [InlineData("en", "in English, ")]
+    [InlineData("sv", "in Swedish, ")]
+    [InlineData("no", "in Norwegian")]
+    [InlineData(null, "in the language they said it in")]
     public void ARequest_NamesTheLanguageItWasSaidIn(string? language, string told)
     {
         var world = new WorldSnapshot(DateTimeOffset.UtcNow, null, [], null, null, []);
-        Assert.Contains($"\n{told}", AssistantPrompt.Request("Spotify", world, language: language).ReplaceLineEndings("\n"));
-        Assert.Contains($"\n{told}", AssistantPrompt.Meanwhile("Spotify", world, language: language));
+        // Above what is on the screen it was forgotten: a Swedish question after a Spanish one was answered in Spanish.
+        Assert.All(new[] { AssistantPrompt.Request("Spotify", world, "MEMORY", language: language, work: "WORK", computer: "FACTS"), AssistantPrompt.Meanwhile("Spotify", world, "WORK", language) },
+            text => Assert.StartsWith($"Answer what the user said {told}", text.ReplaceLineEndings("\n").Split('\n')[^1]));
+    }
+
+    [Fact]
+    public void TheDesktop_IsNoWindow()
+    {
+        var (desktop, mail) = (Window(5, "Program Manager", "explorer"), Window(6, "Hello - Outlook", "outlook"));
+        var bare = AssistantPrompt.OnTheScreen(new WorldSnapshot(DateTimeOffset.UtcNow, desktop, [desktop, mail], null, null, []));
+        Assert.Contains("Window in front: none, the desktop itself is in front (explorer, windowHandle=5)", bare);
+        Assert.DoesNotContain("Program Manager", bare + AssistantPrompt.OnTheScreen(new WorldSnapshot(DateTimeOffset.UtcNow, mail, [mail, desktop], null, null, [])));
+        // The same words in the title of a program are its own.
+        Assert.Contains("\"Program Manager\"", AssistantPrompt.OnTheScreen(new WorldSnapshot(DateTimeOffset.UtcNow, Window(7, "Program Manager", "msedge"), [], null, null, [])));
     }
 
     [Theory]
@@ -1793,7 +1809,7 @@ public sealed partial class AssistantTests : IDisposable
     [InlineData("sv", "Boka in Anna i morgon|Mata in siffrorna|Logga in|Öppna What We Do in the Shadows på Netflix|Spela The Real Slim Shady")]
     [InlineData("cs", "Pošli email Petrovi")]
     [InlineData("it", "Manda una email a Marco|Metti in pausa")]
-    [InlineData("fr", "Lis cet email|Fais un check de mes mails")]
+    [InlineData("fr", "Lis cet email|Fais un check de mes mails|Email d'Eric|Delete l'email d'Eric")]
     [InlineData("tr", "Bana bir email yaz|Bu file ne?")]
     [InlineData("id", "Buka file laporan di desktop|Kirim email ke Budi")]
     public void ALoanWordOrATitle_MakesNoSentenceEnglish(string theirs, string said)
