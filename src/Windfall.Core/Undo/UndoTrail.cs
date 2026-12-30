@@ -62,7 +62,7 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
             (given, var (looked, folders)) = (Given(id, given), (Clock, new Dictionary<string, bool>()));
             // Thousands of files are in the same folder.
             bool IsInNamed(string path) => Path.GetDirectoryName(path) is { } its && (folders.TryGetValue(its, out var known) ? known : folders[its] = NamesFolderOf(given, path));
-            foreach (var file in _before.Values.Where(e => !e.IsFolder && !_kept.ContainsKey(e.Key) && (Names(given, e.Path) || IsInNamed(e.Path)) && !Secret.IsMatch(e.Path))
+            foreach (var file in _before.Values.Where(e => !e.IsFolder && !_kept.ContainsKey(e.Key) && (Names(given, e.Path) || IsInNamed(e.Path)) && !HoldsKeys(e.Path))
                 .OrderBy(e => Names(given, e.Path) ? 0 : e.Path.Count(c => c == '\\')).ToArray().TakeWhile(_ => Clock - looked < Keeps))
             {
                 // As the user has made it by now, and not as it was an hour ago. A link, what is encrypted, and what is in the cloud and not here are not copied.
@@ -189,6 +189,8 @@ public sealed class UndoTrail(string title, string folder, IEnumerable<string> u
         return _steps.GetValueOrDefault(id)?.Given is { } known && known.Length > now.Length ? known : now;
     }
 
-    // What nobody wants a second copy of.
+    /// <summary>Passwords and keys: nobody wants a second copy of them, or hears of them in a list.</summary>
+    public static bool HoldsKeys(string path) => Secret.IsMatch(path);
+
     private static readonly Regex Secret = new(@"\\\.(?:ssh|gnupg|aws|azure|kube)\\|\\\.env[^\\]*$|\.(?:kdbx|pfx|p12|pem|key)$", RegexOptions.IgnoreCase);
 }

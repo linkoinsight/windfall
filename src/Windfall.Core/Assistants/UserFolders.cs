@@ -12,16 +12,18 @@ public static class UserFolders
     public static string? InWords()
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return home.Length == 0 ? null : InWords(home, [
-            ("Desktop", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)),
-            ("Documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)),
-            ("Downloads", Downloads() ?? Path.Combine(home, "Downloads")),
-            // An assistant that hears of three looks in those three, and says that there are no photos of receipts on the computer.
-            ("Pictures", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)),
-            ("Music", Environment.GetFolderPath(Environment.SpecialFolder.MyMusic)),
-            ("Videos", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos)),
-            .. OneDrives([.. new[] { "OneDriveConsumer", "OneDriveCommercial", "OneDrive" }.Select(Environment.GetEnvironmentVariable)])]);
+        return home.Length == 0 ? null : InWords(home, All(home));
     }
+
+    public static IReadOnlyList<(string Name, string Path)> All(string home) => [
+        ("Desktop", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)),
+        ("Documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)),
+        ("Downloads", Downloads() ?? Path.Combine(home, "Downloads")),
+        // An assistant that hears of three looks in those three, and says that there are no photos of receipts on the computer.
+        ("Pictures", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)),
+        ("Music", Environment.GetFolderPath(Environment.SpecialFolder.MyMusic)),
+        ("Videos", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos)),
+        .. OneDrives([.. new[] { "OneDriveConsumer", "OneDriveCommercial", "OneDrive" }.Select(Environment.GetEnvironmentVariable)])];
 
     /// <summary>One for a private account, one for work, or both. Windows goes on naming a folder after they have signed out and it is gone.</summary>
     internal static IEnumerable<(string Name, string Path)> OneDrives(IEnumerable<string?> named) =>
