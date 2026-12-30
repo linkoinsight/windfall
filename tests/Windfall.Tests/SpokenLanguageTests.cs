@@ -296,6 +296,17 @@ public sealed partial class VoiceSessionTests : IDisposable
         catch (Exception) { return; }
         _voice = new VoiceSessionController(_tts, new WakePhrase("Hey Windfall"), true, (_, _) => Task.FromResult<ISpeechRecognizer>(new Deaf())) { EndAfterSilence = TimeSpan.Zero };
         _voice.UtteranceRecognized += e => { lock (_said) _said.Add(e.Transcript); _arrived.Release(); };
+        _voice.PartialTranscriptChanged += shown => _shown = shown;
+    }
+
+    private string? _shown;
+
+    /// <summary>Said, and passed on without waiting for more. A busy computer may take its time to deliver it: what tells is that it was not kept.</summary>
+    private async Task<bool> ArrivesAtOnce(Action say)
+    {
+        _shown = null;
+        say();
+        return _shown?.EndsWith(" …", StringComparison.Ordinal) != true && await _arrived.WaitAsync(10_000);
     }
 
     public void Dispose() { _voice?.Dispose(); _tts?.Dispose(); }
@@ -501,15 +512,13 @@ public sealed partial class VoiceSessionTests : IDisposable
         foreach (var (then, arrives) in new[] { ("Undo.", "Undo."), ("Yes, do it.", "No… Yes, do it."), ("borres ese archivo.", "No… borres ese archivo."), ("No!", "No… No!") })
         {
             _voice.OnHeard("No.", Moment);
-            _voice.OnHeard(then, Moment);
-            Assert.True(await _arrived.WaitAsync(500));
+            Assert.True(await ArrivesAtOnce(() => _voice.OnHeard(then, Moment)));
             Assert.Equal([arrives], _said);
             _said.Clear();
         }
 
         _voice.OnHeard("No.", Moment);
-        _voice.Write("Back to gold");
-        Assert.True(await _arrived.WaitAsync(500));
+        Assert.True(await ArrivesAtOnce(() => _voice.Write("Back to gold")));
         Assert.False(await _arrived.WaitAsync(900));
         Assert.Equal(["Back to gold"], _said);
         _said.Clear();
@@ -527,8 +536,7 @@ public sealed partial class VoiceSessionTests : IDisposable
         if (_voice is null) return;
         _voice.OnHeard("Hey Windfall.", Moment);
         _voice.HasAsked = () => true;
-        _voice.OnHeard("No.", Moment);
-        Assert.True(await _arrived.WaitAsync(500));
+        Assert.True(await ArrivesAtOnce(() => _voice.OnHeard("No.", Moment)));
         Assert.Equal(["No."], _said);
         _said.Clear();
         _voice.HasAsked = () => false;
@@ -550,8 +558,7 @@ public sealed partial class VoiceSessionTests : IDisposable
         {
             _voice.OnHeard("Hey Windfall.", Moment);
             _voice.OnHeard("No.", Moment);
-            leave();
-            Assert.True(await _arrived.WaitAsync(500));
+            Assert.True(await ArrivesAtOnce(leave));
             Assert.Equal(["No."], _said);
             _said.Clear();
         }

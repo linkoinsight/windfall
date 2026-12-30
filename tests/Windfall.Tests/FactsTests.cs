@@ -107,6 +107,14 @@ public sealed class FactsTests
     }
 
     [Fact]
+    public void WhatWasInstalledLately_HasItsDays_AndNamesNothingThatIsPrivate()
+    {
+        const string program = @"(?:\d{4}-\d\d-\d\d .+?)";
+        Assert.Matches($@"^Installed programs: \d+ \([^)]+\)\. Installed or updated in the last 14 days: (none|{program}(; {program})*(; and \d+ more)?)$", Programs.InstalledLately(Nothing));
+        Assert.Matches(@"in the last 14 days: none( \(\d+ private, not named\))?$", Programs.InstalledLately(_ => true));
+    }
+
+    [Fact]
     public async Task WindfallKnowsWhichVersionItIs_AndSinceWhenItRuns()
     {
         var told = TextOf(await new ComputerFacts(() => true, Nothing).AnswerAsync(["computer"]));

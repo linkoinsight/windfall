@@ -48,8 +48,11 @@ internal static class Programs
     public static string InstalledLately(Func<string, bool> isPrivate)
     {
         var all = AllInstalled();
-        var late = all.Where(p => p.Day >= DateOnly.FromDateTime(DateTime.Now).AddDays(-2)).Select(p => p.Name).ToArray();
-        return $"Installed programs: {all.Count} ({NotStore}). Installed or updated today or the two days before: {Listed(late, isPrivate, 12)}";
+        var late = all.Where(p => p.Day >= DateOnly.FromDateTime(DateTime.Now).AddDays(-14)).ToArray();
+        var told = late.Where(p => !isPrivate(p.Name)).ToArray();
+        var days = told.Take(12).GroupBy(p => p.Day).Select(d => $"{d.Key:yyyy-MM-dd} {string.Join(", ", d.Select(p => Named(p.Name, 50)))}");
+        return $"Installed programs: {all.Count} ({NotStore}). Installed or updated in the last 14 days: " +
+            $"{(told.Length == 0 ? "none" : string.Join("; ", days))}{(told.Length > 12 ? $"; and {told.Length - 12} more" : "")}{Kept(late.Length - told.Length)}";
     }
 
     public static string Installed(Func<string, bool> isPrivate)

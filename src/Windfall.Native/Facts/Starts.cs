@@ -37,7 +37,7 @@ internal static class Starts
             : string.Join('\n', starts.Take(count).Select((s, i) => $"{(i == 0 ? "Last start" : "Before that")}: {Time(s.At)}, {Kind(s.Kind)}{(s.Why is null ? "" : $"; before it {s.Why}")}"));
         if (starts is [{ Kind: not 0 }, ..]) last += $"{(count > 1 ? "\nLast" : ". Last")} full start of Windows: {Time(whole)}";
         using var restart = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired");
-        return $"{last}{(count > 1 ? "\n" : ". ")}{(restart is null ? "Windows Update waits for no restart" : "Windows Update WAITS FOR A RESTART")}";
+        return $"{last}{(count > 1 ? "\n" : ". ")}{(restart is null ? "No update that is already installed waits for a restart; whether there are new updates is not looked for here" : "Windows Update WAITS FOR A RESTART")}";
 
         static string Time(DateTime at) => at.ToString("dddd yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         static string Kind(uint kind) => kind switch { 0 => "a full start", 1 => "a fast start", _ => "woken from hibernation" };
