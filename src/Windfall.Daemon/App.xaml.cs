@@ -240,6 +240,7 @@ public partial class App : Application, ISettingsHost
         {
             MayDo = (name, step, ct) => MayDoAsync(name, step, ct),
             MayJudge = () => _safetyMode != SafetyMode.DryRun,
+            MayStay = () => HasBeenHere(Lately) && ComputerFacts.HasRoomToSpare,
             IsSignedIn = async (who, ct) => Connector.All.FirstOrDefault(c => c.Id == who.Id) is { } what ? await _connector.IsSignedInAsync(what, ct) : null,
             Doing = ShowOwnStep,
             Stepped = step => _trail?.Saw(step),

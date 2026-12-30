@@ -10,6 +10,7 @@ using Windfall.Core.Languages;
 using Windfall.Core.Models;
 using Windfall.Core.Safety;
 using Windfall.Daemon.UI;
+using Windfall.Native.Facts;
 using Windfall.Native.Win32;
 using Forms = System.Windows.Forms;
 
@@ -65,8 +66,27 @@ public partial class App
     /// <summary>True when somebody is at the computer just now, and did not leave it a moment ago.</summary>
     private bool IsSomeoneAtIt => HasBeenHere(ForSeeing);
 
+    // Gone for longer than this, they are not waited for, and what they come back to is made ready anew.
+    private static readonly TimeSpan Lately = TimeSpan.FromMinutes(20);
+    // Windows has enough to do when they have just signed in, and Windfall begins with it.
+    private static readonly TimeSpan UntilCalm = TimeSpan.FromMinutes(1);
+    private readonly long _began = Environment.TickCount64;
+    private bool _hasGone = true;
+
+    /// <summary>Starting the assistant takes several seconds, and the first thing they ask when they have come would have to wait for it. Not for those who have not asked anything for days.</summary>
+    private void BeReadyForThem()
+    {
+        if (!HasBeenHere(Lately)) _hasGone = true;
+        else if (_hasGone && IsSomeoneAtIt && Environment.TickCount64 - _began > UntilCalm.TotalMilliseconds)
+        {
+            _hasGone = false;
+            _ = Task.Run(() => { if (DateTime.UtcNow - _audit.LastWritten < TimeSpan.FromDays(3) && ComputerFacts.HasRoomToSpare) _assistant.GetReady(); });
+        }
+    }
+
     private void SeeWhatIsDue()
     {
+        BeReadyForThem();
         var now = DateTime.Now;
         var due = _later.Due(now);
         foreach (var what in due.Where(a => !a.IsWork))

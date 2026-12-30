@@ -28,6 +28,15 @@ internal static unsafe class Busy
             string.Join(", ", some.Select(p => $"{(isPrivate(p.Name) ? "a private program" : Named(p.Name, 40))} {how(p)}")) is { Length: > 0 } told ? told : "nothing worth telling";
     }
 
+    /// <summary>True when what waits in the memory takes nothing from what they are doing. An assistant that waits takes a quarter of a gigabyte.</summary>
+    public static bool HasRoom()
+    {
+        var memory = new Memory { Size = (uint)sizeof(Memory) };
+        return GlobalMemoryStatusEx(ref memory) && HasRoom(memory.Free, memory.All);
+    }
+
+    internal static bool HasRoom(ulong free, ulong all) => free >= 3 * GB && free >= all / 5;
+
     /// <summary>All programs that run, those with the most memory first.</summary>
     public static string Everything(Func<string, bool> isPrivate)
     {

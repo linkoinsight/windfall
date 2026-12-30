@@ -74,14 +74,14 @@ public sealed partial class AssistantTests : IDisposable
                         ["agentCapabilities"] = new JsonObject
                         {
                             ["promptCapabilities"] = new JsonObject { ["image"] = SeesPictures },
-                            ["sessionCapabilities"] = TakesRules ? new JsonObject { ["systemPrompt"] = new JsonObject { ["mode"] = new JsonObject { ["override"] = new JsonObject() } } } : new JsonObject(),
+                            ["sessionCapabilities"] = TakesRules ? new JsonObject { ["systemPrompt"] = new JsonObject { ["mode"] = new JsonObject { ["override"] = new JsonObject() } } } : new JsonObject { ["close"] = Closes ? new JsonObject() : null },
                             ["quota"] = Plan is null ? null : new JsonObject()
                         },
                         ["_meta"] = Told is null ? null : new JsonObject { ["steering"] = new JsonObject { ["supported"] = true } }
                     }),
                     "_session/steering" => await Hears.ContinueWith(_ => new JsonObject { ["outcome"] = Told!(this, parameters) }),
                     "session/new" => NeedsSignIn ? null : new JsonObject { ["sessionId"] = $"talk-{++_conversations}", ["configOptions"] = options?.DeepClone(), ["modes"] = Modes?.DeepClone() },
-                    "session/set_mode" => new JsonObject(),
+                    "session/set_mode" or "session/close" => new JsonObject(),
                     "quota/status" when Plan is { } plan => await PlanComes.ContinueWith(_ => plan()),
                     "session/prompt" when UsedUp?.Invoke() is { } used => used,
                     "session/prompt" when IsSignedOut?.Invoke(Sent("session/new")[^1]) == true => null,
@@ -105,6 +105,7 @@ public sealed partial class AssistantTests : IDisposable
         /// <summary>Whether it can answer in a conversation that was opened like that.</summary>
         public Func<JsonObject, bool>? IsSignedOut { get; init; }
         public bool TakesRules { get; init; }
+        public bool Closes { get; init; }
         /// <summary>What it says of the user's plan. Null for one that does not tell.</summary>
         public Func<JsonNode>? Plan { get; init; }
         public Task PlanComes { get; init; } = Task.CompletedTask;
@@ -1680,6 +1681,38 @@ public sealed partial class AssistantTests : IDisposable
         Assert.True(await Task.Run(() => looking.Wait(5000)));
         Assert.Equal("Done.", (await Task.Run(() => desk.AskAsync(() => Ask("second")))).Reply.Text);
         await models;
+    }
+
+    [Fact]
+    public async Task OneThatMayStay_WaitsWithANewConversation_AndIsLetGoWhenItMayNotAnyMore()
+    {
+        var (actor, mayStay) = (new Actor((a, p) => { a.Says(p["sessionId"]!.ToString(), "Done."); return Task.FromResult<JsonNode?>(EndTurn.DeepClone()); }, null) { Closes = true }, true);
+        await using var desk = new AssistantDesk("Windfall.Mcp.exe", _folder, () => new AssistantChoice(), _ => Someone, (_, _) => actor.Line, TimeSpan.FromMilliseconds(150)) { MayStay = () => Volatile.Read(ref mayStay) };
+        await desk.AskAsync(() => Ask("first"));
+        // What was said is over, and so is the program that remembers it.
+        await Until(() => actor.Sent("session/close").Length == 1);
+        Assert.Equal("talk-1", actor.Sent("session/close")[0]["sessionId"]!.ToString());
+        Assert.False(actor.IsGone);
+        // One that nobody has used is as good as new.
+        await Task.Delay(500);
+        Assert.Equal(2, actor.Sent("session/new").Length);
+        await desk.AskAsync(() => Ask("second"));
+        Assert.Equal("talk-2", actor.Sent("session/prompt")[^1]["sessionId"]!.ToString());
+        Volatile.Write(ref mayStay, false);
+        await Until(() => actor.IsGone);
+    }
+
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 0)]
+    public async Task ConversationsThatAreOver_AreClosed_AllButTheLast(bool canClose, int closed)
+    {
+        var actor = new Actor((a, p) => { a.Says(p["sessionId"]!.ToString(), "Done."); return Task.FromResult<JsonNode?>(EndTurn.DeepClone()); }, null) { Closes = canClose };
+        await using var client = new AssistantClient(Someone, "Windfall.Mcp.exe", _folder, requestsPerConversation: 1, start: (_, _) => actor.Line);
+        foreach (var what in new[] { "one", "two", "three", "four" }) await client.AskAsync(Ask(what));
+        Assert.Equal(4, actor.Sent("session/new").Length);
+        await Until(() => actor.Sent("session/close").Length == closed);
+        Assert.Equal(new[] { "talk-1", "talk-2" }.Take(closed), actor.Sent("session/close").Select(c => c["sessionId"]!.ToString()));
     }
 
     [Fact]

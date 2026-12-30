@@ -46,6 +46,9 @@ public sealed class AuditLogger
         }
     }
 
+    /// <summary>When something was last asked for or done. Long ago when nothing has been.</summary>
+    public DateTime LastWritten => File.GetLastWriteTimeUtc(_logPath);
+
     public string[] ReadLines()
     {
         lock (_gate)

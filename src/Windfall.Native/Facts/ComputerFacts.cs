@@ -55,6 +55,9 @@ public sealed class ComputerFacts
     /// <param name="isPrivate">Whether a program or a file with that name is one the user keeps from the assistant.</param>
     public ComputerFacts(Func<bool> isOn, Func<string, bool> isPrivate) : this(isOn, All(isOn, isPrivate), AllAsked(isOn, isPrivate)) { }
 
+    /// <summary>Whether something may wait in the memory for the user without being in their way.</summary>
+    public static bool HasRoomToSpare => Busy.HasRoom() && !Hardware.SavesPower();
+
     internal ComputerFacts(Func<bool> isOn, IReadOnlyList<Fact> facts, IReadOnlyDictionary<string, Func<string?>> asked) => (_isOn, _facts, _asked) = (isOn, facts, asked);
 
     internal static IReadOnlyList<Fact> All(Func<bool> isOn, Func<string, bool> isPrivate) =>
