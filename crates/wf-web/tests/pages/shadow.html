@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><title>Shadows</title><open-one><span>slotted words</span></open-one><closed-one></closed-one><form-one></form-one>
+<script>
+customElements.define('open-one',class extends HTMLElement{constructor(){super();const r=this.attachShadow({mode:'open'});r.innerHTML='<p>Open: <slot></slot></p><button>Open button</button><inner-one></inner-one>';r.querySelector('button').onclick=e=>e.target.textContent='Open pressed'}});
+customElements.define('inner-one',class extends HTMLElement{connectedCallback(){const r=this.attachShadow({mode:'open'});r.innerHTML='<label>Deep field <input></label><p></p>';r.querySelector('input').oninput=e=>r.querySelector('p').textContent='deep has '+e.target.value}});
+customElements.define('closed-one',class extends HTMLElement{constructor(){super();const r=this.attachShadow({mode:'closed'});r.innerHTML='<p>Closed words</p><button>Closed button</button>';r.querySelector('button').onclick=e=>e.target.textContent='Closed pressed'}});
+customElements.define('form-one',class extends HTMLElement{constructor(){super();const r=this.attachShadow({mode:'open',delegatesFocus:true});r.innerHTML='<div role=button tabindex=0>Div button</div>';r.firstChild.onclick=e=>e.target.textContent='Div pressed'}});
+</script>

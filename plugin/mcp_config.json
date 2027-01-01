@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "windfall": {
-      "command": "__WINDFALL_MCP__",
-      "args": []
-    }
-  }
-}

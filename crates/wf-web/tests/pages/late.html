@@ -1,0 +1,4 @@
+<!doctype html><meta charset=utf-8><title>Late</title><h1>Late</h1><button id=a disabled>Go on</button><button id=f>Fetch it</button><button id=n>Nothing</button><button id=t>Timer</button><button id=p>Poll</button><p id=o></p><div id=l></div>
+<script>setTimeout(()=>a.disabled=false,700);a.onclick=()=>o.textContent='went on';f.onclick=async()=>{o.innerHTML='<i>Loading</i>';o.textContent='Got '+await (await fetch('/slow?ms=900')).text();const y=await (await fetch('/slow?ms=400')).text();o.textContent+=' and '+y};
+t.onclick=()=>setTimeout(()=>o.textContent='timer done',200);setTimeout(()=>{const b=document.createElement('button');b.textContent='Late one';b.onclick=()=>o.textContent='late pressed';l.append(b)},1200);
+p.onclick=()=>{fetch('/hang');o.textContent='polling'}</script>

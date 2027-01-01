@@ -1,0 +1,14 @@
+{
+  "voice.blocked": "Windows aplikacijam ne dovoli uporabe mikrofona.",
+  "voice.none": "Mikrofona ni bilo mogoče najti. Raje natipkajte.",
+  "voice.gone": "Mikrofona ni več. Windfall bo spet poslušal, ko se vrne.",
+  "voice.off": "Mikrofon je izklopljen. Za vklop pritisnite {keys}.",
+  "voice.weak": "Mikrofon sliši zelo malo. Približajte se ali izberite drugega.",
+  "voice.getting": "Windfall vas bo kmalu slišal, {percent}. Do takrat za tipkanje dvakrat pritisnite {keys}.",
+  "voice.ready": "Windfall vas zdaj sliši. Pritisnite {keys} in govorite.",
+  "voice.ready.wake": "Windfall vas zdaj sliši. Recite »{phrase}«.",
+  "voice.not_yet": "Windfall vas še ne sliši. Poskusite čez trenutek.",
+  "voice.failed": "Ni bilo mogoče prenesti, kar je potrebno, da vas sliši. Preverite internetno povezavo in poskusite znova.",
+  "voice.space": "Da vas Windfall sliši, potrebuje {size} prostora.",
+  "voice.windows": "Novega glasu ni bilo mogoče prenesti, zato za zdaj bere glas sistema Windows."
+}

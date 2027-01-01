@@ -1,0 +1,22 @@
+{
+  "setup.title": "Si det, så er det gjort",
+  "setup.text": "Hvilke språk vil du snakke med Windfall? De som er på denne datamaskinen, er allerede valgt.",
+  "setup.find": "Finn et språk",
+  "setup.included": "Allerede med",
+  "setup.total": "Laster ned {size}",
+  "setup.waits": "Laster ned {size} når du installerer, siden denne tilkoblingen kan koste ekstra",
+  "setup.private": "Stemmen din forlater aldri denne datamaskinen.",
+  "setup.kept": "Innstillingene og rutinene dine blir med.",
+  "setup.install": "Installer",
+  "setup.installing": "Installerer",
+  "setup.speech": "Henter språk, {percent}",
+  "setup.ready": "Windfall er klar",
+  "setup.offline": "Internettforbindelsen ble brutt. Det som er hentet, er beholdt.",
+  "setup.space": "Det er for lite plass på disken. {size} til trengs.",
+  "setup.failed": "Windfall kunne ikke installeres. Start datamaskinen på nytt og prøv igjen.",
+  "setup.windows": "Windfall trenger en nyere versjon av Windows.",
+  "setup.remove": "Vil du fjerne Windfall?",
+  "setup.remove.text": "Innstillinger, rutiner og påminnelser blir beholdt i tilfelle du kommer tilbake.",
+  "setup.remove.all": "Fjern dem også",
+  "setup.removed": "Windfall er fjernet"
+}

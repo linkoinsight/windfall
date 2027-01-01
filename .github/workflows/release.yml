@@ -1,135 +1,118 @@
+# A release is made by hand, by the maker. This builds the same version again from what stands here, and compares the two.
+# It publishes nothing and changes nothing: it may only read.
 name: Release
 
-# A tag such as v0.5.0 publishes that version. Started by hand, or by a change to how Windfall is installed, it does everything but publish.
 on:
   push:
-    tags: [ 'v*' ]
-  pull_request:
-    paths: [ 'scripts/**', 'store/**', '.github/workflows/release.yml', 'Directory.Build.props', 'src/Windfall.Daemon/Program.cs', 'src/Windfall.Daemon/*.csproj' ]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    name: Make, try and publish the installer
+  compare:
+    name: Build again and compare
     runs-on: windows-latest
-    timeout-minutes: 20
-
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          dotnet-version: '10.0.x'
+          persist-credentials: false
 
-      - name: The tag says the same as the program
-        if: github.ref_type == 'tag'
-        shell: pwsh
+      - name: The tag is the version in Cargo.toml
+        id: version
+        shell: bash
         run: |
-          [xml]$props = Get-Content Directory.Build.props
-          if ("v$($props.Project.PropertyGroup.Version)" -ne $env:GITHUB_REF_NAME) { throw "The tag is $env:GITHUB_REF_NAME and the program is $($props.Project.PropertyGroup.Version)." }
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          if [ -z "$version" ]; then echo "::error::There is no version in Cargo.toml"; exit 1; fi
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME and Cargo.toml says $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Tests
-        run: dotnet test Windfall.sln -c Release --results-directory ${{ runner.temp }}/hang --blame-hang --blame-hang-timeout 90s --blame-hang-dump-type full
+      - name: Fetch the Rust that rust-toolchain.toml names
+        run: rustup toolchain install
 
-      # Once in a while the test windows never open. What the program was doing then is kept, so that it can be found out why.
-      - name: Keep what a test that hangs was doing
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: hang
-          path: ${{ runner.temp }}/hang
-          if-no-files-found: ignore
-          retention-days: 14
+      - name: Build
+        run: cargo build --release --locked -p windfall
 
-      # Opt-in in-pack code signing (see docs/SIGNING.md and https://docs.velopack.io/packaging/signing).
-      # Signing is performed by `vpk pack` itself so Windfall.exe, Windfall.Mcp.exe, Update.exe, and Setup.exe are all signed while packing.
-      - name: Install SignPath PowerShell module
-        if: github.ref_type == 'tag' && vars.SIGNPATH_ENABLED == 'true'
-        shell: pwsh
-        run: Install-Module -Name SignPath -MinimumVersion 4.0.0 -MaximumVersion 4.999.999 -Scope CurrentUser -Force
-
-      - name: Prepare Azure Artifact Signing metadata
-        if: github.ref_type == 'tag' && vars.AZURE_SIGNING_ENABLED == 'true'
-        shell: pwsh
-        env:
-          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
-          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
-          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
-        run: |
-          New-Item -ItemType Directory -Force out | Out-Null
-          @{
-            Endpoint               = $env:AZURE_SIGNING_ENDPOINT
-            CodeSigningAccountName = $env:AZURE_SIGNING_ACCOUNT
-            CertificateProfileName = $env:AZURE_SIGNING_PROFILE
-          } | ConvertTo-Json | Set-Content -Path out/azure-signing-metadata.json -Encoding utf8NoBOM
-
-      # The key is only there for the steps that need it: what a test that hangs was doing is kept where anybody can read it.
-      - name: Make the installer
-        env:
-          VPK_TOKEN: ${{ github.token }}
-          SIGNPATH_ENABLED: ${{ github.ref_type == 'tag' && vars.SIGNPATH_ENABLED == 'true' }}
-          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
-          SIGNPATH_ORG_ID: ${{ secrets.SIGNPATH_ORG_ID }}
-          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG || 'windfall' }}
-          SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
-          SIGNPATH_ARTIFACT_CONFIG_SLUG: ${{ vars.SIGNPATH_ARTIFACT_CONFIG_SLUG || '' }}
-          AZURE_SIGNING_ENABLED: ${{ github.ref_type == 'tag' && vars.AZURE_SIGNING_ENABLED == 'true' }}
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
-        shell: pwsh
-        run: |
-          $packArgs = @{ Since = "https://github.com/$env:GITHUB_REPOSITORY" }
-          if ($env:SIGNPATH_ENABLED -eq 'true') {
-            $signer = (Resolve-Path scripts/sign-file-signpath.ps1).Path
-            $packArgs.SignTemplate = "pwsh -NoProfile -ExecutionPolicy Bypass -File `"$signer`" -File {{file}}"
-            $packArgs.SignParallel = 1
-          }
-          elseif ($env:AZURE_SIGNING_ENABLED -eq 'true') {
-            $packArgs.AzureTrustedSignFile = (Resolve-Path out/azure-signing-metadata.json).Path
-          }
-          ./scripts/pack.ps1 @packArgs
-
-      - name: Install it and take it away again
-        shell: pwsh
-        run: ./scripts/try-installer.ps1
-
-      - name: Upload installer artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Windfall-Setup
-          path: out/Windfall-Setup.exe
-
-      - name: Generate winget manifests
-        shell: pwsh
-        run: ./scripts/make-winget-manifests.ps1 -Setup out/Windfall-Setup.exe -Out out/winget
-
-      - name: Upload winget manifests
-        uses: actions/upload-artifact@v4
-        with:
-          name: winget-manifests
-          path: out/winget
-
-      - name: Publish
-        if: github.ref_type == 'tag'
+      - name: Compare with what was published
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: pwsh
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          # The small files tell a Windfall that is already installed what is new. They go in the same release as the installer.
-          $files = @("out/Windfall-Setup.exe", "out/release/releases.win.json") + (Get-ChildItem out/release/*.nupkg | Where-Object { $_.Name -like "*-$($env:GITHUB_REF_NAME.TrimStart('v'))-*" }).FullName
-          gh release create $env:GITHUB_REF_NAME @files --title "Windfall $($env:GITHUB_REF_NAME.TrimStart('v'))" --generate-notes
+          say() { echo "$*" >> "$GITHUB_STEP_SUMMARY"; }
+          size() { stat -c %s "$1"; }
+          sum() { sha256sum < "$1" | cut -d ' ' -f 1; }
+          wrong() { echo "::error::$*"; say "**$***"; say ""; bad=1; }
+          bad=0
 
-      # The Store takes it unsigned and signs it. Last, so that nothing about it can stop a release.
-      - name: Make the package for the Microsoft Store
-        shell: pwsh
-        run: ./scripts/pack-store.ps1
+          mkdir -p built published
+          cp target/release/windfall.exe built/Windfall-Setup.exe
+          # Read, and not asked of the program itself: what was published is not started here.
+          version_of() { powershell -NoProfile -Command "(Get-Item '$1').VersionInfo.FileVersion" | tr -d '\r'; }
+          here=$(version_of built/Windfall-Setup.exe)
+          [ "$here" = "$VERSION" ] || wrong "What was built here says that it is $here"
 
-      - name: Upload the package for the Microsoft Store
-        uses: actions/upload-artifact@v4
+          say "| | Version | Bytes | SHA-256 |"
+          say "| :--- | :--- | ---: | :--- |"
+          say "| Built here | $here | $(size built/Windfall-Setup.exe) | $(sum built/Windfall-Setup.exe) |"
+
+          if ! gh release view "v$VERSION" --json assets --jq '.assets[].name' | tr -d '\r' > names.txt; then
+            say ""
+            say "There is no release v$VERSION yet. When it is out, run this again by hand."
+            exit $bad
+          fi
+          if ! grep -qx 'Windfall-Setup.exe' names.txt; then
+            say ""
+            say "The release v$VERSION has no Windfall-Setup.exe yet. When it has, run this again by hand."
+            exit $bad
+          fi
+
+          gh release download "v$VERSION" --dir published --pattern Windfall-Setup.exe
+          there=$(version_of published/Windfall-Setup.exe)
+          say "| Published | $there | $(size published/Windfall-Setup.exe) | $(sum published/Windfall-Setup.exe) |"
+          say ""
+          [ "$there" = "$VERSION" ] || wrong "What was published says that it is $there"
+
+          # What every Windfall out there reads to find the new version has to speak of the file that is there.
+          if grep -qx 'stable.json' names.txt && grep -qx 'stable.json.sig' names.txt; then
+            gh release download "v$VERSION" --dir published --pattern stable.json --pattern stable.json.sig
+            told() { node -p "JSON.parse(require('node:fs').readFileSync('published/stable.json', 'utf8')).$1" | tr -d '\r'; }
+            [ "$(told version)" = "$VERSION" ] || wrong "stable.json speaks of the version $(told version)"
+            [ "$(told bytes)" = "$(size published/Windfall-Setup.exe)" ] || wrong "stable.json speaks of $(told bytes) bytes"
+            [ "$(told sha256)" = "$(sum published/Windfall-Setup.exe)" ] || wrong "stable.json has another sum than the file"
+            [ "$(told url)" = "https://github.com/$GH_REPO/releases/download/v$VERSION/Windfall-Setup.exe" ] || wrong "stable.json sends people to $(told url)"
+            # KEY is what every Windfall believes: the two halves of the point on the curve, one after the other.
+            node -e '
+              const { createPublicKey, verify } = require("node:crypto"), { readFileSync } = require("node:fs");
+              const half = Buffer.from(/KEY: &str = "([^"]*)"/.exec(readFileSync("crates/wf-setup/src/new.rs", "utf8"))[1], "base64");
+              const key = createPublicKey({ format: "jwk", key: { kty: "EC", crv: "P-256", x: half.subarray(0, 32).toString("base64url"), y: half.subarray(32).toString("base64url") } });
+              const signature = Buffer.from(readFileSync("published/stable.json.sig", "utf8").trim(), "base64");
+              process.exit(verify("sha256", readFileSync("published/stable.json"), { key, dsaEncoding: "ieee-p1363" }, signature) ? 0 : 1);
+            ' || wrong "stable.json is not signed with the key that Windfall believes"
+          else
+            wrong "The release has no stable.json with its signature, so nobody is told of it"
+          fi
+
+          if cmp -s built/Windfall-Setup.exe published/Windfall-Setup.exe; then
+            say "The two are the same, byte for byte."
+          else
+            say "The two are not the same byte for byte. That is so when they were put together by different linkers, and says nothing bad by itself. A large difference in size would."
+            a=$(size built/Windfall-Setup.exe); b=$(size published/Windfall-Setup.exe); d=$((a > b ? a - b : b - a))
+            if [ $((d * 10)) -gt "$b" ]; then echo "::warning::The sizes differ by more than a tenth: $a here, $b published"; fi
+          fi
+          exit $bad
+
+      - name: Keep what was built here
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Windfall-Store
-          path: out/Windfall.msix
+          name: windfall-built-here
+          path: built/Windfall-Setup.exe
+          if-no-files-found: warn
+          retention-days: 30

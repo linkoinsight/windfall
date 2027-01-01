@@ -1,0 +1,23 @@
+{
+  "first.title": "Ipprova Windfall",
+  "first.say": "Agħżel wieħed u ara, jew għid “{phrase}” u x’tixtieq li jsir.",
+  "first.press": "Agħżel wieħed u ara, jew agħfas {keys} u għid x’tixtieq li jsir.",
+  "first.type": "Agħżel wieħed u ara, jew agħfas {keys} darbtejn u ikteb x’tixtieq li jsir.",
+  "first.connect": "Qabbad l-AI li diġà għandek. Id-dettatura taħdem mingħajrha wkoll.",
+  "first.private": "Dak li titlob imur għand {name}, ma’ dak li hemm fuq l-iskrin meta jkun meħtieġ. Leħnek jibqa’ hawn.",
+  "first.other": "Ikteb xi ħaġa oħra",
+  "first.languages": "Ibdel il-lingwi",
+  "first.try.open": "Iftaħ {x}",
+  "first.try.dark": "Ixgħel il-modalità skura",
+  "first.try.light": "Ixgħel il-modalità ċara",
+  "first.try.beside": "Poġġi {x} u {y} ħdejn xulxin",
+  "first.try.space": "X’qed jieħu l-ispazju fuq il-kompjuter tiegħi?",
+  "first.try.downloads": "X’niżżilt din il-ġimgħa?",
+  "first.try.screen": "Spjegali x’hemm fuq l-iskrin tiegħi",
+  "first.try.remind": "Fakkarni niġġebbed f’10 minuti",
+  "first.apps.one": "Ħalli lil {x} juża Windfall ukoll",
+  "first.apps.two": "Ħalli lil {x} u {y} jużaw Windfall ukoll",
+  "first.apps.more": "Ħalli lil {x}, {y} u apps oħra jużaw Windfall ukoll",
+  "first.apps.done": "Imqabbda: {x}",
+  "first.apps.restart": "Imqabbda: {x}. Jekk app tkun miftuħa, agħlaqha u erġa’ iftaħha."
+}

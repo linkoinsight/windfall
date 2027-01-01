@@ -1,0 +1,2 @@
+<!doctype html><meta charset=utf-8><title>Inner</title><p id=t></p><button id=b></button><p id=r></p>
+<script>const n=location.search.slice(1);t.textContent='Text of '+n;b.textContent='Button '+n;b.onclick=async()=>{r.textContent='wait';const x=await (await fetch('/slow?ms=300')).text();r.textContent='Pressed '+n+' '+x}</script>

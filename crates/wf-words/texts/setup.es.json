@@ -1,0 +1,22 @@
+{
+  "setup.title": "Dilo y ya está hecho",
+  "setup.text": "¿En qué idiomas vas a hablar con Windfall? Los de este equipo ya están marcados.",
+  "setup.find": "Buscar un idioma",
+  "setup.included": "Ya incluido",
+  "setup.total": "Descarga {size}",
+  "setup.waits": "Descarga {size} al instalar, porque esta conexión puede tener un coste extra",
+  "setup.private": "Tu voz nunca sale de este equipo.",
+  "setup.kept": "Tus ajustes y rutinas se conservan.",
+  "setup.install": "Instalar",
+  "setup.installing": "Instalando",
+  "setup.speech": "Obteniendo idiomas, {percent}",
+  "setup.ready": "Windfall está listo",
+  "setup.offline": "Se ha perdido la conexión a Internet. Lo ya descargado se conserva.",
+  "setup.space": "Hay muy poco espacio en el disco. Faltan {size}.",
+  "setup.failed": "No se ha podido instalar Windfall. Reinicia el equipo e inténtalo de nuevo.",
+  "setup.windows": "Windfall necesita una versión más reciente de Windows.",
+  "setup.remove": "¿Quitar Windfall?",
+  "setup.remove.text": "Tus ajustes, rutinas y recordatorios se conservan por si vuelves.",
+  "setup.remove.all": "Quitarlos también",
+  "setup.removed": "Windfall se ha quitado"
+}

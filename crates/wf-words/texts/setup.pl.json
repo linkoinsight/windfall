@@ -1,0 +1,22 @@
+{
+  "setup.title": "Mówisz i gotowe",
+  "setup.text": "W jakich językach będziesz mówić do Windfall? Języki tego komputera są już zaznaczone.",
+  "setup.find": "Znajdź język",
+  "setup.included": "Już dołączony",
+  "setup.total": "Do pobrania: {size}",
+  "setup.waits": "Pobierze {size} dopiero przy instalacji, bo to połączenie może dodatkowo kosztować",
+  "setup.private": "Twój głos nigdy nie opuszcza tego komputera.",
+  "setup.kept": "Twoje ustawienia i procedury zostają z tobą.",
+  "setup.install": "Zainstaluj",
+  "setup.installing": "Instalowanie",
+  "setup.speech": "Pobieranie języków, {percent}",
+  "setup.ready": "Windfall jest gotowy",
+  "setup.offline": "Połączenie z internetem zostało przerwane. To, co już pobrano, zostaje.",
+  "setup.space": "Na dysku jest za mało miejsca. Brakuje jeszcze {size}.",
+  "setup.failed": "Nie udało się zainstalować Windfall. Uruchom komputer ponownie i spróbuj jeszcze raz.",
+  "setup.windows": "Windfall potrzebuje nowszej wersji systemu Windows.",
+  "setup.remove": "Usunąć Windfall?",
+  "setup.remove.text": "Ustawienia, procedury i przypomnienia zostają na wypadek twojego powrotu.",
+  "setup.remove.all": "Usuń je również",
+  "setup.removed": "Windfall został usunięty"
+}

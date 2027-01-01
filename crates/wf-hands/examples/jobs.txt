@@ -1,0 +1,178 @@
+# form
+start C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe|--user-data-dir={here}\profile|--no-first-run|--new-window|{here}\form.html
+rest 1500
+into Name = Åsa Öberg
+says name=Åsa Öberg
+into Mail = new@example.com | clear
+says mail=new@example.com
+into Controlled = kept by the program
+rest 200
+says ctl=kept by the program
+into Upper = small letters
+into Notes = , and more\nsecond line
+says notes=first line, and more¶second line
+into Letter = Dear Bo,\nthank you for the letter of last week. It was good to hear from you, and I will write more soon.
+says letter=Dear Bo,¶thank you
+into Letter =  And one thing more.
+says more soon. And one thing more.
+into Comment = Short one.
+says comment=Short one.
+set Comment = Another one.
+says comment=Another one.
+set Amount = 12,5
+says amount=12.5
+set Day = 2026-12-24
+says day=2026-12-24
+rest 600
+is Day = 2026-12-24
+set Time = 22:05
+says time=22:05
+set Volume = 35
+says vol=35
+set Balance = 80
+says balance=80
+set Newsletter = on
+says news=true
+set Terms = off
+says terms=false
+set Dark mode = on
+says dark=true
+# lists
+start C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe|--user-data-dir={here}\profile|--no-first-run|--new-window|{here}\form.html
+rest 1500
+set Colour = Blue
+says colour=Blue
+set Country = Sweden
+says country=Sweden
+set Country = Xland | expect=has no
+set Size = Large
+says size=Large
+set Size = Extra
+says size=Extra large
+set City = Lund
+says city=Lund
+set Town = Oslo
+says town=Oslo
+set Parts = Part 240
+says part=240
+set Post = on
+says delivery=post
+set Post = Pick up
+says delivery=pickup
+# buttons
+start C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe|--user-data-dir={here}\profile|--no-first-run|--new-window|{here}\form.html
+rest 1500
+click Send | expect=switched off, wait=500
+into Name = Bo
+click Nothing | expect=Nothing
+click Nothing | expect=Nothing
+click Send | once
+says sent=1
+click Slow
+rest 1200
+says slowClicks=1; slow=done
+click Remove all
+click Cancel
+click Remove all
+click Remove | once
+says removed=1
+click More about it
+# wpf
+start C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe|-NoProfile|-STA|-WindowStyle|Hidden|-ExecutionPolicy|Bypass|-File|{here}\wpf.ps1
+rest 1000
+into Name = Åsa Öberg
+says name=Åsa Öberg;
+into Name =  and Bo
+says name=Åsa Öberg and Bo;
+into Letter = Dear Bo,\nit was good to see you. Åäö "quotes" and 100 % & more.\nAll the best
+says letter=Dear Bo,|it was good to see you. Åäö "quotes" and 100 % & more.|All the best;
+into Letter =  and more
+says All the best and more;
+set Letter = Short one
+says letter=Short one;
+set Colour = Green
+says colour=Green
+set Volume = 35
+says volume=35
+set Day = 2026-12-24
+says day=2026-12-24
+set Remember me = on
+says keep=True
+set By post = Pick up
+says pick=True
+click Send | once
+says sent=1
+click Nothing | expect=Nothing
+click Second
+says second=True
+set Rows = Row 420
+says row=Row 420
+click Row 77
+says row=Row 77
+click Animals
+set Animals = open
+set Animals = closed
+set Animals = open
+click Dog
+says tree=Dog
+click More
+# notepad
+file {here}\hands pad.txt = first
+start notepad.exe|{here}\hands pad.txt
+is window = ~hands pad
+write Dear Bo,\nit was good to see you. Åäö "quotes" and 100 % & more.\nAll the best
+write \nOne more line. | enter
+write short
+keys ctrl+shift+s
+rest 1500
+into File name = {here}\hands copy.txt | clear, front
+click Cancel | front
+# settings
+open ms-settings:personalization-colors
+set Transparency effects = on
+set Transparency effects = off
+is Transparency effects = No
+back
+is Transparency effects = Yes
+click Accent color
+open ms-settings:display
+open ms-settings:about
+# explorer
+open C:\Windows\Web
+double Wallpaper
+is window = ~Wallpaper
+keys alt+up
+rest 2000
+is window = ~Web
+double Screen
+rest 500
+is window = ~Screen
+place left
+place right
+place usual
+# paint
+open paint
+click Brushes
+draw 0.3,0.5 0.4,0.6 0.5,0.4 0.6,0.6
+keys ctrl+z
+keys ctrl+z
+# calculator
+open calculator
+keys esc
+click Seven
+click Plus
+click Eight
+click Equals
+says 15
+keys esc
+write 12*3 | enter
+says 36
+# spreadsheet
+start C:\Program Files\LibreOffice\program\soffice.exe|--calc|--norestore|--nologo
+rest 3000
+is window = ~LibreOffice Calc
+write Name\t
+write Amount | enter
+write Bo\t
+write 12,5 | enter
+read 2000

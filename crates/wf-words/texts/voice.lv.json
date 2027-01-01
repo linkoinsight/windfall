@@ -1,0 +1,14 @@
+{
+  "voice.blocked": "Windows neļauj lietotnēm izmantot mikrofonu.",
+  "voice.none": "Mikrofons nav atrasts. Labāk uzrakstiet.",
+  "voice.gone": "Mikrofons ir pazudis. Windfall atkal klausīsies, kad tas atgriezīsies.",
+  "voice.off": "Mikrofons ir izslēgts. Nospiediet {keys}, lai to ieslēgtu.",
+  "voice.weak": "Mikrofons dzird ļoti maz. Pienāciet tuvāk vai izvēlieties citu.",
+  "voice.getting": "Gatavojas jūs dzirdēt, {percent}. Līdz tam divreiz nospiediet {keys}, lai rakstītu.",
+  "voice.ready": "Tagad Windfall jūs dzird. Nospiediet {keys} un runājiet.",
+  "voice.ready.wake": "Tagad Windfall jūs dzird. Sakiet “{phrase}”.",
+  "voice.not_yet": "Windfall jūs vēl nedzird. Mēģiniet pēc brīža.",
+  "voice.failed": "Nevarēja ielādēt to, kas vajadzīgs, lai jūs dzirdētu. Pārbaudiet interneta savienojumu un mēģiniet vēlreiz.",
+  "voice.space": "Lai Windfall jūs dzirdētu, vajag {size} brīvas vietas.",
+  "voice.windows": "Jauno balsi nevarēja ielādēt, tāpēc pagaidām lasa Windows balss."
+}

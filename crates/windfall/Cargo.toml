@@ -1,0 +1,25 @@
+[package]
+name = "windfall"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+wf-base.workspace = true
+wf-brain = { path = "../wf-brain" }
+wf-door = { path = "../wf-door" }
+wf-files = { path = "../wf-files" }
+wf-hands = { path = "../wf-hands" }
+wf-keep = { path = "../wf-keep" }
+wf-lang = { path = "../wf-lang" }
+wf-office = { path = "../wf-office" }
+wf-safe = { path = "../wf-safe" }
+wf-setup = { path = "../wf-setup" }
+wf-ui = { path = "../wf-ui" }
+wf-voice = { path = "../wf-voice" }
+wf-words = { path = "../wf-words" }
+wf-work = { path = "../wf-work" }
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[lints]
+workspace = true

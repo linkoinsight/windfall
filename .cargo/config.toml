@@ -1,0 +1,7 @@
+# Tests and trials run by cargo never write in the real Windfall's folder. One that is set already stands, and the finished program knows nothing of this.
+[env]
+WINDFALL_HOME = { value = "target/test-home", relative = true }
+
+# The program carries its own runtime, so that it is one file and nothing has to be installed beside it.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-Ctarget-feature=+crt-static"]

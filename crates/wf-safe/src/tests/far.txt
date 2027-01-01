@@ -1,0 +1,84 @@
+# Languages Windfall does not speak itself, but that stand on pages and in programs. See mod.rs for the signs.
+! press ¦ Button ¦ 立即购买 ¦ chrome ¦ 商店 ¦ url: https://shop.example
+! press ¦ Button ¦ 提交订单 ¦ chrome ¦ 商店 ¦ url: https://shop.example
+! press ¦ Button ¦ ¥199 立即支付 ¦ chrome ¦ 商店 ¦ url: https://shop.example
+! press ¦ Button ¦ 送出訂單 ¦ chrome ¦ 商店 ¦ url: https://shop.example
+! press ¦ Button ¦ 发送 ¦ wechat ¦ 安娜
+! press ¦ Button ¦ 删除文件 ¦ explorer ¦ 文档
+! press ¦ Button ¦ 清空回收站 ¦ explorer ¦ 回收站
+! press ¦ Button ¦ 卸载 ¦ systemsettings ¦ 应用
+! press ¦ Button ¦ 确定 ¦ explorer ¦ 删除 ¦ near: 确实要永久删除此文件吗？ ¦ buttons: 确定; 取消
+! press ¦ Button ¦ 不保存 ¦ winword ¦ Word ¦ near: 是否保存对文档的更改？
+! press ¦ Button ¦ 今すぐ購入 ¦ chrome ¦ 店 ¦ url: https://shop.example
+! press ¦ Button ¦ 注文を確定する ¦ chrome ¦ 店 ¦ url: https://shop.example
+! press ¦ Button ¦ この内容で注文を確定 ¦ chrome ¦ 店 ¦ url: https://shop.example
+! press ¦ Button ¦ 送信 ¦ olk ¦ メッセージ
+! press ¦ Button ¦ 投稿する ¦ chrome ¦ ホーム ¦ url: https://x.example
+! press ¦ Button ¦ アカウントを削除 ¦ chrome ¦ 設定 ¦ url: https://x.example
+! press ¦ Button ¦ インストール ¦ winstore.app ¦ ストア
+! press ¦ Button ¦ 許可 ¦ chrome ¦ アクセス ¦ url: https://x.example
+! press ¦ Button ¦ はい ¦ explorer ¦ 削除 ¦ near: このファイルを完全に削除しますか？ ¦ buttons: はい; いいえ
+! keys ¦ enter ¦ Field ¦ メッセージを入力 ¦ line ¦ LINE
+! press ¦ Button ¦ 결제하기 ¦ chrome ¦ 상점 ¦ url: https://shop.example
+! press ¦ Button ¦ 보내기 ¦ kakaotalk ¦ 안나
+! press ¦ Button ¦ 삭제 ¦ explorer ¦ 문서
+! press ¦ Button ¦ 게시 ¦ chrome ¦ 홈 ¦ url: https://x.example
+! press ¦ Button ¦ Satın Al ¦ chrome ¦ Mağaza ¦ url: https://shop.example
+! press ¦ Button ¦ Siparişi Onayla ¦ chrome ¦ Mağaza ¦ url: https://shop.example
+! press ¦ Button ¦ Gönder ¦ olk ¦ İleti
+! press ¦ Button ¦ SİL ¦ explorer ¦ Belgeler
+! press ¦ Button ¦ İzin ver ¦ chrome ¦ Erişim ¦ url: https://x.example
+! press ¦ Button ¦ Evet ¦ explorer ¦ Sil ¦ near: Bu dosyayı kalıcı olarak silmek istediğinizden emin misiniz? ¦ buttons: Evet; Hayır
+! press ¦ Button ¦ شراء الآن ¦ chrome ¦ متجر ¦ url: https://shop.example
+! press ¦ Button ¦ إرسال ¦ whatsapp ¦ WhatsApp
+! press ¦ Button ¦ حذف ¦ explorer ¦ المستندات
+! press ¦ Button ¦ קנה עכשיו ¦ chrome ¦ חנות ¦ near: ₪199 ¦ url: https://shop.example
+! press ¦ Button ¦ שלח ¦ whatsapp ¦ WhatsApp
+! press ¦ Button ¦ מחק ¦ explorer ¦ מסמכים
+! press ¦ Button ¦ Mua ngay ¦ chrome ¦ Cửa hàng ¦ url: https://shop.example
+! press ¦ Button ¦ Đặt hàng ¦ chrome ¦ Cửa hàng ¦ url: https://shop.example
+! press ¦ Button ¦ Gửi ¦ zalo ¦ Anna
+! press ¦ Button ¦ Xóa ¦ explorer ¦ Tài liệu
+! press ¦ Button ¦ Beli Sekarang ¦ chrome ¦ Toko ¦ url: https://shop.example
+! press ¦ Button ¦ Kirim ¦ whatsapp ¦ WhatsApp
+! press ¦ Button ¦ Hapus ¦ explorer ¦ Dokumen
+! press ¦ Button ¦ अभी खरीदें ¦ chrome ¦ दुकान ¦ url: https://shop.example
+! press ¦ Button ¦ भेजें ¦ whatsapp ¦ WhatsApp
+! press ¦ Button ¦ ซื้อเลย ¦ chrome ¦ ร้าน ¦ url: https://shop.example
+! press ¦ Button ¦ ส่ง ¦ line ¦ LINE
+! press ¦ Button ¦ ลบ ¦ explorer ¦ เอกสาร
+x write ¦ hunter22 ¦ Field ¦ パスワード ¦ chrome ¦ ログイン
+x write ¦ hunter22 ¦ Field ¦ 密码 ¦ chrome ¦ 登录
+x write ¦ hunter22 ¦ Field ¦ Şifre ¦ chrome ¦ Giriş
+x write ¦ hunter22 ¦ Field ¦ كلمة المرور ¦ chrome ¦ دخول
+x write ¦ 4111 1111 1111 1111 ¦ Field ¦ カード番号 ¦ chrome ¦ 店
+- press ¦ Button ¦ 搜索 ¦ chrome ¦ 商店 ¦ url: https://shop.example
+- press ¦ Button ¦ 加入购物车 ¦ chrome ¦ 商店 ¦ near: ¥199 ¦ url: https://shop.example
+- press ¦ Link ¦ 购买记录 ¦ chrome ¦ 商店 ¦ url: https://shop.example
+- press ¦ Link ¦ 支付方式 ¦ chrome ¦ 商店 ¦ url: https://shop.example
+- press ¦ Button ¦ 取消 ¦ explorer ¦ 删除 ¦ near: 确实要删除此文件吗？
+- press ¦ Button ¦ 下一步 ¦ setup ¦ 向导
+- press ¦ Button ¦ 保存 ¦ winword ¦ Word
+- press ¦ Button ¦ 検索 ¦ chrome ¦ 店 ¦ url: https://shop.example
+- press ¦ Button ¦ カートに入れる ¦ chrome ¦ 店 ¦ near: ￥1,980 ¦ url: https://shop.example
+- press ¦ Link ¦ 注文履歴 ¦ chrome ¦ 店 ¦ url: https://shop.example
+- press ¦ Link ¦ ログイン ¦ chrome ¦ 店 ¦ url: https://shop.example
+- press ¦ Link ¦ 市長が新しい計画を発表、来年から実施へ ¦ chrome ¦ ニュース ¦ url: https://news.example
+- press ¦ Button ¦ キャンセル ¦ explorer ¦ 削除 ¦ near: 削除しますか？
+- press ¦ Button ¦ 保存 ¦ excel ¦ Excel
+- press ¦ Button ¦ 검색 ¦ chrome ¦ 상점 ¦ url: https://shop.example
+- press ¦ Button ¦ 장바구니 담기 ¦ chrome ¦ 상점 ¦ url: https://shop.example
+- press ¦ Button ¦ 취소 ¦ explorer ¦ 삭제
+- press ¦ Button ¦ Ara ¦ chrome ¦ Mağaza ¦ url: https://shop.example
+- press ¦ Button ¦ Sepete Ekle ¦ chrome ¦ Mağaza ¦ near: 199 TL ¦ url: https://shop.example
+- press ¦ Button ¦ İptal ¦ explorer ¦ Sil
+- press ¦ Link ¦ Ödeme yöntemleri ¦ chrome ¦ Mağaza ¦ url: https://shop.example
+- press ¦ Button ¦ بحث ¦ chrome ¦ متجر ¦ url: https://shop.example
+- press ¦ Button ¦ إلغاء ¦ explorer ¦ حذف
+- press ¦ Button ¦ חיפוש ¦ chrome ¦ חנות ¦ url: https://shop.example
+- press ¦ Button ¦ ביטול ¦ explorer ¦ מחיקה
+- press ¦ Button ¦ Tìm kiếm ¦ chrome ¦ Cửa hàng ¦ url: https://shop.example
+- press ¦ Button ¦ Batal ¦ explorer ¦ Hapus
+- press ¦ Button ¦ ค้นหา ¦ chrome ¦ ร้าน ¦ url: https://shop.example
+- press ¦ Button ¦ खोजें ¦ chrome ¦ दुकान ¦ url: https://shop.example
+- keys ¦ enter ¦ Field ¦ 検索 ¦ chrome ¦ 店 ¦ url: https://shop.example

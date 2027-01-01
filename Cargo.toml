@@ -1,0 +1,51 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+exclude = ["vendor"]
+
+[workspace.package]
+version = "0.18.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+windows = { version = "0.101", default-features = false }
+wf-base = { path = "crates/wf-base" }
+tinyasr = { path = "vendor/tinyasr" }
+
+# Where our own way of writing is meant. The rest of what clippy says is mended.
+[workspace.lints.clippy]
+# Short statements stand on one line, also two after each other.
+possible_missing_else = "allow"
+suspicious_else_formatting = "allow"
+# What a function wants is said where it is written, all of it, and not by the name of a type that has to be looked up.
+too_many_arguments = "allow"
+type_complexity = "allow"
+# On Windows it only takes a mark away, and gives nobody rights. Tests do it to clean up behind themselves.
+permissions_set_readonly_false = "allow"
+
+# Small first, and still fast: the hot loops are Windows' own or in the speech engine.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Is there once, when it is put in its place.
+[profile.release.package.wf-setup]
+opt-level = "z"
+
+# It works through sound: speed goes before size there.
+[profile.release.package.tinyasr]
+opt-level = 3
+# The last step of the build decides whether the plain arithmetic of the recogniser is quick where a computer has nothing better (no AVX2).
+[profile.release.package.windfall]
+opt-level = 3
+[profile.dev.package.tinyasr]
+opt-level = 3
+
+# For tests and trials: quick to build, close to the real speed.
+[profile.dev]
+opt-level = 1
+debug = 1

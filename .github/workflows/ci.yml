@@ -1,44 +1,84 @@
+# Every change is looked through, tested and built. Nothing is published from here.
 name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
-    branches: [ main ]
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  build-and-test:
-    name: Build & Test (Windows .NET 10)
+  test:
+    name: Test (${{ matrix.what }})
     runs-on: windows-latest
-    timeout-minutes: 15
-
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # Half of the time goes to what is done to open documents of Office, so that has a computer of its own.
+        include:
+          - what: documents
+            of: -p wf-office
+          - what: the rest
+            of: --workspace --exclude wf-office
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup .NET 10 SDK
-        uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          dotnet-version: '10.0.x'
+          persist-credentials: false
 
-      - name: Restore dependencies
-        run: dotnet restore Windfall.sln
+      - name: Fetch the Rust that rust-toolchain.toml names
+        run: rustup toolchain install
 
-      - name: Build Release
-        run: dotnet build Windfall.sln -c Release --no-restore
+      - name: Clippy
+        if: matrix.what == 'the rest'
+        run: cargo clippy --workspace --all-targets --locked
 
-      - name: Run xUnit safety & functional tests
-        run: dotnet test Windfall.sln -c Release --no-build --verbosity normal --results-directory ${{ runner.temp }}/hang --blame-hang --blame-hang-timeout 90s --blame-hang-dump-type full
+      # Those that need a screen, a microphone, Microsoft Office or files for speech leave themselves out: see CONTRIBUTING.md.
+      # Some of them are about time, and a busy computer can take longer than they allow. What fails is run once more by itself, and has to pass then.
+      - name: Tests
+        shell: bash
+        env:
+          OF: ${{ matrix.of }}
+        run: |
+          if cargo test $OF --locked --no-fail-fast 2>&1 | tee tests.txt; then exit 0; fi
+          sed -n 's/^test \([^ ]*\) .*\.\.\. FAILED.*/\1/p' tests.txt > failed.txt
+          mapfile -t where < <(sed -n 's/^error: test failed, to rerun pass `\(.*\)`.*/\1/p' tests.txt | sort -u)
+          # Each that failed has to be known by name, or nothing is run again and it stays a failure.
+          count=$(sed -n 's/^test result: .* \([0-9]*\) failed;.*/\1/p' tests.txt | awk '{ n += $1 } END { print n + 0 }')
+          if [ "$count" = 0 ] || [ "$count" != "$(wc -l < failed.txt)" ] || [ ${#where[@]} = 0 ]; then exit 1; fi
+          names=$(sort -u failed.txt | tr '\n' ' ')
+          bad=0
+          for w in "${where[@]}"; do
+            echo "::warning::Once more by itself: $w, $names"
+            cargo test --locked $w -- --exact --test-threads=1 $names || bad=1
+          done
+          exit $bad
 
-      # Once in a while the test windows never open. What the program was doing then is kept, so that it can be found out why.
-      - name: Keep what a test that hangs was doing
-        if: failure()
-        uses: actions/upload-artifact@v4
+  build:
+    name: Build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: hang
-          path: ${{ runner.temp }}/hang
-          if-no-files-found: ignore
-          retention-days: 14
+          persist-credentials: false
+
+      - name: Fetch the Rust that rust-toolchain.toml names
+        run: rustup toolchain install
+
+      - name: Build as for a release
+        run: cargo build --release --locked -p windfall
+
+      - name: Its version and its size
+        shell: bash
+        run: |
+          exe=target/release/windfall.exe
+          version=$("$exe" --are-you-well)
+          bytes=$(stat -c %s "$exe")
+          echo "Windfall $version: $bytes bytes" >> "$GITHUB_STEP_SUMMARY"

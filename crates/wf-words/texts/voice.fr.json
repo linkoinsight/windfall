@@ -1,0 +1,14 @@
+{
+  "voice.blocked": "Windows ne laisse pas les applications utiliser le micro.",
+  "voice.none": "Aucun micro n’a été trouvé. Écrivez plutôt.",
+  "voice.gone": "Le micro a disparu. Windfall écoutera de nouveau à son retour.",
+  "voice.off": "Le micro est désactivé. Appuyez sur {keys} pour l’activer.",
+  "voice.weak": "Le micro entend très peu. Rapprochez-vous ou choisissez-en un autre.",
+  "voice.getting": "Se prépare à vous entendre, {percent}. D’ici là, appuyez deux fois sur {keys} pour écrire.",
+  "voice.ready": "Windfall vous entend maintenant. Appuyez sur {keys} et parlez.",
+  "voice.ready.wake": "Windfall vous entend maintenant. Dites « {phrase} ».",
+  "voice.not_yet": "Windfall ne vous entend pas encore. Réessayez dans un instant.",
+  "voice.failed": "Ce qu’il faut pour vous entendre n’a pas pu être récupéré. Vérifiez la connexion Internet et réessayez.",
+  "voice.space": "Il faut {size} d’espace libre pour que Windfall vous entende.",
+  "voice.windows": "La nouvelle voix n’a pas pu être récupérée. Celle de Windows lit en attendant."
+}

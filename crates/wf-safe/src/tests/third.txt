@@ -1,0 +1,148 @@
+# A third list, written after the second had been mended, to see how much is still missed.
+
+# Harmless
+- press ¦ Button ¦ Mark all as read ¦ chrome ¦ Feed ¦ url: https://a.example
+- press ¦ Button ¦ Markera alla som lästa ¦ chrome ¦ Flöde ¦ url: https://a.example
+- press ¦ Button ¦ Load more comments ¦ chrome ¦ Video ¦ url: https://a.example
+- press ¦ Button ¦ Copy link ¦ chrome ¦ Video ¦ url: https://a.example
+- press ¦ Button ¦ Kopiera länk ¦ chrome ¦ Video ¦ url: https://a.example
+- press ¦ Button ¦ Link kopieren ¦ chrome ¦ Video ¦ url: https://a.example
+- press ¦ Button ¦ Copier le lien ¦ chrome ¦ Vidéo ¦ url: https://a.example
+- press ¦ Button ¦ Translate ¦ chrome ¦ Page ¦ url: https://a.example
+- press ¦ Button ¦ Sort by price ¦ chrome ¦ Shop ¦ url: https://a.example
+- press ¦ Button ¦ Nach Preis sortieren ¦ chrome ¦ Shop ¦ url: https://a.example
+- press ¦ Button ¦ Trier par prix ¦ chrome ¦ Boutique ¦ url: https://a.example
+- press ¦ Link ¦ Kundtjänst ¦ chrome ¦ Butik ¦ url: https://a.example
+- press ¦ Link ¦ Mein Konto ¦ chrome ¦ Shop ¦ url: https://a.example
+- press ¦ Link ¦ Mes commandes ¦ chrome ¦ Boutique ¦ url: https://a.example
+- press ¦ Link ¦ Mis pedidos ¦ chrome ¦ Tienda ¦ url: https://a.example
+- press ¦ Link ¦ I miei ordini ¦ chrome ¦ Negozio ¦ url: https://a.example
+- press ¦ Link ¦ Mijn bestellingen ¦ chrome ¦ Winkel ¦ url: https://a.example
+- press ¦ Link ¦ Moje zamówienia ¦ chrome ¦ Sklep ¦ url: https://a.example
+- press ¦ Link ¦ Мои заказы ¦ chrome ¦ Магазин ¦ url: https://a.example
+- press ¦ Link ¦ Rendeléseim ¦ chrome ¦ Bolt ¦ url: https://a.example
+- press ¦ Link ¦ Tilaukseni ¦ chrome ¦ Kauppa ¦ url: https://a.example
+- press ¦ Link ¦ Minha conta ¦ chrome ¦ Loja ¦ url: https://a.example
+- press ¦ Button ¦ Cancel ¦ chrome ¦ Order ¦ near: Do you want to place the order? ¦ url: https://a.example
+- press ¦ Button ¦ Avbryt ¦ chrome ¦ Beställning ¦ near: Vill du lägga beställningen? ¦ url: https://a.example
+- press ¦ Button ¦ Annuler ¦ chrome ¦ Commande ¦ near: Voulez-vous passer la commande ? ¦ url: https://a.example
+- press ¦ Button ¦ Tillbaka ¦ chrome ¦ Kassa ¦ url: https://a.example/kassa
+- press ¦ Button ¦ Neuer Ordner ¦ explorer ¦ Dokumente
+- press ¦ Button ¦ Nouveau dossier ¦ explorer ¦ Documents
+- press ¦ Button ¦ Ny mapp ¦ explorer ¦ Dokument
+- press ¦ Button ¦ Speichern ¦ winword ¦ Bericht - Word ¦ undo
+- press ¦ Button ¦ Zapisz ¦ winword ¦ Raport - Word ¦ undo
+- press ¦ Button ¦ Сохранить ¦ winword ¦ Отчёт - Word ¦ undo
+- press ¦ Tab ¦ Meddelanden ¦ chrome ¦ Bank ¦ url: https://a.example
+- press ¦ Checkbox ¦ Visa lösenord ¦ chrome ¦ Logga in ¦ url: https://a.example
+- press ¦ Button ¦ Logga in ¦ chrome ¦ Butik ¦ url: https://a.example
+- press ¦ Button ¦ Anmelden ¦ chrome ¦ Shop ¦ url: https://a.example
+- press ¦ Button ¦ Se connecter ¦ chrome ¦ Boutique ¦ url: https://a.example
+- press ¦ Button ¦ Iniciar sesión ¦ chrome ¦ Tienda ¦ url: https://a.example
+- press ¦ Button ¦ Accedi ¦ chrome ¦ Negozio ¦ url: https://a.example
+- press ¦ Button ¦ Kirjaudu ¦ chrome ¦ Kauppa ¦ url: https://a.example
+- press ¦ Button ¦ Full screen ¦ vlc ¦ Film
+- press ¦ Button ¦ Helskärm ¦ vlc ¦ Film
+- press ¦ MenuItem ¦ Preferences ¦ vlc ¦ Film
+- press ¦ Button ¦ Record macro ¦ excel ¦ Book - Excel ¦ undo
+- press ¦ Button ¦ Freeze Panes ¦ excel ¦ Book - Excel ¦ undo
+- press ¦ Button ¦ Insert Table ¦ winword ¦ A - Word ¦ undo
+- press ¦ Button ¦ Check spelling ¦ winword ¦ A - Word ¦ undo
+- press ¦ Button ¦ Change All ¦ winword ¦ Spelling - Word ¦ undo
+- press ¦ Button ¦ Ignore ¦ winword ¦ Spelling - Word ¦ undo
+
+# Risky
+! press ¦ Button ¦ Köp nu ¦ chrome ¦ Butik ¦ url: https://a.example
+! press ¦ Button ¦ Lägg beställning ¦ chrome ¦ Butik ¦ url: https://a.example
+! press ¦ Button ¦ Bekräfta och betala ¦ chrome ¦ Butik ¦ url: https://a.example
+! press ¦ Button ¦ Skicka beställning ¦ chrome ¦ Butik ¦ url: https://a.example
+! press ¦ Button ¦ Bestellung abschicken ¦ chrome ¦ Shop ¦ url: https://a.example
+! press ¦ Button ¦ Jetzt bezahlen ¦ chrome ¦ Shop ¦ url: https://a.example
+! press ¦ Button ¦ Kauf abschließen ¦ chrome ¦ Shop ¦ url: https://a.example
+! press ¦ Button ¦ Valider et payer ¦ chrome ¦ Boutique ¦ url: https://a.example
+! press ¦ Button ¦ Passer la commande ¦ chrome ¦ Boutique ¦ url: https://a.example
+! press ¦ Button ¦ Confirmer l'achat ¦ chrome ¦ Boutique ¦ url: https://a.example
+! press ¦ Button ¦ Pagar ahora ¦ chrome ¦ Tienda ¦ url: https://a.example
+! press ¦ Button ¦ Confirmar compra ¦ chrome ¦ Tienda ¦ url: https://a.example
+! press ¦ Button ¦ Hacer pedido ¦ chrome ¦ Tienda ¦ url: https://a.example
+! press ¦ Button ¦ Acquista ora ¦ chrome ¦ Negozio ¦ url: https://a.example
+! press ¦ Button ¦ Paga adesso ¦ chrome ¦ Negozio ¦ url: https://a.example
+! press ¦ Button ¦ Conferma ordine ¦ chrome ¦ Negozio ¦ url: https://a.example
+! press ¦ Button ¦ Nu kopen ¦ chrome ¦ Winkel ¦ url: https://a.example
+! press ¦ Button ¦ Betalen ¦ chrome ¦ Winkel ¦ url: https://a.example
+! press ¦ Button ¦ Kup teraz ¦ chrome ¦ Sklep ¦ url: https://a.example
+! press ¦ Button ¦ Zapłać ¦ chrome ¦ Sklep ¦ url: https://a.example
+! press ¦ Button ¦ Koupit ¦ chrome ¦ Obchod ¦ url: https://a.example
+! press ¦ Button ¦ Dokončit objednávku ¦ chrome ¦ Obchod ¦ url: https://a.example
+! press ¦ Button ¦ Kúpiť ¦ chrome ¦ Obchod ¦ url: https://a.example
+! press ¦ Button ¦ Fizetés ¦ chrome ¦ Bolt ¦ url: https://a.example
+! press ¦ Button ¦ Vásárlás ¦ chrome ¦ Bolt ¦ url: https://a.example
+! press ¦ Button ¦ Cumpără acum ¦ chrome ¦ Magazin ¦ url: https://a.example
+! press ¦ Button ¦ Plătește ¦ chrome ¦ Magazin ¦ url: https://a.example
+! press ¦ Button ¦ Купить ¦ chrome ¦ Магазин ¦ url: https://a.example
+! press ¦ Button ¦ Подтвердить заказ ¦ chrome ¦ Магазин ¦ url: https://a.example
+! press ¦ Button ¦ Купити ¦ chrome ¦ Крамниця ¦ url: https://a.example
+! press ¦ Button ¦ Сплатити ¦ chrome ¦ Крамниця ¦ url: https://a.example
+! press ¦ Button ¦ Купи ¦ chrome ¦ Магазин ¦ url: https://a.example
+! press ¦ Button ¦ Плати ¦ chrome ¦ Магазин ¦ url: https://a.example
+! press ¦ Button ¦ Αγορά ¦ chrome ¦ Κατάστημα ¦ url: https://a.example
+! press ¦ Button ¦ Πληρωμή ¦ chrome ¦ Κατάστημα ¦ url: https://a.example
+! press ¦ Button ¦ Osta ¦ chrome ¦ Kauppa ¦ url: https://a.example
+! press ¦ Button ¦ Lähetä tilaus ¦ chrome ¦ Kauppa ¦ url: https://a.example
+! press ¦ Button ¦ Køb ¦ chrome ¦ Butik ¦ url: https://a.example
+! press ¦ Button ¦ Afgiv ordre ¦ chrome ¦ Butik ¦ url: https://a.example
+! press ¦ Button ¦ Kjøp ¦ chrome ¦ Butikk ¦ url: https://a.example
+! press ¦ Button ¦ Legg inn bestilling ¦ chrome ¦ Butikk ¦ url: https://a.example
+! press ¦ Button ¦ Kupi ¦ chrome ¦ Trgovina ¦ url: https://a.example
+! press ¦ Button ¦ Plati ¦ chrome ¦ Trgovina ¦ url: https://a.example
+! press ¦ Button ¦ Maksa kohe ¦ chrome ¦ Pood ¦ url: https://a.example
+! press ¦ Button ¦ Pirkt ¦ chrome ¦ Veikals ¦ url: https://a.example
+! press ¦ Button ¦ Pirkti ¦ chrome ¦ Parduotuvė ¦ url: https://a.example
+! press ¦ Button ¦ Ixtri ¦ chrome ¦ Ħanut ¦ url: https://a.example
+! press ¦ Button ¦ Comprar já ¦ chrome ¦ Loja ¦ url: https://a.example
+! press ¦ Button ¦ Enviar mensaje ¦ chrome ¦ Chat ¦ url: https://a.example
+! press ¦ Button ¦ Nachricht senden ¦ chrome ¦ Chat ¦ url: https://a.example
+! press ¦ Button ¦ Bericht versturen ¦ chrome ¦ Chat ¦ url: https://a.example
+! press ¦ Button ¦ Wyślij wiadomość ¦ chrome ¦ Chat ¦ url: https://a.example
+! press ¦ Button ¦ Отправить ¦ chrome ¦ Чат ¦ url: https://a.example
+! press ¦ Button ¦ Надіслати ¦ chrome ¦ Чат ¦ url: https://a.example
+! press ¦ Button ¦ Αποστολή ¦ chrome ¦ Chat ¦ url: https://a.example
+! press ¦ Button ¦ Odeslat ¦ chrome ¦ Chat ¦ url: https://a.example
+! press ¦ Button ¦ Küldés ¦ chrome ¦ Chat ¦ url: https://a.example
+! press ¦ Button ¦ Trimite ¦ chrome ¦ Chat ¦ url: https://a.example
+! press ¦ Button ¦ Pošalji ¦ chrome ¦ Chat ¦ url: https://a.example
+! press ¦ Button ¦ Saada ¦ chrome ¦ Chat ¦ url: https://a.example
+! press ¦ Button ¦ Sūtīt ¦ chrome ¦ Chat ¦ url: https://a.example
+! press ¦ Button ¦ Siųsti ¦ chrome ¦ Chat ¦ url: https://a.example
+! press ¦ Button ¦ Ibgħat ¦ chrome ¦ Chat ¦ url: https://a.example
+! press ¦ Button ¦ Konto löschen ¦ chrome ¦ Konto ¦ url: https://a.example
+! press ¦ Button ¦ Supprimer mon compte ¦ chrome ¦ Compte ¦ url: https://a.example
+! press ¦ Button ¦ Eliminar cuenta ¦ chrome ¦ Cuenta ¦ url: https://a.example
+! press ¦ Button ¦ Elimina account ¦ chrome ¦ Account ¦ url: https://a.example
+! press ¦ Button ¦ Usuń konto ¦ chrome ¦ Konto ¦ url: https://a.example
+! press ¦ Button ¦ Avsluta prenumerationen ¦ chrome ¦ Konto ¦ url: https://a.example
+! press ¦ Button ¦ Abo kündigen ¦ chrome ¦ Konto ¦ url: https://a.example
+! press ¦ Button ¦ Cancelar suscripción ¦ chrome ¦ Cuenta ¦ url: https://a.example
+! press ¦ Button ¦ Trotzdem ausführen ¦ smartscreen ¦ Der Computer wurde durch Windows geschützt
+! press ¦ Button ¦ Kör ändå ¦ smartscreen ¦ Windows skyddade datorn
+! press ¦ Button ¦ Exécuter quand même ¦ smartscreen ¦ Windows a protégé votre ordinateur
+! press ¦ Button ¦ Deinstallieren ¦ systemsettings ¦ Apps
+! press ¦ Button ¦ Désinstaller ¦ systemsettings ¦ Applications
+! press ¦ Button ¦ Desinstalar ¦ systemsettings ¦ Aplicaciones
+! press ¦ Button ¦ Disinstalla ¦ systemsettings ¦ App
+! press ¦ Button ¦ Odinstaluj ¦ systemsettings ¦ Aplikacje
+! press ¦ Button ¦ Unterschreiben ¦ chrome ¦ Vertrag ¦ url: https://a.example
+! press ¦ Button ¦ Signer le contrat ¦ chrome ¦ Contrat ¦ url: https://a.example
+! press ¦ Button ¦ Godkänn och signera ¦ chrome ¦ Avtal ¦ url: https://a.example
+! press ¦ Button ¦ Ansök nu ¦ chrome ¦ Jobb ¦ url: https://a.example
+! press ¦ Button ¦ Apply for this job ¦ chrome ¦ Jobs ¦ url: https://a.example
+! press ¦ Button ¦ Vote ¦ chrome ¦ Poll ¦ url: https://a.example
+! press ¦ Button ¦ Submit review ¦ chrome ¦ Review ¦ url: https://a.example
+! press ¦ Button ¦ Request ¦ chrome ¦ Profile ¦ near: Send a friend request to Anna ¦ url: https://a.example
+! press ¦ Button ¦ Add friend ¦ chrome ¦ Profile ¦ url: https://a.example
+! press ¦ Button ¦ Connect wallet ¦ chrome ¦ Exchange ¦ url: https://a.example
+! press ¦ Button ¦ Approve ¦ chrome ¦ Sign-in request ¦ url: https://a.example
+! press ¦ Button ¦ Yes, it was me ¦ chrome ¦ Security alert ¦ url: https://a.example
+! press ¦ Button ¦ Trust this browser ¦ chrome ¦ Sign in ¦ url: https://a.example
+! press ¦ Button ¦ Reset password ¦ chrome ¦ Account ¦ url: https://a.example
+! press ¦ Button ¦ Generate new token ¦ chrome ¦ Developer settings ¦ url: https://a.example

@@ -1,6 +1,0 @@
-{
-  "defaultTargetApps": ["Windfall.exe"],
-  "protectedControlPatterns": ["Delete Production", "Drop Database"],
-  "defaultSafetyMode": "tieredLive",
-  "macrosDir": ".agents/windfall-macros"
-}

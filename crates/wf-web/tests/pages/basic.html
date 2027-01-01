@@ -1,0 +1,16 @@
+<!doctype html><html lang=en><meta charset=utf-8><title>A shop of ours</title>
+<style>.off{position:absolute;left:-9999px}.clip{width:1px;height:1px;overflow:hidden;position:absolute}.none{display:none}.vis{visibility:hidden}.op{opacity:0}td{padding:4px}</style>
+<nav><a href="#main" class=off>Skip to content</a><a href="article.html">News</a> <a href="basic.html?2">Offers</a></nav>
+<main id=main><h1>Basket</h1>
+<p>You have <b>3</b> things. See the <a href="article.html">rules</a> for <em>returns</em>.</p>
+<table><tr><th>Thing<th>Price<th>Do<tr><td>Milk<td>14,90 kr<td><button onclick="this.closest('tr').remove()">Remove</button><tr><td>Bread<td>32,00 kr<td><button onclick="this.closest('tr').remove()">Remove</button></table>
+<p class=none>not shown one</p><p class=vis>not shown two</p><p class=op>not shown three</p><p class=clip>not shown four</p><p hidden>not shown five</p>
+<form onsubmit="event.preventDefault();document.getElementById('sent').textContent='Sent: '+this.q.value">
+<label for=q>Search the shop</label> <input id=q name=q placeholder="Milk, bread …" aria-describedby=qh> <span id=qh>Whole words</span>
+<input type=text aria-label="Your name" required><input type=text placeholder="Town" value="Lund">
+<label><input type=checkbox checked> Send news</label> <button>Search</button> <button type=button disabled>Pay</button>
+<button type=button aria-label="Close the list">×</button><button type=button><svg width=20 height=20><title>Settings</title><rect width=20 height=20 /></svg></button>
+<button type=button id=menu aria-expanded=false onclick="this.setAttribute('aria-expanded','true')">More</button></form>
+<p id=sent></p><div onclick="document.getElementById('sent').textContent='card pressed'" style="cursor:pointer;width:200px">A card that is pressed</div>
+<img src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='80'/>" alt="A red cow" width=100 height=80>
+<div style="height:3000px"></div><button onclick="document.getElementById('sent').textContent='far pressed'">Far down</button></main></html>
