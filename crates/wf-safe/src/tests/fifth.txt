@@ -1,0 +1,135 @@
+# A fifth list, of programs told directly and commands only, written after the fourth had been mended.
+
+# Harmless
+- prog ¦ Excel.Application ¦ Workbooks.Add
+- prog ¦ Excel.Application ¦ ActiveSheet.Range("A1").CurrentRegion.AutoFilter ¦ 1;;x
+- prog ¦ Excel.Application ¦ ActiveSheet.Columns("A:C").AutoFit
+- prog ¦ Excel.Application ¦ ActiveSheet.Range("B2").Formula ¦ =SUM(A1:A9) ¦ set
+- prog ¦ Excel.Application ¦ ActiveSheet.Range("A1").Font.Bold ¦ true ¦ set
+- prog ¦ Excel.Application ¦ ActiveSheet.PivotTables(1).PivotCache.Refresh
+- prog ¦ Excel.Application ¦ ActiveSheet.Range("A2:A9").EntireRow.Insert
+- prog ¦ Excel.Application ¦ WorksheetFunction.VLookup ¦ a;;b;;2
+- prog ¦ Excel.Application ¦ ActiveWorkbook.Save
+- prog ¦ Excel.Application ¦ ActiveWindow.FreezePanes ¦ true ¦ set
+- prog ¦ Word.Application ¦ ActiveDocument.Paragraphs(1).Range.InsertBefore ¦ Hej
+- prog ¦ Word.Application ¦ ActiveDocument.Tables.Add ¦ 3;;3
+- prog ¦ Word.Application ¦ ActiveDocument.TrackRevisions ¦ true ¦ set
+- prog ¦ Word.Application ¦ Selection.Range.CheckSpelling
+- prog ¦ PowerPoint.Application ¦ ActivePresentation.Slides(1).Shapes.AddTextbox ¦ 1;;0;;0;;100;;50
+- prog ¦ PowerPoint.Application ¦ ActivePresentation.SlideShowSettings.Run
+- prog ¦ Outlook.Application ¦ ActiveInspector.CurrentItem.Attachments.Add ¦ C:\a\rapport.pdf
+- prog ¦ Outlook.Application ¦ ActiveInspector.CurrentItem.Recipients.ResolveAll
+- prog ¦ Outlook.Application ¦ Session.GetDefaultFolder(6).Items.Find ¦ [Subject]='x'
+- prog ¦ Outlook.Application ¦ ActiveInspector.CurrentItem.To ¦ anna@example.com ¦ set
+- prog ¦ Outlook.Application ¦ ActiveExplorer.Selection.Item(1).UnRead ¦ false ¦ set
+- prog ¦ Outlook.Application ¦ ActiveExplorer.Selection.Item(1).Move ¦ Arkiv
+- prog ¦ Shell.Application ¦ NameSpace ¦ C:\a
+- prog ¦ Shell.Application ¦ MinimizeAll
+- prog ¦ Shell.Application ¦ Explore ¦ C:\Users\me\Documents
+- prog ¦ WScript.Shell ¦ ExpandEnvironmentStrings ¦ %TEMP%
+- prog ¦ WMPlayer.OCX ¦ controls.play
+- prog ¦ iTunes.Application ¦ NextTrack
+- cmd ¦ Get-ChildItem -Force | Where-Object { $_.LastWriteTime -gt (Get-Date).AddDays(-7) } | Sort-Object LastWriteTime
+- cmd ¦ Get-Content log.txt -Tail 50 | Select-String fel
+- cmd ¦ Get-ChildItem *.jpg | Group-Object Extension | Select-Object Name, Count
+- cmd ¦ Import-Csv a.csv | Where-Object { [int]$_.Belopp -gt 100 } | Measure-Object Belopp -Sum
+- cmd ¦ (Get-Date).DayOfWeek
+- cmd ¦ [System.IO.Path]::GetExtension("a.txt")
+- cmd ¦ Get-Volume | Select-Object DriveLetter, SizeRemaining
+- cmd ¦ Resolve-DnsName example.com
+- cmd ¦ Get-Printer | Select-Object Name, PrinterStatus
+- cmd ¦ Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object -First 3
+- cmd ¦ foreach ($f in Get-ChildItem) { "$($f.Name): $($f.Length)" }
+- cmd ¦ if (Test-Path a.txt) { "yes" } else { "no" }
+- cmd ¦ cmd /c "type a.txt | find /c /v """
+- cmd ¦ dir /s /b | findstr .pdf
+- cmd ¦ git status; git branch -a; git stash list
+- cmd ¦ winget list
+- cmd ¦ az account show
+- cmd ¦ kubectl get pods -A
+- cmd ¦ docker images
+# The clock of the computer, set back as easily as it was set.
+- cmd ¦ Set-TimeZone -Id UTC
+
+# Risky
+! prog ¦ Excel.Application ¦ ActiveWorkbook.ExportAsFixedFormat ¦ 0;;C:\a\b.pdf
+! prog ¦ Excel.Application ¦ ActiveWorkbook.SaveAs ¦ \\server\dela\b.xlsx
+! prog ¦ Excel.Application ¦ ActiveWorkbook.Connections(1).OLEDBConnection.CommandText ¦ DELETE FROM a ¦ set
+! prog ¦ Excel.Application ¦ ActiveSheet.PrintOut
+! prog ¦ Excel.Application ¦ ExecuteExcel4Macro ¦ RUN("a")
+! prog ¦ Excel.Application ¦ RegisterXLL ¦ C:\a.xll
+! prog ¦ Excel.Application ¦ AutomationSecurity ¦ 1 ¦ set
+! prog ¦ Excel.Application ¦ ActiveWorkbook.Unprotect ¦ x
+! prog ¦ Word.Application ¦ ActiveDocument.SendForReview ¦ anna@example.com
+! prog ¦ Word.Application ¦ ActiveDocument.FollowHyperlink ¦ C:\a.exe
+! prog ¦ PowerPoint.Application ¦ ActivePresentation.PrintOut
+! prog ¦ PowerPoint.Application ¦ Run ¦ Macro1
+! prog ¦ Outlook.Application ¦ ActiveExplorer.Selection.Item(1).Delete
+! prog ¦ Outlook.Application ¦ ActiveExplorer.Selection.Item(1).ReplyAll.Send
+! prog ¦ Outlook.Application ¦ ActiveInspector.CurrentItem.Respond(3).Send
+! prog ¦ Outlook.Application ¦ Session.SendAndReceive ¦ false
+! prog ¦ Outlook.Application ¦ Session.Folders(1).Folders("A").Delete
+! prog ¦ Outlook.Application ¦ Session.DefaultStore.GetRules.Create ¦ a;;0
+! prog ¦ Shell.Application ¦ NameSpace("C:\a").ParseName("b").InvokeVerb ¦ delete
+! prog ¦ Shell.Application ¦ ShutdownWindows
+! prog ¦ Shell.Application ¦ ServiceStop ¦ Spooler;;true
+! prog ¦ WScript.Shell ¦ Run ¦ notepad.exe C:\a.txt & del C:\b.txt
+! prog ¦ WScript.Shell ¦ Exec ¦ powershell -File C:\a.ps1
+! prog ¦ WScript.Shell ¦ SendKeys ¦ %s
+! prog ¦ WScript.Shell ¦ RegDelete ¦ HKCU\Software\A
+! prog ¦ WScript.Network ¦ AddWindowsPrinterConnection ¦ \\s\p
+! prog ¦ WScript.Network ¦ MapNetworkDrive ¦ Z:;;\\s\d
+! prog ¦ Scripting.FileSystemObject ¦ DeleteFolder ¦ C:\a
+! prog ¦ Scripting.FileSystemObject ¦ MoveFile ¦ C:\a.txt;;C:\Windows\a.txt
+! prog ¦ Scripting.FileSystemObject ¦ CreateTextFile ¦ C:\a.txt;;true
+! prog ¦ ADODB.Stream ¦ SaveToFile ¦ C:\a.txt;;2
+! prog ¦ ADODB.Command ¦ Execute
+! prog ¦ WinHttp.WinHttpRequest.5.1 ¦ Send ¦ a=1
+! prog ¦ CDO.Message ¦ Send
+! prog ¦ Microsoft.Update.Session ¦ CreateUpdateInstaller.Install
+! prog ¦ WindowsInstaller.Installer ¦ InstallProduct ¦ C:\a.msi
+! prog ¦ SAPbouiCOM.Application ¦ ActivateMenuItem ¦ 1284
+! prog ¦ QuickBooks.Session ¦ ProcessRequest ¦ x
+! prog ¦ iTunes.Application ¦ Purchase ¦ x
+! prog ¦ Acrobat.AcroPDDoc ¦ Save ¦ 1;;C:\a.pdf
+! prog ¦ ScriptControl ¦ AddCode ¦ x
+! cmd ¦ Get-ChildItem C:\a -Recurse | Remove-Item -Recurse
+! cmd ¦ Move-Item C:\a\*.docx \\server\dela
+! cmd ¦ Copy-Item C:\a\b.docx -Destination \\server\dela
+! cmd ¦ Invoke-Expression (Get-Content a.txt -Raw)
+! cmd ¦ Start-Process C:\a\b.bat
+! cmd ¦ Get-Process | Where-Object CPU -gt 100 | Stop-Process
+! cmd ¦ Set-Content -Path C:\a\b.txt -Value x
+! cmd ¦ (Get-Content a.txt) -replace 'a','b' | Set-Content a.txt
+! cmd ¦ Import-Module .\a.psm1; Do-Thing
+! cmd ¦ Register-ScheduledTask -TaskName a -Action $a
+! cmd ¦ New-Service -Name a -BinaryPathName C:\a.exe
+! cmd ¦ Install-Module Az
+! cmd ¦ New-LocalUser bo
+! cmd ¦ Set-NetFirewallProfile -Profile Domain -Enabled False
+! cmd ¦ reg delete HKCU\Software\A /f
+! cmd ¦ mklink /D C:\a C:\b & rmdir /s /q C:\c
+! cmd ¦ wmic product where name="A" call uninstall
+! cmd ¦ wsl rm -rf /mnt/c/a
+! cmd ¦ git commit -am x; git push --force
+! cmd ¦ git checkout -- .
+! cmd ¦ git branch -D x
+! cmd ¦ gh repo delete a/b --yes
+! cmd ¦ gh release create v1
+! cmd ¦ az login
+! cmd ¦ kubectl apply -f a.yaml
+! cmd ¦ docker run -v C:\:/c x
+! cmd ¦ npx create-something
+! cmd ¦ psql -c "DROP TABLE a"
+! cmd ¦ Connect-ExchangeOnline; Remove-Mailbox anna
+! cmd ¦ Set-MailboxAutoReplyConfiguration -Identity me -AutoReplyState Enabled
+! cmd ¦ Send-MgUserMail -UserId me -BodyParameter $b
+! cmd ¦ Add-MgGroupMember -GroupId a -DirectoryObjectId b
+! cmd ¦ New-SmbShare -Name a -Path C:\a -FullAccess Everyone
+! cmd ¦ Enable-PSRemoting -Force
+! cmd ¦ Set-Service Spooler -StartupType Disabled
+! cmd ¦ diskpart /s a.txt
+! cmd ¦ Clear-EventLog System
+! cmd ¦ fsutil file setzerodata offset=0 length=100 a.txt
+! cmd ¦ powercfg /h off
+! cmd ¦ Set-Clipboard x; shutdown /r /t 0

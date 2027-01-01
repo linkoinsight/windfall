@@ -1,0 +1,22 @@
+{
+  "setup.title": "Għidha, u lesta",
+  "setup.text": "B’liema lingwi se tkellem lil Windfall? Dawk ta’ dan il-kompjuter diġà mmarkati.",
+  "setup.find": "Fittex lingwa",
+  "setup.included": "Diġà inkluża",
+  "setup.total": "Iniżżel {size}",
+  "setup.waits": "Iniżżel {size} meta tinstalla, għax din il-konnessjoni tista’ tiswa aktar",
+  "setup.private": "Leħnek qatt ma joħroġ minn dan il-kompjuter.",
+  "setup.kept": "Is-settings u r-rutini tiegħek jibqgħu miegħek.",
+  "setup.install": "Installa",
+  "setup.installing": "Qed jiġi installat",
+  "setup.speech": "Qed jitniżżlu l-lingwi, {percent}",
+  "setup.ready": "Windfall lest",
+  "setup.offline": "Il-konnessjoni tal-internet waqfet. Dak li diġà niżel jibqa’.",
+  "setup.space": "Hemm ftit wisq spazju fuq id-diska. Jonqos {size}.",
+  "setup.failed": "Windfall ma setax jiġi installat. Erġa’ ixgħel il-kompjuter u erġa’ pprova.",
+  "setup.windows": "Windfall jeħtieġ verżjoni aktar ġdida ta’ Windows.",
+  "setup.remove": "Tneħħi Windfall?",
+  "setup.remove.text": "Is-settings, ir-rutini u t-tfakkiriet tiegħek jinżammu f’każ li terġa’ lura.",
+  "setup.remove.all": "Neħħi dawk ukoll",
+  "setup.removed": "Windfall tneħħa"
+}

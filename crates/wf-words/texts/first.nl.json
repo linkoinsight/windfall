@@ -1,0 +1,23 @@
+{
+  "first.title": "Probeer Windfall",
+  "first.say": "Kies iets en kijk toe, of zeg “{phrase}” en wat je gedaan wilt hebben.",
+  "first.press": "Kies iets en kijk toe, of druk op {keys} en zeg wat je gedaan wilt hebben.",
+  "first.type": "Kies iets en kijk toe, of druk twee keer op {keys} en typ wat je gedaan wilt hebben.",
+  "first.connect": "Verbind de AI die je al hebt. Dicteren werkt ook zonder.",
+  "first.private": "Wat je vraagt, gaat naar {name}, als het nodig is met wat er op het scherm staat. Je stem blijft hier.",
+  "first.other": "Iets anders typen",
+  "first.languages": "Talen wijzigen",
+  "first.try.open": "{x} openen",
+  "first.try.dark": "De donkere modus aanzetten",
+  "first.try.light": "De lichte modus aanzetten",
+  "first.try.beside": "{x} en {y} naast elkaar zetten",
+  "first.try.space": "Wat neemt ruimte in op mijn computer?",
+  "first.try.downloads": "Wat heb ik deze week gedownload?",
+  "first.try.screen": "Leg uit wat er op mijn scherm staat",
+  "first.try.remind": "Herinner me er over 10 minuten aan om me even uit te rekken",
+  "first.apps.one": "Ook {x} Windfall laten gebruiken",
+  "first.apps.two": "Ook {x} en {y} Windfall laten gebruiken",
+  "first.apps.more": "Ook {x}, {y} en andere apps Windfall laten gebruiken",
+  "first.apps.done": "Verbonden: {x}",
+  "first.apps.restart": "Verbonden: {x}. Als een app open is, sluit die dan en open die opnieuw."
+}

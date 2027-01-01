@@ -1,0 +1,14 @@
+{
+  "voice.blocked": "Windows låter inte appar använda mikrofonen.",
+  "voice.none": "Ingen mikrofon hittades. Skriv i stället.",
+  "voice.gone": "Mikrofonen är borta. Windfall lyssnar igen när den är tillbaka.",
+  "voice.off": "Mikrofonen är av. Tryck {keys} för att slå på den.",
+  "voice.weak": "Mikrofonen hör väldigt lite. Kom närmare eller välj en annan.",
+  "voice.getting": "Gör sig redo att höra dig, {percent}. Tryck {keys} två gånger för att skriva så länge.",
+  "voice.ready": "Nu kan Windfall höra dig. Tryck {keys} och prata.",
+  "voice.ready.wake": "Nu kan Windfall höra dig. Säg ”{phrase}”.",
+  "voice.not_yet": "Windfall kan inte höra dig än. Försök igen om en stund.",
+  "voice.failed": "Det som behövs för att höra dig kunde inte hämtas. Kontrollera internetanslutningen och försök igen.",
+  "voice.space": "Det behövs {size} ledigt på disken för att Windfall ska kunna höra dig.",
+  "voice.windows": "Den nya rösten kunde inte hämtas, så Windows egen läser så länge."
+}

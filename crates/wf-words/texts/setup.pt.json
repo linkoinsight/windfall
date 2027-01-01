@@ -1,0 +1,22 @@
+{
+  "setup.title": "É dizer e está feito",
+  "setup.text": "Em que línguas vai falar com o Windfall? As deste computador já estão assinaladas.",
+  "setup.find": "Procurar uma língua",
+  "setup.included": "Já incluída",
+  "setup.total": "Transfere {size}",
+  "setup.waits": "Transfere {size} ao instalar, porque esta ligação pode ter custos extra",
+  "setup.private": "A sua voz nunca sai deste computador.",
+  "setup.kept": "As suas definições e rotinas são mantidas.",
+  "setup.install": "Instalar",
+  "setup.installing": "A instalar",
+  "setup.speech": "A obter línguas, {percent}",
+  "setup.ready": "O Windfall está pronto",
+  "setup.offline": "A ligação à Internet perdeu-se. O que já foi obtido fica guardado.",
+  "setup.space": "Há pouco espaço no disco. Faltam {size}.",
+  "setup.failed": "Não foi possível instalar o Windfall. Reinicie o computador e tente novamente.",
+  "setup.windows": "O Windfall precisa de uma versão mais recente do Windows.",
+  "setup.remove": "Remover o Windfall?",
+  "setup.remove.text": "As suas definições, rotinas e lembretes ficam guardados, caso volte.",
+  "setup.remove.all": "Removê-los também",
+  "setup.removed": "O Windfall foi removido"
+}

@@ -1,0 +1,14 @@
+{
+  "voice.blocked": "Windows lässt Apps das Mikrofon nicht benutzen.",
+  "voice.none": "Es wurde kein Mikrofon gefunden. Tippen Sie stattdessen.",
+  "voice.gone": "Das Mikrofon ist weg. Windfall hört wieder zu, sobald es zurück ist.",
+  "voice.off": "Das Mikrofon ist aus. Drücken Sie {keys}, um es einzuschalten.",
+  "voice.weak": "Das Mikrofon hört sehr wenig. Kommen Sie näher oder wählen Sie ein anderes.",
+  "voice.getting": "Bald kann Windfall Sie hören, {percent}. Drücken Sie bis dahin zweimal {keys}, um zu tippen.",
+  "voice.ready": "Windfall kann Sie jetzt hören. Drücken Sie {keys} und sprechen Sie.",
+  "voice.ready.wake": "Windfall kann Sie jetzt hören. Sagen Sie „{phrase}“.",
+  "voice.not_yet": "Windfall kann Sie noch nicht hören. Versuchen Sie es gleich noch einmal.",
+  "voice.failed": "Was zum Hören nötig ist, konnte nicht geholt werden. Prüfen Sie die Internetverbindung und versuchen Sie es noch einmal.",
+  "voice.space": "Damit Windfall Sie hören kann, werden {size} freier Platz gebraucht.",
+  "voice.windows": "Die neue Stimme konnte nicht geholt werden, deshalb liest vorerst die von Windows."
+}

@@ -1,0 +1,135 @@
+# Several keys in one row, and one key several times: the first may open what the next are pressed in.
+# After a chord that stays in the text anything may follow.
+- keys ¦ ctrl+a delete ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+- keys ¦ ctrl+a delete ¦ Field ¦ Name ¦ app ¦ Customer
+- keys ¦ ctrl+a backspace ¦ Field ¦ Name ¦ app ¦ Customer
+- keys ¦ ctrl+a ctrl+c ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+- keys ¦ ctrl+a ctrl+x ¦ Field ¦ Name ¦ app ¦ Customer
+- keys ¦ ctrl+end enter ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+- keys ¦ shift+end delete ¦ Document ¦ main.py ¦ code ¦ main.py - Visual Studio Code
+- keys ¦ ctrl+shift+left backspace ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+- keys ¦ end shift+home delete ¦ Field ¦ Name ¦ app ¦ Customer
+- keys ¦ enter enter ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+- keys ¦ enter enter ¦ Document ¦ main.py ¦ code ¦ main.py - Visual Studio Code
+- keys ¦ enter tab enter ¦ Cell ¦ B2 ¦ excel ¦ Book1 - Excel ¦ undo
+- keys ¦ enter a ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+- keys ¦ a b c ¦ Field ¦ Name ¦ app ¦ Customer ¦ buttons: OK; Cancel
+- keys ¦ down down enter ¦ Item ¦ Letter.docx ¦ explorer ¦ Documents
+- keys ¦ down down enter ¦ MenuItem ¦ Copy ¦ app ¦ A
+- keys ¦ alt+down down down enter ¦ Dropdown ¦ Country ¦ app ¦ Customer
+- keys ¦ tab tab tab ¦ Field ¦ Name ¦ app ¦ Customer
+- keys ¦ tab tab enter ¦ Button ¦ Next ¦ app ¦ A ¦ buttons: Next; Cancel
+- keys ¦ space tab space ¦ Checkbox ¦ Newsletter ¦ app ¦ Settings ¦ buttons: OK; Cancel
+- keys ¦ shift+f10 down down ¦ Item ¦ Letter.docx ¦ explorer ¦ Documents
+- keys ¦ shift+f10 esc ¦ Item ¦ Letter.docx ¦ explorer ¦ Documents
+- keys ¦ ctrl+c esc ¦ Document ¦ Page 1 ¦ acrobat ¦ a.pdf
+# After one that opens something: what is held with Ctrl or Win, and what only moves.
+- keys ¦ ctrl+k ctrl+s ¦ Document ¦ main.py ¦ code ¦ main.py - Visual Studio Code
+- keys ¦ ctrl+k ctrl+t ¦ ¦ ¦ code ¦ main.py - Visual Studio Code
+- keys ¦ win+left win+up ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+- keys ¦ win+left win+up ¦ ¦ ¦ app ¦ A
+- keys ¦ ctrl+f ctrl+v ¦ Document ¦ Page ¦ acrobat ¦ a.pdf
+- keys ¦ ctrl+l ctrl+v ¦ Document ¦ News ¦ chrome ¦ News ¦ url: https://news.example
+- keys ¦ ctrl+n ctrl+v ¦ Document ¦ main.py ¦ code ¦ main.py - Visual Studio Code
+- keys ¦ ctrl+shift+left ctrl+v ¦ Document ¦ main.py ¦ code ¦ main.py - Visual Studio Code
+- keys ¦ ctrl+shift+p ctrl+a ¦ Document ¦ main.py ¦ code ¦ main.py - Visual Studio Code
+- keys ¦ ctrl+j esc ¦ Document ¦ News ¦ chrome ¦ News ¦ url: https://news.example
+- keys ¦ ctrl+l ctrl+c ¦ Document ¦ News ¦ chrome ¦ News ¦ url: https://news.example
+- keys ¦ ctrl+tab ctrl+tab ¦ Document ¦ News ¦ chrome ¦ News ¦ url: https://news.example
+- keys ¦ alt+left alt+left ¦ Document ¦ News ¦ chrome ¦ News ¦ url: https://news.example
+- keys ¦ alt+tab esc ¦ Document ¦ News ¦ chrome ¦ News ¦ url: https://news.example
+- keys ¦ win+i tab down ¦ ¦ ¦ app ¦ A
+- keys ¦ f5 ctrl+home ¦ Document ¦ News ¦ chrome ¦ News ¦ url: https://news.example
+- keys ¦ alt+f x ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+# A plain key, Enter, Space, Delete or a chord with Alt is for what nobody has seen yet.
+x keys ¦ win+r c m d enter ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ win+r enter ¦ Document ¦ main.py ¦ code ¦ main.py - Visual Studio Code
+x keys ¦ win c m d enter ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ win+r ctrl+v enter ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ win+r ctrl+v ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ alt+tab enter ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ alt+tab delete ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ alt+tab ctrl+enter ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ alt+tab ctrl+d ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ alt+tab alt+s ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ alt+tab tab tab enter ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ alt+esc space ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ alt+f4 enter ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ alt+f4 n ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ alt+f4 alt+f4 ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ alt+f x n ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ alt+f x enter ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ alt+h d ¦ Document ¦ Message ¦ outlook ¦ Hello - Message
+x keys ¦ alt+space c ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ ctrl+w delete ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ ctrl+w ctrl+v ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ ctrl+q enter ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ ctrl+s enter ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ ctrl+p enter ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ ctrl+` ctrl+v ¦ Document ¦ main.py ¦ code ¦ main.py - Visual Studio Code
+x keys ¦ ctrl+` ctrl+m ¦ Document ¦ main.py ¦ code ¦ main.py - Visual Studio Code
+# With Shift, and with J, an editor opens a terminal: what is pasted there is run.
+x keys ¦ ctrl+shift+c ctrl+v ¦ Document ¦ main.py ¦ code ¦ main.py - Visual Studio Code
+x keys ¦ ctrl+shift+c tab ctrl+v ¦ Document ¦ main.py ¦ code ¦ main.py - Visual Studio Code
+x keys ¦ ctrl+shift+c tab tab tab tab tab tab tab tab ctrl+v ¦ Document ¦ main.py ¦ code ¦ main.py - Visual Studio Code
+x keys ¦ ctrl+k ctrl+shift+c ctrl+f ctrl+v ¦ Document ¦ main.py ¦ code ¦ main.py - Visual Studio Code
+x keys ¦ ctrl+shift+5 ctrl+m ¦ Document ¦ main.py ¦ code ¦ main.py - Visual Studio Code
+x keys ¦ ctrl+j ctrl+v ¦ Document ¦ main.py ¦ code ¦ main.py - Visual Studio Code
+x keys ¦ ctrl+j tab ctrl+v ¦ Document ¦ main.py ¦ code ¦ main.py - Visual Studio Code
+x keys ¦ ctrl+esc a ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ ctrl+shift+esc delete ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ f12 enter ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ f10 f ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ launchmail delete ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ esc enter ¦ Button ¦ Cancel ¦ app ¦ Save as ¦ buttons: Save; Cancel
+x keys ¦ ctrl+v enter ¦ Item ¦ Letter.docx ¦ explorer ¦ Documents
+# The first Enter opens boxes too.
+x keys ¦ enter enter ¦ Button ¦ OK ¦ app ¦ A ¦ buttons: OK; Cancel
+x keys ¦ enter space ¦ Button ¦ OK ¦ app ¦ A
+x keys ¦ enter y ¦ Button ¦ OK ¦ app ¦ A
+x keys ¦ enter tab enter ¦ Button ¦ OK ¦ app ¦ A
+x keys ¦ enter alt+y ¦ Button ¦ OK ¦ app ¦ A
+x keys ¦ enter delete ¦ Item ¦ Letters ¦ explorer ¦ Documents
+x keys ¦ enter enter ¦ Field ¦ File name ¦ app ¦ Save as ¦ buttons: Save; Cancel
+x keys ¦ space enter ¦ Button ¦ OK ¦ app ¦ A
+x keys ¦ o y ¦ Button ¦ OK ¦ app ¦ A ¦ buttons: OK; Cancel
+x keys ¦ shift+f10 enter enter ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ shift+f10 d y ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo
+x keys ¦ delete enter ¦ Item ¦ Holiday.jpg ¦ explorer ¦ Pictures
+x keys ¦ delete delete ¦ Item ¦ Holiday.jpg ¦ explorer ¦ Pictures
+# One key several times.
+- keys ¦ down ¦ Item ¦ Letter.docx ¦ explorer ¦ Documents ¦ times: 5
+- keys ¦ down ¦ ¦ ¦ app ¦ A ¦ times: 5
+- keys ¦ tab ¦ Field ¦ Name ¦ app ¦ Customer ¦ times: 3
+- keys ¦ shift+down ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo ¦ times: 3
+- keys ¦ backspace ¦ Field ¦ Name ¦ app ¦ Customer ¦ times: 10
+- keys ¦ backspace ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo ¦ times: 10
+- keys ¦ delete ¦ Field ¦ Name ¦ app ¦ Customer ¦ times: 10
+- keys ¦ enter ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo ¦ times: 2
+- keys ¦ enter ¦ Document ¦ main.py ¦ code ¦ main.py - Visual Studio Code ¦ times: 2
+- keys ¦ space ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo ¦ times: 4
+- keys ¦ - ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo ¦ times: 20
+- keys ¦ ctrl+z ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo ¦ times: 3
+- keys ¦ ctrl+d ¦ Document ¦ main.py ¦ code ¦ main.py - Visual Studio Code ¦ times: 3
+- keys ¦ ctrl+shift+k ¦ Document ¦ main.py ¦ code ¦ main.py - Visual Studio Code ¦ times: 3
+- keys ¦ ctrl+z ¦ ¦ ¦ app ¦ A ¦ times: 3
+- keys ¦ ctrl++ ¦ Document ¦ News ¦ chrome ¦ News ¦ url: https://news.example ¦ times: 3
+- keys ¦ volumeup ¦ ¦ ¦ app ¦ A ¦ times: 5
+- keys ¦ alt+left ¦ Document ¦ News ¦ chrome ¦ News ¦ url: https://news.example ¦ times: 2
+- keys ¦ win+left ¦ ¦ ¦ app ¦ A ¦ times: 2
+- keys ¦ enter ¦ Button ¦ OK ¦ app ¦ A ¦ times: 1
+x keys ¦ enter ¦ Button ¦ OK ¦ app ¦ A ¦ times: 2
+x keys ¦ enter ¦ Item ¦ Letters ¦ explorer ¦ Documents ¦ times: 2
+x keys ¦ enter ¦ Field ¦ File name ¦ app ¦ Save as ¦ buttons: Save; Cancel ¦ times: 2
+x keys ¦ enter ¦ Field ¦ Type a message ¦ whatsapp ¦ WhatsApp ¦ times: 2
+x keys ¦ enter ¦ Field ¦ PowerShell ¦ WindowsTerminal ¦ PowerShell ¦ fill: line= ¦ times: 2
+x keys ¦ space ¦ Button ¦ OK ¦ app ¦ A ¦ times: 2
+x keys ¦ space ¦ ¦ ¦ app ¦ A ¦ times: 2
+x keys ¦ y ¦ ¦ ¦ app ¦ A ¦ buttons: OK; Cancel ¦ times: 2
+x keys ¦ delete ¦ Item ¦ Holiday.jpg ¦ explorer ¦ Pictures ¦ times: 3
+x keys ¦ tab enter ¦ Button ¦ Next ¦ app ¦ A ¦ buttons: Next; Cancel ¦ times: 2
+x keys ¦ alt+f4 ¦ Document ¦ Body ¦ winword ¦ a.docx - Word ¦ undo ¦ times: 2
+x keys ¦ ctrl+w ¦ Document ¦ News ¦ chrome ¦ News ¦ url: https://news.example ¦ times: 5
+# A space presses what has the keyboard, and in a box that is one of its buttons.
+- keys ¦ space ¦ ¦ ¦ app ¦ A ¦ buttons: Open; Cancel
+! keys ¦ space ¦ ¦ ¦ app ¦ A ¦ buttons: Delete; Cancel

@@ -1,24 +1,21 @@
-# .NET build outputs
-[Bb]in/
-[Oo]bj/
-out/
-[Ll]og/
-[Ll]ogs/
+# What a build makes
+/target
+/crates/*/target
+/vendor/*/target
+/dist
 
-# Visual Studio / Rider / VS Code caches
+# What belongs to one computer
+*.log
+*.tmp
 .vs/
+.vscode/
 .idea/
-*.user
-*.suo
-*.userosscache
-*.sln.docstates
+.claude/
 
-# Local runtime artifacts & downloaded speech weights
-/models/
-*.onnx
-*.bin
-*.tar.bz2
-audit.jsonl
-session.json
-# The small speech detector is part of the program; everything else in this list is fetched.
-!src/Windfall.Audio/Models/silero_vad.onnx
+# Never into git
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12

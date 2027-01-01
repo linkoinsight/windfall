@@ -1,0 +1,14 @@
+{
+  "voice.blocked": "Windows ei anna sovellusten käyttää mikrofonia.",
+  "voice.none": "Mikrofonia ei löytynyt. Kirjoita sen sijaan.",
+  "voice.gone": "Mikrofoni on poissa. Windfall kuuntelee taas, kun se palaa.",
+  "voice.off": "Mikrofoni ei ole käytössä. Ota se käyttöön painamalla {keys}.",
+  "voice.weak": "Mikrofoni kuulee hyvin vähän. Tule lähemmäs tai valitse toinen.",
+  "voice.getting": "Valmistautuu kuulemaan sinua, {percent}. Kirjoita sillä välin painamalla kahdesti {keys}.",
+  "voice.ready": "Windfall kuulee sinut nyt. Paina {keys} ja puhu.",
+  "voice.ready.wake": "Windfall kuulee sinut nyt. Sano ”{phrase}”.",
+  "voice.not_yet": "Windfall ei kuule sinua vielä. Yritä hetken kuluttua uudelleen.",
+  "voice.failed": "Kuulemiseen tarvittavia tiedostoja ei voitu hakea. Tarkista internetyhteys ja yritä uudelleen.",
+  "voice.space": "Windfall tarvitsee {size} vapaata tilaa kuullakseen sinua.",
+  "voice.windows": "Uutta ääntä ei voitu hakea, joten Windowsin oma ääni lukee toistaiseksi."
+}

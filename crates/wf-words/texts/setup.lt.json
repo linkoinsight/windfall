@@ -1,0 +1,22 @@
+{
+  "setup.title": "Pasakyta ir padaryta",
+  "setup.text": "Kokiomis kalbomis kalbėsite su Windfall? Šio kompiuterio kalbos jau pažymėtos.",
+  "setup.find": "Rasti kalbą",
+  "setup.included": "Jau įtraukta",
+  "setup.total": "Atsisiuntimas: {size}",
+  "setup.waits": "{size} atsisiunčiama tik diegiant, nes šis ryšys gali kainuoti papildomai",
+  "setup.private": "Jūsų balsas niekada nepalieka šio kompiuterio.",
+  "setup.kept": "Jūsų nustatymai ir rutinos lieka su jumis.",
+  "setup.install": "Įdiegti",
+  "setup.installing": "Diegiama",
+  "setup.speech": "Atsisiunčiamos kalbos, {percent}",
+  "setup.ready": "Windfall paruoštas",
+  "setup.offline": "Interneto ryšys nutrūko. Tai, kas jau atsisiųsta, išsaugota.",
+  "setup.space": "Diske per mažai vietos. Reikia dar {size}.",
+  "setup.failed": "Nepavyko įdiegti Windfall. Paleiskite kompiuterį iš naujo ir bandykite dar kartą.",
+  "setup.windows": "Windfall reikia naujesnės Windows versijos.",
+  "setup.remove": "Pašalinti Windfall?",
+  "setup.remove.text": "Jūsų nustatymai, rutinos ir priminimai išsaugomi, jei kada grįžtumėte.",
+  "setup.remove.all": "Pašalinti ir juos",
+  "setup.removed": "Windfall pašalintas"
+}

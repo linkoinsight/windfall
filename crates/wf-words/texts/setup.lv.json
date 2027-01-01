@@ -1,0 +1,22 @@
+{
+  "setup.title": "Pateikts un izdarīts",
+  "setup.text": "Kādās valodās runāsiet ar Windfall? Šī datora valodas jau ir atzīmētas.",
+  "setup.find": "Atrast valodu",
+  "setup.included": "Jau iekļauta",
+  "setup.total": "Lejupielāde: {size}",
+  "setup.waits": "Lejupielādē {size} tikai instalējot, jo šis savienojums var maksāt papildus",
+  "setup.private": "Jūsu balss nekad neatstāj šo datoru.",
+  "setup.kept": "Jūsu iestatījumi un rutīnas paliek ar jums.",
+  "setup.install": "Instalēt",
+  "setup.installing": "Instalē",
+  "setup.speech": "Ielādē valodas, {percent}",
+  "setup.ready": "Windfall ir gatavs",
+  "setup.offline": "Interneta savienojums pārtrūka. Jau lejupielādētais ir saglabāts.",
+  "setup.space": "Diskā ir par maz vietas. Vajag vēl {size}.",
+  "setup.failed": "Windfall neizdevās instalēt. Restartējiet datoru un mēģiniet vēlreiz.",
+  "setup.windows": "Windfall ir vajadzīga jaunāka Windows versija.",
+  "setup.remove": "Vai noņemt Windfall?",
+  "setup.remove.text": "Jūsu iestatījumi, rutīnas un atgādinājumi tiek saglabāti, ja nu jūs atgriežaties.",
+  "setup.remove.all": "Noņemt arī tos",
+  "setup.removed": "Windfall ir noņemts"
+}

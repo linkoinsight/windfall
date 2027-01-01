@@ -1,0 +1,23 @@
+{
+  "first.title": "Prova Windfall",
+  "first.say": "Scegli qualcosa e guarda, oppure di’ “{phrase}” e cosa vuoi che faccia.",
+  "first.press": "Scegli qualcosa e guarda, oppure premi {keys} e di’ cosa vuoi che faccia.",
+  "first.type": "Scegli qualcosa e guarda, oppure premi {keys} due volte e scrivi cosa vuoi che faccia.",
+  "first.connect": "Collega l’IA che hai già. La dettatura funziona anche senza.",
+  "first.private": "Quello che chiedi va a {name}, con ciò che è sullo schermo quando serve. La tua voce resta qui.",
+  "first.other": "Scrivi qualcos’altro",
+  "first.languages": "Cambia lingue",
+  "first.try.open": "Apri {x}",
+  "first.try.dark": "Attiva la modalità scura",
+  "first.try.light": "Attiva la modalità chiara",
+  "first.try.beside": "Metti {x} e {y} uno accanto all’altro",
+  "first.try.space": "Cosa occupa spazio sul mio computer?",
+  "first.try.downloads": "Cosa ho scaricato questa settimana?",
+  "first.try.screen": "Spiegami cosa c’è sul mio schermo",
+  "first.try.remind": "Ricordami di fare stretching tra 10 minuti",
+  "first.apps.one": "Consenti anche a {x} di usare Windfall",
+  "first.apps.two": "Consenti anche a {x} e {y} di usare Windfall",
+  "first.apps.more": "Consenti anche a {x}, {y} e altre app di usare Windfall",
+  "first.apps.done": "Collegato: {x}",
+  "first.apps.restart": "Collegato: {x}. Se un’app è aperta, chiudila e riaprila."
+}

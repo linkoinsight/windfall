@@ -1,0 +1,22 @@
+{
+  "setup.title": "Say it, and it is done",
+  "setup.text": "Which languages will you speak to Windfall? Those on this computer are already ticked.",
+  "setup.find": "Find a language",
+  "setup.included": "Already included",
+  "setup.total": "Downloads {size}",
+  "setup.waits": "Downloads {size} when you install, as this connection can cost extra",
+  "setup.private": "Your voice never leaves this computer.",
+  "setup.kept": "Your settings and routines come along.",
+  "setup.install": "Install",
+  "setup.installing": "Installing",
+  "setup.speech": "Fetching languages, {percent}",
+  "setup.ready": "Windfall is ready",
+  "setup.offline": "The internet connection was lost. What has been fetched is kept.",
+  "setup.space": "There is too little space on the disk. {size} more is needed.",
+  "setup.failed": "Windfall could not be installed. Restart the computer and try again.",
+  "setup.windows": "Windfall needs a newer version of Windows.",
+  "setup.remove": "Remove Windfall?",
+  "setup.remove.text": "Your settings, routines and reminders are kept in case you come back.",
+  "setup.remove.all": "Remove those too",
+  "setup.removed": "Windfall has been removed"
+}

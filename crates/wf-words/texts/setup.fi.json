@@ -1,0 +1,22 @@
+{
+  "setup.title": "Sano se, niin se on tehty",
+  "setup.text": "Mitä kieliä puhut Windfallille? Tämän tietokoneen kielet on jo valittu.",
+  "setup.find": "Etsi kieli",
+  "setup.included": "Sisältyy jo",
+  "setup.total": "Lataus: {size}",
+  "setup.waits": "{size} ladataan vasta asennettaessa, koska tämä yhteys voi maksaa erikseen",
+  "setup.private": "Äänesi ei koskaan poistu tältä tietokoneelta.",
+  "setup.kept": "Asetuksesi ja rutiinisi tulevat mukaan.",
+  "setup.install": "Asenna",
+  "setup.installing": "Asennetaan",
+  "setup.speech": "Haetaan kieliä, {percent}",
+  "setup.ready": "Windfall on valmis",
+  "setup.offline": "Internetyhteys katkesi. Jo haetut tiedostot ovat tallessa.",
+  "setup.space": "Levyllä on liian vähän tilaa. Tarvitaan vielä {size}.",
+  "setup.failed": "Windfallia ei voitu asentaa. Käynnistä tietokone uudelleen ja yritä sitten uudelleen.",
+  "setup.windows": "Windfall tarvitsee uudemman Windows-version.",
+  "setup.remove": "Poistetaanko Windfall?",
+  "setup.remove.text": "Asetukset, rutiinit ja muistutukset säilytetään siltä varalta, että palaat.",
+  "setup.remove.all": "Poista nekin",
+  "setup.removed": "Windfall on poistettu"
+}

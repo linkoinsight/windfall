@@ -1,0 +1,22 @@
+{
+  "setup.title": "Rečeno, storjeno",
+  "setup.text": "V katerih jezikih boste govorili z Windfallom? Jeziki tega računalnika so že označeni.",
+  "setup.find": "Poišči jezik",
+  "setup.included": "Že vključeno",
+  "setup.total": "Prenos: {size}",
+  "setup.waits": "Prenese {size} šele ob namestitvi, ker lahko ta povezava stane dodatno",
+  "setup.private": "Vaš glas nikoli ne zapusti tega računalnika.",
+  "setup.kept": "Vaše nastavitve in rutine ostanejo z vami.",
+  "setup.install": "Namesti",
+  "setup.installing": "Nameščanje",
+  "setup.speech": "Prenos jezikov, {percent}",
+  "setup.ready": "Windfall je pripravljen",
+  "setup.offline": "Internetna povezava je prekinjena. Kar je že preneseno, ostane.",
+  "setup.space": "Na disku je premalo prostora. Potrebnih je še {size}.",
+  "setup.failed": "Windfalla ni bilo mogoče namestiti. Znova zaženite računalnik in poskusite še enkrat.",
+  "setup.windows": "Windfall potrebuje novejšo različico sistema Windows.",
+  "setup.remove": "Želite odstraniti Windfall?",
+  "setup.remove.text": "Vaše nastavitve, rutine in opomniki ostanejo, če bi se vrnili.",
+  "setup.remove.all": "Odstrani tudi te",
+  "setup.removed": "Windfall je odstranjen"
+}
