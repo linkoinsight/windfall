@@ -1,0 +1,19 @@
+[package]
+name = "wf-files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+wf-base.workspace = true
+windows = { workspace = true, features = [
+  "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_IO", "Win32_System_Ioctl",
+  "Win32_System_JobObjects", "Win32_System_Pipes", "Win32_System_Registry", "Win32_System_RemoteDesktop", "Win32_System_Environment", "Win32_System_LibraryLoader", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+  "Wdk_Foundation", "Wdk_Storage_FileSystem", "Wdk_System_Threading",
+] }
+
+[dev-dependencies]
+windows = { workspace = true, features = ["Win32_Storage_CloudFilters"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,23 @@
+{
+  "first.title": "Vyskúšajte Windfall",
+  "first.say": "Vyberte si niečo a pozerajte sa, alebo povedzte „{phrase}“ a čo sa má urobiť.",
+  "first.press": "Vyberte si niečo a pozerajte sa, alebo stlačte {keys} a povedzte, čo sa má urobiť.",
+  "first.type": "Vyberte si niečo a pozerajte sa, alebo stlačte dvakrát {keys} a napíšte, čo sa má urobiť.",
+  "first.connect": "Pripojte AI, ktorú už máte. Diktovanie funguje aj bez nej.",
+  "first.private": "Vašu požiadavku dostane {name}, v prípade potreby aj s tým, čo je na obrazovke. Váš hlas zostáva tu.",
+  "first.other": "Napísať niečo iné",
+  "first.languages": "Zmeniť jazyky",
+  "first.try.open": "Otvor {x}",
+  "first.try.dark": "Zapni tmavý režim",
+  "first.try.light": "Zapni svetlý režim",
+  "first.try.beside": "Daj {x} a {y} vedľa seba",
+  "first.try.space": "Čo zaberá miesto v mojom počítači?",
+  "first.try.downloads": "Čo sa tento týždeň stiahlo?",
+  "first.try.screen": "Vysvetli, čo mám na obrazovke",
+  "first.try.remind": "Pripomeň mi o 10 minút, nech sa ponaťahujem",
+  "first.apps.one": "Povoliť aj aplikácii {x} používať Windfall",
+  "first.apps.two": "Povoliť aj aplikáciám {x} a {y} používať Windfall",
+  "first.apps.more": "Povoliť aj aplikáciám {x}, {y} a ďalším používať Windfall",
+  "first.apps.done": "Pripojené: {x}",
+  "first.apps.restart": "Pripojené: {x}. Ak je niektorá aplikácia otvorená, zavrite ju a znova otvorte."
+}

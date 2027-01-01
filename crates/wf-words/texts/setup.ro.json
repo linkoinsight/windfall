@@ -1,0 +1,22 @@
+{
+  "setup.title": "Spuneți și s-a făcut",
+  "setup.text": "În ce limbi veți vorbi cu Windfall? Cele de pe acest computer sunt deja bifate.",
+  "setup.find": "Căutați o limbă",
+  "setup.included": "Deja inclusă",
+  "setup.total": "Descarcă {size}",
+  "setup.waits": "Descarcă {size} abia la instalare, pentru că această conexiune poate costa în plus",
+  "setup.private": "Vocea dvs. nu părăsește niciodată acest computer.",
+  "setup.kept": "Setările și rutinele dvs. se păstrează.",
+  "setup.install": "Instalare",
+  "setup.installing": "Se instalează",
+  "setup.speech": "Se descarcă limbile, {percent}",
+  "setup.ready": "Windfall este gata",
+  "setup.offline": "Conexiunea la internet s-a întrerupt. Ce s-a descărcat se păstrează.",
+  "setup.space": "Este prea puțin spațiu pe disc. Mai este nevoie de {size}.",
+  "setup.failed": "Windfall nu s-a putut instala. Reporniți computerul și încercați din nou.",
+  "setup.windows": "Windfall are nevoie de o versiune mai nouă de Windows.",
+  "setup.remove": "Eliminați Windfall?",
+  "setup.remove.text": "Setările, rutinele și mementourile se păstrează, în caz că reveniți.",
+  "setup.remove.all": "Eliminați-le și pe ele",
+  "setup.removed": "Windfall a fost eliminat"
+}

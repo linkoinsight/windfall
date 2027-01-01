@@ -1,0 +1,11 @@
+[package]
+name = "tinyasr"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Speech recognition: our own, smaller copy of github.com/dkaraush/tinyasr (see ../README.md for what was changed)"
+publish = false
+
+[lib]
+crate-type = ["rlib"]
+test = true

@@ -1,0 +1,2 @@
+# The same bytes on every computer: the texts are built into the program, and the tests compare with them.
+* text=auto eol=lf

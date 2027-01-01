@@ -1,0 +1,598 @@
+# en
+Open the report from last week
+Can you make the text bigger?
+What is the weather like tomorrow?
+Remind me to call the dentist
+Turn the volume down a little
+I need a table with all the prices
+Write to them that I will be late
+Where did I put that picture?
+Play something quiet
+The meeting has been moved to Thursday
+Close all windows except this one
+How much is it in euros?
+She said that the train was late again
+Find the cheapest flight in June
+Translate this for me
+There are three new messages waiting
+Move the file to the desktop
+I do not think that was what they meant
+Shorten this letter by half
+It rained all day yesterday
+Which of these is the newest?
+Make it blue instead
+# sv
+Öppna rapporten från förra veckan
+Kan du göra texten större?
+Hur blir vädret i morgon?
+Påminn mig om att ringa tandläkaren
+Sänk volymen lite
+Jag behöver en tabell med alla priser
+Skriv till dem att jag blir sen
+Var har jag lagt den där bilden?
+Spela något lugnt
+Mötet har flyttats till torsdag
+Stäng alla fönster utom det här
+Hur mycket blir det i euro?
+Hon sa att tåget var försenat igen
+Hitta det billigaste flyget i juni
+Översätt det här åt mig
+Det finns tre nya meddelanden som väntar
+Flytta filen till skrivbordet
+Jag tror inte att det var så de menade
+Korta ner det här brevet till hälften
+Det regnade hela dagen i går
+Vilken av de här är nyast?
+Gör den blå i stället
+# no
+Åpne rapporten fra forrige uke
+Kan du gjøre teksten større?
+Hvordan blir været i morgen?
+Minn meg på å ringe tannlegen
+Skru ned lyden litt
+Jeg trenger en tabell med alle prisene
+Skriv til dem at jeg blir forsinket
+Hvor har jeg lagt det bildet?
+Spill noe rolig
+Møtet er flyttet til torsdag
+Lukk alle vinduer unntatt dette
+Hvor mye blir det i euro?
+Hun sa at toget var forsinket igjen
+Finn den billigste flyreisen i juni
+Oversett dette for meg
+Det er tre nye meldinger som venter
+Flytt filen til skrivebordet
+Jeg tror ikke det var det de mente
+Kort ned dette brevet til halvparten
+Det regnet hele dagen i går
+Hvilken av disse er nyest?
+Gjør den blå i stedet
+# da
+Åbn rapporten fra sidste uge
+Kan du gøre teksten større?
+Hvordan bliver vejret i morgen?
+Mind mig om at ringe til tandlægen
+Skru lidt ned for lyden
+Jeg har brug for en tabel med alle priserne
+Skriv til dem, at jeg bliver forsinket
+Hvor har jeg lagt det billede?
+Spil noget stille
+Mødet er flyttet til torsdag
+Luk alle vinduer undtagen det her
+Hvor meget bliver det i euro?
+Hun sagde, at toget var forsinket igen
+Find den billigste flyrejse i juni
+Oversæt det her for mig
+Der er tre nye beskeder, der venter
+Flyt filen til skrivebordet
+Jeg tror ikke, det var det, de mente
+Kort brevet ned til det halve
+Det regnede hele dagen i går
+Hvilken af dem er den nyeste?
+Gør den blå i stedet
+# fi
+Avaa viime viikon raportti
+Voitko suurentaa tekstiä?
+Millainen sää on huomenna?
+Muistuta minua soittamaan hammaslääkärille
+Laske vähän äänenvoimakkuutta
+Tarvitsen taulukon, jossa on kaikki hinnat
+Kirjoita heille, että myöhästyn
+Mihin laitoin sen kuvan?
+Soita jotain rauhallista
+Kokous on siirretty torstaille
+Sulje kaikki muut ikkunat paitsi tämä
+Paljonko se on euroissa?
+Hän sanoi, että juna oli taas myöhässä
+Etsi halvin lento kesäkuussa
+Käännä tämä minulle
+Kolme uutta viestiä odottaa
+Siirrä tiedosto työpöydälle
+En usko, että he tarkoittivat sitä
+Lyhennä tämä kirje puoleen
+Eilen satoi koko päivän
+Mikä näistä on uusin?
+Tee siitä sininen
+# de
+Öffne den Bericht von letzter Woche
+Kannst du den Text größer machen?
+Wie wird das Wetter morgen?
+Erinnere mich daran, den Zahnarzt anzurufen
+Mach die Lautstärke etwas leiser
+Ich brauche eine Tabelle mit allen Preisen
+Schreib ihnen, dass ich später komme
+Wo habe ich dieses Bild hingelegt?
+Spiel etwas Ruhiges
+Die Besprechung wurde auf Donnerstag verschoben
+Schließe alle Fenster außer diesem
+Wie viel ist das in Euro?
+Sie sagte, der Zug sei wieder zu spät
+Finde den billigsten Flug im Juni
+Übersetze das für mich
+Es warten drei neue Nachrichten
+Verschiebe die Datei auf den Desktop
+Ich glaube nicht, dass sie das gemeint haben
+Kürze diesen Brief um die Hälfte
+Gestern hat es den ganzen Tag geregnet
+Welches davon ist das neueste?
+Mach es stattdessen blau
+# nl
+Open het rapport van vorige week
+Kun je de tekst groter maken?
+Wat voor weer wordt het morgen?
+Herinner me eraan de tandarts te bellen
+Zet het geluid iets zachter
+Ik heb een tabel nodig met alle prijzen
+Schrijf hun dat ik later kom
+Waar heb ik die foto gelaten?
+Speel iets rustigs
+De vergadering is verplaatst naar donderdag
+Sluit alle vensters behalve dit
+Hoeveel is dat in euro?
+Ze zei dat de trein weer te laat was
+Zoek de goedkoopste vlucht in juni
+Vertaal dit voor mij
+Er wachten drie nieuwe berichten
+Verplaats het bestand naar het bureaublad
+Ik denk niet dat ze dat bedoelden
+Maak deze brief de helft korter
+Gisteren regende het de hele dag
+Welke van deze is de nieuwste?
+Maak het liever blauw
+# fr
+Ouvre le rapport de la semaine dernière
+Tu peux agrandir le texte ?
+Quel temps fera-t-il demain ?
+Rappelle-moi d'appeler le dentiste
+Baisse un peu le volume
+J'ai besoin d'un tableau avec tous les prix
+Écris-leur que je serai en retard
+Où est-ce que j'ai mis cette photo ?
+Mets quelque chose de calme
+La réunion a été déplacée à jeudi
+Ferme toutes les fenêtres sauf celle-ci
+Combien ça fait en euros ?
+Elle a dit que le train était encore en retard
+Trouve le vol le moins cher en juin
+Traduis ça pour moi
+Il y a trois nouveaux messages en attente
+Déplace le fichier sur le bureau
+Je ne crois pas que c'était ce qu'ils voulaient dire
+Raccourcis cette lettre de moitié
+Il a plu toute la journée hier
+Laquelle est la plus récente ?
+Fais-le plutôt en bleu
+# es
+Abre el informe de la semana pasada
+¿Puedes hacer el texto más grande?
+¿Qué tiempo hará mañana?
+Recuérdame llamar al dentista
+Baja un poco el volumen
+Necesito una tabla con todos los precios
+Escríbeles que llegaré tarde
+¿Dónde he puesto esa foto?
+Pon algo tranquilo
+La reunión se ha cambiado al jueves
+Cierra todas las ventanas menos esta
+¿Cuánto es en euros?
+Ella dijo que el tren llegaba tarde otra vez
+Busca el vuelo más barato en junio
+Tradúceme esto
+Hay tres mensajes nuevos esperando
+Mueve el archivo al escritorio
+No creo que quisieran decir eso
+Acorta esta carta a la mitad
+Ayer llovió todo el día
+¿Cuál de estos es el más nuevo?
+Mejor hazlo azul
+# pt
+Abre o relatório da semana passada
+Podes aumentar o texto?
+Como vai estar o tempo amanhã?
+Lembra-me de ligar ao dentista
+Baixa um pouco o som
+Preciso de uma tabela com todos os preços
+Escreve-lhes que vou chegar atrasado
+Onde é que pus aquela fotografia?
+Toca alguma coisa calma
+A reunião foi mudada para quinta-feira
+Fecha todas as janelas menos esta
+Quanto é isso em euros?
+Ela disse que o comboio estava outra vez atrasado
+Encontra o voo mais barato em junho
+Traduz isto para mim
+Há três mensagens novas à espera
+Move o ficheiro para o ambiente de trabalho
+Não acho que fosse isso que eles queriam dizer
+Encurta esta carta para metade
+Ontem choveu o dia todo
+Qual destes é o mais recente?
+Faz antes em azul
+# it
+Apri la relazione della settimana scorsa
+Puoi ingrandire il testo?
+Che tempo farà domani?
+Ricordami di chiamare il dentista
+Abbassa un po' il volume
+Mi serve una tabella con tutti i prezzi
+Scrivi loro che arriverò tardi
+Dove ho messo quella foto?
+Metti qualcosa di tranquillo
+La riunione è stata spostata a giovedì
+Chiudi tutte le finestre tranne questa
+Quanto fa in euro?
+Lei ha detto che il treno era di nuovo in ritardo
+Trova il volo più economico a giugno
+Traducimi questo
+Ci sono tre nuovi messaggi in attesa
+Sposta il file sul desktop
+Non credo che intendessero questo
+Accorcia questa lettera della metà
+Ieri ha piovuto tutto il giorno
+Qual è il più recente di questi?
+Fallo blu invece
+# ro
+Deschide raportul de săptămâna trecută
+Poți să faci textul mai mare?
+Cum va fi vremea mâine?
+Amintește-mi să sun la dentist
+Dă volumul puțin mai încet
+Am nevoie de un tabel cu toate prețurile
+Scrie-le că o să întârzii
+Unde am pus poza aceea?
+Pune ceva liniștit
+Întâlnirea a fost mutată pe joi
+Închide toate ferestrele în afară de asta
+Cât face în euro?
+Ea a spus că trenul a întârziat din nou
+Găsește cel mai ieftin zbor în iunie
+Tradu-mi asta
+Sunt trei mesaje noi care așteaptă
+Mută fișierul pe desktop
+Nu cred că asta au vrut să spună
+Scurtează scrisoarea la jumătate
+Ieri a plouat toată ziua
+Care dintre acestea este cel mai nou?
+Fă-l albastru în schimb
+# pl
+Otwórz raport z zeszłego tygodnia
+Czy możesz powiększyć tekst?
+Jaka będzie jutro pogoda?
+Przypomnij mi, żeby zadzwonić do dentysty
+Przycisz trochę dźwięk
+Potrzebuję tabeli ze wszystkimi cenami
+Napisz im, że się spóźnię
+Gdzie położyłem to zdjęcie?
+Puść coś spokojnego
+Spotkanie przeniesiono na czwartek
+Zamknij wszystkie okna oprócz tego
+Ile to jest w euro?
+Powiedziała, że pociąg znowu się spóźnił
+Znajdź najtańszy lot w czerwcu
+Przetłumacz mi to
+Czekają trzy nowe wiadomości
+Przenieś plik na pulpit
+Nie sądzę, żeby o to im chodziło
+Skróć ten list o połowę
+Wczoraj padało cały dzień
+Który z nich jest najnowszy?
+Zrób to raczej na niebiesko
+# cs
+Otevři zprávu z minulého týdne
+Můžeš zvětšit text?
+Jaké bude zítra počasí?
+Připomeň mi, abych zavolal zubaři
+Trochu ztlum zvuk
+Potřebuji tabulku se všemi cenami
+Napiš jim, že přijdu pozdě
+Kam jsem dal ten obrázek?
+Pusť něco klidného
+Schůzka byla přesunuta na čtvrtek
+Zavři všechna okna kromě tohoto
+Kolik je to v eurech?
+Říkala, že vlak měl zase zpoždění
+Najdi nejlevnější let v červnu
+Přelož mi to
+Čekají tři nové zprávy
+Přesuň soubor na plochu
+Nemyslím si, že to mysleli takhle
+Zkrať tento dopis na polovinu
+Včera celý den pršelo
+Který z nich je nejnovější?
+Udělej to raději modře
+# sk
+Otvor správu z minulého týždňa
+Môžeš zväčšiť text?
+Aké bude zajtra počasie?
+Pripomeň mi, aby som zavolal zubárovi
+Trochu stíš zvuk
+Potrebujem tabuľku so všetkými cenami
+Napíš im, že prídem neskôr
+Kam som dal ten obrázok?
+Pusti niečo pokojné
+Stretnutie presunuli na štvrtok
+Zatvor všetky okná okrem tohto
+Koľko je to v eurách?
+Povedala, že vlak mal zase meškanie
+Nájdi najlacnejší let v júni
+Prelož mi to
+Čakajú tri nové správy
+Presuň súbor na plochu
+Nemyslím si, že to mysleli takto
+Skráť tento list na polovicu
+Včera celý deň pršalo
+Ktorý z nich je najnovší?
+Urob to radšej na modro
+# hu
+Nyisd meg a múlt heti jelentést
+Meg tudod nagyobbítani a szöveget?
+Milyen idő lesz holnap?
+Emlékeztess, hogy hívjam fel a fogorvost
+Vedd kicsit lejjebb a hangerőt
+Szükségem van egy táblázatra az összes árral
+Írd meg nekik, hogy késni fogok
+Hova tettem azt a képet?
+Játssz valami nyugodtat
+A megbeszélést áttették csütörtökre
+Zárd be az összes ablakot, kivéve ezt
+Mennyi ez euróban?
+Azt mondta, hogy a vonat megint késett
+Keresd meg a legolcsóbb júniusi járatot
+Fordítsd le ezt nekem
+Három új üzenet vár
+Tedd át a fájlt az asztalra
+Nem hiszem, hogy erre gondoltak
+Rövidítsd felére ezt a levelet
+Tegnap egész nap esett az eső
+Melyik a legújabb ezek közül?
+Inkább legyen kék
+# hr
+Otvori izvještaj od prošlog tjedna
+Možeš li povećati tekst?
+Kakvo će vrijeme biti sutra?
+Podsjeti me da nazovem zubara
+Malo stišaj zvuk
+Trebam tablicu sa svim cijenama
+Napiši im da ću kasniti
+Gdje sam stavio tu sliku?
+Pusti nešto mirno
+Sastanak je premješten na četvrtak
+Zatvori sve prozore osim ovoga
+Koliko je to u eurima?
+Rekla je da je vlak opet kasnio
+Pronađi najjeftiniji let u lipnju
+Prevedi mi ovo
+Čekaju tri nove poruke
+Premjesti datoteku na radnu površinu
+Ne mislim da su to htjeli reći
+Skrati ovo pismo na pola
+Jučer je cijeli dan padala kiša
+Koji je od ovih najnoviji?
+Neka radije bude plavo
+# sl
+Odpri poročilo od prejšnjega tedna
+Ali lahko povečaš besedilo?
+Kakšno bo jutri vreme?
+Spomni me, naj pokličem zobozdravnika
+Malo znižaj glasnost
+Potrebujem preglednico z vsemi cenami
+Napiši jim, da bom zamudil
+Kam sem dal tisto sliko?
+Predvajaj nekaj mirnega
+Sestanek je prestavljen na četrtek
+Zapri vsa okna razen tega
+Koliko je to v evrih?
+Rekla je, da je imel vlak spet zamudo
+Poišči najcenejši let v juniju
+Prevedi mi to
+Čakajo tri nova sporočila
+Premakni datoteko na namizje
+Mislim, da niso hoteli reči tega
+Skrajšaj to pismo na polovico
+Včeraj je ves dan deževalo
+Kateri od teh je najnovejši?
+Raje naj bo modro
+# bg
+Отвори доклада от миналата седмица
+Можеш ли да увеличиш текста?
+Какво ще бъде времето утре?
+Напомни ми да се обадя на зъболекаря
+Намали малко звука
+Трябва ми таблица с всички цени
+Пиши им, че ще закъснея
+Къде сложих онази снимка?
+Пусни нещо спокойно
+Срещата е преместена за четвъртък
+Затвори всички прозорци освен този
+Колко е това в евро?
+Тя каза, че влакът пак е закъснял
+Намери най-евтиния полет през юни
+Преведи ми това
+Чакат три нови съобщения
+Премести файла на работния плот
+Не мисля, че са имали това предвид
+Съкрати това писмо наполовина
+Вчера валя цял ден
+Кой от тези е най-новият?
+По-добре да е синьо
+# el
+Άνοιξε την αναφορά της περασμένης εβδομάδας
+Μπορείς να μεγαλώσεις το κείμενο;
+Τι καιρό θα κάνει αύριο;
+Θύμισέ μου να πάρω τον οδοντίατρο
+Χαμήλωσε λίγο την ένταση
+Χρειάζομαι έναν πίνακα με όλες τις τιμές
+Γράψε τους ότι θα αργήσω
+Πού έβαλα εκείνη τη φωτογραφία;
+Παίξε κάτι ήρεμο
+Η συνάντηση μεταφέρθηκε για την Πέμπτη
+Κλείσε όλα τα παράθυρα εκτός από αυτό
+Πόσο κάνει σε ευρώ;
+Είπε ότι το τρένο άργησε πάλι
+Βρες την πιο φθηνή πτήση τον Ιούνιο
+Μετάφρασέ μου αυτό
+Περιμένουν τρία νέα μηνύματα
+Μετακίνησε το αρχείο στην επιφάνεια εργασίας
+Δεν νομίζω ότι αυτό εννοούσαν
+Κόψε αυτό το γράμμα στη μέση
+Χθες έβρεχε όλη μέρα
+Ποιο από αυτά είναι το πιο καινούριο;
+Κάν' το καλύτερα μπλε
+# et
+Ava eelmise nädala aruanne
+Kas sa saad teksti suuremaks teha?
+Milline ilm homme tuleb?
+Tuleta mulle meelde hambaarstile helistada
+Keera heli natuke vaiksemaks
+Mul on vaja tabelit kõigi hindadega
+Kirjuta neile, et ma jään hiljaks
+Kuhu ma selle pildi panin?
+Mängi midagi rahulikku
+Koosolek on viidud neljapäevale
+Sulge kõik aknad peale selle
+Kui palju see eurodes on?
+Ta ütles, et rong hilines jälle
+Leia odavaim lend juunis
+Tõlgi see mulle
+Kolm uut sõnumit ootab
+Vii fail töölauale
+Ma ei usu, et nad seda mõtlesid
+Lühenda seda kirja poole võrra
+Eile sadas terve päeva
+Milline neist on kõige uuem?
+Tee see parem siniseks
+# lv
+Atver pagājušās nedēļas atskaiti
+Vai vari palielināt tekstu?
+Kāds rīt būs laiks?
+Atgādini man piezvanīt zobārstam
+Mazliet pagriez klusāk skaņu
+Man vajag tabulu ar visām cenām
+Uzraksti viņiem, ka es kavēšos
+Kur es noliku to bildi?
+Atskaņo kaut ko mierīgu
+Sanāksme ir pārcelta uz ceturtdienu
+Aizver visus logus, izņemot šo
+Cik tas ir eiro?
+Viņa teica, ka vilciens atkal kavējās
+Atrodi lētāko lidojumu jūnijā
+Iztulko man šo
+Gaida trīs jaunas ziņas
+Pārvieto failu uz darbvirsmu
+Es nedomāju, ka viņi to gribēja teikt
+Saīsini šo vēstuli uz pusi
+Vakar visu dienu lija
+Kurš no šiem ir jaunākais?
+Labāk lai ir zils
+# lt
+Atidaryk praėjusios savaitės ataskaitą
+Ar gali padidinti tekstą?
+Koks rytoj bus oras?
+Primink man paskambinti odontologui
+Truputį patildyk garsą
+Man reikia lentelės su visomis kainomis
+Parašyk jiems, kad vėluosiu
+Kur aš padėjau tą nuotrauką?
+Paleisk ką nors ramaus
+Susitikimas perkeltas į ketvirtadienį
+Uždaryk visus langus, išskyrus šį
+Kiek tai eurais?
+Ji sakė, kad traukinys vėl vėlavo
+Rask pigiausią skrydį birželį
+Išversk man tai
+Laukia trys naujos žinutės
+Perkelk failą į darbalaukį
+Nemanau, kad jie tai turėjo omenyje
+Sutrumpink šį laišką per pusę
+Vakar visą dieną lijo
+Kuris iš šių yra naujausias?
+Geriau tegul būna mėlynas
+# ru
+Открой отчёт за прошлую неделю
+Можешь сделать текст крупнее?
+Какая завтра будет погода?
+Напомни мне позвонить стоматологу
+Сделай чуть потише
+Мне нужна таблица со всеми ценами
+Напиши им, что я опоздаю
+Куда я положил ту фотографию?
+Включи что-нибудь спокойное
+Встречу перенесли на четверг
+Закрой все окна, кроме этого
+Сколько это в евро?
+Она сказала, что поезд опять опоздал
+Найди самый дешёвый рейс в июне
+Переведи мне это
+Ждут три новых сообщения
+Перемести файл на рабочий стол
+Не думаю, что они это имели в виду
+Сократи это письмо вдвое
+Вчера весь день шёл дождь
+Какой из них самый новый?
+Лучше сделай синим
+# uk
+Відкрий звіт за минулий тиждень
+Можеш збільшити текст?
+Яка завтра буде погода?
+Нагадай мені подзвонити стоматологу
+Зроби трохи тихіше
+Мені потрібна таблиця з усіма цінами
+Напиши їм, що я запізнюся
+Куди я поклав ту фотографію?
+Увімкни щось спокійне
+Зустріч перенесли на четвер
+Закрий усі вікна, крім цього
+Скільки це в євро?
+Вона сказала, що потяг знову запізнився
+Знайди найдешевший рейс у червні
+Переклади мені це
+Чекають три нові повідомлення
+Перемісти файл на робочий стіл
+Не думаю, що вони це мали на увазі
+Скороти цей лист удвічі
+Учора весь день ішов дощ
+Який із них найновіший?
+Краще зроби синім
+# mt
+Iftaħ ir-rapport tal-ġimgħa li għaddiet
+Tista' tkabbar it-test?
+X'temp se jagħmel għada?
+Fakkarni nċempel lid-dentist
+Baxxi ftit il-volum
+Għandi bżonn tabella bil-prezzijiet kollha
+Iktbilhom li se nasal tard
+Fejn poġġejt dik l-istampa?
+Daqq xi ħaġa kwieta
+Il-laqgħa tmexxiet għall-Ħamis
+Agħlaq it-twieqi kollha ħlief din
+Kemm tiġi f'ewro?
+Qalet li l-ferrovija reġgħet waslet tard
+Sib l-irħas titjira f'Ġunju
+Ittraduċili dan
+Hemm tliet messaġġi ġodda jistennew
+Mexxi l-fajl għal fuq id-desktop
+Ma naħsibx li riedu jgħidu hekk
+Qassar din l-ittra bin-nofs
+Ilbieraħ għamlet ix-xita l-ġurnata kollha
+Liema minn dawn hu l-aktar ġdid?
+Aħjar agħmilha blu

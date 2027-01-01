@@ -1,0 +1,22 @@
+{
+  "setup.title": "Kimondja, és kész",
+  "setup.text": "Milyen nyelveken fog beszélni a Windfallhoz? A számítógép nyelvei már ki vannak jelölve.",
+  "setup.find": "Nyelv keresése",
+  "setup.included": "Már benne van",
+  "setup.total": "Letöltés: {size}",
+  "setup.waits": "{size} letöltése csak a telepítéskor indul, mert ez a kapcsolat külön költséggel járhat",
+  "setup.private": "A hangja soha nem hagyja el ezt a számítógépet.",
+  "setup.kept": "A beállításai és rutinjai megmaradnak.",
+  "setup.install": "Telepítés",
+  "setup.installing": "Telepítés folyamatban",
+  "setup.speech": "Nyelvek letöltése, {percent}",
+  "setup.ready": "A Windfall készen áll",
+  "setup.offline": "Megszakadt az internetkapcsolat. Ami már letöltődött, megmarad.",
+  "setup.space": "Kevés a hely a lemezen. Még ennyi kell: {size}.",
+  "setup.failed": "A Windfallt nem sikerült telepíteni. Indítsa újra a számítógépet, és próbálja újra.",
+  "setup.windows": "A Windfallnak újabb Windows-verzióra van szüksége.",
+  "setup.remove": "Eltávolítja a Windfallt?",
+  "setup.remove.text": "A beállításai, rutinjai és emlékeztetői megmaradnak arra az esetre, ha visszatérne.",
+  "setup.remove.all": "Ezek eltávolítása is",
+  "setup.removed": "A Windfall el lett távolítva"
+}

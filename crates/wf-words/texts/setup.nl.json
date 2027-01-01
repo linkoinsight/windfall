@@ -1,0 +1,22 @@
+{
+  "setup.title": "Je zegt het, en het gebeurt",
+  "setup.text": "Welke talen ga je met Windfall spreken? De talen van deze computer zijn al aangevinkt.",
+  "setup.find": "Een taal zoeken",
+  "setup.included": "Al inbegrepen",
+  "setup.total": "Downloadt {size}",
+  "setup.waits": "Downloadt {size} pas als je installeert, omdat deze verbinding extra kan kosten",
+  "setup.private": "Je stem verlaat deze computer nooit.",
+  "setup.kept": "Je instellingen en routines gaan mee.",
+  "setup.install": "Installeren",
+  "setup.installing": "Wordt geïnstalleerd",
+  "setup.speech": "Talen worden opgehaald, {percent}",
+  "setup.ready": "Windfall is klaar",
+  "setup.offline": "De internetverbinding is weggevallen. Wat al is opgehaald, blijft bewaard.",
+  "setup.space": "Er is te weinig ruimte op de schijf. Er is nog {size} nodig.",
+  "setup.failed": "Windfall kon niet worden geïnstalleerd. Start de computer opnieuw op en probeer het nog een keer.",
+  "setup.windows": "Windfall heeft een nieuwere versie van Windows nodig.",
+  "setup.remove": "Windfall verwijderen?",
+  "setup.remove.text": "Je instellingen, routines en herinneringen blijven bewaard voor als je terugkomt.",
+  "setup.remove.all": "Die ook verwijderen",
+  "setup.removed": "Windfall is verwijderd"
+}

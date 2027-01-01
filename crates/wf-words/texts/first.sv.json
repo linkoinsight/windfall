@@ -1,0 +1,23 @@
+{
+  "first.title": "Prova Windfall",
+  "first.say": "Välj en och se vad som händer, eller säg ”{phrase}” och vad du vill ha gjort.",
+  "first.press": "Välj en och se vad som händer, eller tryck {keys} och säg vad du vill ha gjort.",
+  "first.type": "Välj en och se vad som händer, eller tryck {keys} två gånger och skriv vad du vill ha gjort.",
+  "first.connect": "Anslut den AI du redan har. Dikteringen fungerar utan.",
+  "first.private": "Det du ber om går till {name}, med det som finns på skärmen när det behövs. Din röst stannar här.",
+  "first.other": "Skriv något annat",
+  "first.languages": "Ändra språk",
+  "first.try.open": "Öppna {x}",
+  "first.try.dark": "Slå på mörkt läge",
+  "first.try.light": "Slå på ljust läge",
+  "first.try.beside": "Lägg {x} och {y} bredvid varandra",
+  "first.try.space": "Vad tar plats på min dator?",
+  "first.try.downloads": "Vad har jag laddat ner den här veckan?",
+  "first.try.screen": "Förklara vad som finns på min skärm",
+  "first.try.remind": "Påminn mig om att sträcka på mig om 10 minuter",
+  "first.apps.one": "Låt även {x} använda Windfall",
+  "first.apps.two": "Låt även {x} och {y} använda Windfall",
+  "first.apps.more": "Låt även {x}, {y} och andra appar använda Windfall",
+  "first.apps.done": "Anslutet: {x}",
+  "first.apps.restart": "Anslutet: {x}. Om en app är öppen, stäng den och öppna den igen."
+}

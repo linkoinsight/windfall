@@ -1,0 +1,23 @@
+{
+  "first.title": "Kokeile Windfallia",
+  "first.say": "Valitse jokin ja katso, tai sano ”{phrase}” ja mitä haluat tehtävän.",
+  "first.press": "Valitse jokin ja katso, tai paina {keys} ja sano, mitä haluat tehtävän.",
+  "first.type": "Valitse jokin ja katso, tai paina kahdesti {keys} ja kirjoita, mitä haluat tehtävän.",
+  "first.connect": "Yhdistä tekoäly, joka sinulla jo on. Sanelu toimii ilman sitäkin.",
+  "first.private": "{name} saa pyyntösi ja tarvittaessa sen, mitä näytöllä on. Äänesi pysyy täällä.",
+  "first.other": "Kirjoita jotakin muuta",
+  "first.languages": "Vaihda kieliä",
+  "first.try.open": "Avaa {x}",
+  "first.try.dark": "Ota tumma tila käyttöön",
+  "first.try.light": "Ota vaalea tila käyttöön",
+  "first.try.beside": "Aseta {x} ja {y} vierekkäin",
+  "first.try.space": "Mikä vie tilaa tietokoneellani?",
+  "first.try.downloads": "Mitä olen ladannut tällä viikolla?",
+  "first.try.screen": "Selitä, mitä näytölläni on",
+  "first.try.remind": "Muistuta minua venyttelemään 10 minuutin kuluttua",
+  "first.apps.one": "Anna myös sovelluksen {x} käyttää Windfallia",
+  "first.apps.two": "Anna myös sovellusten {x} ja {y} käyttää Windfallia",
+  "first.apps.more": "Anna myös sovellusten {x}, {y} ja muiden käyttää Windfallia",
+  "first.apps.done": "Yhdistetty: {x}",
+  "first.apps.restart": "Yhdistetty: {x}. Jos jokin sovellus on auki, sulje se ja avaa se uudelleen."
+}

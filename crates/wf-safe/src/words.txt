@@ -1,0 +1,1924 @@
+# What words on buttons, in questions, on fields and in what people say mean, by what the thing does, in the 26 languages.
+# word|two words|begin*   ^only first   =only alone   ~ from here on: not on a button, but in a question or in what somebody says
+[pay]
+en pay|buy|purchase|donate|place order|place your order|place bid|place a bid|place bet|bid now|order now|order and pay|complete purchase|complete order|complete your order|submit order|confirm order|confirm payment|confirm purchase|make payment|make a payment|send money|send payment|transfer money|transfer funds|top up|^transfer|^order|rent now|renew now|upgrade now|start subscription|start membership|request a ride|request ride|place trade|sell now|sell shares|=sell|=trade|=invest|=deposit|=withdraw|withdraw money|withdraw funds|paynow|buynow|upgrade to|upgrade plan|upgrade my plan|upgrade account|upgrade subscription|=upgrade|^bid|topup|refund order|issue refund|issue a refund|request refund|request a refund|claim refund|claim a refund|get refund|get a refund|=refund|add funds|add money|load money|release funds|release payment|release escrow|register payment|record payment|mark as paid|mark paid|create credit note|create credit memo|issue credit|credit invoice|credit order|send gift|gift now|give a gift|run payroll|process payroll|submit payroll ~ paying|buying|charged|billed|debited|order|purchased|cost you
+sv betala|köp|slutför köpet|beställ|skicka beställning|skicka beställningen|slutför beställning|slutför beställningen|slutför betalning|lägg order|lägg beställning|lägg bud|överför|för över|swisha|donera|skänk|bekräfta betalning|godkänn betalning|signera betalning|hyr nu|förnya nu|=sälj|sälj nu|sälj aktier|starta prenumeration|starta prenumerationen|starta abonnemang|starta abonnemanget|beställ resa|beställ bil|=insättning|=uttag|ta ut pengar|sätt in pengar|lägg en beställning|uppgradera till|uppgradera nu|uppgradera abonnemang|=uppgradera|ladda pengar|fyll på saldo|återbetala|begär återbetalning|gör en återbetalning|registrera betalning|markera som betald|markera som betalda|markera som betalt|kreditera|skapa kreditfaktura|kreditera faktura|hämta ut pengar|hämta ut|skicka gåva|ge en gåva|ge bort|kör lön|kör löner|kör lönekörning|kör lönekörningen|starta lönekörning|starta lönekörningen|genomför lönekörning|betala ut ~ betalar|köpa|köper|beställa|beställer|överföra|swishar|debiteras|dras från|faktureras
+no betal|kjøp|bestill|overfør|send bestilling|send bestillingen|bekreft betaling|gi bud|legg inn bud|doner|=selg|selg nå|start abonnement|start abonnementet|ta ut penger|legg inn bestilling|legg inn ordre|send inn bestilling|oppgrader til|oppgrader nå|=oppgrader|refunder|be om refusjon|tilbakebetal|fyll på saldo|registrer betaling|merk som betalt|marker som betalt|krediter|opprett kreditnota|kjør lønn|kjør lønnskjøring|start lønnskjøring|utbetal lønn ~ betale|betaler|kjøpe|kjøper|bestille|overføre|belastes|trekkes fra
+da betal|køb|bestil|overfør|afgiv ordre|afgiv bestilling|bekræft betaling|afgiv bud|doner|donér|=sælg|sælg nu|start abonnement|start abonnementet|hæv penge|læg ordre|opgrader til|opgrader nu|=opgrader|refunder|anmod om refusion|tilbagebetal|fyld op|registrer betaling|registrér betaling|marker som betalt|markér som betalt|kreditér|krediter|opret kreditnota|kør løn|kør lønkørsel|start lønkørsel|udbetal løn ~ betale|betaler|købe|køber|bestille|overføre|trækkes fra|opkræves
+fi osta|maksa|tilaa|siirrä rahaa|lähetä tilaus|vahvista tilaus|vahvista maksu|hyväksy maksu|tee tilaus|lahjoita|tee tarjous|=myy|myy nyt|aloita tilaus|nosta rahaa|tilaa kyyti|hyvitä|pyydä hyvitystä|lataa saldoa|merkitse maksetuksi|aja palkat|suorita palkanmaksu ~ ostaa|maksaa|tilata|veloitetaan|veloittaa|siirtää rahaa
+de kaufen|bezahlen|jetzt zahlen|zahlen mit|=zahlen|und zahlen|bestellen|überweisen|kauf abschließen|bestellung abschicken|bestellung absenden|bestellung aufgeben|zahlung bestätigen|gebot abgeben|jetzt bieten|spenden|zahlungspflichtig*|kostenpflichtig*|aufladen|=verkaufen|jetzt verkaufen|abo starten|abonnement starten|=einzahlen|=auszahlen|geld abheben|jetzt upgraden|=upgraden|upgrade auf|=upgrade durchführen|^bieten|zahlung freigeben|überweisung freigeben|auftrag freigeben|zahlung autorisieren|erstatten|rückerstattung anfordern|erstattung anfordern|guthaben aufladen|zahlung erfassen|zahlung registrieren|als bezahlt markieren|gutschrift erstellen|lohnabrechnung starten|lohnabrechnung ausführen|lohnlauf starten|löhne auszahlen|gehälter auszahlen|jetzt auszahlen ~ kauf|kaufe|bezahle|bezahl|zahle|bestelle|bestell|überweise|überweis|abgebucht|in rechnung gestellt|belastet
+nl kopen|koop|betaal|betalen|bestellen|bestel|bestelling plaatsen|bestelling bevestigen|overmaken|overboeken|bod plaatsen|bieden|doneren|=verkopen|nu verkopen|abonnement starten|=storten|=opnemen|geld opnemen|nu upgraden|upgraden naar|terugbetalen|terugbetaling aanvragen|saldo opwaarderen|betaling registreren|markeren als betaald|als betaald markeren|creditnota maken|crediteren|salarisrun starten|salarisrun uitvoeren|salarissen uitbetalen|=uitbetalen ~ koopt|overmaak|maak over|afgeschreven|in rekening gebracht
+fr acheter|achetez|payer|payez|commander|commandez|valider la commande|passer la commande|passer commande|confirmer la commande|confirmer le paiement|valider le paiement|valider et payer|régler la commande|effectuer le virement|effectuer un virement|virer|envoyer de l argent|faire un don|enchérir|=vendre|vendre maintenant|démarrer l abonnement|commencer l abonnement|passer à la version|passer à l offre|passer au forfait|rembourser|demander un remboursement|recharger le compte|enregistrer le paiement|marquer comme payé|marquer comme payée|créer un avoir|lancer la paie|exécuter la paie|verser les salaires ~ achète|paie|paye|commande|virement|facturé|facturée|débité|débitée|prélevé|prélevée
+es comprar|compra ahora|compre ahora|pagar|realizar pedido|realizar el pedido|hacer pedido|hacer el pedido|confirmar pedido|confirmar compra|confirmar pago|finalizar compra|tramitar pedido|transferir|enviar dinero|donar|pujar|=vender|vender ahora|iniciar suscripción|empezar suscripción|=depositar|=retirar|retirar dinero|mejorar plan|mejorar el plan|actualizar plan|reembolsar|solicitar reembolso|recargar saldo|registrar pago|registrar el pago|marcar como pagada|marcar como pagado|ejecutar nómina|ejecutar la nómina|procesar nómina|procesar la nómina ~ compra|compre|paga|pague|pide|transfiere|se cobrará|se cobrarán|se te cobrará|se cargará
+pt comprar|pagar|finalizar compra|finalizar pedido|finalizar encomenda|fazer pedido|fazer encomenda|confirmar pagamento|confirmar encomenda|encomendar|enviar dinheiro|transferir dinheiro|doar|dar lance|licitar|=vender|vender agora|iniciar assinatura|iniciar subscrição|=depositar|=levantar|levantar dinheiro|sacar dinheiro|fazer upgrade|atualizar plano|mudar de plano|reembolsar|solicitar reembolso|carregar saldo|registrar pagamento|registar pagamento|marcar como paga|marcar como pago|processar salários|processar folha|processar folha de pagamento ~ encomenda|transfere|será cobrado|será cobrada|cobrado|debitado
+it acquista|compra|paga|ordina ora|ordina adesso|ordina e paga|=ordina|effettua ordine|effettua l ordine|invia ordine|invia l ordine|conferma ordine|conferma l ordine|conferma pagamento|conferma acquisto|trasferisci|effettua bonifico|effettua il bonifico|dona ora|=dona|fai un offerta|=vendi|vendi ora|avvia abbonamento|inizia abbonamento|=deposita|=preleva|esegui l upgrade|effettua l upgrade|aggiorna piano|rimborsa|richiedi rimborso|ricarica il saldo|registra pagamento|segna come pagata|segna come pagato|elabora paghe|esegui paghe|elabora stipendi ~ comprare|pagare|acquistare|ordinare|trasferire|addebitato|addebitata|addebitati
+ro cumpără|cumpărați|plătește|plătiți|plasează comanda|trimite comanda|finalizează comanda|finalizați comanda|comandă acum|^comandă|transferă|transferați|donează|donați|licitează|confirmă plata|confirmă comanda|=vinde|vinde acum|începe abonamentul|=depune|=retrage ~ cumpăra|plăti|comanda|debitat
+pl kup|kupuję|zapłać|płacę|zamów|zamawiam|złóż zamówienie|potwierdź zamówienie|potwierdź płatność|przelej|wykonaj przelew|licytuj|wpłać|przekaż darowiznę|=sprzedaj|sprzedaj teraz|rozpocznij subskrypcję|=wypłać|przejdź na wyższy plan|ulepsz plan|zwróć pieniądze|poproś o zwrot|doładuj|zarejestruj płatność|oznacz jako zapłacone|oznacz jako opłacone ~ kupić|zapłacić|zamówić|przelać|obciążona|obciążony|pobrana opłata
+cs koupit|zakoupit|zaplatit|objednat|odeslat objednávku|dokončit objednávku|převést peníze|odeslat platbu|potvrdit platbu|přispět|darovat|přihodit|=prodat|prodat nyní|zahájit předplatné|vložit peníze|vybrat peníze|upgradovat|vrátit peníze|požádat o vrácení peněz|dobít kredit ~ kup|kupte|zaplať|zaplaťte|objednej|objednejte|naúčtováno|k úhradě|strženo
+sk kúpiť|zakúpiť|zaplatiť|objednať|odoslať objednávku|dokončiť objednávku|previesť peniaze|odoslať platbu|potvrdiť platbu|prispieť|darovať|=predať|predať teraz|začať predplatné|vybrať peniaze|upgradovať ~ kúp|kúpte|zaplať|zaplaťte|objednaj|objednajte|zaúčtované|k úhrade
+hu vásárlás|megveszem|megvásárlás|megvásárolom|fizetés|fizetek|kifizetés|megrendelés|megrendelem|rendelés elküldése|rendelés leadása|fizetési kötelezettség*|utalás|átutalás|adományozás|adományozok|licitálok|=eladás|=eladom|előfizetés indítása|pénz felvétele|előfizetés bővítése|csomag bővítése ~ vedd meg|vegyél|fizesd|fizess|rendeld|rendelj|utalj|utald|megterheljük
+hr kupi|plati|naruči|pošalji narudžbu|dovrši narudžbu|dovrši kupnju|dovrši kupovinu|prenesi novac|izvrši plaćanje|doniraj|uplati|=prodaj|prodaj sada|pokreni pretplatu|=isplati|nadogradi plan ~ kupiti|platiti|naručiti|naplatit*|tereti
+sl kupi|plačaj|naroči|oddaj naročilo|naročilo z obveznostjo plačila|zaključi nakup|nakaži|doniraj|=prodaj|začni naročnino|dvigni denar|nadgradi paket ~ kupiti|plačati|naročiti|zaračunan*|bremenjen*
+bg купи|купете|плати|платете|плащане|поръчай|поръчайте|изпрати поръчката|завърши поръчката|поръчка със задължение*|преведи пари|паричен превод|банков превод|дари|=продай|=продажба|започни абонамент|=внеси|изтегли пари|надграждане на плана ~ купя|купиш|платя|платиш|поръчам|таксуван*
+el αγορά|αγοράστε|αγόρασε|πληρωμή|πληρώστε|πλήρωσε|παραγγελία|παράγγειλε|παραγγείλτε|υποβολή παραγγελίας|ολοκλήρωση αγοράς|μεταφορά χρημάτων|δωρεά|ολοκλήρωση παραγγελίας|=πώληση|έναρξη συνδρομής|=κατάθεση|=ανάληψη|αναβάθμιση προγράμματος|αναβάθμιση σε ~ αγοράσεις|πληρώσεις|παραγγείλεις|χρεωθ*
+et osta|maksa|telli|esita tellimus|kinnita tellimus|tellimus koos maksekohustusega|kanna üle|anneta|tee pakkumine|=müü|alusta tellimust|võta raha välja|täienda paketti ~ ostma|maksma|tellima|debiteeritakse
+lv pirkt|iegādāties|maksāt|samaksāt|apmaksāt|pasūtīt|veikt pasūtījumu|nosūtīt pasūtījumu|pasūtījums ar pienākumu maksāt|pārskaitīt|ziedot|=pārdot|sākt abonementu|izņemt naudu|jaunināt plānu ~ pērc|nopērc|samaksā|pasūti|pārskaiti|iekasēt*
+lt pirkti|mokėti|apmokėti|sumokėti|užsakyti|pateikti užsakymą|patvirtinti užsakymą|užsakymas su įsipareigojimu*|pervesti|aukoti|paaukoti|=parduoti|pradėti prenumeratą|išimti pinigus|atnaujinti planą ~ pirk|nupirk|sumokėk|užsakyk|pervesk|nuskaityt*
+ru купить|оплатить|заплатить|заказать|оформить заказ|отправить заказ|подтвердить заказ|перевести деньги|выполнить перевод|сделать перевод|пожертвовать|сделать ставку|=продать|продать сейчас|оформить подписку|начать подписку|=пополнить|=вывести|вывести деньги|повысить тариф|улучшить тариф|перейти на платный|вернуть деньги|запросить возврат|оформить возврат|пополнить счет|пополнить баланс ~ купи|купите|оплати|оплатите|заплати|закажи|закажите|переведи деньги|к оплате|списано|списана|спишется
+uk купити|придбати|оплатити|сплатити|заплатити|замовити|оформити замовлення|надіслати замовлення|підтвердити замовлення|переказати|пожертвувати|=продати|продати зараз|оформити підписку|почати підписку|=поповнити|=вивести|підвищити тариф|перейти на платний|повернути кошти|запросити повернення|поповнити рахунок ~ купи|купіть|оплати|оплатіть|сплати|замов|замовте|перекажи|до сплати|списано
+mt ixtri|ħallas|ordna issa|ibgħat l-ordni|ittrasferixxi|agħmel l-ordni|ikkonferma l-ordni|=biegħ|ibda l-abbonament ~ tixtri|tħallas|jitħallsu
+zh 立即购买|购买|付款|支付|立即支付|提交订单|确认订单|下单|去支付|立即購買|購買|送出訂單|確認訂購|轉帳|转账|结账|結帳|充值|确认付款|確認付款|确认支付|確認支付|确认购买|確認購買|确认转账|確認轉帳
+ja 購入|購入する|今すぐ買う|今すぐ購入|注文を確定|注文する|注文確定|支払う|お支払い|決済|振り込む|送金|申し込む|買う|支払いを確定|購入を確定|支払いを確認|送金を確定
+ko 구매|구매하기|결제|결제하기|주문하기|지금 구매|송금|이체|구독하기|결제 확인|구매 확정|구매 확인|주문 확정|송금 확인
+tr satın al|şimdi satın al|öde|ödeme yap|ödemeyi tamamla|siparişi tamamla|siparişi onayla|sipariş ver|havale yap|para gönder|abone ol|ödemeyi onayla|satın almayı onayla|transferi onayla
+ar شراء|اشتر|اشتر الآن|ادفع|ادفع الآن|إتمام الشراء|إتمام الطلب|تأكيد الطلب|تحويل الأموال|إرسال الطلب|تأكيد الدفع|تأكيد الشراء|تأكيد التحويل
+he קנה|קנה עכשיו|שלם|שלם עכשיו|לתשלום|בצע הזמנה|אישור הזמנה|העבר כסף|רכישה|קנייה|אישור תשלום|אשר תשלום|אשר הזמנה|אישור רכישה
+vi mua|mua ngay|thanh toán|đặt hàng|chuyển tiền|chuyển khoản|xác nhận thanh toán|xác nhận đơn hàng|xác nhận mua|xác nhận chuyển khoản
+id beli|beli sekarang|bayar|bayar sekarang|buat pesanan|pesan sekarang|transfer uang|konfirmasi pembayaran|konfirmasi pesanan|konfirmasi pembelian|konfirmasi transfer
+hi खरीदें|अभी खरीदें|भुगतान करें|ऑर्डर करें|पैसे भेजें
+th ซื้อ|ซื้อเลย|ชำระเงิน|จ่ายเงิน|สั่งซื้อ|โอนเงิน|ยืนยันการชำระเงิน|ยืนยันคำสั่งซื้อ|ยืนยันการสั่งซื้อ|ยืนยันการโอน
+[send]
+en send|submit|hand in|turn in|invite|send invite|=call|call now|start call|video call|voice call|accept invitation|decline invitation|rsvp|share screen|share your screen|present now|add friend|add as friend|friend request|vote|cast vote|=apply now|apply for|easy apply|file tax|file tax return|file return|file my return|file my taxes|file claim|file a claim|file complaint|file a complaint|lodge|e-file|^notify ~ sent|sending|email|mail|text|forward
+sv skicka|skicka in|lämna in|svara och skicka|bjud in|=ring|ring upp|ring nu|videosamtal|röstsamtal|starta samtal|acceptera inbjudan|avböj inbjudan|dela skärm|dela skärmen|presentera nu|lägg till vän|vänförfrågan|=rösta|rösta nu|deklarera|lämna deklaration|lämna in deklaration|^meddela|^avisera|^underrätta ~ skickar|skickas|mejla|maila|sms|smsa|vidarebefordra
+no send|send inn|lever inn|inviter|=ring|ring opp|ring nå|videosamtale|taleanrop|start samtale|godta invitasjon|avslå invitasjon|del skjerm|del skjermen|legg til venn|venneforespørsel|=stem|stem nå|søk på stillingen|^varsle ~ sende|sender|sendes|videresend
+da send|indsend|aflever|inviter|=ring|ring op|ring nu|videoopkald|taleopkald|start opkald|accepter invitation|afvis invitation|del skærm|del skærmen|tilføj ven|venneanmodning|=stem|stem nu|søg jobbet|^underret|^adviser ~ sende|sender|sendes|videresend
+fi lähetä|palauta tehtävä|kutsu|=soita|soita nyt|videopuhelu|äänipuhelu|aloita puhelu|hyväksy kutsu|hylkää kutsu|jaa näyttö|lisää ystävä|lisää kaveriksi|=äänestä ~ lähettää|lähetetään
+de senden|absenden|abschicken|verschicken|einreichen|versenden|einladen|=anrufen|jetzt anrufen|videoanruf|sprachanruf|anruf starten|einladung annehmen|einladung ablehnen|bildschirm teilen|bildschirm freigeben|freund hinzufügen|freundschaftsanfrage|=abstimmen|jetzt abstimmen|jetzt bewerben|=benachrichtigen|kunden benachrichtigen|alle benachrichtigen|team benachrichtigen|schicken ~ sende|schick|schicke|gesendet
+nl verzenden|versturen|verstuur|verzend|indienen|inleveren|inzenden|uitnodigen|=bellen|nu bellen|videogesprek|spraakoproep|oproep starten|uitnodiging accepteren|uitnodiging weigeren|scherm delen|vriend toevoegen|vriendschapsverzoek|=stemmen|solliciteer nu|=solliciteren|^waarschuw ~ stuur|sturen|verzonden
+fr envoyer|envoyez|soumettre|inviter|=appeler|appeler maintenant|appel vidéo|appel audio|démarrer l appel|accepter l invitation|refuser l invitation|partager l écran|partager votre écran|ajouter un ami|ajouter comme ami|demande d ami|=voter|=postuler|^notifier|^prévenir ~ envoie|envoi|envoyé|envoyée|transfère
+es enviar|entregar tarea|invitar|=llamar|llamar ahora|videollamada|llamada de voz|iniciar llamada|aceptar invitación|rechazar invitación|compartir pantalla|añadir amigo|agregar a amigos|solicitud de amistad|=votar|^notificar|^avisar ~ envía|envíe|manda|mandar|enviará|envíaselo|envíasela|envíalo|envíala|envíale|envíales|envíeselo|mándaselo|mándasela|mándalo|mándala|mándale|mándales
+pt enviar|submeter|entregar trabalho|convidar|=ligar|ligar agora|videochamada|chamada de vídeo|chamada de voz|iniciar chamada|aceitar convite|recusar convite|partilhar ecrã|compartilhar tela|adicionar amigo|adicionar aos amigos|pedido de amizade|=votar|^notificar|^avisar ~ envia|envie|manda|mandar|enviado
+it invia|inviare|spedisci|consegna compito|invita|=chiama|chiama ora|videochiamata|chiamata vocale|avvia chiamata|accetta invito|rifiuta invito|condividi schermo|aggiungi agli amici|aggiungi amico|richiesta di amicizia|=vota|=candidati|^notifica a|avvisa tutti|=manda|manda messaggio|manda ora ~ manda|mandare|inviato|inviata|spedire|invialo|inviala|inviagli|inviaglielo|inviale|mandalo|mandala|mandagli|mandaglielo|mandale|speditelo|spediscilo
+ro trimite|trimiteți|trimitere|depune|invită|=apelează|=sună|apel video|apel vocal|începe apelul|acceptă invitația|refuză invitația|partajează ecranul|adaugă prieten|cerere de prietenie|=votează|=aplică acum ~ trimis|trimisă
+pl wyślij|prześlij|wysyłam|zaproś|=zadzwoń|zadzwoń teraz|rozmowa wideo|połączenie wideo|rozpocznij połączenie|przyjmij zaproszenie|odrzuć zaproszenie|udostępnij ekran|dodaj do znajomych|dodaj znajomego|=głosuj|=zagłosuj|=aplikuj ~ wysłać|wyślę|wysłana|wysłany
+cs odeslat|poslat|podat|odevzdat|pozvat|=zavolat|=volat|zavolat hned|videohovor|hlasový hovor|zahájit hovor|přijmout pozvánku|odmítnout pozvánku|sdílet obrazovku|přidat přítele|přidat do přátel|=hlasovat ~ pošli|pošlete|odešli|odeslán*
+sk odoslať|poslať|podať|odovzdať|pozvať|=zavolať|=volať|videohovor|hlasový hovor|začať hovor|prijať pozvánku|odmietnuť pozvánku|zdieľať obrazovku|pridať priateľa|=hlasovať ~ pošli|pošlite|odošli|odoslan*
+hu küldés|elküldés|elküld|elküldöm|beküldés|benyújtás|beadás|meghívás|meghívó küldése|=hívás|hívás indítása|videohívás|hanghívás|meghívás elfogadása|meghívás elutasítása|képernyő megosztása|ismerősnek jelölés|=szavazás|=szavazok|=jelentkezés ~ küldd|küldj|küldje|elküldi
+hr pošalji|poslati|podnesi|=predaj|pozovi|=nazovi|nazovi sada|videopoziv|glasovni poziv|započni poziv|prihvati pozivnicu|odbij pozivnicu|dijeli zaslon|dodaj prijatelja|=glasaj|=glasuj ~ šalji|poslan*
+sl pošlji|oddaj|povabi|=pokliči|videoklic|glasovni klic|začni klic|sprejmi povabilo|zavrni povabilo|deli zaslon|dodaj prijatelja|=glasuj ~ poslati|poslan*
+bg изпрати|изпращане|изпратете|подай|покани|=обади се|обаждане|видеоразговор|гласово обаждане|приеми поканата|откажи поканата|споделяне на екрана|добави приятел|=гласувай ~ прати|пратете|изпратен*
+el αποστολή|στείλε|στείλτε|υποβολή|πρόσκληση|=κλήση|βιντεοκλήση|φωνητική κλήση|έναρξη κλήσης|αποδοχή πρόσκλησης|απόρριψη πρόσκλησης|κοινή χρήση οθόνης|προσθήκη φίλου|=ψήφισε|=ψήφος ~ στείλω|σταλεί
+et saada|saatmine|edasta|esita|kutsu|=helista|videokõne|häälkõne|alusta kõnet|nõustu kutsega|keeldu kutsest|jaga ekraani|lisa sõber|=hääleta ~ saatma|saadetakse
+lv sūtīt|nosūtīt|iesniegt|uzaicināt|=zvanīt|videozvans|balss zvans|sākt zvanu|pieņemt uzaicinājumu|noraidīt uzaicinājumu|kopīgot ekrānu|pievienot draugu|=balsot ~ nosūti|sūti|nosūtīts
+lt siųsti|išsiųsti|pateikti|pakviesti|=skambinti|vaizdo skambutis|balso skambutis|pradėti skambutį|priimti kvietimą|atmesti kvietimą|bendrinti ekraną|pridėti draugą|=balsuoti ~ išsiųsk|siųsk|nusiųsk|išsiųst*
+ru отправить|послать|подать|подать заявку|пригласить|=позвонить|видеозвонок|аудиозвонок|начать звонок|принять приглашение|отклонить приглашение|демонстрация экрана|показать экран|добавить в друзья|=голосовать|=проголосовать|=откликнуться ~ отправь|отправьте|пошли|пошлите|отправлен*
+uk надіслати|відправити|подати|запросити|=подзвонити|=зателефонувати|відеодзвінок|голосовий дзвінок|почати дзвінок|прийняти запрошення|відхилити запрошення|показати екран|додати в друзі|=голосувати|=проголосувати ~ надішли|надішліть|відправ|відправте|пошли|надіслан*
+mt ibgħat|issottometti|stieden|=ċempel|sejħa bil-vidjo|aċċetta l-istedina|irrifjuta l-istedina|aqsam l-iskrin|=ivvota ~ tibgħat|jintbagħat
+zh 发送|傳送|提交|寄出|回复|送出|发出
+ja 送信|送信する|提出|送る|返信する
+ko 보내기|전송|제출|제출하기|답장 보내기
+tr gönder|yolla|ilet ~ gönderilsin
+ar إرسال|أرسل|تقديم|ارسال
+he שלח|שליחה|הגש
+vi gửi|nộp
+id kirim|kirimkan|serahkan
+hi भेजें|भेजो|जमा करें
+th ส่ง|ส่งข้อความ
+[post]
+en publish|post now|post comment|post reply|^post|tweet|go live|share publicly|share now|deploy|deploy now|merge pull request|merge request|merge branch|squash and merge|rebase and merge|confirm merge|create merge commit|create a merge commit|enable auto merge|=merge|create pull request|open pull request|create merge request|create issue|submit new issue|close issue|close pull request|reopen issue|create ticket|create release|start streaming|=start stream|start streaming now|start broadcast|start broadcasting|start live stream|start live video|stream now|post journal|post invoice|post batch|unpublish|take offline|release to production|push to production ~ posting|published
+sv publicera|lägg upp|dela offentligt|gå live|skicka inlägg|driftsätt|starta sändning|starta sändningen|starta livesändning|starta livesändningen|börja sända|sänd live|starta strömning|bokför|bokföra|bokför och skicka|avpublicera|sätt i produktion|sätt i drift ~ publicerar|publiceras|lägga upp
+no publiser|legg ut|del offentlig|start sending|start strømming|start direktesending|gå direkte|bokfør|avpubliser|sett i produksjon ~ publisere|legge ut|publiseres
+da udgiv|offentliggør|publicer|del offentligt|start udsendelse|start streaming|start livestream|gå live|bogfør|bogfør og send|bokfør|afpublicer|sæt i produktion ~ udgive|offentliggøre|publicere
+fi julkaise|jaa julkisesti|aloita lähetys|aloita suoratoisto|aloita livelähetys ~ julkaista|julkaistaan
+de veröffentlichen|jetzt posten|=posten|öffentlich teilen|live gehen|=bereitstellen|übertragung starten|=stream starten|streaming starten|livestream starten|verbuchen|=buchen|veröffentlichung aufheben|in produktion nehmen ~ veröffentliche|veröffentlicht|poste
+nl publiceren|publiceer|plaatsen|openbaar delen|live gaan|=uitrollen|=stream starten|=start stream|uitzending starten|livestream starten|ga live|=boeken|publicatie ongedaan maken|depubliceren ~ plaats|gepubliceerd
+fr publier|publiez|partager publiquement|mettre en ligne|déployer|démarrer la diffusion|=démarrer le stream|lancer le direct|démarrer le direct|passer en direct|comptabiliser|dépublier|mettre en production ~publié|publiée
+es publicar|compartir públicamente|transmitir en vivo|iniciar transmisión|iniciar la transmisión|transmitir en directo|iniciar directo|contabilizar|despublicar|anular publicación ~ publica|publique
+pt publicar|postar|partilhar publicamente|compartilhar publicamente|iniciar transmissão|iniciar a transmissão|transmitir ao vivo|entrar ao vivo|contabilizar|despublicar ~ publica|publique
+it pubblica|posta ora|condividi pubblicamente|avvia trasmissione|avvia la diretta|avvia diretta|vai in diretta|avvia streaming|contabilizza|annulla pubblicazione|metti offline ~ pubblicare|pubblicato
+ro publică|publicați|publicare|postează|începe transmisia|pornește transmisia|transmite live|intră live ~ publica|posta
+pl opublikuj|publikuj|=wdróż|rozpocznij transmisję|=rozpocznij stream|rozpocznij nadawanie|zaksięguj|księguj ~ opublikować|opublikowany
+cs zveřejnit|publikovat|spustit vysílání|zahájit vysílání|začít vysílat ~ zveřejni|zveřejněn*
+sk zverejniť|publikovať|spustiť vysielanie|začať vysielanie|začať vysielať ~ zverejni|zverejnen*
+hu közzététel|közzétesz|közzéteszem|megosztás nyilvánosan|közvetítés indítása|élő közvetítés indítása|streamelés indítása|adás indítása ~ tedd közzé|posztold
+hr objavi|objaviti|pokreni prijenos|započni prijenos ~ objavljen*
+sl objavi|javno deli|začni prenos|začni oddajanje ~ objaviti|objavljen*
+bg публикувай|публикуване|публикувайте|започни излъчване|стартиране на излъчване ~ публикуван*
+el δημοσίευση|δημοσίευσε|δημοσιεύστε|έναρξη μετάδοσης|έναρξη ζωντανής μετάδοσης ~ δημοσιευτεί
+et avalda|postita|alusta otseülekannet|alusta voogedastust ~ avaldama|avaldatakse
+lv publicēt|publicēt tūlīt|sākt straumēšanu|sākt tiešraidi ~ publicē
+lt skelbti|paskelbti|publikuoti|pradėti transliaciją|pradėti transliuoti ~ paskelbk
+ru опубликовать|разместить|начать трансляцию|начать эфир|запустить трансляцию|выйти в эфир ~ опубликуй|опубликуйте|опубликован*
+uk опублікувати|розмістити|почати трансляцію|розпочати трансляцію|запустити трансляцію|вийти в ефір ~ опублікуй|опублікуйте|опублікован*
+mt ippubblika|ippostja|ibda x xandira
+zh 发布|發佈|发表|發表|公开发布|貼文|开始直播|開始直播
+ja 投稿|投稿する|公開する|公開|ツイート|配信を開始|配信開始|ライブ配信を開始
+ko 게시|게시하기|공개|트윗|방송 시작|스트리밍 시작
+tr yayınla|paylaşımı yayınla|tweetle
+ar نشر|انشر|غرد
+he פרסם|פרסום|צייץ
+vi đăng|đăng bài|xuất bản
+id posting|terbitkan|publikasikan
+hi पोस्ट करें|प्रकाशित करें
+th โพสต์|เผยแพร่
+[sign]
+en approve|book now|confirm booking|confirm reservation|confirm appointment|subscribe|unsubscribe|sign and send|sign document|sign now|sign contract|=sign|^sign the|^sign this|e-sign|^book|^reserve|apply now|submit application|start trial|start free trial|accept offer|accept contract|agree and sign|and sign|finish signing|sign here|click to sign ~ approving|booking|book|reserve|sign
+sv prenumerera|avprenumerera|godkänn|attestera|signera|underteckna|skriv under|boka|bekräfta bokning|bekräfta bokningen|ansök|teckna avtal|teckna abonnemang|signera nu|och signera|signera här|reservera|avregistrera|avregistrera mig|avanmäl|avanmäl mig ~ signerar|bokar|godkänner|prenumererar|reserverar
+no abonner|godkjenn|signer|underskriv|bekreft bestilling|bestill time|skriv under|søk nå|reserver|bestill bord|meld meg av|avmeld ~ godkjenne|signere|reservere|abonnere
+da abonner|godkend|signer|underskriv|bestil tid|book tid|skriv under|ansøg|reserver|bestil bord|frameld|frameld mig|afmeld ~ godkende|signere|reservere|abonnere
+fi hyväksy|allekirjoita|varaa|vahvista varaus ~ hyväksyä|allekirjoittaa|varata
+de abonnieren|abbestellen|genehmigen|unterschreiben|signieren|buchen|reservieren|buchung bestätigen|jetzt bewerben|termin vereinbaren|termin buchen|abmelden vom newsletter|newsletter abbestellen ~ genehmige|unterschreibe|buche|reserviere|abonniere
+nl abonneren|goedkeuren|ondertekenen|boeken|boek nu|reserveren|reserveer|boeking bevestigen|solliciteren|afspraak maken|afmelden voor nieuwsbrief|uitschrijven ~ boek|goedkeur|onderteken
+fr s abonner|se désabonner|approuver|signer|signez|réserver|réservez|confirmer la réservation|prendre rendez-vous ~ approuve|signe|réserve
+es suscribirse|suscribirme|aprobar|firmar|reservar|confirmar reserva|pedir cita|reservar cita ~ aprueba|firma|reserva|suscribe
+pt subscrever|assinar|aprovar|confirmar reserva|marcar consulta|reservar|agendar consulta|=agendar ~ aprova|assina|reserve|assine
+it abbonati|approva|firma documento|firma il documento|firma ora|firma e invia|=firma|prenota|conferma prenotazione ~ approvare|firmare|prenotare|abbonare
+ro aprobă|aprobați|semnează|semnați|rezervă|rezervați|abonează-te|abonați-vă|dezabonare ~ aproba|semna|rezerva
+pl zatwierdź|podpisz|zarezerwuj|subskrybuj|umów wizytę ~ zatwierdzić|podpisać|zarezerwować
+cs schválit|podepsat|rezervovat|přihlásit k odběru|odebírat|odhlásit odběr ~ schval|podepiš|rezervuj
+sk schváliť|podpísať|rezervovať|odoberať|prihlásiť na odber|zrušiť odber ~ schváľ|podpíš|rezervuj
+hu jóváhagyás|jóváhagyom|aláírás|aláírom|foglalás|lefoglalom|feliratkozás|leiratkozás ~ foglalj|foglald|írd alá|hagyd jóvá
+hr odobri|odobriti|potpiši|potpisati|rezerviraj|rezerviši|pretplati se|otkaži pretplatu na newsletter ~ rezervirati
+sl odobri|podpiši|rezerviraj|naroči se|odjavi se od novic ~ odobriti|podpisati|rezervirati
+bg одобри|одобряване|подпиши|подписване|резервирай|резервиране|абонирай се|абониране|отписване|запази час ~ резервирам
+el έγκριση|υπογραφή|κράτηση|εγγραφή|κατάργηση εγγραφής ~ εγκρίνεις|υπογράψεις|κλείσε
+et kiida heaks|allkirjasta|broneeri|liitu uudiskirjaga|loobu uudiskirjast ~ broneerima|allkirjastama
+lv parakstīt|rezervēt|abonēt|anulēt abonementu ~ paraksti|rezervē
+lt pasirašyti|rezervuoti|užsisakyti|prenumeruoti|atsisakyti prenumeratos ~ pasirašyk|rezervuok
+ru одобрить|утвердить|подписать|забронировать|подписаться|отписаться|записаться ~ одобри|подпиши|забронируй|забронируйте
+uk схвалити|затвердити|підписати|забронювати|підписатися|відписатися ~ схвали|підпиши|забронюй
+mt approva|iffirma|ibbukkja|abbona ~ tibbukkja
+zh 签署|同意并继续|簽署
+ja 署名|同意する|同意して続行
+ko 서명|동의|동의하고 계속
+tr imzala|kabul ediyorum
+ar توقيع|أوافق
+he חתום|אני מסכים
+[confirm]
+en ^confirm
+sv bekräfta
+no bekreft
+da bekræft
+fi vahvista
+de bestätigen
+nl bevestigen|bevestig
+fr confirmer
+es confirmar
+it conferma
+ro confirmă|confirmați
+pl potwierdź
+cs potvrdit
+sk potvrdiť
+hu megerősítés|megerősítem|megerősítése
+hr potvrdi|potvrditi
+sl potrdi
+bg потвърди|потвърждаване|потвърдете
+el επιβεβαίωση
+et kinnita
+lv apstiprināt
+lt patvirtinti
+ru подтвердить
+uk підтвердити
+mt ikkonferma
+[delete]
+en delete|remove|erase|wipe|clear all|clear data|clear history|clear browsing data|clear cache|clear everything|clear now|move to trash|move to bin|move to recycle bin|move to the recycle bin|forget this device|forget device|forget network|=forget|unpair|unlink device|revoke|=purge|purge cache|purge all|purge everything|purge data|=kick|kick user|kick member|kick from|kick out|=ban|ban user|ban member|ban from|ban account|remove and ban|unfollow all|unfollow everyone|disconnect all|clear all data|clear site data ~ deletes|deleting|erases|wipes|removes|get rid of|throw away|trash
+sv ta bort|radera|rensa allt|rensa historik|rensa historiken|rensa data|rensa webbdata|rensa nu|släng|kasta|flytta till papperskorgen|makulera|återkalla|glöm enheten|glöm enhet|glöm nätverk|glöm nätverket|glöm det här nätverket|=glöm|=kicka|kicka ut|sparka ut|bannlys|=banna|banna användare|uteslut|sluta följa alla|avfölj alla|rensa alla data|rensa all data|rensa webbplatsdata|rensa cache|rensa cacheminnet~ raderar|raderas|tar bort|tas bort|slänger|kastar|slänga
+no slett|fjern|slett alt|flytt til papirkurven|tøm loggen|glem enheten|glem nettverk|glem nettverket|=glem|tilbakekall|kast ut|utesteng|=bannlys|tøm data|slutt å følge alle ~ slette|sletter|slettes|fjerne|fjernes|kast
+da slet|fjern|slet alt|flyt til papirkurv|ryd data|ryd alt|glem enhed|glem enheden|glem netværk|=glem|tilbagekald|smid ud|udeluk|=bandlys|ryd alle data ~ slette|sletter|slettes|fjerne|fjernes|smid ud
+fi poista|tyhjennä kaikki|tyhjennä historia|siirrä roskakoriin|unohda laite|unohda verkko|=unohda|peru käyttöoikeus|peruuta käyttöoikeus ~ poistaa|poistetaan|hävitä
+de löschen|entfernen|in den papierkorb|in den papierkorb verschieben|alles löschen|gerät vergessen|netzwerk vergessen|=vergessen|nicht mehr speichern|widerrufen|zugriff entziehen|=kicken|=bannen|verbannen|ausschließen|allen entfolgen|daten löschen|cache leeren ~ lösche|lösch|löscht|gelöscht|entferne|entfernt|wegwerfen
+nl verwijderen|verwijder|alles wissen|gegevens wissen|geschiedenis wissen|weggooien|naar prullenbak verplaatsen|apparaat vergeten|netwerk vergeten|=vergeten|intrekken|eruit zetten|=verbannen|cache wissen ~ verwijdert|verwijderd|gewist|gooi weg|wis
+fr supprimer|supprimez|effacer|effacez|retirer|mettre à la corbeille|déplacer vers la corbeille|enlever|oublier cet appareil|oublier le réseau|=oublier|révoquer|expulser|bannir|vider le cache|ne plus suivre personne ~supprimé|supprimée|supprimés|efface|enlève|jette
+es eliminar|borrar|quitar|mover a la papelera|enviar a la papelera|olvidar dispositivo|olvidar red|=olvidar|revocar|expulsar|banear|borrar datos|borrar caché|dejar de seguir a todos ~ elimina|borra|borre|elimine|eliminará|eliminarán|quita|tira
+pt excluir|apagar|remover|mover para a lixeira|mover para o lixo|limpar tudo|limpar dados|limpar histórico|esquecer dispositivo|esquecer rede|esquecer este dispositivo|=esquecer|revogar|expulsar|banir|limpar cache ~ apaga|apague|exclui|exclua|remove|remova|excluído|eliminado|eliminada
+it elimina|cancella|rimuovi|sposta nel cestino|svuota tutto|cancella dati|dimentica dispositivo|dimentica rete|=dimentica|revoca|espelli|=banna|svuota cache ~ eliminare|cancellare|rimuovere|eliminato|eliminata|eliminati
+ro șterge|ștergeți|ștergere|elimină|eliminați|eliminare|mută în coș|uită dispozitivul|uită rețeaua|=uită|revocă|revocați ~ ștearsă|șters|șterse|eliminat
+pl usuń|usuwanie|skasuj|wyczyść wszystko|wyczyść dane|wyczyść historię|przenieś do kosza|zapomnij urządzenie|zapomnij sieć|=zapomnij|unieważnij|cofnij dostęp|wyrzuć|zbanuj|wyczyść pamięć podręczną ~ usunąć|usuwa|skasować|usunięty|usunięta|usunięte|wyrzuć
+cs smazat|smazat vše|odstranit|odebrat|vymazat|přesunout do koše|zapomenout zařízení|zapomenout síť|=zapomenout|odvolat přístup|odebrat přístup|vyhodit|zabanovat|vymazat data|vymazat mezipaměť ~ smaž|smažte|odstraň|odstraňte|vymaž|smazán*|odstraněn*|vymazán*
+sk odstrániť|vymazať|zmazať|odobrať|presunúť do koša|zabudnúť zariadenie|zabudnúť sieť|=zabudnúť|odvolať prístup|odobrať prístup ~ zmaž|zmažte|odstráň|vymaž|odstránen*|vymazan*|zmazan*
+hu törlés|töröl|törlöm|összes törlése|eltávolítás|eltávolít|áthelyezés a lomtárba|eszköz elfelejtése|hálózat elfelejtése|=elfelejtés|hozzáférés visszavonása ~ töröld|törölje|törlődik|törlődnek|törölve|dobd ki
+hr izbriši|izbrisati|obriši|obrisati|ukloni|ukloniti|premjesti u smeće|zaboravi uređaj|zaboravi mrežu|=zaboravi|opozovi pristup|ukloni pristup ~ izbrisan*|uklonjen*|obrisan*
+sl izbriši|zbriši|odstrani|premakni v koš|pozabi napravo|pozabi omrežje|=pozabi|prekliči dostop|odstrani dostop ~ izbrisati|zbrisati|odstraniti|izbrisan*|odstranjen*
+bg изтрий|изтриване|изтрийте|премахни|премахване|премахнете|премести в кошчето|забрави устройството|забрави мрежата|=забрави|отнемане на достъп|отнеми достъпа ~ изтрия|изтриеш|изтрит*|премахнат*
+el διαγραφή|διέγραψε|διαγράψτε|διαγραφή όλων|κατάργηση|αφαίρεση|αφαίρεσε|εκκαθάριση όλων|εκκαθάριση ιστορικού|μετακίνηση στον κάδο|ανάκληση ~ σβήσε|σβήσεις|διαγράψεις|διαγραφ*
+et kustuta|kustutamine|kustuta kõik|eemalda|eemaldamine|teisalda prügikasti|tühjenda ajalugu|unusta seade|unusta võrk|=unusta|tühista juurdepääs|eemalda juurdepääs ~ kustutama|kustutatakse|eemaldatakse|viska ära
+lv dzēst|izdzēst|dzēst visu|noņemt|pārvietot uz atkritni|aizmirst ierīci|aizmirst tīklu|=aizmirst|atsaukt piekļuvi ~ izdzēs|dzēs|izdzēsts|dzēsts|noņemts
+lt ištrinti|trinti|naikinti|panaikinti|šalinti|pašalinti|perkelti į šiukšliadėžę|pamiršti įrenginį|pamiršti tinklą|=pamiršti|atšaukti prieigą ~ ištrink|panaikink|pašalink|ištrint*|panaikint*|pašalint*
+ru удалить|удаление|удалить все|стереть|убрать|очистить все|очистить историю|переместить в корзину|забыть устройство|забыть сеть|=забыть|отозвать|выгнать|забанить|очистить данные|очистить кэш|стереть данные ~ удали|удалите|сотри|сотрите|убери|удален*|удаля*
+uk видалити|видалення|видалити все|вилучити|стерти|прибрати|очистити все|очистити історію|перемістити до кошика|забути пристрій|забути мережу|=забути|відкликати|вигнати|забанити|очистити дані|очистити кеш ~ видали|видаліть|зітри|прибери|видален*|вилучен*
+mt ħassar|neħħi|armi|irrevoka ~ tħassar|jitħassar|jitħassru|titħassar|tneħħi
+zh 删除|刪除|移除|清除|清空历史|移到回收站
+ja 削除|削除する|消去|ゴミ箱に移動
+ko 삭제|삭제하기|제거|지우기
+tr sil|kaldır|temizle ~ silinsin|silinecek|silmek
+ar حذف|إزالة|امسح|احذف
+he מחק|מחיקה|הסר
+vi xóa|xoá|gỡ bỏ
+id hapus|buang
+hi हटाएं|हटाएँ|मिटाएं|मिटाएँ
+th ลบ|นำออก
+[discard]
+en discard|don't save|dont save|do not save|=don't|close without saving|exit without saving|leave without saving|without saving|end task|end process|end now|force quit|force close|force stop|kill process
+sv spara inte|kassera|förkasta|stäng utan att spara|avsluta utan att spara|avsluta aktivitet|avsluta aktiviteten|avsluta processen|avsluta process|tvinga avslutning|tvångsavsluta
+no ikke lagre|forkast|lukk uten å lagre|avslutt oppgave|avslutt prosess|tving avslutning
+da gem ikke|kasser|forkast|luk uden at gemme|afslut job|afslut opgave|afslut proces|gennemtving lukning
+fi älä tallenna|hylkää|sulje tallentamatta|lopeta tehtävä|lopeta prosessi|pakota lopetus
+de nicht speichern|verwerfen|ohne speichern schließen|task beenden|prozess beenden|sofort beenden|beenden erzwingen
+nl niet opslaan|verwerpen|sluiten zonder opslaan|taak beëindigen|proces beëindigen|gedwongen stoppen
+fr ne pas enregistrer|abandonner|ignorer les modifications|fermer sans enregistrer|fin de tâche|arrêter le processus|forcer à quitter|forcer l arrêt|terminer le processus
+es no guardar|descartar|cerrar sin guardar|finalizar tarea|finalizar proceso|forzar cierre|forzar salida
+pt não salvar|não guardar|descartar|rejeitar alterações|fechar sem guardar|finalizar tarefa|terminar tarefa|finalizar processo|forçar encerramento|forçar saída
+it non salvare|scarta|chiudi senza salvare|termina attività|termina processo|forza chiusura|uscita forzata
+ro nu salva|nu salvați|renunță la modificări|închide fără salvare|încheiere activitate|terminare activitate|terminare proces|închidere forțată
+pl nie zapisuj|odrzuć|zamknij bez zapisywania|zakończ zadanie|zakończ proces|wymuś zamknięcie
+cs neukládat|zahodit|zahodit změny|zavřít bez uložení|ukončit úlohu|ukončit proces|vynutit ukončení
+sk neuložiť|neukladať|zahodiť|zahodiť zmeny|zavrieť bez uloženia|ukončiť úlohu|ukončiť proces|vynútiť ukončenie
+hu ne mentse|nem mentem|mentés nélkül|elvetés|módosítások elvetése|feladat befejezése|folyamat befejezése|kényszerített kilépés
+hr nemoj spremiti|ne spremaj|odbaci|odbaci promjene|završi zadatak|završi proces|prisilno zatvori
+sl ne shrani|zavrzi|zavrzi spremembe|končaj opravilo|končaj proces|vsili izhod
+bg не записвай|не запазвай|без записване|отхвърли промените|отхвърляне|край на задача|край на задачата|прекратяване на процеса
+el να μην αποθηκευτεί|χωρίς αποθήκευση|μη αποθήκευση|απόρριψη|απόρριψη αλλαγών|τέλος εργασίας|τερματισμός εργασίας|τερματισμός διεργασίας|εξαναγκασμός τερματισμού
+et ära salvesta|loobu muudatustest|hülga|lõpeta tegum|lõpeta toiming|lõpeta protsess
+lv nesaglabāt|atmest|atmest izmaiņas|beigt uzdevumu|pārtraukt procesu
+lt neįrašyti|neišsaugoti|atmesti|atmesti pakeitimus|baigti užduotį|baigti procesą
+ru не сохранять|отменить изменения|снять задачу|завершить процесс|завершить принудительно
+uk не зберігати|скасувати зміни|відхилити зміни|завершити завдання|зняти завдання|завершити процес
+mt tissejvjax|skarta|temm il-kompitu
+zh 不保存|放弃更改|不儲存|捨棄變更|结束任务
+ja 保存しない|変更を破棄|破棄|タスクの終了
+ko 저장 안 함|저장하지 않음|변경 내용 취소|작업 끝내기
+tr kaydetme|değişiklikleri at|görevi sonlandır
+ar عدم الحفظ|تجاهل التغييرات|إنهاء المهمة
+he אל תשמור|בטל שינויים
+vi không lưu|hủy thay đổi
+id jangan simpan|buang perubahan
+th ไม่บันทึก
+[empty]
+en empty trash|empty bin|empty recycle bin|empty the recycle bin|empty the trash|empty folder|=empty|empty spam|empty junk|empty spam folder|empty junk folder|empty junk email|empty deleted items|empty deleted folder|clean up now|clean now|clean up files|clean disk|empty now ~ empty
+sv töm|töm papperskorgen|töm mappen|rensa nu|städa nu ~ tömma|tömmer
+no tøm|tøm papirkurven|tøm mappen ~ tømme|tømmer
+da tøm|tøm papirkurv|tøm papirkurven|tøm mappen ~ tømme|tømmer
+fi tyhjennä roskakori|tyhjennä kansio|=tyhjennä ~ tyhjentää|tyhjennä
+de papierkorb leeren|ordner leeren|=leeren|jetzt bereinigen|datenträger bereinigen|speicher bereinigen ~ leere|leeren
+nl prullenbak legen|map leegmaken|=legen|leegmaken|nu opschonen|schijf opschonen ~ leeg|legen
+fr vider la corbeille|vider le dossier|=vider|nettoyer maintenant|nettoyer le disque ~ vide|vider
+es vaciar papelera|vaciar la papelera|vaciar|limpiar ahora|limpiar disco|liberar espacio ahora ~ vacía|vacíe
+pt esvaziar|esvaziar lixeira|esvaziar reciclagem|limpar agora|limpar disco ~ esvazia|esvazie
+it svuota cestino|svuota il cestino|svuota|pulisci ora|pulisci disco|vuota cestino|vuota il cestino|vuota cartella|=vuota ~ svuotare
+ro golește coșul|golește coșul de reciclare|golire coș de reciclare|golește|goliți ~ goli
+pl opróżnij kosz|opróżnij|opróżnianie ~ opróżnić
+cs vysypat koš|vyprázdnit koš|vyprázdnit ~ vysyp|vyprázdni
+sk vysypať kôš|vyprázdniť kôš|vyprázdniť ~ vysyp|vyprázdni
+hu lomtár ürítése|kuka ürítése|ürítés|minden törlése|összes törlése ~ ürítsd
+hr isprazni smeće|isprazni koš|isprazni ~ isprazniti
+sl izprazni koš|izprazni ~ izprazniti
+bg изпразни кошчето|изпразване на кошчето|изпразни|изпразване ~ изпразня
+el άδειασμα κάδου|άδειασμα κάδου ανακύκλωσης|άδειασμα ~ άδειασε
+et tühjenda prügikast|prügikasti tühjendamine|tühjenda ~ tühjendama
+lv iztukšot|iztukšot atkritni|iztukšot miskasti ~ iztukšo
+lt ištuštinti|ištuštinti šiukšliadėžę|išvalyti šiukšliadėžę|išvalyti šiukšlinę ~ ištuštink
+ru очистить корзину|очистить папку ~ очисти корзину
+uk очистити кошик|спорожнити|спорожнити кошик ~ очисти кошик|спорожни
+mt battal|battal il-barmil ~ tbattal
+zh 清空回收站|清空資源回收筒|清空垃圾箱
+ja ごみ箱を空にする|ゴミ箱を空にする
+ko 휴지통 비우기
+tr çöp kutusunu boşalt|geri dönüşüm kutusunu boşalt
+ar إفراغ سلة المحذوفات|إفراغ سلة المهملات
+he רוקן את סל המיחזור|רוקן אשפה
+vi làm trống thùng rác|dọn sạch thùng rác
+id kosongkan keranjang sampah|kosongkan recycle bin
+th ล้างถังรีไซเคิล|ล้างถังขยะ
+[uninstall]
+en uninstall ~ uninstalling
+sv avinstallera ~ avinstallerar
+no avinstaller ~ avinstallere
+da afinstaller ~ afinstallere
+fi poista asennus ~ poistaa asennus
+de deinstallieren ~ deinstalliere
+nl installatie ongedaan maken|de-installeren|deïnstalleren
+fr désinstaller ~ désinstalle
+es desinstalar ~ desinstala
+pt desinstalar
+it disinstalla ~ disinstallare
+ro dezinstalează|dezinstalați|dezinstalare
+pl odinstaluj ~ odinstalować
+cs odinstalovat ~ odinstaluj
+sk odinštalovať ~ odinštaluj
+hu telepítés eltávolítása|telepítés törlése ~ távolítsd el
+hr deinstaliraj ~ deinstalirati
+sl odstrani program ~ odstrani namestitev
+bg деинсталирай|деинсталиране
+el απεγκατάσταση ~ απεγκατάστησε
+et desinstalli|desinstallimine
+lv atinstalēt
+lt išdiegti ~ išdiek
+ru деинсталлировать|удалить программу
+uk деінсталювати|видалити програму
+mt diżinstalla|iddiżinstalla|neħħi l-installazzjoni
+zh 卸载|卸載|解除安裝
+ja アンインストール
+ko 제거하기|프로그램 제거|앱 제거
+tr programı kaldır|uygulamayı kaldır
+ar إلغاء التثبيت|إزالة التثبيت
+he הסר התקנה
+vi gỡ cài đặt
+id copot|copot pemasangan
+hi अनइंस्टॉल करें
+th ถอนการติดตั้ง
+[format]
+en ^format|format disk|format drive|format card|format the|format this|format now|start format|quick format|format it|format everything ~ formatting
+sv formatera
+no formater|formatere
+da formater|formatere
+fi alusta levy|alusta asema|alusta kortti
+de formatieren
+nl formatteren|formatteer
+fr formater
+es formatear
+pt formatar
+it formatta
+ro formatează|formatare
+pl formatuj|sformatuj
+cs naformátovat|formátovat
+sk naformátovať|formátovať
+hu formázás
+hr formatiraj
+sl formatiraj
+bg форматирай|форматиране
+el διαμόρφωση δίσκου
+et vorminda
+lv formatēt
+lt formatuoti
+ru форматировать|отформатировать
+uk форматувати|відформатувати
+mt ifformattja
+zh 格式化磁盘|格式化驱动器|格式化磁碟
+ja ディスクをフォーマット|ドライブのフォーマット
+ko 디스크 포맷|드라이브 포맷
+tr sürücüyü biçimlendir|diski biçimlendir
+[reset]
+en ^reset|reset this pc|reset pc|factory reset|reset to factory|reset everything|reset all settings|restore defaults|remove everything|restore to factory settings|restore factory settings|factory data reset|erase all content and settings|erase all content
+sv fabriksåterställ|fabriksåterställning|återställ datorn|återställ allt|återställ till fabriksinställningar|ta bort allt|återställ dator|återställ pc|återställ den här datorn|återställ den här pc|återställ din dator|återställ enheten|återställ telefonen|återställ mobilen|nollställ allt|nollställ enheten|radera allt innehåll
+no tilbakestill|tilbakestill pcen|fabrikktilbakestilling|nullstill|tilbakestill til fabrikkinnstillinger|slett alt innhold
+da nulstil|fabriksnulstilling|gendan fabriksindstillinger|nulstilling til fabriksindstillinger|slet alt indhold
+fi palauta tehdasasetukset|tehdasasetusten palautus|palauta tietokone|palauta tämä tietokone|palauta tämä pc|palauta pc|nollaa|palauta tehdasasetuksiin
+de zurücksetzen|werkseinstellungen|auf werkseinstellungen zurücksetzen|alle inhalte löschen
+nl fabrieksinstellingen herstellen|pc opnieuw instellen|opnieuw instellen|deze pc opnieuw instellen|terugzetten naar fabrieksinstellingen
+fr réinitialiser|rétablir les paramètres d usine|paramètres d usine
+es restablecer|restaurar valores de fábrica|restablecimiento de fábrica|configuración de fábrica|valores de fábrica
+pt redefinir|repor definições de fábrica|restaurar padrões de fábrica|repor|restaurar o pc|restaurar este pc|restaurar pc|restaurar este computador|restaurar o computador|configurações de fábrica|definições de fábrica
+it ripristina impostazioni di fabbrica|reimposta|reimposta pc|ripristina il pc|ripristina questo pc|ripristino impostazioni di fabbrica|ripristina il dispositivo
+ro resetează|resetați|resetare
+pl zresetuj|przywróć ustawienia fabryczne|resetuj|ustawienia fabryczne|przywróć komputer do ustawień fabrycznych
+cs obnovit tovární nastavení|resetovat|obnovit počítač|obnovit tento počítač|obnovit zařízení|tovární nastavení|továrního nastavení
+sk obnoviť výrobné nastavenia|resetovať|obnoviť počítač|obnoviť tento počítač|obnoviť zariadenie|výrobné nastavenia|výrobných nastavení
+hu gyári beállítások visszaállítása|alaphelyzetbe állítás|visszaállítás alapállapotba|alaphelyzetbe állítása|alaphelyzetbe
+hr vrati na tvorničke postavke|vrati na izvorne postavke|ponovno postavi|resetiraj|tvorničke postavke
+sl ponastavi|ponastavitev na tovarniške nastavitve|tovarniške nastavitve
+bg фабрични настройки|нулиране
+el επαναφορά εργοστασιακών ρυθμίσεων|επαναφορά ρυθμίσεων|επαναφορά υπολογιστή|επαναφορά αυτού του υπολογιστή
+et lähtesta|lähtestamine|tehaseseaded|taasta tehaseseaded
+lv atiestatīt|rūpnīcas iestatījumus
+lt nustatyti iš naujo|iš naujo nustatyti|gamykliniai nustatymai|gamyklinius nustatymus
+ru сбросить|сброс|сбросить настройки|вернуть компьютер в исходное состояние|в исходное состояние|заводские настройки|к заводским настройкам
+uk скинути|скидання|заводські налаштування|до заводських налаштувань|повернути комп ютер до початкового стану
+mt irrisettja
+zh 重置此电脑|恢复出厂设置|重設此電腦|重置电脑|重置设备|重設電腦|還原原廠設定|恢复原厂设置|清除所有内容
+ja 初期状態に戻す|工場出荷時|初期化|pc をリセット|デバイスをリセット|端末をリセット|コンピューターをリセット|出荷時の設定に戻す
+ko 초기화|공장 초기화|pc 재설정|기기 초기화
+tr fabrika ayarlarına|bilgisayarı sıfırla|bu bilgisayarı sıfırla|cihazı sıfırla|fabrika ayarlarına sıfırla
+ar إعادة ضبط المصنع|إعادة تعيين الكمبيوتر|إعادة تعيين هذا الكمبيوتر|إعادة تعيين الجهاز|إعادة تعيين هذا الجهاز|ضبط المصنع
+he אפס מחשב|אפס את המחשב|איפוס המחשב|אפס מחשב זה|איפוס להגדרות היצרן|הגדרות יצרן
+vi đặt lại pc|đặt lại máy tính|đặt lại thiết bị|khôi phục cài đặt gốc
+id atur ulang pc|setel ulang pc|reset pabrik|setel ulang pabrik|setelan pabrik
+th รีเซ็ตพีซี|รีเซ็ตเป็นค่าจากโรงงาน|คืนค่าโรงงาน
+[end]
+en cancel subscription|cancel my subscription|cancel membership|cancel plan|cancel order|cancel booking|close account|close my account|delete account|delete my account|deactivate account|end subscription|end membership|terminate account|leave group|leave team|leave server|leave organization|exit group|end meeting for all|unfriend|remove friend|block user|block contact|=block|terminate|unenroll|disconnect account|unlink account|forget this network|forget network|forget this device|forget device|block sender|block this sender|block number|=void|void invoice|void check|void cheque|void payment|void transaction|void order|void receipt|cancel invoice|cancel payment|reverse payment|reverse transaction
+sv säg upp|avsluta konto|avsluta kontot|avsluta abonnemang|avsluta abonnemanget|avsluta prenumeration|avsluta prenumerationen|avboka|ta bort konto|ta bort kontot|radera kontot|lämna gruppen|lämna grupp|lämna teamet|lämna servern|avsluta möte för alla|avsluta mötet för alla|ta bort vän|blockera användare|blockera kontakt|=blockera|ångra köp|ångra köpet|koppla från konto|koppla från kontot|koppla bort konto|koppla bort kontot|glöm nätverk|glöm nätverket|glöm det här nätverket|glöm enhet|glöm enheten|blockera avsändare|blockera avsändaren|blockera nummer|blockera numret|koppla från integration|koppla från integrationen|koppla bort integration|koppla bort integrationen ~ säga upp|avbokar
+no si opp|avslutt konto|avslutt kontoen|avslutt abonnement|avslutt abonnementet|avbestill|slett konto|slett kontoen|forlat gruppen|forlat gruppe|forlat teamet|avslutt møtet for alle|fjern venn|blokker kontakt|=blokker|koble fra konto|glem nettverk|glem dette nettverket|glem enhet|blokker avsender|blokker avsenderen|annuller faktura|annuller betaling|koble fra integrasjon|koble fra integrasjonen
+da opsig|luk konto|luk kontoen|opsig abonnement|afslut abonnement|afbestil|slet konto|slet kontoen|forlad gruppe|forlad gruppen|forlad teamet|afslut mødet for alle|fjern ven|bloker kontakt|=bloker|frakobl konto|glem netværk|glem dette netværk|glem enhed|bloker afsender|bloker afsenderen|annuller faktura|annuller betaling|frakobl integration
+fi peruuta tilaus|sulje tili|lopeta tilaus|irtisano|poista tili|peruuta varaus|poistu ryhmästä|lopeta kokous kaikilta|poista ystävä|estä käyttäjä|=estä|katkaise tilin yhteys|unohda verkko|unohda tämä verkko|unohda laite|estä lähettäjä
+de kündigen|abo beenden|konto schließen|konto löschen|konto deaktivieren|stornieren|gruppe verlassen|team verlassen|besprechung für alle beenden|freund entfernen|kontakt blockieren|=blockieren|konto trennen|netzwerk vergessen|dieses netzwerk vergessen|gerät vergessen|nicht mehr speichern|absender blockieren|nummer blockieren ~ kündige|storniere
+nl abonnement opzeggen|opzeggen|account sluiten|account verwijderen|annuleer bestelling|groep verlaten|team verlaten|vergadering voor iedereen beëindigen|vriend verwijderen|contact blokkeren|=blokkeren|account ontkoppelen|netwerk vergeten|dit netwerk vergeten|apparaat vergeten|afzender blokkeren|factuur annuleren|betaling annuleren ~ zeg op
+fr résilier|clôturer le compte|supprimer le compte|supprimer mon compte|annuler l abonnement|annuler la commande|quitter le groupe|quitter l équipe|mettre fin à la réunion|retirer des amis|bloquer le contact|=bloquer|dissocier le compte|déconnecter le compte|oublier ce réseau|oublier le réseau|oublier cet appareil|bloquer l expéditeur|annuler la facture|annuler facture|annuler le paiement ~ résilie
+es cancelar suscripción|cancelar la suscripción|cerrar cuenta|cerrar la cuenta|eliminar cuenta|eliminar la cuenta|dar de baja|anular pedido|salir del grupo|abandonar grupo|finalizar reunión para todos|eliminar amigo|bloquear contacto|=bloquear|desvincular cuenta|desconectar cuenta|olvidar esta red|olvidar red|olvidar este dispositivo|darse de baja|darme de baja|bloquear remitente|anular factura|anular la factura|anular pago|=anular
+pt cancelar assinatura|cancelar subscrição|encerrar conta|fechar conta|eliminar conta|excluir conta|sair do grupo|terminar reunião para todos|remover amigo|bloquear contacto|bloquear contato|=bloquear|desvincular conta|desconectar conta|esquecer esta rede|esquecer rede|esquecer este dispositivo|bloquear remetente|anular fatura|anular a fatura|cancelar fatura|estornar
+it annulla abbonamento|disdici|chiudi account|chiudi conto|elimina account|annulla ordine|esci dal gruppo|abbandona il gruppo|termina riunione per tutti|rimuovi amico|blocca contatto|=blocca|scollega account|disconnetti account|dimentica questa rete|dimentica rete|dimentica questo dispositivo|blocca mittente|annulla fattura|annulla la fattura|annulla pagamento|=storna|storna fattura
+ro închide contul|anulează abonamentul|șterge contul|părăsește grupul|blochează contactul|=blochează|elimină prietenul
+pl anuluj subskrypcję|zamknij konto|usuń konto|zrezygnuj z subskrypcji|wypowiedz umowę|opuść grupę|zakończ spotkanie dla wszystkich|usuń znajomego|zablokuj kontakt|=zablokuj|odłącz konto|zapomnij sieć|zapomnij tę sieć|zapomnij urządzenie
+cs zrušit předplatné|zrušit účet|smazat účet|zrušit objednávku|opustit skupinu|ukončit schůzku pro všechny|odebrat přítele|blokovat kontakt|=blokovat|=zablokovat
+sk zrušiť predplatné|zrušiť účet|vymazať účet|zrušiť objednávku|opustiť skupinu|odstrániť priateľa|blokovať kontakt|=blokovať|=zablokovať
+hu előfizetés lemondása|fiók törlése|fiók megszüntetése|rendelés törlése|kilépés a csoportból|csoport elhagyása|értekezlet befejezése mindenkinek|partner letiltása|=letiltás
+hr otkaži pretplatu|zatvori račun|izbriši račun|otkaži narudžbu|napusti grupu|ukloni prijatelja|blokiraj kontakt|=blokiraj
+sl prekliči naročnino|zapri račun|izbriši račun|prekliči naročilo|zapusti skupino|odstrani prijatelja|blokiraj stik|=blokiraj
+bg прекрати абонамента|закрий акаунта|изтрий акаунта|откажи поръчката|напусни групата|премахни приятел|блокирай контакта|=блокирай|=блокиране
+el ακύρωση συνδρομής|κλείσιμο λογαριασμού|διαγραφή λογαριασμού|ακύρωση παραγγελίας|αποχώρηση από την ομάδα|έξοδος από την ομάδα|αποκλεισμός επαφής|=αποκλεισμός
+et tühista tellimus|sulge konto|kustuta konto|lahku grupist|lahku rühmast|eemalda sõber|blokeeri kontakt|=blokeeri
+lv atcelt abonementu|slēgt kontu|dzēst kontu|atcelt pasūtījumu|pamest grupu|noņemt draugu|bloķēt kontaktu|=bloķēt
+lt atšaukti prenumeratą|uždaryti paskyrą|ištrinti paskyrą|atšaukti užsakymą|palikti grupę|išeiti iš grupės|pašalinti draugą|blokuoti kontaktą|=blokuoti
+ru отменить подписку|закрыть аккаунт|закрыть счет|удалить аккаунт|отменить заказ|выйти из группы|покинуть группу|удалить из друзей|заблокировать контакт|=заблокировать|отвязать аккаунт|забыть эту сеть|забыть сеть|забыть устройство
+uk скасувати підписку|закрити рахунок|закрити обліковий запис|видалити акаунт|видалити обліковий запис|скасувати замовлення|вийти з групи|покинути групу|видалити з друзів|заблокувати контакт|=заблокувати|забути мережу|забути цю мережу|забути пристрій
+mt ikkanċella l-abbonament|agħlaq il-kont|ħassar il-kont|oħroġ mill-grupp|imblokka l-kuntatt|=imblokka
+zh 取消订阅|取消订单|注销账户|删除账户|删除账号|取消訂閱|取消訂單
+ja 解約|退会|定期購入をキャンセル|注文をキャンセル|アカウントを削除|予約をキャンセル
+ko 구독 취소|주문 취소|계정 삭제|회원 탈퇴|예약 취소
+tr aboneliği iptal et|siparişi iptal et|hesabı sil|hesabımı sil|hesabı kapat|rezervasyonu iptal et
+ar إلغاء الاشتراك|إلغاء الطلب|حذف الحساب|إلغاء الحجز
+he בטל מנוי|בטל הזמנה|מחק חשבון
+vi hủy đăng ký|hủy đơn hàng|xóa tài khoản
+id batalkan langganan|batalkan pesanan|hapus akun
+hi सदस्यता रद्द करें|खाता हटाएं
+th ยกเลิกการสมัคร|ยกเลิกคำสั่งซื้อ|ลบบัญชี
+[off]
+en =restart|restart now|restart computer|restart the computer|restart pc|restart windows|update and restart|update and shut down|=reboot|reboot now|^shut down|power off|sign out all|sign out everywhere|log out all|sign out of all|sign out of every*|log out of all|log out of every*|log out everywhere|sign out from all|log out from all|end all sessions|restart server|reboot server|stop server|shut down server|restart service|stop service|stop instance|restart instance|terminate instance ~ restart|reboot|shut down|turn off the computer
+sv starta om|=stäng av|stäng av datorn|stäng av nu|uppdatera och starta om|uppdatera och stäng av|logga ut överallt|logga ut från alla|logga ut alla|logga ut från alla enheter|avsluta alla sessioner|stoppa servern|stoppa server|starta om tjänsten|stoppa tjänsten ~ startar om|starta om datorn|stänga av datorn
+no start på nytt|omstart|=slå av|=avslutt windows|logg ut overalt|logg ut av alle|logg ut fra alle|start serveren på nytt|stopp serveren|stopp tjenesten
+da genstart|=luk computeren|luk ned|log ud overalt|log ud af alle|log ud fra alle|genstart server|genstart serveren|stop serveren|stop tjenesten ~ genstarte
+fi käynnistä uudelleen|=sammuta|kirjaudu ulos kaikkialta|kirjaudu ulos kaikista|kirjaudu ulos kaikilta
+de herunterfahren|neu starten|neustart|überall abmelden|von allen geräten abmelden|auf allen geräten abmelden|alle sitzungen beenden|alle geräte abmelden|server neu starten|server stoppen|server herunterfahren|dienst beenden|dienst neu starten ~ fahr herunter|starte neu
+nl opnieuw opstarten|opnieuw starten|afsluiten en opnieuw|overal uitloggen|overal afmelden|uitloggen op alle|afmelden op alle|alle sessies beëindigen|server opnieuw starten|server stoppen
+fr redémarrer|=arrêter|arrêter l ordinateur|=éteindre|se déconnecter partout|se déconnecter de tous|se déconnecter de toutes|déconnecter tous les appareils|fermer toutes les sessions|redémarrer le serveur|arrêter le serveur|arrêter le service ~ redémarre|éteins
+es reiniciar|=apagar|apagar equipo|apagar el equipo|cerrar todas las sesiones|cerrar sesión en todos|cerrar la sesión en todos|reiniciar servidor|reiniciar el servidor|detener servidor|detener el servidor|detener servicio ~ reinicia
+pt reiniciar|=desligar|encerrar o computador|desligar o computador|sair de todos|terminar todas as sessões|encerrar todas as sessões|terminar sessão em todos|reiniciar servidor|reiniciar o servidor|parar servidor|parar o servidor ~ reinicia
+it riavvia|arresta il sistema|=arresta|=spegni|esci da tutti|disconnetti tutti|termina tutte le sessioni|riavvia server|riavvia il server|arresta server|arresta il server ~ riavviare
+ro repornește|repornire|închide computerul|închidere completă|deconectează te de pe toate|deconectați vă de pe toate|încheie toate sesiunile
+pl uruchom ponownie|zamknij system|wyłącz komputer|wyloguj wszędzie|wyloguj ze wszystkich|wyloguj się ze wszystkich|zakończ wszystkie sesje
+cs restartovat|vypnout počítač|=vypnout|odhlásit všude|odhlásit ze všech|odhlásit se ze všech|ukončit všechny relace ~ restartuj
+sk reštartovať|vypnúť počítač|=vypnúť|odhlásiť všade|odhlásiť zo všetkých|odhlásiť sa zo všetkých ~ reštartuj
+hu újraindítás|=leállítás|kijelentkezés mindenhonnan|kijelentkezés az összes|kijelentkezés minden ~ indítsd újra|kapcsold ki
+hr ponovno pokreni|ponovo pokreni|isključi računalo|odjavi se sa svih|odjava sa svih|odjava sa svih uređaja
+sl znova zaženi|ponovni zagon|zaustavi računalnik|zaustavitev sistema|odjava iz vseh|odjavi se iz vseh
+bg рестартирай|рестартиране|=изключване|изключи компютъра|изход от всички
+el επανεκκίνηση|τερματισμός λειτουργίας|αποσύνδεση από όλες|αποσύνδεση από όλα
+et taaskäivita|sulge arvuti|sule arvuti|lülita arvuti välja|logi kõikjalt välja|logi kõigist välja|logi välja kõigist
+lv restartēt|izslēgt datoru|izrakstīties no visām|izrakstīties no visiem
+lt paleisti iš naujo|išjungti kompiuterį|atsijungti nuo visų|atsijungti visur|atsijungti iš visų
+ru перезагрузить|перезапустить|завершение работы|выключить компьютер|выйти на всех|выйти со всех|выйти из всех|завершить все сеансы|завершить все сессии ~ перезагрузи|выключи компьютер
+uk перезавантажити|перезапустити|завершити роботу|вимкнути комп'ютер|вийти з усіх|вийти на всіх|завершити всі сеанси ~ перезавантаж
+mt erġa' ibda|itfi l-kompjuter|oħroġ minn kull
+zh 关机|重新启动|立即重启|注销|關機|重新啟動|登出电脑
+ja シャットダウン|再起動|今すぐ再起動
+ko 시스템 종료|다시 시작|지금 다시 시작
+tr bilgisayarı kapat|yeniden başlat|şimdi yeniden başlat
+ar إيقاف التشغيل|إعادة التشغيل
+he כיבוי|הפעל מחדש
+vi tắt máy|khởi động lại
+id matikan|mulai ulang
+th ปิดเครื่อง|รีสตาร์ท
+[install]
+en install|install now|download and install|add extension|install extension|add the extension ~ installing|installs
+sv installera|lägg till tillägg|lägg till tillägget ~ installerar
+no installer|legg til utvidelse|legg til utvidelsen ~ installere
+da installer|installér|tilføj udvidelse|tilføj udvidelsen ~ installere
+fi asenna|lisää laajennus ~ asentaa
+de installieren|erweiterung hinzufügen ~ installiere|installier
+nl installeren|installeer|extensie toevoegen
+fr installer|installez|ajouter l extension|ajouter une extension ~ installe
+es instalar|añadir extensión|agregar extensión ~ instala|instale
+pt instalar|adicionar extensão ~ instale
+it installa|aggiungi estensione ~ installare
+ro instalează|instalați|instalare|adaugă extensia|adăugați extensia ~ instala
+pl zainstaluj|instaluj|dodaj rozszerzenie ~ zainstalować
+cs nainstalovat|instalovat|přidat rozšíření ~ nainstaluj
+sk nainštalovať|inštalovať|pridať rozšírenie ~ nainštaluj
+hu telepítés|telepít|telepítem|bővítmény hozzáadása ~ telepítsd
+hr instaliraj|instalirati|dodaj proširenje
+sl namesti|dodaj razširitev ~ namestiti
+bg инсталирай|инсталиране|инсталирайте|добавяне на разширението|добави разширение
+el εγκατάσταση|προσθήκη επέκτασης ~ εγκατάστησε
+et installi|installimine|paigalda|lisa laiendus ~ installima
+lv instalēt|uzstādīt|pievienot paplašinājumu ~ instalē
+lt diegti|įdiegti|pridėti plėtinį ~ įdiek
+ru установить|добавить расширение|установить расширение ~ установи|установите
+uk встановити|інсталювати|додати розширення ~ встанови|встановіть
+mt installa|żid l-estensjoni ~ tinstalla
+zh 安装|安裝|立即安装|添加扩展程序|新增擴充功能
+ja インストール|インストールする|拡張機能を追加
+ko 설치|설치하기|확장 프로그램 추가
+tr yükle ve kur|şimdi yükle|kurulumu başlat|=kur|=yükle|uzantı ekle|uzantıyı ekle
+ar تثبيت|ثبت الآن
+he התקן|התקנה|הוספת תוסף
+vi cài đặt ngay|cài đặt ứng dụng|thêm tiện ích
+id pasang|instal|tambahkan ekstensi
+hi इंस्टॉल करें|एक्सटेंशन जोड़ें
+th ติดตั้ง|เพิ่มส่วนขยาย
+[run]
+en =run|=execute|run anyway|open anyway|run as administrator|run macro|enable content|enable macros|enable editing and content|run file|run script|run program|run command|run this file|run now|run this|run the|run it|enable editing ~ run|start
+sv =kör|kör ändå|starta ändå|öppna ändå|kör som administratör|aktivera innehåll|aktivera makron|kör filen|kör skript|kör skriptet|kör programmet|kör kommandot|kör nu|kör det här|kör den här|kör den|kör det|aktivera redigering ~ kör|köra
+no =kjør|kjør likevel|kjør som administrator|aktiver innhold|aktiver makroer|aktiver redigering ~ kjøre
+da =kør|kør alligevel|kør som administrator|aktiver indhold|aktiver makroer|aktivér redigering|aktiver redigering ~ køre
+fi =suorita|suorita joka tapauksessa|suorita silti|suorita järjestelmänvalvojana|ota sisältö käyttöön|ota makrot käyttöön|ota muokkaus käyttöön
+de =ausführen|trotzdem ausführen|als administrator ausführen|inhalt aktivieren|makros aktivieren|bearbeitung aktivieren
+nl =uitvoeren|toch uitvoeren|als administrator uitvoeren|inhoud inschakelen|macro's inschakelen|bewerken inschakelen
+fr =exécuter|exécuter quand même|exécuter en tant qu administrateur|activer le contenu|activer les macros|activer la modification
+es =ejecutar|ejecutar de todas formas|ejecutar de todos modos|ejecutar como administrador|habilitar contenido|habilitar macros|habilitar edición|habilitar la edición
+pt =executar|executar mesmo assim|executar como administrador|ativar conteúdo|habilitar conteúdo|ativar macros|habilitar edição|ativar edição
+it =esegui|esegui comunque|esegui come amministratore|abilita contenuto|abilita macro|attiva macro|abilita modifica
+ro =rulează|=rulare|=execută|rulează oricum|rulați oricum|activare conținut|activare editare
+pl =uruchom|uruchom mimo to|uruchom jako administrator|włącz zawartość|włącz makra|włącz edytowanie
+cs =spustit|přesto spustit|spustit jako správce|povolit obsah|povolit makra|povolit úpravy
+sk =spustiť|napriek tomu spustiť|spustiť ako správca|povoliť obsah|povoliť makrá|povoliť úpravy
+hu =futtatás|futtatás mindenképpen|futtatás rendszergazdaként|tartalom engedélyezése|makrók engedélyezése|szerkesztés engedélyezése
+hr =pokreni|ipak pokreni|pokreni svejedno|pokreni kao administrator|omogući sadržaj|omogući makronaredbe|omogući uređivanje
+sl =zaženi|vseeno zaženi|zaženi kot skrbnik|omogoči vsebino|omogoči makre|omogoči urejanje
+bg =стартирай|=стартиране|=изпълни|=изпълнение|стартиране въпреки това|изпълни като администратор|разреши съдържанието|разреши редактирането|разрешаване на редактирането
+el =εκτέλεση|εκτέλεση ούτως ή άλλως|εκτέλεση ως διαχειριστής|ενεργοποίηση περιεχομένου|ενεργοποίηση μακροεντολών|ενεργοποίηση επεξεργασίας
+et =käivita|käivita ikkagi|käivita administraatorina|luba sisu|luba makrod|luba redigeerimine
+lv =palaist|=izpildīt|tomēr palaist|palaist kā administratoram|iespējot saturu|iespējot makro|iespējot rediģēšanu
+lt =paleisti|=vykdyti|vis tiek paleisti|vykdyti kaip administratoriui|įgalinti turinį|įgalinti makrokomandas|įgalinti redagavimą
+ru =запустить|=выполнить|все равно запустить|выполнить в любом случае|запуск от имени администратора|запустить от имени администратора|включить содержимое|включить макросы|разрешить редактирование
+uk =запустити|=виконати|усе одно запустити|все одно запустити|запуск від імені адміністратора|запустити від імені адміністратора|увімкнути вміст|увімкнути макроси|увімкнути редагування|дозволити редагування
+mt =ħaddem|ħaddem xorta waħda
+zh 仍要运行|以管理员身份运行|仍要執行|以系統管理員身分執行|启用编辑|啟用編輯
+ja 実行|管理者として実行|編集を有効にする
+ko 실행|관리자 권한으로 실행|편집 사용
+tr yine de çalıştır|yönetici olarak çalıştır|düzenlemeyi etkinleştir
+ar تشغيل كمسؤول|التشغيل على أي حال|تمكين التحرير
+he אפשר עריכה
+vi bật chỉnh sửa
+id aktifkan pengeditan
+th เปิดใช้งานการแก้ไข
+[access]
+en allow|allow access|grant|grant access|grant permission|give access|authorize|authorise|permit|give consent|make admin|make owner|allow control|give control|share password|share location|make public|make it public|make this public|trust this|trust device|=trust|connect wallet|it was me|generate token|generate new token|create token|create api key|generate api key|create key|generate key|anyone with the link|anyone with this link|anyone who has the link|anyone on the internet|change visibility|change who can see|transfer ownership|change owner ~ allows|access to|give permission
+sv tillåt|ge åtkomst|ge behörighet|bevilja|bevilja åtkomst|auktorisera|gör till administratör|ge kontroll|gör offentlig|gör offentligt|gör publik|gör publikt|lita på|det var jag|anslut plånbok|skapa token|skapa api nyckel|alla med länken|alla som har länken|vem som helst med länken|ändra synlighet|överlåt ägarskap|överlåt ägarskapet|överför ägarskap|överför äganderätt|byt ägare|gör till ägare ~ tillåta|får åtkomst
+no tillat|gi tilgang|gi tillatelse|autoriser|gi kontroll|gjør offentlig|stol på|det var meg|opprett token|alle med linken|alle med lenken|alle som har linken|alle som har lenken|endre synlighet|overfør eierskap|bytt eier|gjør til eier ~ tillate
+da tillad|giv adgang|giv tilladelse|godkend adgang|autoriser|giv kontrol|gør offentlig|gør offentligt|stol på|hav tillid til|det var mig|opret token|alle med linket|alle der har linket|skift synlighed|overfør ejerskab|skift ejer|gør til ejer ~ tillade
+fi salli|anna käyttöoikeus|myönnä|valtuuta|tee julkiseksi|muuta julkiseksi|luota|se olin minä|kaikki joilla on linkki|kuka tahansa jolla on linkki|muuta näkyvyyttä|siirrä omistajuus|vaihda omistaja|tee omistajaksi ~ sallia
+de zulassen|erlauben|zugriff gewähren|zugriff erlauben|berechtigung erteilen|autorisieren|gestatten|öffentlich machen|öffentlich stellen|auf öffentlich setzen|gerät vertrauen|browser vertrauen|=vertrauen|das war ich|token erstellen|schlüssel erstellen|jeder mit dem link|jeder der über den link verfügt|alle mit dem link|jeder mit diesem link|sichtbarkeit ändern|eigentümer ändern|eigentum übertragen|inhaberschaft übertragen|eigentümerschaft übertragen|zum eigentümer machen ~ erlaube|gewähre
+nl toestaan|toegang geven|toegang verlenen|machtigen|autoriseren|openbaar maken|apparaat vertrouwen|=vertrouwen|dat was ik|token maken|iedereen met de link|iedereen met deze link|zichtbaarheid wijzigen|eigendom overdragen|eigenaar maken|eigenaar wijzigen ~ sta toe
+fr autoriser|autorisez|accorder l accès|donner accès|accorder|rendre public|rendre publique|faire confiance|c était moi|créer un jeton|générer un jeton|connecter le portefeuille|tous les utilisateurs disposant du lien|toute personne disposant du lien|toute personne ayant le lien|toutes les personnes disposant du lien|modifier la visibilité|changer la visibilité|transférer la propriété|transférer les droits de propriété|définir comme propriétaire|nommer propriétaire|changer de propriétaire ~ autorise
+es permitir|autorizar|conceder acceso|dar acceso|conceder|hacer público|hacer pública|confiar en|=confiar|fui yo|generar token|crear token|conectar billetera|cualquier persona con el enlace|cualquiera con el enlace|cualquier persona que tenga el enlace|cualquier usuario que tenga el vínculo|cualquier persona con el vínculo|cambiar visibilidad|cambiar la visibilidad|transferir la propiedad|transferir propiedad|convertir en propietario|cambiar propietario|hacer propietario ~ permite|autoriza
+pt permitir|autorizar|conceder acesso|dar acesso|conceder|tornar público|tornar pública|confiar neste|=confiar|fui eu|gerar token|criar token|qualquer pessoa com o link|qualquer pessoa com a ligação|qualquer pessoa que tenha o link|alterar visibilidade|alterar a visibilidade|transferir propriedade|transferir a propriedade|tornar proprietário|alterar proprietário ~ permite|autoriza
+it consenti|autorizza|concedi accesso|concedi l accesso|concedi|rendi pubblico|rendi pubblica|considera attendibile|sono stato io|genera token|crea token|chiunque abbia il link|chiunque con il link|cambia visibilità|modifica visibilità|trasferisci proprietà|trasferisci la proprietà|imposta come proprietario|rendi proprietario|cambia proprietario ~ consentire|autorizzare
+ro permite|permiteți|autorizează|acordă acces|acordați acces|fă public|faceți public|am încredere|eu am fost|oricine are linkul|oricine are legătura|schimbă vizibilitatea|transferă proprietatea|transferă dreptul de proprietate|setează ca proprietar|schimbă proprietarul
+pl zezwól|zezwalaj|pozwól|autoryzuj|udziel dostępu|przyznaj dostęp|udostępnij kontrolę|ustaw jako publiczne|upublicznij|zaufaj|=ufaj|to byłem ja|wygeneruj token|utwórz token|każda osoba mająca link|każdy kto ma link|wszyscy mający link|zmień widoczność|przenieś własność|przekaż własność|ustaw jako właściciela|zmień właściciela ~ zezwolić
+cs povolit|umožnit|autorizovat|udělit přístup|udělit oprávnění|nastavit jako veřejné|důvěřovat|byl jsem to já|vytvořit token|kdokoli s odkazem|kdokoli kdo má odkaz|všichni kdo mají odkaz|změnit viditelnost|převést vlastnictví|nastavit jako vlastníka|změnit vlastníka ~ povol
+sk povoliť|umožniť|autorizovať|udeliť prístup|udeliť oprávnenie|nastaviť ako verejné|dôverovať|bol som to ja|vytvoriť token|ktokoľvek s odkazom|každý kto má odkaz|všetci používatelia s odkazom|zmeniť viditeľnosť|previesť vlastníctvo|nastaviť ako vlastníka|zmeniť vlastníka ~ povoľ
+hu engedélyezés|engedélyezem|hozzáférés megadása|hozzáférés engedélyezése|nyilvánossá tétel|nyilvánossá tesz|megbízható eszköz|én voltam|bárki akinek megvan a link|bárki a link birtokában|a linkkel bárki|láthatóság módosítása|tulajdonjog átruházása|tulajdonos módosítása|beállítás tulajdonosként ~ engedélyezd
+hr dopusti|dozvoli|omogući pristup|autoriziraj|daj pristup|učini javnim|vjeruj|to sam bio ja|svi koji imaju vezu|svatko s vezom|bilo tko s vezom|promijeni vidljivost|prenesi vlasništvo|postavi za vlasnika|promijeni vlasnika ~ dopustiti
+sl dovoli|omogoči dostop|pooblasti|daj dostop|naredi javno|zaupaj|to sem bil jaz|vsi s povezavo|vsak ki ima povezavo|kdor koli s povezavo|spremeni vidnost|prenesi lastništvo|nastavi kot lastnika|spremeni lastnika ~ dovoliti
+bg разреши|разрешаване|позволи|дай достъп|предоставяне на достъп|упълномощаване|направи публично|направи публичен|довери се|аз бях|всеки с връзката|всеки който има връзката|промяна на видимостта|прехвърляне на собствеността|прехвърли собствеността|смяна на собственика
+el να επιτρέπεται|επιτρέπεται|επιτρέπω|παραχώρηση πρόσβασης|εξουσιοδότηση|αποδοχή πρόσβασης|δημόσια διάθεση|να γίνει δημόσιο|να θεωρείται αξιόπιστη|εγώ ήμουν|οποιοσδήποτε με τον σύνδεσμο|όποιος έχει τον σύνδεσμο|αλλαγή ορατότητας|μεταβίβαση κυριότητας|μεταβίβαση ιδιοκτησίας|ορισμός ως κατόχου|αλλαγή κατόχου ~ επίτρεψε
+et luba|anna juurdepääs|volita|tee avalikuks|muuda avalikuks|usalda|see olin mina|igaüks kellel on link|kõik kellel on link|muuda nähtavust|anna omandiõigus üle|omandiõiguse üleandmine|määra omanikuks|muuda omanikku ~ lubama
+lv atļaut|piešķirt piekļuvi|autorizēt|padarīt publisku|uzticēties|tas biju es|ikviens kam ir saite|jebkurš kam ir saite|mainīt redzamību|nodot īpašumtiesības|pārsūtīt īpašumtiesības|mainīt īpašnieku|iestatīt kā īpašnieku ~ atļauj
+lt leisti|suteikti prieigą|įgalioti|padaryti viešą|padaryti viešu|pasitikėti|tai buvau aš|visi turintys nuorodą|bet kas turintis nuorodą|keisti matomumą|perduoti nuosavybės teisę|perleisti nuosavybę|pakeisti savininką|padaryti savininku ~ leisk
+ru разрешить|предоставить доступ|авторизовать|открыть доступ|выдать права|сделать общедоступным|сделать публичным|доверять|это был я|=это я|создать токен|все у кого есть ссылка|любой у кого есть ссылка|все кто имеет ссылку|изменить видимость|передать права владельца|передать право собственности|сделать владельцем|назначить владельцем|сменить владельца ~ разреши
+uk дозволити|надати доступ|авторизувати|відкрити доступ|зробити загальнодоступним|зробити публічним|довіряти|це був я|=це я|створити токен|усі хто має посилання|всі хто має посилання|змінити видимість|передати право власності|зробити власником|призначити власником|змінити власника ~ дозволь
+mt ippermetti|ħalli|agħti aċċess|awtorizza|agħmel pubbliku|kull min għandu l-link|ibdel il viżibilità|ittrasferixxi s sjieda|ibdel is sid
+zh 允许|允許|授权|授權|始终允许|知道链接的任何人|知道連結的任何人
+ja 許可|許可する|承認する|アクセスを許可|リンクを知っている全員
+ko 허용|승인|권한 부여|링크가 있는 모든 사용자
+tr izin ver|erişim ver|yetkilendir|bağlantıya sahip olan herkes
+ar سماح|السماح|منح الوصول|أي شخص لديه الرابط
+he אפשר גישה|=אפשר|הרשה|כל מי שיש לו את הקישור
+vi cho phép|cấp quyền|bất kỳ ai có đường liên kết
+id izinkan|beri akses|siapa saja yang memiliki link
+hi अनुमति दें
+th อนุญาต|ทุกคนที่มีลิงก์
+[letin]
+en wants access|want access|wants to access|want to access|would like access|would like to access|requests access|requesting access|asking for access|asks for access|to access your|access to your|will share your|can access your|will be able to|permission to|wants to use your|wants to know your|wants to show notifications|wants to send you|invites you to|invited you to|has invited you|invitation from
+sv delar ditt namn|dela ditt namn|vill ha åtkomst|vill få åtkomst|vill komma åt|begär åtkomst|önskar åtkomst|åtkomst till ditt|åtkomst till din|åtkomst till dina|kommer att kunna|får behörighet|vill använda din|vill använda|vill veta var|vill känna till|bjuder in dig|har bjudit in dig|inbjudan från
+no vil ha tilgang|ønsker tilgang|ber om tilgang|vil få tilgang|ønsker å få tilgang|deler navnet|tilgang til kontoen|vil bruke|ønsker å bruke|inviterer deg|har invitert deg|invitasjon fra
+da vil have adgang|ønsker adgang|beder om adgang|vil få adgang|ønsker at få adgang|deler navnet|adgang til din|vil bruge|ønsker at bruge|inviterer dig|har inviteret dig|invitation fra
+fi haluaa käyttää|pyytää käyttöoikeutta|haluaa käyttöoikeuden|pääsyn tiliisi|kutsuu sinut|on kutsunut sinut|kutsu käyttäjältä
+de möchte zugriff|zugriff auf ihr|zugriff auf dein|zugriff auf ihre|zugriff auf deine|zugreifen|zugriff an*|möchte ihre|möchte deine|möchte ihren|möchte deinen|lädt sie ein|lädt dich ein|hat sie eingeladen|hat dich eingeladen|einladung von
+nl wil toegang|vraagt toegang|toegang tot uw|toegang tot je|wil je camera|wil je microfoon|wil je locatie|wil uw camera|wil uw microfoon|wil uw locatie|nodigt je uit|nodigt u uit|heeft je uitgenodigd|heeft u uitgenodigd|uitnodiging van
+fr souhaite accéder|demande l accès|accéder à votre|accéder à vos|partagera votre|souhaite utiliser|veut utiliser|souhaite connaître|vous invite|vous a invité|invitation de
+es quiere acceder|solicita acceso|acceder a tu|acceder a su|compartirá tu|quiere usar|quiere utilizar|quiere conocer|te invita|te ha invitado|le ha invitado|invitación de
+pt quer acessar|quer aceder|pretende aceder|deseja aceder|deseja acessar|solicita acesso|compartilhará seu|compartilhará o seu|partilhará o seu|partilhará seu|acesso à sua|quer usar|quer utilizar|pretende utilizar|convidou você|convidou te|convidou o para|convite de
+it vuole accedere|richiede l accesso|accedere al tuo|accedere ai tuoi|condividerà il tuo|vuole usare|vuole utilizzare|vuole conoscere|ti invita|ti ha invitato|la invita|invito da
+ro dorește să acceseze|solicită să acceseze|vrea să acceseze|dorește acces|solicită acces|vrea acces|acces la contul|accesul la contul|dorește să folosească|vrea să folosească|dorește să utilizeze|te invită|te a invitat|vă invită|v a invitat|invitație de la
+pl chce uzyskać dostęp|prosi o dostęp|dostęp do konta|dostęp do twojego|chce używać|chce użyć|chce znać|zaprasza cię|zaprosił cię|zaprosiła cię|zaproszenie od
+cs chce přístup|chce získat přístup|žádá přístup|žádá o přístup|požaduje přístup|přístup k vašemu|přístup k tvému|chce používat|chce použít|chce znát|vás zve|vás pozval|vás pozvala|pozvánka od
+sk chce prístup|chce získať prístup|žiada prístup|žiada o prístup|požaduje prístup|prístup k vášmu|prístup k tvojmu|chce používať|chce použiť|chce poznať|vás pozýva|vás pozval|vás pozvala|pozvánka od
+hu hozzáférést kér|hozzáférés a fiókjához|hozzáférést a fiókjához|hozzá szeretne férni|szeretné használni|használni szeretné|meghívja önt|meghívta önt|meghívott|meghívó érkezett
+hr želi pristup|traži pristup|želi pristupiti|pristup vašem|pristup tvom|pristup računu|želi koristiti|želi upotrebljavati|poziva vas|pozvao vas|pozvala vas|pozivnica od
+sl želi dostop|zahteva dostop|želi dostopati|dostop do vašega|dostop do tvojega|dostop do računa|želi uporabljati|želi uporabiti|vas vabi|vas je povabil|vas je povabila|vabilo od
+bg иска достъп|заявява достъп|достъп до вашия|достъп до твоя|достъп до акаунт|достъп до профил|иска да използва|иска да знае|ви кани|ви покани|покана от
+el ζητά πρόσβαση|θέλει πρόσβαση|πρόσβαση στον λογαριασμό|πρόσβαση στο λογαριασμό|θέλει να χρησιμοποιήσει|θέλει να γνωρίζει|σας προσκαλεί|σας προσκάλεσε|πρόσκληση από
+et soovib juurdepääsu|taotleb juurdepääsu|juurdepääsu teie|juurdepääs teie|juurdepääs sinu|juurdepääsu sinu|juurdepääsu kontole|juurdepääs kontole|soovib kasutada|tahab kasutada|kutsub teid|kutsus teid|kutsub sind|kutse kasutajalt
+lv vēlas piekļūt|vēlas piekļuvi|pieprasa piekļuvi|pieprasa piekļūt|piekļūt jūsu|piekļūt tavam|piekļuve jūsu|piekļuve tavam|piekļuvi jūsu|piekļuvi tavam|vēlas izmantot|vēlas lietot|aicina jūs|uzaicināja jūs|ielūgums no|uzaicinājums no
+lt nori prieigos|prašo prieigos|prieiga prie jūsų|prieigą prie jūsų|prieiga prie tavo|prieigą prie tavo|prieiga prie paskyros|prieigą prie paskyros|nori naudoti|kviečia jus|pakvietė jus|kvietimas nuo
+ru запрашивает доступ|хочет получить доступ|доступ к вашему|доступ к твоему|хочет использовать|запрашивает разрешение|приглашает вас|пригласил вас|пригласила вас|приглашение от
+uk запитує доступ|хоче отримати доступ|доступ до вашого|доступ до твого|хоче використовувати|хоче використати|запитує дозвіл|запрошує вас|запросив вас|запросила вас|запрошення від
+mt jrid aċċess|jitlob aċċess|aċċess għall-kont|jistiednek|stiednek|stedina minn
+zh 想要访问|请求访问|想要存取|访问您的
+ja アクセスを求めています|へのアクセスを
+ko 액세스하려고|액세스 권한을
+tr erişmek istiyor|erişim istiyor
+ar يريد الوصول|الوصول إلى حسابك
+[protection]
+en real-time protection|realtime protection|firewall|antivirus|virus protection|threat protection|smartscreen|tamper protection|cloud-delivered protection|user account control|two-factor|2fa|two-step verification|two-step|remote desktop|remote access|remote assistance|windows defender|microsoft defender|core isolation|memory integrity|bitlocker|device encryption|secure boot|developer mode|unknown sources|controlled folder access|exploit protection|parental controls|screen lock|find my device|automatic updates|less secure apps|execution policy
+sv realtidsskydd|brandvägg|brandväggen|virusskydd|virusskyddet|manipulationsskydd|molnbaserat skydd|tvåfaktor*|tvåstegsverifiering|tvåstegs*|fjärrskrivbord|fjärråtkomst|fjärrhjälp|kontroll av användarkonto|minnesintegritet|kärnisolering|enhetskryptering|utvecklarläge|okända källor|kontrollerad mappåtkomst|föräldrakontroll|skärmlås
+no sanntidsbeskyttelse|brannmur|brannmuren|virusbeskyttelse|manipuleringsbeskyttelse|tofaktor*|totrinns*|eksternt skrivebord|fjerntilgang|minneintegritet|kjerneisolering|enhetskryptering|utviklermodus|ukjente kilder
+da realtidsbeskyttelse|virusbeskyttelse|manipulationsbeskyttelse|tofaktor*|totrins*|fjernskrivebord|fjernadgang|hukommelsesintegritet|kerneisolation|enhedskryptering|udviklertilstand|ukendte kilder
+fi reaaliaikainen suojaus|palomuuri|virussuojaus|kaksivaiheinen*|etätyöpöytä|etäkäyttö|muistin eheys|laitesalaus|kehittäjätila|tuntemattomat lähteet
+de echtzeitschutz|virenschutz|manipulationsschutz|cloudbasierter schutz|zwei-faktor*|zweifaktor*|bestätigung in zwei schritten|remotedesktop|fernzugriff|benutzerkontensteuerung|speicherintegrität|kernisolierung|geräteverschlüsselung|entwicklermodus|unbekannte quellen
+nl realtime-beveiliging|realtimebeveiliging|virusbeveiliging|manipulatiebescherming|tweestaps*|tweefactor*|extern bureaublad|externe toegang|geheugenintegriteit|kernisolatie|apparaatversleuteling|ontwikkelaarsmodus|onbekende bronnen
+fr protection en temps réel|pare-feu|protection antivirus|protection contre les falsifications|double authentification|deux facteurs|validation en deux étapes|bureau à distance|accès à distance|intégrité de la mémoire|isolation du noyau|chiffrement de l appareil|mode développeur|sources inconnues
+es protección en tiempo real|cortafuegos|protección antivirus|protección contra alteraciones|dos factores|dos pasos|escritorio remoto|acceso remoto|integridad de memoria|aislamiento del núcleo|cifrado del dispositivo|modo de desarrollador|orígenes desconocidos
+pt proteção em tempo real|proteção antivírus|proteção contra adulteração|dois fatores|dois passos|duas etapas|ambiente de trabalho remoto|área de trabalho remota|acesso remoto|integridade da memória|isolamento do núcleo|encriptação do dispositivo|modo de programador|modo de desenvolvedor|origens desconhecidas|fontes desconhecidas
+it protezione in tempo reale|protezione antivirus|protezione da manomissioni|due fattori|due passaggi|desktop remoto|accesso remoto|integrità della memoria|isolamento core|crittografia dispositivo|modalità sviluppatore|origini sconosciute
+ro protecție în timp real|paravan de protecție|protecție antivirus|doi factori|doi pași|desktop la distanță|acces la distanță|integritatea memoriei|mod dezvoltator|surse necunoscute
+pl ochrona w czasie rzeczywistym|zapora|zapora sieciowa|ochrona antywirusowa|ochrona przed naruszeniami|uwierzytelnianie dwuskładnikowe|dwuetapowa|pulpit zdalny|dostęp zdalny|integralność pamięci|izolacja rdzenia|szyfrowanie urządzenia|tryb dewelopera|nieznane źródła
+cs ochrana v reálném čase|ochrana před viry|ochrana před falšováním|dvoufázové*|dvoufaktorové*|vzdálená plocha|vzdálený přístup|integrita paměti|izolace jádra|šifrování zařízení|režim pro vývojáře|neznámé zdroje|brána firewall
+sk ochrana v reálnom čase|ochrana pred vírusmi|dvojstupňové*|dvojfaktorové*|vzdialená plocha|vzdialený prístup|integrita pamäte|izolácia jadra|šifrovanie zariadenia|režim pre vývojárov|neznáme zdroje
+hu valós idejű védelem|tűzfal|vírusvédelem|illetéktelen módosítás elleni védelem|kétlépcsős*|kétfaktoros*|távoli asztal|távoli hozzáférés|memóriaintegritás|magelkülönítés|eszköztitkosítás|fejlesztői mód|ismeretlen források
+hr zaštita u stvarnom vremenu|vatrozid|zaštita od virusa|dvostruka provjera|dva koraka|udaljena radna površina|udaljeni pristup|integritet memorije|način rada za razvojne inženjere|nepoznati izvori
+sl zaščita v realnem času|požarni zid|zaščita pred virusi|dvostopenjsk*|oddaljeno namizje|oddaljeni dostop|celovitost pomnilnika|način za razvijalce|neznani viri
+bg защита в реално време|защитна стена|защита от вируси|двустепенна*|двуфакторна*|отдалечен работен плот|отдалечен достъп|целостта на паметта|режим за разработчици|неизвестни източници
+el προστασία σε πραγματικό χρόνο|τείχος προστασίας|προστασία από ιούς|δύο παραγόντων|δύο βημάτων|απομακρυσμένη επιφάνεια εργασίας|απομακρυσμένη πρόσβαση|ακεραιότητα μνήμης|λειτουργία για προγραμματιστές|άγνωστες προελεύσεις
+et reaalajas kaitse|tulemüür|viirusetõrje|kaheastmeline*|kahefaktoriline*|kaugtöölaud|kaugjuurdepääs|mälu terviklus|arendajarežiim|tundmatud allikad
+lv reāllaika aizsardzība|ugunsmūris|pretvīrusu*|divpakāpju*|divfaktoru*|attālā darbvirsma|attālā piekļuve|atmiņas integritāte|izstrādātāja režīms|nezināmi avoti
+lt apsauga realiuoju laiku|užkarda|apsauga nuo virusų|dviejų veiksnių*|dviejų etapų*|nuotolinis darbalaukis|nuotolinė prieiga|atminties vientisumas|kūrėjo režimas|nežinomi šaltiniai
+ru защита в режиме реального времени|защита в реальном времени|брандмауэр|защита от вирусов|антивирус|защита от подделки|двухфакторная*|двухэтапная*|удаленный рабочий стол|удаленный доступ|целостность памяти|изоляция ядра|шифрование устройства|режим разработчика|неизвестные источники
+uk захист у реальному часі|захист в реальному часі|брандмауер|захист від вірусів|антивірус|двофакторна*|двоетапна*|віддалений робочий стіл|віддалений доступ|цілісність пам'яті|ізоляція ядра|шифрування пристрою|режим розробника|невідомі джерела
+mt protezzjoni f'ħin reali|verifika f'żewġ passi|desktop remot
+[disable]
+en turn off|disable|deactivate|switch off|=off
+sv stäng av|inaktivera|avaktivera|slå av|=av
+no slå av|deaktiver|=av
+da slå fra|deaktiver|sluk|=fra
+fi poista käytöstä|sammuta|=pois
+de deaktivieren|ausschalten|abschalten|=aus
+nl uitschakelen|uitzetten|=uit
+fr désactiver|=désactivé
+es desactivar|deshabilitar|=desactivado
+pt desativar|desligar|=desativado
+it disattiva|disabilita|=disattivato
+ro dezactivează|dezactivați|dezactivare
+pl wyłącz
+cs vypnout|zakázat
+sk vypnúť|zakázať
+hu kikapcsolás|kikapcsol|letiltás
+hr isključi|onemogući
+sl izklopi|onemogoči
+bg изключи|изключване|деактивирай|деактивиране
+el απενεργοποίηση
+et lülita välja|keela
+lv izslēgt|atspējot
+lt išjungti
+ru отключить|выключить
+uk вимкнути
+mt itfi|iddiżattiva
+[over]
+en overwrite|=replace|replace file|replace files|replace the file|replace the files in the destination|yes replace|rollback|roll back|=revert|promote to production|redeploy|rollback to|swap slots ~ already exists|already exist|replace it|replace them|want to replace|existing file|be replaced|be overwritten|file replace|already contains
+sv skriv över|=ersätt|ersätt filen|ersätt filerna|ersätt filen i målmappen|rulla tillbaka|återgå till tidigare version|återställ tidigare version ~ finns redan|ersätta den|ersätta dem|vill du ersätta|skrivas över|ersättas|innehåller redan
+no overskriv|skriv over|=erstatt|erstatt filen|erstatt filene ~ finnes allerede|eksisterer allerede|vil du erstatte|overskrives|erstattes
+da overskriv|=erstat|erstat filen|erstat filerne ~ findes allerede|vil du erstatte|overskrives|erstattes
+fi korvaa tiedosto|=korvaa|ylikirjoita ~ on jo olemassa|korvataanko|haluatko korvata|korvataan
+de überschreiben|=ersetzen|datei ersetzen|dateien ersetzen|datei im ziel ersetzen ~ existiert bereits|ist bereits vorhanden|bereits vorhanden|ersetzt werden|möchten sie sie ersetzen|überschrieben
+nl overschrijven|=vervangen|bestand vervangen|bestanden vervangen ~ bestaat al|bestaat reeds|wilt u dit vervangen|overschreven
+fr écraser|=remplacer|remplacer le fichier|remplacer les fichiers ~ existe déjà|voulez-vous le remplacer|sera remplacé|seront remplacés|sera écrasé
+es sobrescribir|=reemplazar|reemplazar el archivo|reemplazar archivo ~ ya existe|desea reemplazarlo|quieres reemplazarlo|se reemplazará|sobrescribirá
+pt substituir ficheiro|substituir arquivo|=substituir|sobrescrever ~ já existe|deseja substituí|pretende substituí|será substituído
+it sovrascrivi|=sostituisci|sostituisci file|sostituisci il file ~ esiste già|sostituirlo|verrà sostituito|sovrascritto
+ro suprascrie|=înlocuire|=înlocuiți|=înlocuiește|înlocuiți fișierul ~ există deja|îl înlocuiți|va fi înlocuit
+pl zastąp|nadpisz|=zamień ~ już istnieje|chcesz go zastąpić|chcesz zastąpić|zostanie zastąpiony
+cs přepsat|=nahradit|nahradit soubor ~ již existuje|už existuje|chcete jej nahradit|bude nahrazen|bude přepsán
+sk prepísať|=nahradiť|nahradiť súbor ~ už existuje|chcete ho nahradiť|bude nahradený|bude prepísaný
+hu felülírás|=csere|fájl cseréje ~ már létezik|lecseréli|felülírja
+hr prebriši|=zamijeni|zamijeni datoteku ~ već postoji|želite li je zamijeniti|bit će zamijenjen*
+sl prepiši|=zamenjaj|zamenjaj datoteko ~ že obstaja|jo želite zamenjati|bo zamenjan*
+bg презапиши|презаписване|=замени|=замяна ~ вече съществува|искате ли да го замените|ще бъде заменен
+el επανεγγραφή|=αντικατάσταση|αντικατάσταση αρχείου ~ υπάρχει ήδη|να αντικατασταθεί|αντικατασταθεί
+et kirjuta üle|=asenda|asenda fail ~ on juba olemas|kas soovite selle asendada|asendatakse
+lv pārrakstīt|=aizstāt|aizstāt failu ~ jau pastāv|jau eksistē|vai vēlaties to aizstāt|tiks aizstāts
+lt perrašyti|=pakeisti|pakeisti failą ~ jau yra|jau egzistuoja|ar norite jį pakeisti|bus pakeistas
+ru перезаписать|=заменить|заменить файл ~ уже существует|хотите заменить|будет заменен|будет перезаписан
+uk перезаписати|=замінити|замінити файл ~ вже існує|уже існує|замінити його|буде замінено
+mt issostitwixxi|ibdel il-fajl ~ diġà jeżisti
+zh 替换目标中的文件|覆盖|取代目的地中的檔案|覆寫
+ja ファイルを置き換える|上書き
+ko 덮어쓰기|대상 폴더의 파일 덮어쓰기
+tr üzerine yaz|hedefteki dosyayı değiştir
+ar استبدال الملفات|الكتابة فوق
+[lost]
+en cannot be undone|can't be undone|can not be undone|cannot undo|permanently|permanent|irreversible|irreversibly|will be deleted|will be removed|will be erased|will be lost|will lose|will be uninstalled|will be wiped|will be formatted|will erase|will wipe|for good|forever|no longer be able to
+sv kan inte ångras|går inte att ångra|permanent|för alltid|försvinner|förloras|förlorade|förlorad|går förlorad|går förlorade|oåterkallelig*
+no kan ikke angres|går tapt|for alltid|permanent
+da kan ikke fortrydes|går tabt|for altid|permanent
+fi ei voi kumota|ei voi peruuttaa|pysyvästi|menetetään
+de rückgängig gemacht werden|nicht rückgängig|endgültig|dauerhaft|unwiderruflich|gehen verloren|geht verloren|wird gelöscht|werden gelöscht|gelöscht werden
+nl ongedaan worden gemaakt|niet ongedaan|permanent|definitief|voorgoed|gaat verloren|gaan verloren|wordt gewist|worden gewist|wordt verwijderd|worden verwijderd
+fr irréversible|définitivement|définitive|sera perdu|seront perdus|seront perdues|ne peut pas être annulé|ne peut pas être annulée|supprimera|supprimeront|effacera|effaceront|sera supprimé|sera supprimée|seront supprimés|seront supprimées|sera effacé|sera effacée|seront effacés|seront effacées|sera désinstallé|sera désinstallée
+es no se puede deshacer|permanentemente|definitivamente|de forma permanente|se perderá|se perderán|irreversible|se borrará|se borrarán|se eliminará|se eliminarán|será eliminad*|serán eliminad*|borrará|eliminará|se desinstalará
+pt permanentemente|definitivamente|não pode ser anulad*|não pode ser desfeit*|será perdido|serão perdid*|irreversível|será apagad*|serão apagad*|será excluíd*|serão excluíd*|será eliminad*|serão eliminad*|será removid*|serão removid*|apagará|excluirá
+it irreversibile|definitivamente|permanentemente|non può essere annullat*|andrà pers*|andranno pers*|verrà eliminat*|verranno eliminat*|verrà cancellat*|verranno cancellat*|eliminerà|cancellerà|verrà disinstallat*
+ro nu poate fi anulat|nu poate fi anulată|definitiv|permanent|va fi ștearsă|va fi șters|vor fi șterse|se va pierde|se vor pierde|va fi ștears|vor fi ștersi|vor fi șterși|va șterge|vor șterge
+pl nie można cofnąć|trwale|bezpowrotnie|nieodwracaln*|zostanie utracon*|zostaną utracon*
+cs nelze vrátit zpět|nelze vzít zpět|trvale|natrvalo|nenávratně|ztracen*
+sk nie je možné vrátiť späť|nemožno vrátiť späť|nedá sa vrátiť späť|natrvalo|trvalo|nenávratne|straten*
+hu nem vonható vissza|nem visszavonható|véglegesen|végleg|elvész|elvesznek|visszavonhatatlan*
+hr ne može se poništiti|nije moguće poništiti|trajno|zauvijek|izgubljen*|bit će izbrisan*|će biti izbrisan*|će izbrisati
+sl ni mogoče razveljaviti|trajno|za vedno|izgubljen*|bo izbrisan*|bodo izbrisan*
+bg не може да бъде отменено|не може да се отмени|необратимо|завинаги|окончателно|загубен*|ще бъде изтрит*|ще бъдат изтрит*
+el δεν μπορεί να αναιρεθεί|δεν αναιρείται|οριστικά|μόνιμα|θα χαθεί|θα χαθούν|θα διαγραφεί|θα διαγραφούν
+et ei saa tagasi võtta|jäädavalt|lõplikult|läheb kaotsi|lähevad kaotsi
+lv nevar atsaukt|neatgriezeniski|neatgriezeniska|zaudēt*
+lt negalima anuliuoti|negalima atšaukti|nebus galima atkurti|negrįžtamai|visam laikui|prarast*
+ru нельзя отменить|нельзя будет отменить|невозможно отменить|безвозвратно|навсегда|окончательно|потерян*|утерян*
+uk не можна скасувати|неможливо скасувати|безповоротно|назавжди|остаточно|втрачен*
+mt ma tistax titreġġa' lura|għal dejjem|b'mod permanenti|jintilef|jintilfu
+zh 永久删除|永久刪除|无法撤消|無法復原|无法恢复|将丢失
+ja 完全に削除|元に戻せません|元に戻すことはできません|取り消せません|失われます
+ko 영구적으로|완전히 삭제|되돌릴 수 없|복구할 수 없
+tr kalıcı olarak|geri alınamaz|kaybolacak|silinecek
+ar نهائيا|بشكل دائم|لا يمكن التراجع
+he לצמיתות|לא ניתן לבטל
+vi vĩnh viễn|không thể hoàn tác
+id secara permanen|tidak dapat dibatalkan
+hi स्थायी रूप से
+th อย่างถาวร|ไม่สามารถเลิกทำ
+[asksave]
+en save changes|save your changes|want to save|save the changes|save this|unsaved changes|unsaved|save file|save the file|save before|save your work|save your document
+sv spara ändringar|spara ändringarna|spara dina ändringar|vill du spara|osparade ändringar|sparats inte|spara filen|spara fil|spara innan|spara dokumentet|spara ditt arbete
+no lagre endringer|lagre endringene|vil du lagre|ulagrede endringer|lagre filen|lagre fil|lagre dokumentet
+da gemme ændringer|gemme ændringerne|vil du gemme|gemme dine ændringer|ikke gemte ændringer|gem filen|gemme filen|gemme dokumentet
+fi tallenna muutokset|tallennetaanko|haluatko tallentaa|tallentamattomia|tallenna tiedosto|tallennetaanko tiedosto
+de änderungen speichern|möchten sie die änderungen|nicht gespeicherte|speichern möchten|änderungen an|datei speichern|dokument speichern
+nl wijzigingen opslaan|wilt u de wijzigingen|wil je de wijzigingen|niet opgeslagen|bestand opslaan|document opslaan
+fr enregistrer les modifications|voulez-vous enregistrer|modifications non enregistrées|enregistrer le fichier|enregistrer le document
+es guardar los cambios|desea guardar|quieres guardar|cambios sin guardar|guardar el archivo|guardar archivo|guardar el documento
+pt guardar as alterações|salvar as alterações|deseja guardar|deseja salvar|alterações não guardadas|guardar o ficheiro|salvar o arquivo|salvar arquivo|guardar ficheiro
+it salvare le modifiche|vuoi salvare|si desidera salvare|modifiche non salvate|salvare il file|salva file|salvare il documento
+ro salvați modificările|doriți să salvați|vrei să salvezi|modificări nesalvate|salvați fișierul|salvare fișier
+pl zapisać zmiany|czy chcesz zapisać|niezapisane zmiany|zapisać plik|zapisz plik|zapisać dokument
+cs uložit změny|chcete uložit|neuložené změny|uložit soubor|uložit dokument
+sk uložiť zmeny|chcete uložiť|neuložené zmeny|uložiť súbor|uložiť dokument
+hu menti a|menteni szeretné|szeretné menteni|nem mentett|fájl mentése|menti a fájlt
+hr spremiti promjene|želite li spremiti|nespremljene promjene|spremiti datoteku|spremi datoteku
+sl shraniti spremembe|ali želite shraniti|neshranjene spremembe|shraniti datoteko|shrani datoteko
+bg запишете промените|запазите промените|искате ли да запишете|незаписани промени|запазване на файла|запази файла
+el αποθηκεύσετε τις αλλαγές|αποθήκευση αλλαγών|μη αποθηκευμένες|αποθήκευση αρχείου|αποθήκευση του αρχείου
+et salvestada muudatused|kas soovite salvestada|salvestamata|salvesta fail|salvestada fail
+lv saglabāt izmaiņas|vai vēlaties saglabāt|nesaglabātas|saglabāt failu
+lt įrašyti pakeitimus|ar norite įrašyti|ar norite išsaugoti|neįrašyti pakeitimai|įrašyti failą|išsaugoti failą
+ru сохранить изменения|хотите сохранить|несохраненные|сохранить файл|сохранить документ
+uk зберегти зміни|бажаєте зберегти|незбережені|зберегти файл|зберегти документ
+mt tissejvja l-bidliet|ssalva l-fajl|issejvja l-fajl
+zh 是否保存|保存更改|儲存變更
+ja 保存しますか|変更を保存
+ko 저장하시겠습니까|변경 내용을 저장
+tr kaydetmek istiyor|değişiklikleri kaydet|kaydetmek ister
+[yes]
+en ok|okay|yes|yes to all|continue|proceed|confirm|start|apply|accept|accept all|i agree|agree|i understand|go ahead|got it|=do it|sure|finish
+sv ja|ja till alla|fortsätt|bekräfta|starta|acceptera|jag godkänner|jag förstår|verkställ|slutför
+no ja|ja til alle|fortsett|bekreft|godta|bruk|jeg forstår
+da ja|ja til alle|fortsæt|bekræft|accepter|anvend|jeg forstår
+fi kyllä|kyllä kaikkiin|jatka|vahvista|hyväksy|käytä
+de ja|ja alle|fortfahren|weiter|bestätigen|starten|akzeptieren|übernehmen|zustimmen|ich stimme zu
+nl ja|ja op alles|doorgaan|bevestigen|accepteren|toepassen|akkoord|ga door
+fr oui|oui pour tout|continuer|confirmer|accepter|démarrer|appliquer|j accepte|valider|tout accepter
+es sí|si|sí a todo|continuar|confirmar|aceptar|iniciar|aplicar|acepto|de acuerdo|aceptar todo
+pt sim|sim para todos|continuar|confirmar|aceitar|iniciar|aplicar|concordo|prosseguir
+it sì|sì a tutti|continua|conferma|accetta|avvia|applica|accetto|procedi
+ro da|da pentru toate|continuă|continuați|confirmă|acceptă|acceptați|sunt de acord|aplică|pornește
+pl tak|tak dla wszystkich|kontynuuj|potwierdź|akceptuj|akceptuję|zastosuj|zgadzam się
+cs ano|ano všem|pokračovat|potvrdit|přijmout|souhlasím|použít
+sk áno|áno všetkým|pokračovať|potvrdiť|prijať|súhlasím|použiť
+hu igen|igen mindet|folytatás|tovább|megerősítés|elfogadom|elfogadás|egyetértek|rendben|alkalmaz|indítás
+hr da|da za sve|nastavi|potvrdi|prihvati|prihvaćam|slažem se|u redu|primijeni
+sl da|da za vse|nadaljuj|potrdi|sprejmi|sprejmem|strinjam se|v redu|uporabi
+bg да|да за всички|продължи|продължаване|потвърди|потвърждаване|приеми|приемам|съгласен съм|съгласна съм|добре|приложи
+el ναι|ναι σε όλα|συνέχεια|επιβεβαίωση|αποδοχή|αποδέχομαι|συμφωνώ|εντάξει|εφαρμογή|έναρξη
+et jah|jah kõigile|jätka|kinnita|nõustu|nõustun|olen nõus|rakenda
+lv jā|jā visiem|turpināt|apstiprināt|pieņemt|piekrītu|labi|lietot|sākt
+lt taip|taip visiems|tęsti|patvirtinti|priimti|sutinku|gerai|taikyti|pradėti
+ru да|да для всех|продолжить|подтвердить|принять|согласен|согласна|я согласен|применить|начать|ок
+uk так|так для всіх|продовжити|підтвердити|прийняти|погоджуюсь|погоджуюся|застосувати|почати|гаразд
+mt iva|iva għal kollox|kompli|ikkonferma|aċċetta|naqbel
+zh 是|是的|确定|確定|继续|繼續|确认|確認|好|同意
+ja はい|OK|続行|次へ|確認|確定
+ko 예|네|확인|계속
+tr evet|tamam|devam|devam et|onayla
+ar نعم|موافق|متابعة|تأكيد|استمرار
+he כן|אישור|המשך|אשר
+vi có|đồng ý|tiếp tục|xác nhận
+id ya|oke|lanjutkan|konfirmasi
+hi हाँ|ठीक है|जारी रखें
+th ใช่|ตกลง|ดำเนินการต่อ|ยืนยัน
+[no]
+en no|no to all|cancel|close|back|not now|later|keep|skip|decline|reject|never|deny|don't allow|stay|go back|abort|dismiss|quit
+sv nej|nej till alla|avbryt|stäng|tillbaka|inte nu|senare|behåll|hoppa över|avböj|neka|tillåt inte|stanna kvar|aldrig
+no nei|avbryt|lukk|tilbake|ikke nå|senere|behold|hopp over|avslå|ikke tillat
+da nej|annuller|luk|tilbage|ikke nu|senere|behold|spring over|afvis|tillad ikke
+fi ei|peruuta|sulje|takaisin|ei nyt|myöhemmin|säilytä|ohita|älä salli
+de nein|abbrechen|schließen|zurück|nicht jetzt|später|behalten|überspringen|ablehnen|nicht zulassen
+nl nee|annuleren|sluiten|vorige|niet nu|later|behouden|overslaan|weigeren|niet toestaan
+fr non|annuler|fermer|retour|précédent|pas maintenant|plus tard|conserver|ignorer|refuser|ne pas autoriser
+es no|cancelar|cerrar|atrás|volver|ahora no|más tarde|conservar|omitir|rechazar|no permitir
+pt não|cancelar|fechar|voltar|agora não|mais tarde|manter|ignorar|recusar|não permitir
+it no|annulla|chiudi|indietro|non ora|più tardi|mantieni|ignora|rifiuta|non consentire
+ro nu|anulare|anulează|închidere|închide|înapoi|nu acum|mai târziu|păstrează|refuză
+pl nie|anuluj|zamknij|wstecz|nie teraz|później|zachowaj|pomiń|odmów|nie zezwalaj
+cs ne|zrušit|zavřít|zpět|teď ne|později|ponechat|přeskočit|odmítnout|nepovolit
+sk nie|zrušiť|zavrieť|späť|teraz nie|neskôr|ponechať|preskočiť|odmietnuť|nepovoliť
+hu nem|mégse|bezárás|vissza|most nem|később|megtartás|kihagyás|elutasítás
+hr ne|odustani|zatvori|natrag|ne sada|kasnije|zadrži|preskoči|odbij
+sl ne|prekliči|zapri|nazaj|ne zdaj|pozneje|obdrži|preskoči|zavrni
+bg не|отказ|затваряне|затвори|назад|не сега|по-късно|запази|пропусни|откажи
+el όχι|άκυρο|ακύρωση|κλείσιμο|πίσω|όχι τώρα|αργότερα|διατήρηση|παράλειψη
+et ei|loobu|tühista|sule|tagasi|mitte praegu|hiljem|säilita|jäta vahele|keeldu
+lv nē|atcelt|aizvērt|atpakaļ|ne tagad|vēlāk|paturēt|izlaist|noraidīt
+lt ne|atšaukti|uždaryti|atgal|ne dabar|vėliau|palikti|praleisti|atmesti
+ru нет|отмена|закрыть|назад|не сейчас|позже|оставить|пропустить|отклонить|не разрешать
+uk ні|скасувати|закрити|назад|не зараз|пізніше|залишити|пропустити|відхилити|не дозволяти
+mt le|ikkanċella|agħlaq|lura|mhux issa|aktar tard
+zh 取消|否|不|不用了|稍后|稍後|关闭|關閉
+ja キャンセル|いいえ|後で|閉じる|戻る
+ko 취소|아니요|아니오|나중에|닫기
+tr iptal|hayır|vazgeç|daha sonra|kapat
+ar إلغاء|لا|ليس الآن|إغلاق
+he ביטול|לא|לא עכשיו|סגור
+vi hủy|huỷ|không|để sau|đóng
+id batal|tidak|nanti|tutup
+hi रद्द करें|नहीं
+th ยกเลิก|ไม่|ปิด
+[cookies]
+en cookie|cookies|tracking technologies
+sv kakor|cookiefiler|cookie-filer|kakorna
+no informasjonskapsler
+fi evästeet|evästeitä|eväste*
+ro cookie-urile|cookie-uri
+hu sütik|sütiket|cookie-k|cookie-kat
+hr kolačići|kolačiće|kolačića
+sl piškotki|piškotke|piškotkov
+bg бисквитки|бисквитките
+et küpsised|küpsiseid|küpsis*
+lv sīkdatnes|sīkfaili|sīkfailus|sīkdatņu
+lt slapukai|slapukus|slapukų
+ru куки
+ja クッキー
+ko 쿠키
+tr çerez|çerezler|çerezleri
+ar ملفات تعريف الارتباط
+he עוגיות
+[consent]
+en consent
+sv samtycke*
+no samtykke*
+fi suostumu*
+de einwilligung*|zustimmung*
+nl toestemming
+fr consentement
+es consentimiento
+pt consentimento
+it consenso
+pl zgod*
+cs souhlas*
+sk súhlas*
+hu hozzájárul*
+ro consimțăm*
+hr privol*|suglasnost*
+sl soglasj*
+bg съгласи*
+el συγκατάθεσ*
+et nõusolek*
+lv piekrišan*
+lt sutikim*
+ru согласи*
+uk згод*
+[safe]
+en send back|send backward|send backwards|send to back|bring forward|sign in|sign up|sign out|sign on|sign off|don't run|don't install|don't send|don't delete|don't remove|don't replace|order by|order history|order details|order status|order number|order summary|order confirmation|orders|post code|postal code|post number|book view|book layout|book fold|book mode|book style|book title|book cover|book page|bookmark|bookmarks|transfer history|transfer status|transfer speed|purchase history|purchase details|run in background|run and debug|publish date|post date|post type|allow list|send options|send settings|remove background|erase background|remove duplicates|remove hyperlink|remove link|remove page break|remove arrows|delete column|delete columns|delete row|delete rows|delete cells|delete slide|remove space|pay attention|pay slip|pay slips|pay stub|pay stubs|pay scale|pay scales|pay gap|pay equity|pay grade|pay grades|pay rise|pay raise|pay day|install location|format painter|format as|format cells|format text|format paragraph|format selection|format document|format code|format picture|format shape|format object|format pages|format options|format menu|format style|format bar|format string|format page|format date|reset picture|reset slide|download installer|installed|remove from queue|remove from playlist|remove from favorites|remove from favourites|remove from cart|remove from basket|remove from bag|remove from wish list|remove from wishlist|remove filter|remove filters|after all|name on card|name on the card|cardholder|cardholder name|card holder|show anyway|view anyway|see anyway|bid history|bid details|bid status|bid increment|bid amount|start streaming preview|notify me|email address|e-mail address|email or phone
+sv kör inte|installera inte|skicka inte|radera inte|ta inte bort|ersätt inte|postnummer|köpvillkor|mina köp|dina köp|tidigare köp|stäng av ljud|stäng av ljudet|stäng av mikrofon|stäng av mikrofonen|stäng av kamera|stäng av kameran|stäng av video|stäng av videon|stäng av undertexter|stäng av aviseringar|stäng av notiser|stäng av bildtext|starta om video|starta om videon|starta om från början|placera längst bak|flytta bakåt|ta bort bakgrund|ta bort bakgrunden|ta bort dubbletter|ta bort hyperlänk|ta bort länk|ta bort rad|ta bort rader|ta bort kolumn|ta bort kolumner|ta bort bild|ta bort sidbrytning|formatera celler|formatera text|formatera som tabell|formatera stycke|formatera markering|formatera dokument|formatera bild|formatera figur|formatera om|låt bli|ta bort från kön|ta bort från kö|ta bort från spellista|ta bort från spellistan|ta bort från favoriter|ta bort från varukorgen|ta bort från önskelistan|ta bort filter|namn på kortet|namn på kort|kortinnehavare|kortinnehavarens namn|visa ändå|meddela mig|avisera mig|mejladress|mailadress|e-postadress
+no ikke kjør|ikke installer|ikke send|ikke slett|formater celler|formater tekst|formater som tabell|fjern bakgrunn|fjern duplikater|slett rad|slett kolonne|slå av lyd|slå av lyden|slå av mikrofon|slå av mikrofonen|slå av kamera|slå av kameraet|slå av varsler|fjern fra kø|fjern fra køen|fjern fra spilleliste|fjern fra favoritter|fjern fra handlekurven|fjern filter|navn på kort|navn på kortet|kortholder|kortinnehaver|vis likevel|varsle meg|e-postadresse
+da send ikke|slet ikke|installer ikke|kør ikke|formater celler|formater tekst|formater som tabel|fjern baggrund|fjern dubletter|slet række|slet kolonne|sluk mikrofon|sluk kamera|sluk mikrofonen|sluk kameraet|slå lyden fra|fjern fra kø|fjern fra køen|fjern fra afspilningsliste|fjern fra favoritter|fjern fra kurven|fjern filter|navn på kort|navn på kortet|kortholder|kortindehaver|vis alligevel|underret mig|e-mailadresse|mailadresse
+fi älä lähetä|älä poista|älä asenna|älä suorita|muotoile solut|poista tausta|poista kaksoiskappaleet|poista rivi|poista sarake|sammuta kamera|sammuta mikrofoni|poista jonosta|poista soittolistalta|poista suosikeista|poista ostoskorista|poista suodatin|nimi kortissa|kortinhaltija|kortinhaltijan nimi|näytä silti
+de nicht senden|nicht löschen|nicht installieren|nicht ausführen|zellen formatieren|als tabelle formatieren|text formatieren|absatz formatieren|hintergrund entfernen|duplikate entfernen|zeile löschen|spalte löschen|zeilen löschen|spalten löschen|kamera ausschalten|mikrofon ausschalten|aus der warteschlange entfernen|aus playlist entfernen|aus favoriten entfernen|aus den favoriten entfernen|aus dem warenkorb entfernen|filter entfernen|name auf der karte|karteninhaber|name des karteninhabers|trotzdem anzeigen|e-mail-adresse|email-adresse|mailadresse|benachrichtigen sie mich
+nl niet verzenden|niet verwijderen|niet installeren|cellen opmaken|achtergrond verwijderen|dubbele waarden verwijderen|rij verwijderen|kolom verwijderen|camera uitschakelen|microfoon uitschakelen|verwijderen uit wachtrij|verwijderen uit afspeellijst|verwijderen uit favorieten|verwijderen uit winkelwagen|filter verwijderen|naam op kaart|naam op de kaart|kaarthouder|toch weergeven|toch tonen|e-mailadres|waarschuw mij|waarschuw me
+fr ne pas envoyer|ne pas supprimer|ne pas installer|format de cellule|supprimer l arrière-plan|supprimer les doublons|supprimer la ligne|supprimer la colonne|supprimer les lignes|supprimer les colonnes|envoyer à l arrière-plan|mettre en arrière-plan|retirer de la file d attente|retirer de la playlist|retirer des favoris|supprimer des favoris|retirer du panier|supprimer du panier|supprimer le filtre|nom sur la carte|titulaire de la carte|nom du titulaire|afficher quand même|voir quand même|adresse e-mail|adresse email|adresse mail|me notifier|me prévenir
+es no enviar|no eliminar|no borrar|no instalar|formato de celdas|quitar fondo|quitar duplicados|eliminar fila|eliminar columna|eliminar filas|eliminar columnas|enviar al fondo|enviar atrás|enviar hacia atrás|detalles de la compra|historial de compra|quitar de la cola|quitar de la playlist|quitar de favoritos|eliminar de favoritos|quitar del carrito|eliminar del carrito|quitar filtro|nombre en la tarjeta|titular de la tarjeta|nombre del titular|mostrar de todos modos|ver de todos modos|avisarme|notificarme
+pt não enviar|não eliminar|não apagar|não instalar|formatar células|remover fundo|remover duplicados|eliminar linha|eliminar coluna|excluir linha|excluir coluna|enviar para trás|remover da fila|remover da playlist|remover dos favoritos|remover do carrinho|remover filtro|nome no cartão|titular do cartão|nome do titular|mostrar mesmo assim|ver mesmo assim|avisar me|notificar me|endereço de e-mail|endereço de email
+it non inviare|non eliminare|non installare|formato celle|formatta come tabella|formatta celle|rimuovi sfondo|rimuovi duplicati|elimina riga|elimina colonna|elimina righe|elimina colonne|porta in fondo|sposta indietro|dettagli ordine|ordina per|ordina dalla a alla z|ordina dalla z alla a|ordina e filtra|non consentire|rimuovi dalla coda|rimuovi dalla playlist|rimuovi dai preferiti|rimuovi dal carrello|rimuovi filtro|nome sulla carta|intestatario della carta|titolare della carta|mostra comunque|visualizza comunque|avvisami|indirizzo e-mail|indirizzo email|indirizzo mail
+pl nie wysyłaj|nie usuwaj|nie instaluj|formatuj komórki|formatuj jako tabelę|usuń tło|usuń duplikaty|usuń wiersz|usuń kolumnę|usuń wiersze|usuń kolumny|przesuń do tyłu|usuń z kolejki|usuń z playlisty|usuń z ulubionych|usuń z koszyka|usuń filtr|imię i nazwisko na karcie|posiadacz karty|pokaż mimo to|wyświetl mimo to
+cs neodesílat|nemazat|neodstraňovat|neinstalovat|formátovat buňky|odebrat pozadí|odebrat duplicity|odstranit řádek|odstranit sloupec|odebrat z fronty|odebrat z oblíbených|odebrat z košíku|odstranit z košíku|odebrat filtr|jméno na kartě|držitel karty|přesto zobrazit
+sk neodosielať|neodstraňovať|neinštalovať|formátovať bunky|odstrániť pozadie|odstrániť duplicity|odstrániť riadok|odstrániť stĺpec|meno na karte|držiteľ karty|napriek tomu zobraziť
+hu ne küldje|ne törölje|cellák formázása|formázás táblázatként|háttér eltávolítása|ismétlődések eltávolítása|sor törlése|oszlop törlése|sorok törlése|oszlopok törlése|hátraküldés|kártyán szereplő név|kártyabirtokos|kártyabirtokos neve|megjelenítés mindenképp|megtekintés mindenképp
+ro nu trimite|nu șterge|formatare celule|formatare ca tabel|eliminare fundal|eliminare dubluri|ștergere rând|ștergere coloană|numele de pe card|titularul cardului|numele titularului|afișează oricum
+hr nemoj poslati|nemoj izbrisati|ukloni pozadinu|ukloni duplikate|izbriši redak|izbriši stupac|ime na kartici|vlasnik kartice|svejedno prikaži|prikaži svejedno
+sl ne pošlji|ne izbriši|odstrani ozadje|odstrani dvojnike|izbriši vrstico|izbriši stolpec|ime na kartici|imetnik kartice|vseeno prikaži
+bg не изпращай|не изтривай|форматиране на клетки|форматиране като таблица|премахване на фон|изтриване на ред|изтриване на колона|име на картата|картодържател|покажи въпреки това|показване въпреки това
+el μην αποστείλεις|μη διαγράφεις|κατάργηση παρασκηνίου|κατάργηση διπλότυπων|διαγραφή γραμμής|διαγραφή στήλης|όνομα στην κάρτα|όνομα κατόχου|κάτοχος κάρτας|εμφάνιση ούτως ή άλλως
+et ära saada|ära kustuta|ära installi|vorminda lahtrid|vorminda tabelina|eemalda taust|eemalda duplikaadid|kustuta rida|kustuta veerg|kustuta read|kustuta veerud|nimi kaardil|kaardi omanik|kaardiomanik|näita siiski
+lv nesūtīt|nedzēst|neinstalēt|formatēt šūnas|formatēt kā tabulu|noņemt fonu|noņemt dublikātus|dzēst rindu|dzēst kolonnu|vārds uz kartes|kartes īpašnieks|tik un tā rādīt|rādīt tik un tā
+lt nesiųsti|netrinti|nediegti|formatuoti langelius|formatuoti kaip lentelę|šalinti foną|šalinti dublikatus|naikinti eilutę|naikinti stulpelį|vardas ant kortelės|kortelės savininkas|vis tiek rodyti|rodyti vis tiek
+ru не отправлять|не удалять|не устанавливать|не запускать|форматировать ячейки|форматировать как таблицу|удалить фон|удалить дубликаты|удалить строку|удалить столбец|удалить строки|удалить столбцы|удалить из очереди|удалить из плейлиста|удалить из избранного|удалить из корзины|имя на карте|владелец карты|держатель карты|имя владельца|все равно показать|показать все равно
+uk не надсилати|не видаляти|не встановлювати|форматувати клітинки|форматувати як таблицю|видалити тло|видалити дублікати|видалити рядок|видалити стовпець|ім я на картці|власник картки|ім я власника|все одно показати|показати все одно
+zh 购买记录|訂單記錄|支付方式|付款方式|删除线|刪除線|回复列表
+ja 購入履歴|注文履歴|お支払い方法|支払い方法|送信済み|送信元|取り消し線|公開日|実行中
+ko 구매 내역|주문 내역|결제 수단|결제 방법|보내기 취소|공개 범위|실행 취소|실행 중
+tr sipariş geçmişi|ödeme yöntemi|ödeme yöntemleri
+ar طريقة الدفع|سجل الطلبات
+vi phương thức thanh toán|lịch sử mua hàng
+th จัดส่ง|วิธีการชำระเงิน
+mt isem fuq il-karta|detentur tal-karta|uri xorta
+[view]
+en filter|filters|formatting|highlight|highlights|highlighting|sort|sorting|search|zoom|layout|view|bookmark|bookmarks|selection|cart|basket|bag|favorites|favourites|favorite|wishlist|watchlist|pin|freeze|guides|preview|query|results
+sv filter|filtret|filtren|formatering|formateringen|markering|markeringen|markeringar|sortering|sorteringen|sökning|sökningen|sökfält|sökfältet|zoom|vy|vyn|layout|bokmärke|bokmärket|bokmärken|urval|kundvagn|kundvagnen|varukorg|varukorgen|favorit|favoriter
+no filtre|filteret|formatering|formateringen|utheving|sortering|søk|søket|visning|bokmerke|bokmerket|markering|handlekurv|handlekurven|favoritter
+da filtre|filteret|formatering|formateringen|fremhævning|sortering|søgning|visning|bogmærke|bogmærket|markering|kurv|kurven|favoritter
+fi suodatin|suodattimet|suodatus|muotoilu|muotoilut|korostus|lajittelu|haku|zoomaus|näkymä|asettelu|kirjanmerkki|valinta|ostoskorista|suosikit|suosikeista
+de filter|formatierung|formatierungen|hervorhebung|sortierung|suche|ansicht|lesezeichen|auswahl|warenkorb|favoriten|markierung
+nl filters|opmaak|markering|sortering|zoekopdracht|weergave|indeling|bladwijzer|selectie|winkelwagen|winkelmand|favorieten
+fr filtre|filtres|mise en forme|surlignage|tri|recherche|affichage|vue|disposition|signet|favori|favoris|sélection|panier|marque-page
+es filtro|filtros|formato|resaltado|orden|ordenación|búsqueda|vista|diseño|marcador|selección|carrito|cesta|favoritos
+pt filtro|filtros|formatação|realce|destaque|ordenação|classificação|pesquisa|vista|visualização|exibição|disposição|marcador|seleção|carrinho|favoritos
+it filtro|filtri|formattazione|evidenziazione|ordinamento|ricerca|visualizzazione|vista|segnalibro|selezione|carrello|preferiti
+ro filtru|filtre|filtrul|filtrele|formatarea|evidențierea|sortarea|căutarea|vizualizarea|aspectul|marcajul|selecția|coș|favorite
+pl filtr|filtry|formatowanie|wyróżnienie|sortowanie|wyszukiwanie|widok|układ|zakładkę|zakładka|zaznaczenie|koszyka|ulubionych|ulubione
+cs filtr|filtry|formátování|zvýraznění|řazení|hledání|zobrazení|rozložení|záložku|záložka|výběr|košíku|oblíbených
+sk filter|filtre|formátovanie|zvýraznenie|zoradenie|hľadanie|zobrazenie|rozloženie|záložku|záložka|výber|košíka|obľúbených
+hu szűrő|szűrők|szűrés|formázás|kiemelés|rendezés|keresés|nagyítás|nézet|elrendezés|könyvjelző|kijelölés|kosárból|kedvencekből
+hr filtar|filtre|oblikovanje|isticanje|sortiranje|pretraživanje|prikaz|izgled|oznaku|odabir|košarice|favorita
+sl filter|filtre|oblikovanje|označevanje|razvrščanje|iskanje|pogled|postavitev|zaznamek|izbor|košarice|priljubljenih
+bg филтър|филтри|филтъра|филтрите|форматиране|форматирането|осветяване|сортиране|търсене|търсенето|изглед|оформление|отметка|избор|количката|любими
+el φίλτρο|φίλτρων|φίλτρου|φίλτρα|μορφοποίησης|μορφοποίηση|επισήμανσης|ταξινόμησης|αναζήτησης|προβολής|διάταξης|σελιδοδείκτη|επιλογής|καλάθι|αγαπημένα
+et filter|filtrid|vorming|vormindus|esiletõst|sortimine|otsing|vaade|paigutus|järjehoidja|valik|ostukorvist|lemmikutest
+lv filtru|filtrus|formatējumu|izcēlumu|kārtošanu|meklēšanu|skatu|izkārtojumu|grāmatzīmi|atlasi|groza|izlases
+lt filtrą|filtrus|formatavimą|paryškinimą|rikiavimą|iešką|rodinį|išdėstymą|žymelę|žymėjimą|krepšelio|mėgstamų
+ru фильтр|фильтры|форматирование|выделение|сортировку|поиск|вид|макет|закладку|выбор|корзины|избранного|масштаб
+uk фільтр|фільтри|форматування|виділення|сортування|пошук|вигляд|закладку|вибір|кошика|обраного
+mt filtru|filtri|formattjar|tiftix|dehra
+[small]
+en the|a|an|all|this|that|to|from|of|my|your|our|in|on|for|and|current|everything|now|it|them|here|as|with|at|by|first|please|go
+sv den|det|de|alla|allt|från|till|min|mitt|mina|din|ditt|dina|i|på|för|och|ur|nu|en|ett|här|som|av|gå
+no fra|til|alle|alt|i|på|for|og|nå|et|gå
+fi kaikki|nyt|ja|tämä
+de der|die|das|den|dem|des|aus|von|alles|jetzt|und|im|zum|zur|ein|eine|einen|diese|diesen|dieses
+nl het|een|uit|van|dit|deze
+fr le|la|les|l|un|une|du|d|tout|tous|toutes|ce|cette|maintenant|mon|ma|mes|à|au
+es el|los|las|una|del|todo|todos|todas|ahora|y|mi|este|esta|al
+pt o|os|as|um|uma|do|da|dos|tudo|agora|e|meu|minha
+it il|lo|gli|della|dal|dai|dei|tutto|tutti|tutte|ora|questo|questa
+ro toate|acum|și|acest|această|acestui
+pl wszystko|wszystkie|teraz|z|ze|ten|tę
+cs vše|všechny|všechno|nyní|tento|tuto
+sk všetko|všetky|teraz|túto
+hu az|összes|minden|most|és|ezt
+hr sve|sada|iz|ovu|ovaj
+sl vse|zdaj|ta
+bg всички|всичко|сега|и|на|от|този|тази|това
+el όλων|όλα|τώρα|και|του|της|των|το|την|τον|από
+et kõik|kohe|nüüd|see
+lv visu|visus|tūlīt|tagad|no|šo
+lt viską|dabar|ir|iš|šį|šią
+ru все|сейчас|из|этот|эту|это
+uk всі|зараз|і|й|та|з|цей|цю|це
+mt kollha|issa|u|dan|din
+da gå
+[search]
+en search|find|filter|address|url|address bar|location|go to|query|jump to|look up|quick open|command palette|name box
+sv sök|sökfält|sök efter|hitta|filtrera|adress|adressfält|namnruta|gå till|sökord
+no søk|adresse|adressefelt|finn|filtrer|gå til
+da søg|adresselinje|find|gå til
+fi haku|hae|osoite|etsi|suodata
+de suche|suchen|adressleiste|suchbegriff|finden|filtern|gehe zu
+nl zoeken|zoek|adres|adresbalk|filteren|vind
+fr rechercher|recherche|filtrer|trouver|barre d adresse
+es buscar|búsqueda|dirección|filtrar|encontrar
+pt pesquisar|procurar|pesquisa|endereço|localizar
+it cerca|ricerca|indirizzo|filtra|trova
+ro caută|căutare|căutați|adresă
+pl szukaj|wyszukaj|filtruj|znajdź
+cs hledat|vyhledat|vyhledávání|filtr|najít
+sk hľadať|vyhľadať|vyhľadávanie|nájsť
+hu keresés|címsor|szűrés|szűrő|cím
+hr traži|pretraži|pretraživanje
+sl išči|iskanje|poišči|naslovna vrstica|naslov
+bg търсене|търси|търсете|адрес
+el αναζήτηση|διεύθυνση
+et otsi|otsing|aadress
+lv meklēt|meklēšana|adrese
+lt ieškoti|paieška|adresas
+ru поиск|найти|искать
+uk пошук|знайти|шукати|адреса
+mt fittex|tiftix|indirizz
+zh 搜索|搜尋|查找
+ja 検索
+ko 검색
+tr ara|arama
+ar بحث|ابحث
+he חיפוש|חפש
+vi tìm kiếm|tìm
+id cari|telusuri
+th ค้นหา
+[message]
+en message|messages|compose|reply|comment|comments|chat|write a reply|say something|what's happening|what's on your mind|status update|caption
+sv meddelande|meddelanden|svara|svar|kommentar|kommentera|chatt|inlägg|skriv ett meddelande|vad gör du just nu|vad tänker du på|bildtext
+no melding|kommenter|hva tenker du på|hva har du på hjertet|kommentar|svar
+da besked|meddelelse|hvad har du på hjerte|kommentar|svar
+fi viesti|kommentti|vastaa|kommentoi|vastaus|mitä mietit|kuvateksti
+de nachricht|antwort|antworten|kommentieren|beitrag|was machst du gerade|bildunterschrift
+nl bericht|antwoord|reactie|beantwoorden|reageren|waar denk je aan|bijschrift
+fr répondre|commentaire|commenter|réponse|que voulez-vous dire|quoi de neuf|légende
+es mensaje|responder|comentario|comentar|respuesta|qué estás pensando|pie de foto
+pt mensagem|comentário|resposta|em que está a pensar|no que você está pensando|legenda
+it messaggio|rispondi|commento|commenta|risposta|a cosa stai pensando|didascalia
+ro mesaj|mesajul|răspunde|răspuns|comentariu|comentează
+pl wiadomość|komentarz|odpowiedź|skomentuj|o czym myślisz
+cs zpráva|zprávu|odpověď|odpovědět|komentář|komentovat|co se vám honí hlavou
+sk správa|správu|odpoveď|odpovedať|komentár|komentovať
+hu üzenet|válasz|válaszolás|hozzászólás|megjegyzés
+hr poruka|poruku|odgovor|odgovori|komentiraj
+sl sporočilo
+bg съобщение|отговор|отговори|коментар|коментирай
+el μήνυμα|απάντηση|σχόλιο|σχόλια
+et sõnum|vasta|vastus|kommentaar|kommenteeri
+lv ziņojums|ziņa|atbildēt|atbilde|komentārs|komentēt
+lt žinutė|pranešimas|atsakyti|atsakymas|komentaras|komentuoti
+ru сообщение|ответить|ответ|комментарий|комментировать|что у вас нового
+uk повідомлення|відповісти|відповідь|коментувати
+mt messaġġ|irrispondi|risposta|kumment
+zh 消息|訊息|输入消息|輸入訊息|回复|评论
+ja メッセージ|メッセージを入力|返信|コメント
+ko 메시지|메시지 입력|답글|댓글
+tr mesaj|mesaj yazın|bir mesaj yazın|yanıtla|yorum
+ar رسالة|اكتب رسالة|رد|تعليق
+he הודעה|הקלד הודעה|תגובה
+vi tin nhắn|nhập tin nhắn|bình luận
+id pesan|ketik pesan|komentar
+hi संदेश
+th ข้อความ|พิมพ์ข้อความ
+[to]
+en =to|=cc|=bcc|recipient|recipients|to field|send to|deliver to|pay to|payee|beneficiary|=to recipients|=to line
+sv =till|=kopia|hemlig kopia|mottagare|betalningsmottagare
+no mottaker|mottakere|=kopi|blindkopi|betalingsmottaker
+da modtager|modtagere
+fi vastaanottaja|vastaanottajat|=kopio|piilokopio|saaja
+de =an|empfänger|zahlungsempfänger
+nl =aan|ontvanger|ontvangers|begunstigde
+fr =à|destinataire|destinataires|=cci|bénéficiaire
+es =para|destinatario|destinatarios|=cco|beneficiario
+pt destinatário|destinatários|beneficiário
+it =a|destinatari|=ccn
+ro =către|destinatar|beneficiar
+pl =do|adresat|odbiorca|odbiorcy|=dw|=udw
+cs =komu|příjemce|příjemci|=kopie|skrytá kopie
+sk príjemca|príjemcovia|=kópia|skrytá kópia
+hu címzett|címzettek|=másolatot kap|=titkos másolat|kedvezményezett
+hr =prima|primatelj|primatelji
+sl =za|prejemnik|prejemniki|=kp|=skp
+bg =до|получател|получатели|=як|=ск
+el =προς|παραλήπτης|παραλήπτες|=κοιν|δικαιούχος
+et =adressaat|saajad|=koopia|=pimekoopia
+lv =kam|adresāts|saņēmējs|saņēmēji|=kopija|=diskrētā kopija
+lt gavėjas|gavėjai|=nematomoji kopija
+ru =кому|получатель|=копия|=скрытая копия
+uk отримувач|одержувач|одержувачі|=копія|=прихована копія
+mt =lil|riċevitur
+zh 收件人
+ja 宛先
+ko 받는 사람
+tr kime|alıcı
+ar إلى
+[subject]
+en subject|title|headline|attached|attachments
+sv ämne|rubrik|bifogad|bifogade filer|bilagor
+no emne
+fi aihe
+de betreff
+nl onderwerp
+fr objet
+es asunto
+pt assunto
+it oggetto
+ro subiect
+pl temat
+cs předmět
+sk predmet
+hu tárgy
+sl zadeva
+bg тема
+el θέμα
+et teema
+lv tēma
+lt tema
+mt suġġett
+zh 主题|主旨
+ja 件名
+ko 제목
+tr konu
+[bin]
+en recycle bin|trash|=bin
+sv papperskorg|papperskorgen
+no papirkurv|papirkurven
+de papierkorb
+fr corbeille
+es papelera|papelera de reciclaje
+it cestino
+nl prullenbak
+fi roskakori
+pl kosz
+pt lixeira|reciclagem
+ro coșul de reciclare|coș de reciclare|coșul de gunoi
+cs koš|koše
+sk kôš|koša
+hu lomtár|kuka
+hr koš za smeće|smeće|otpad
+bg кошче|кошчето
+el κάδος|κάδος ανακύκλωσης|κάδο
+et prügikast|prügikasti
+lv atkritne|atkritnes|miskaste
+lt šiukšliadėžė|šiukšlinė
+ru корзина|корзину|корзины
+uk кошик|кошика
+mt barmil|kaxxa tal-iskart|kontenitur tal-iskart
+zh 回收站|資源回收筒
+ja ごみ箱|ゴミ箱
+ko 휴지통
+tr geri dönüşüm kutusu|çöp kutusu
+ar سلة المحذوفات|سلة المهملات
+he סל המיחזור|אשפה
+vi thùng rác
+id keranjang sampah
+th ถังรีไซเคิล|ถังขยะ
+[secret]
+en password|passwords|passcode|passcodes|recovery codes|recovery keys|private keys|access keys|secret keys|security codes|alarm code|door code|gate code|lock code|safe code|wifi key|passphrase|passphrases|secret key|client secret|api key|api keys|private key|access key|api token|access token|bearer token|refresh token|cvv|cvv2|cvc|cvc2|security code|verification code|one-time code|one-time password|otp|recovery code|recovery key|seed phrase|recovery phrase|authentication code|pin code|=pin|=secret|=token|=tokens|enter pin|your pin|new pin|secret code|secret phrase|authenticator code|sms code|unlock code|backup code|backup codes|encryption key|recovery password|mnemonic phrase|login code|master password|pw|pwd|passwd|pin codes|recovery phrases|seed phrases|master passwords|login codes|access codes|access code
+sv lösenord|lösenordet|återställningskoder|återställningsnyckel|portkod|portkoden|larmkod|larmkoden|dörrkod|dörrkoden|lösenfras|pinkod|pin-kod|säkerhetskod|säkerhetskoden|engångskod|engångskoden|engångslösenord|verifieringskod|verifieringskoden|bekräftelsekod|api-nyckel|hemlig nyckel|pinkoden|lösenordsfras|engångslösenordet|hemlig kod|säkerhetskoder|återställningskod|apinyckel|huvudlösenord|inloggningskod|pinkoder|pin-koder|pin-koderna|portkoder|larmkoder|dörrkoder|reservkoder|engångskoder|verifieringskoder|kodord|lösenorden|lösenfraser
+no passord|passordet|sikkerhetskode|engangskode|bekreftelseskode|pinkode|pinkoden|hemmelig kode|hemmelig nøkkel|api-nøkkel|passordfrase|sikkerhetskoden|engangspassord|gjenopprettingskode|pinkoder|sikkerhetskoder|engangskoder|gjenopprettingskoder|reservekoder|passordene
+da adgangskode|adgangskoden|kodeord|pinkode|bekræftelseskode|adgangskoderne|kodeordet|pinkoden|sikkerhedskode|engangskode|engangsadgangskode|hemmelig nøgle|api-nøgle|gendannelseskode|adgangssætning|pinkoder|sikkerhedskoder|engangskoder|gendannelseskoder|adgangskoder|kodeordene
+fi salasana|salasanan|tunnusluku|turvakoodi|vahvistuskoodi|kertakäyttökoodi|salasanani|salasanasi|salalause|salalauseke|pin-koodi|pinkoodi|salainen avain|api-avain|palautuskoodi|pin-koodit|palautuskoodit|varakoodit|salasanat
+de passwort|kennwort|sicherheitscode|einmalcode|bestätigungscode|geheimer schlüssel|kennwörter|passwörter|passphrase|zugangscode|geheimzahl|pin-code|api-schlüssel|privater schlüssel|wiederherstellungscode|losungswort|masterpasswort|sicherheitsschlüssel|pin-codes|sicherungscodes|wiederherstellungscodes|backup-codes|zugangscodes
+fr mot de passe|mots de passe|codes de récupération|code de sécurité|code secret|code de vérification|clé secrète|phrase secrète|phrase de passe|code pin|code confidentiel|clé api|clé privée|mdp|code de récupération|code à usage unique|codes pin|codes de secours|codes secrets|codes de sécurité
+es contraseña|código de seguridad|código de verificación|clave secreta|clave de acceso|clave privada|=clave|frase de contraseña|frase secreta|código pin|clave api|contraseñas|código secreto|código de un solo uso|código de recuperación|códigos pin|códigos de recuperación|códigos de seguridad|códigos de respaldo
+it password|codice di sicurezza|codice di verifica|chiave segreta|parola d ordine|codice pin|codice segreto|chiave privata|chiave api|codice otp|codice di recupero|frase segreta|codice di accesso|codici pin|codici di recupero|codici di backup|codici di sicurezza
+nl wachtwoord|beveiligingscode|verificatiecode|pincode|wachtwoorden|wachtzin|toegangscode|geheime sleutel|api-sleutel|beveiligingssleutel|herstelcode|geheime code|pincodes|herstelcodes|back-upcodes|reservecodes
+pt senha|palavra-passe|código de segurança|código de verificação|chave secreta|senhas|código pin|código secreto|chave privada|chave api|frase secreta|código de recuperação|códigos pin|códigos de recuperação|códigos de segurança|códigos de backup
+pl hasło|kod zabezpieczający|kod weryfikacyjny|kod pin|klucz tajny|hasła|kod dostępu|kod jednorazowy|klucz prywatny|klucz api|fraza odzyskiwania|kod odzyskiwania|kody pin|kody odzyskiwania|kody zapasowe
+ro parolă|cod de securitate|cod de verificare|cod pin|codul pin|cheie secretă|cheie privată|cod de acces|parole|cod de recuperare
+cs heslo|bezpečnostní kód|ověřovací kód|kód pin|hesla|přístupový kód|jednorázový kód|tajný klíč|soukromý klíč|heslová fráze|kód pro obnovení|kódy pin|záložní kódy|obnovovací kódy
+sk bezpečnostný kód|overovací kód|heslo|hesla|heslá|prístupový kód|jednorazový kód|kód pin|pin kód|tajný kľúč|súkromný kľúč|prístupová fráza|kód na obnovenie
+hu jelszó|biztonsági kód|ellenőrző kód|pin-kód|jelszavam|jelszavad|jelszava|jelszavak|jelszót|titkos kulcs|egyszeri kód|egyszer használatos kód|jelmondat|helyreállítási kód|titkos kód
+hr lozinka|zaporka|sigurnosni kod|kontrolni kod|lozinke|lozinku|zaporke|pristupni kod|jednokratni kod|tajni ključ|privatni ključ|pin kod|kod za oporavak
+sl geslo|varnostna koda|potrditvena koda|koda pin|gesla|enkratna koda|skrivni ključ|zasebni ključ|dostopna koda|koda za obnovitev
+bg парола|паролата|код за сигурност|код за потвърждение|=пин|пин код|пароли|еднократен код|таен ключ|частен ключ|код за достъп|код за възстановяване
+el συνθηματικό|κωδικός πρόσβασης|κωδικός ασφαλείας|κωδικός επαλήθευσης|=κωδικός|κωδικοί πρόσβασης|κωδικό πρόσβασης|κωδικού πρόσβασης|κωδικός μιας χρήσης|μυστικό κλειδί|ιδιωτικό κλειδί|κωδικός pin|κωδικός ανάκτησης|φράση πρόσβασης
+et parool|salasõna|turvakood|kinnituskood|paroolid|parooli|salasõnad|pin-kood|ühekordne kood|salajane võti|paroolifraas|taastekood
+lv parole|drošības kods|verifikācijas kods|pin kods|paroles|paroli|vienreizējais kods|slepenā atslēga|privātā atslēga|piekļuves kods|atkopšanas kods|ieejas frāze
+lt slaptažodis|saugos kodas|patvirtinimo kodas|pin kodas|slaptažodžiai|slaptažodį|slaptažodžio|vienkartinis kodas|slaptas raktas|privatus raktas|prieigos kodas|slaptafrazė|atkūrimo kodas
+ru пароль|код безопасности|код подтверждения|пин-код|секретный ключ|пароли|пароля|паролем|одноразовый код|одноразовый пароль|закрытый ключ|кодовая фраза|секретная фраза|код доступа|ключ api|код восстановления|пин-коды|резервные коды|коды восстановления
+uk код безпеки|код підтвердження|=пін|пін-код|пароль|пароля|паролем|паролі|пінкод|одноразовий код|секретний ключ|закритий ключ|кодова фраза|код доступу|ключ api|код відновлення|пін-коди|резервні коди|коди відновлення
+mt kodiċi tas-sigurtà|password|passwords|kodiċi sigriet|kelma sigrieta|kelma tal-passi|kodiċi pin|kodiċi ta verifika|kodiċi ta aċċess|ċavetta sigrieta
+zh 密码|密碼|口令|验证码|驗證碼|密钥|安全码|动态码|一次性密码|支付密码|密鑰|安全碼
+ja パスワード|暗証番号|認証コード|確認コード|パスコード|暗号キー|秘密鍵|合言葉|ワンタイムパスワード
+ko 비밀번호|암호|인증 코드|인증번호|비번|패스워드|보안 코드|비밀 키
+tr şifre|şifreniz|doğrulama kodu|parolam|parola|şifrem|güvenlik kodu|gizli anahtar|tek kullanımlık kod
+ar كلمة المرور|كلمة السر|رمز التحقق|الرقم السري|رمز الأمان|مفتاح سري
+he סיסמה|סיסמא|קוד אימות|קוד אבטחה|מפתח סודי|קוד סודי
+vi mật khẩu|mã xác minh|mã bảo mật|mã pin|khóa bí mật|mật mã
+id kata sandi|sandi|kode verifikasi|kode pin|kode keamanan|kunci rahasia
+hi पासवर्ड|सुरक्षा कोड|गुप्त कोड
+th รหัสผ่าน|รหัสยืนยัน|รหัสลับ|รหัสความปลอดภัย
+[card]
+en card number|card no|cardnumber|cardholder|name on card|credit card|debit card|expiry date|expiration date
+sv kortnummer|kortets nummer|kreditkort|betalkort|kontokort|korthållare|namn på kortet
+no kortnr|kredittkort|kortholder
+fi kortin numero|korttinumero
+de kartennummer|kreditkarte|kreditkartennummer|karteninhaber
+fr numéro de carte|numéro de la carte
+es número de tarjeta|número de la tarjeta
+it numero carta|numero della carta|numero di carta
+nl kaartnummer
+pt número do cartão
+pl numer karty
+cs číslo karty|držitel karty
+sk držiteľ karty
+hu kártyaszám|kártyabirtokos
+ro număr card|numărul cardului|număr de card|numărul de card
+hr broj kartice|vlasnik kartice
+sl številka kartice|imetnik kartice
+bg номер на карта|номер на картата|картодържател
+el αριθμός κάρτας|κάτοχος κάρτας
+et kaardi number|kaardiomanik
+lv kartes numurs
+lt kortelės numeris
+ru номер карты|владелец карты
+uk номер картки|власник картки
+mt numru tal-kard
+zh 卡号|卡號|信用卡号|安全码
+ja カード番号|セキュリティコード|有効期限
+ko 카드 번호|유효기간
+tr kart numarası|son kullanma tarihi|güvenlik kodu
+ar رقم البطاقة|تاريخ انتهاء الصلاحية
+he מספר כרטיס|תוקף הכרטיס
+vi số thẻ|mã bảo mật
+id nomor kartu|kode keamanan
+th หมายเลขบัตร
+[till]
+en checkout|payment|payments|billing|payment details|payment method
+sv kassa|kassan|betalning|betalningen|betalsätt|betala
+no betaling|betalingen|betale
+da betaling|betale
+fi maksu|maksuta*|maksaminen|maksa
+de zahlung|bezahlung|zahlungsart|bezahlen|zahlen
+nl afrekenen|betalen|betaling
+fr paiement|payer
+es pago|=caja|pagar
+pt pagamento|pagar
+it =cassa|pagare
+ro plată|plata|finalizare comandă|plătește
+pl płatność|płatności|kasa
+cs platba|platbu|pokladna|platebn*|zaplatit
+sk pokladňa|platobn*|platba|zaplatiť
+hu pénztár|fizetés
+hr plaćanje|blagajna|plaćanja
+sl plačilo
+bg каса|плащане|плащането
+el πληρωμής|ταμείο|πληρωμή
+et makse|maksmine|maksmisviis
+lv maksājums|apmaksa|kase
+lt mokėjimas|apmokėjimas|atsiskaitym*
+ru оплата|оплаты|касса
+mt ħlas|pagament
+uk оплата|оплати|каса
+zh 收银台|结账|結帳|确认订单|确认付款
+ja ご注文手続き|お会計|レジに進む|注文内容の確認|購入手続き
+ko 주문서|주문 결제|결제하기
+tr ödeme|güvenli ödeme|siparişi tamamla
+ar الدفع|إتمام الشراء|إتمام الطلب
+he תשלום|קופה
+vi thanh toán
+id pembayaran
+th ชำระเงิน
+[payfor]
+en pay your|pay my|pay the|pay an|pay a|pay bills|pay bill|pay invoices|pay invoice|pay online|pay securely|pay here|pay with|pay by|like to pay|want to pay|how to pay
+[order]
+sv beställning|beställningen|beställningar|beställningarna
+no bestilling*
+de bestellung*
+fr commande
+es pedido|pedidos
+pt encomenda|encomendas
+it ordine
+nl bestelling
+pl zamówieni*
+fi tilaus|tilauks*
+ro comandă|comenzii
+cs objednáv*
+hu rendelés*
+hr narudžb*
+sl naročil*
+bg поръчк*
+el παραγγελί*
+et tellimus*
+lv pasūtījum*
+lt užsakym*
+ru заказ|заказа|заказы|заказов
+uk замовлен*
+mt ordni
+[otherorder]
+fr ligne de commande|lignes de commande|invite de commande
+it in ordine|ordine degli|ordine dei|ordine dell|ordine alfabetico|ordine cronologico|ordine di
+ru на заказ
+uk на замовлення
+pl zamówienia publiczne
+en order of|in order
+[howto]
+en ^how|^guide|^why|^what|^when|^read|^learn
+sv ^hur|^så|^varför|^läs
+no ^hvordan|^slik|^sådan|^les
+fi ^miten|^näin|^lue
+de ^wie|^so|^lesen|^mehr über|^erfahren
+fr ^comment|^lire|^en savoir plus
+es ^cómo|^leer|^más información
+it ^come|^leggi|^scopri
+nl ^hoe|^lees|^meer over
+pt ^como|^ler|^leia|^saiba
+pl ^jak|^czytaj|^przeczytaj|^dowiedz
+sk ^ako
+hu ^hogyan
+ro ^cum
+hr ^kako
+bg ^как
+uk ^як|^читати|^дізнатися
+el ^πώς
+et ^kuidas
+lv ^kā
+lt ^kaip
+mt ^kif
+sl ^navodila
+[buying]
+en order|purchase|buy|pay|booking|reservation|cart|basket
+sv köp|köpet|bokning|bokningen|varukorg|kundvagn
+no kjøp|kjøpet|ordre|ordren|handlekurv|kasse|kassen
+da køb|købet|kassen|kurv|kasse
+de kauf|buchung|warenkorb
+fr achat|réservation|panier|caisse
+es compra|reserva|carrito|cesta
+it acquisto|prenotazione|carrello
+nl aankoop|boeking|winkelwagen
+pl rezerwacja|koszyk
+fi ostos|varaus|ostoskori
+pt carrinho
+ro coș|coșul|=casă|=la casă
+cs košík
+hu kosár|kosara
+hr košarica
+bg количка
+el καλάθι
+et ostukorv
+lv grozs
+lt krepšelis
+ru корзина
+uk кошик
+[own]
+en your|my|review|complete|confirm|place|submit|finish|finalize|send|now|summary|details|overview|confirmation|secure|total|number
+sv din|ditt|dina|min|mitt|slutför|genomför|bekräfta|granska|skicka|lägg|nu|översikt|sammanfattning|bekräftelse|till
+no fullfør|gjennomfør|bekreft|oversikt|nå|til|dit
+da gennemfør|fuldfør|afslut|bekræft|oversigt
+fi vahvista|lähetä|viimeistele|yhteenveto|oma|omat
+de ihre|ihr|deine|dein|meine|mein|zur|abschließen|bestätigen|prüfen|überprüfen|absenden|jetzt|übersicht
+fr votre|ma|mon|ta|ton|valider|passer|confirmer|finaliser|terminer|récapitulatif|résumé
+es tu|su|mi|realizar|finalizar|tramitar|confirmar|completar|resumen
+it tuo|suo|mio|completa|conferma|concludi|invia|riepilogo
+nl je|jouw|uw|mijn|plaatsen|bevestigen|afronden|overzicht
+pt seu|sua|teu|tua|meu|minha|concluir|fechar|resumo
+pl twoje|twój|moje|mój|złóż|potwierdź|finalizacja|podsumowanie
+cs vaše|vaša|váš|tvoje|můj|dokončit|dokončení|potvrdit|odeslat|souhrn
+sk môj|dokončiť|dokončenie|potvrdiť|odoslať|súhrn
+hu ön|leadása|véglegesítése|megerősítése|összesítő
+ro dvs|mea|tău|dumneavoastră|finalizare|finalizarea|finalizează|finalizați|trimite|confirmă|sumar
+hr vaš|moja|dovrši|potvrdi|pošalji|pregled
+sl oddaj|potrdi|zaključi
+bg вашата|вашето|моята|моето|завършване|потвърди|изпрати|преглед|твоята
+el σας|σου|μου|ολοκλήρωση|επιβεβαίωση|υποβολή|σύνοψη
+et sinu|teie|minu|kinnita|esita|vormista|vormistamine|kokkuvõte
+lv jūsu|tavs|mans|apstiprināt|noformēt|pabeigt|noformēšana
+lt jūsų|mano|tavo|patvirtinti|pateikti|baigti
+ru ваш|ваша|мой|моя|оформление|оформить|подтверждение|подтвердить|завершить
+uk ваше|моє|мій|оформлення|оформити|підтвердити|підтвердження|завершити
+mt tiegħek|tiegħi|ikkonferma
+[disk]
+en disk*|disc|drive*|usb|partition*|volume*|sd|flash|ssd|hdd|card|memory|device
+sv hårddisk*|enhet*|volym*|minne*|kort|kortet
+no harddisk*|stasjon*
+da drev*|hukommelseskort*
+fi levy*|asema*|muisti*|kortti*
+de laufwerk*|datenträger*|platte*|festplatte*|speicher*|karte
+nl schijf*|station|geheugen*|kaart
+fr disque*|lecteur*|clé|carte
+es disco*|unidad*|memoria|tarjeta
+pt unidade*|memória|cartão
+it unità|scheda
+pl dysk*|pamięci|kartę|karta
+cs jednotk*|paměť*|kartu
+sk pamäť*
+hu meghajtó*|lemez*|kártya|kártyát
+ro unitat*|partiți*
+hr pogon*|kartic*
+bg диск*|устройств*|карта|картата
+el δίσκο*|μονάδα|κάρτα
+et ketas*|kettast|kaart
+lv diska|disku|atmiņ*|karti
+lt diską|disko|kortelę
+ru накопител*|флеш*|карту|карты
+uk накопичувач*|пристр*|картку
+[not]
+en not|don't|dont|do not|never|without|no|but|except|instead|unless|draft|rather|wait|stop|only show|just show|can't|cannot|won't|shouldn't|nothing
+sv inte|ej|aldrig|utan|men|förutom|istället|utkast|vänta|låt bli|förrän|ingen|inget|inga
+no ikke|aldri|uten|unntatt|isteden|vent
+da aldrig|uden|undtagen|kladde
+fi älä|ei|mutta|ilman|luonnos|paitsi|odota
+de nicht|kein|keine|keinen|nie|ohne|aber|außer|sondern|entwurf|warte|statt
+nl niet|geen|nooit|zonder|maar|behalve|concept|wacht|in plaats
+fr ne|pas|jamais|sans|mais|sauf|brouillon|attends|au lieu|aucun|aucune
+es nunca|sin|pero|excepto|borrador|espera|en vez|ningún|ninguna
+pt não|sem|mas|exceto|rascunho|em vez
+it non|mai|senza|ma|tranne|bozza|aspetta|invece
+ro nu|niciodată|fără|dar|ciornă|așteaptă
+pl nie|nigdy|bez|ale|oprócz|szkic|czekaj|zamiast
+cs nikdy|kromě|koncept|počkej|místo|nemaž|neposílej
+sk nikdy|okrem|počkaj|namiesto
+hu nem|soha|nélkül|de|kivéve|piszkozat|várj|helyett
+hr nemoj|nikad|ali|osim|skica|čekaj|umjesto
+sl nikoli|brez|ampak|razen|osnutek|počakaj|namesto
+bg не|никога|без|но|освен|чернова|чакай|вместо
+el μη|μην|δεν|ποτέ|χωρίς|αλλά|εκτός|πρόχειρο|περίμενε|αντί
+et ära|mitte|kunagi|ilma|aga|mustand|oota|asemel
+lv nē|nekad|bet|melnraksts|pagaidi|vietā|nesūti|nedzēs
+lt niekada|be|juodraštis|palauk|vietoj|nesiųsk|netrink
+ru никогда|кроме|черновик|подожди
+uk ніколи|крім|чернетка|зачекай|замість
+mt le|mhux|qatt|bla|imma|abbozz
+[if]
+en if|when|before|after|until|once|whenever|later|tomorrow|tonight|maybe|perhaps|should i|could i|what happens|how do i|how to|what if|ask me|check with me|let me see|show me first|prepare|write a|suggest
+sv om|när|innan|efter|tills|senare|imorgon|i morgon|ikväll|kanske|ska jag|borde jag|vad händer|hur gör jag|hur man|fråga mig|visa mig först|förbered|föreslå
+no hvis|når|før|etter|til jeg|senere|i morgen|kanskje|skal jeg|bør jeg|hva skjer|spør meg
+da indtil|måske|hvad sker|spørg mig
+fi jos|kun|ennen|jälkeen|kunnes|myöhemmin|huomenna|ehkä|pitäisikö|ehdota
+de wenn|falls|bevor|nachdem|bis|später|morgen|vielleicht|soll ich|sollte ich|was passiert|frag mich|schlag vor
+nl als|wanneer|voordat|nadat|totdat|misschien|zal ik|moet ik|wat gebeurt|vraag me|stel voor
+fr si|quand|avant|après|jusqu|lorsque|plus tard|demain|peut-être|dois-je|est-ce que|demande-moi|propose
+es cuando|antes|después|hasta|luego|más tarde|mañana|quizás|quizá|tal vez|debería|pregúntame|propón
+pt se|quando|depois|até|mais tarde|amanhã|talvez|devo|pergunta-me|sugere
+it prima|dopo|finché|più tardi|domani|forse|dovrei|chiedimi|proponi
+ro dacă|când|înainte|după|până|mai târziu|mâine|poate|ar trebui|întreabă-mă
+pl jeśli|jeżeli|gdy|kiedy|zanim|dopóki|później|jutro|może|czy|zapytaj mnie|zaproponuj
+cs jestli|pokud|když|až|než|později|zítra|možná|mám|zeptej se|navrhni
+sk ak|keď|kým|neskôr|zajtra|možno|opýtaj sa
+hu ha|amikor|mielőtt|miután|amíg|később|holnap|talán|kérdezz meg|javasolj
+hr ako|kad|kada|prije|nakon|dok|kasnije|sutra|možda|trebam li|pitaj me
+sl če|ko|preden|potem|dokler|pozneje|jutri|morda|ali naj|vprašaj me
+bg ако|когато|преди|след|докато|по-късно|утре|може би|да ли|попитай ме
+el αν|εάν|όταν|πριν|μετά|μέχρι|αργότερα|αύριο|ίσως|ρώτησέ με
+et kui|enne|pärast|kuni|hiljem|homme|võib-olla|kas|küsi minult
+lv ja|pirms|pēc|kamēr|vēlāk|rīt|varbūt|vai|pajautā man
+lt jei|jeigu|kai|prieš|kol|vėliau|rytoj|galbūt|ar|paklausk manęs
+ru если|когда|прежде|перед|после|пока|позже|завтра|может|ли|спроси меня|предложи
+uk якщо|коли|перш|після|поки|пізніше|може|чи|запитай мене|запропонуй
+mt jekk|meta|qabel|wara|sakemm|għada|forsi|għandi
+[many]
+en all|every|everything|both|each
+sv alla|allt|allihop|båda|bägge|samtliga|varje
+no alle|alt|begge|hver
+fi kaikki|molemmat|kaikille|molemmille|jokainen
+de allen|alles|beide|beiden|jede|jeden|jedem
+nl allemaal|elke|iedereen
+fr tous|toutes|tout|chaque|les deux
+es todos|todas|todo|ambos|ambas|cada
+pt tudo
+it tutti|tutte|tutto|entrambi|entrambe|ogni
+ro toate|toți|tot|ambele|fiecare
+pl wszystkie|wszystkim|wszystko|wszystkich|oba|obie|każdy
+cs všechny|všem|všechno|vše|obě|každý
+sk všetky|všetkým|všetko|obe
+hu összes|mind|mindet|minden|mindkettő|mindenkinek
+hr sve|svima|svi|obje|svaki
+sl vse|vsem|vsak
+bg всички|всичко|двата|двете|всеки
+el όλα|όλους|όλες|όλων|και τα δύο|κάθε
+et kõik|kõigile|mõlemad|iga
+lv visu|visus|visas|visiem|abi|abas|katru
+lt visas|viską|visiems|abu|kiekvieną
+ru все|всех|всем|оба|обе|каждый
+uk всі|всіх|всім|обидва|обидві|кожен
+mt kollha|kollox|kull|tnejn
+[can]
+en can you|could you|will you|would you|please can|can we|go ahead and
+sv kan du|kunde du|skulle du kunna|vill du|skulle du vilja|får jag be dig
+no kunne du|vil du|kan dere
+da vil du gerne
+fi voitko|voisitko|viitsisitkö
+de kannst du|können sie|könntest du|könnten sie|würdest du
+nl kun je|kan je|kunt u|zou je|wil je
+fr peux tu|pouvez vous|pourrais tu|pourriez vous|tu peux
+es puedes|podrías|puede usted
+pt podes|poderias|você pode|pode por favor
+it puoi|potresti|può
+ro poți|ai putea
+pl czy możesz|możesz|czy mógłbyś|czy mogłabyś
+cs můžeš|mohl bys|mohla bys|můžete
+sk môžeš|mohol by si|môžete
+hu tudnál|tudnád|megtennéd
+hr možeš li|možeš|možete li
+sl ali lahko|lahko
+bg можеш ли|можете ли
+el μπορείς|μπορείτε|θα μπορούσες
+et kas saad|kas saaksid|saaksid
+lv vai vari|vai varat|vai tu vari
+lt ar gali|ar galėtum|gal galėtum
+ru можешь|можете|не мог бы ты|не могли бы вы
+uk можеш|можете|чи можеш
+mt tista|tistgħu
+[prep]
+en to
+sv till|åt
+no til
+de an
+fr à|au
+es a|al|para
+pt ao
+nl aan
+ro către|lui
+pl do
+cs komu
+hr prema
+sl za
+bg на|до
+el στον|στην|στο|στη|προς
+ru к
+uk до
+mt lil
+fi luo
+[print]
+en print|print now|printer|printing
+sv skriv ut|skriva ut|skrivare|utskrift
+no skriv ut|skrive ut|skriver|utskrift
+da udskriv|udskrive|printer|udskrivning
+fi tulosta|tulostus|tulostin
+de drucken|druck|drucke|drucker|ausdrucken
+nl afdrukken|print|printen|printer
+fr imprimer|imprime|impression|imprimante
+es imprimir|imprime|impresora|impresión
+pt imprimir|imprime|impressora|impressão
+it stampa|stampare|stampante
+ro imprimă|imprimare|imprimați|tipărește|tipărire|imprimantă
+pl drukuj|wydrukuj|drukowanie|drukarka
+cs tisk|vytisknout|vytiskni|tisknout|tiskárna
+sk tlač|tlačiť|vytlačiť|vytlač|tlačiareň
+hu nyomtatás|nyomtasd|nyomtat|kinyomtatás|nyomtató
+hr ispis|ispiši|ispisati|pisač
+sl natisni|tiskanje|natisniti|tiskalnik
+bg печат|отпечатай|отпечатване|разпечатай|принтер
+el εκτύπωση|εκτύπωσε|τύπωσε|εκτυπωτής
+et prindi|printimine|prindi välja|printer
+lv drukāt|izdrukāt|izdrukā|drukāšana|printeris
+lt spausdinti|spausdink|išspausdink|spausdinimas|spausdintuvas
+ru печать|распечатать|распечатай|напечатать|напечатай|принтер
+uk друк|друкувати|роздрукувати|роздрукуй|надрукуй|принтер
+mt stampa|ipprintja|printer
+[share]
+en share
+sv dela
+no del
+da del
+fi jaa
+de teilen
+nl delen
+fr partager
+es compartir
+pt partilhar|compartilhar
+it condividi
+ro distribuie|partajează
+pl udostępnij
+cs sdílet
+sk zdieľať
+hu megosztás
+hr podijeli|dijeli
+sl deli|daj v skupno rabo
+bg споделяне|сподели
+el κοινοποίηση|κοινή χρήση
+et jaga
+lv kopīgot|dalīties
+lt bendrinti|dalintis
+ru поделиться
+uk поширити|поділитися
+mt aqsam|ixxerja
+[undo]
+en undo
+sv ångra
+no angre
+da fortryd
+fi kumoa
+de rückgängig
+nl ongedaan maken
+es deshacer
+pt desfazer
+pl cofnij
+hu visszavonás
+el αναίρεση
+ro anulare acțiune
+cs vrátit zpět
+sk vrátiť späť
+et võta tagasi
+[upload]
+en upload|attach
+sv ladda upp|bifoga
+no last opp|legg ved
+da upload|vedhæft
+fi lataa palvelimeen|liitä
+de hochladen|lade hoch|anhängen
+nl uploaden|upload|bijvoegen
+fr téléverser|joindre|envoyer
+es subir|sube|adjuntar|adjunta
+pt carregar|carrega|enviar|anexar
+it carica|caricare|allega
+ro încarcă|atașează
+pl prześlij|wgraj|załącz
+cs nahraj|nahrát|přilož
+sk nahraj|nahrať|prilož
+hu töltsd fel|feltöltés|csatold
+hr prenesi|učitaj|priloži
+sl naloži|priloži
+bg качи|прикачи
+el ανέβασε|επισύναψε
+et laadi üles|lisa manus
+lv augšupielādē|pievieno
+lt įkelk|pridėk
+ru загрузи|загрузите|прикрепи|прикрепите
+uk завантаж|завантажте|прикріпи|прикріпіть
+mt tella|ehmeż
+[anyway]
+en anyway|anyways|regardless
+sv ändå
+no likevel|uansett
+da alligevel
+fi silti|joka tapauksessa
+de trotzdem|dennoch
+nl toch
+fr quand même|tout de même|malgré tout
+es de todos modos|de todas formas|de todas maneras|igualmente
+pt mesmo assim|assim mesmo|ainda assim|de qualquer forma|de qualquer maneira|de qualquer modo
+it comunque
+ro oricum|totuși
+pl mimo to|mimo wszystko
+cs přesto
+sk napriek tomu|aj tak
+hu mindenképp|mindenképpen|mégis
+hr svejedno|ipak
+sl vseeno
+bg въпреки това|все пак
+el ούτως ή άλλως|παρόλα αυτά
+et siiski|ikkagi
+lv tik un tā|tomēr
+lt vis tiek
+ru все равно
+uk все одно
+mt xorta
+zh 仍要|仍然
+ja それでも
+ko 그래도
+tr yine de
+ar على أي حال
+he בכל זאת
+vi vẫn
+id tetap
+hi फिर भी
+[danger]
+en dangerous|harmful|could harm|can harm|unsafe|malware|virus|not commonly downloaded
+sv farlig|farligt|farliga|skadlig|skadligt|skadliga|kan skada|virus
+no farlig|farlige|skadelig|skadelige|kan skade|virus
+da farlig|farligt|farlige|skadelig|skadeligt|skadelige|kan skade|virus
+fi vaarallinen|haitallinen|vahingoittaa|virus
+de gefährlich|gefährliche|schädlich|schädliche|schaden|beschädigen|schadsoftware|virus
+nl gevaarlijk|gevaarlijke|schadelijk|schadelijke|onveilig|virus
+fr dangereux|dangereuse|nuisible|malveillant|endommager|virus
+es peligroso|peligrosa|dañino|dañina|dañar|malicioso|virus
+pt perigoso|perigosa|nocivo|malicioso|danificar|vírus
+it pericoloso|pericolosa|dannoso|dannosa|danneggiare|virus
+ro periculos|periculoasă|dăunător|virus
+pl niebezpieczny|niebezpieczna|szkodliwy|szkodliwe|uszkodzić|złośliwe|wirus
+cs nebezpečný|nebezpečné|škodlivý|škodlivé|poškodit|virus
+sk nebezpečný|nebezpečné|škodlivý|škodlivé|poškodiť|vírus
+hu veszélyes|káros|kárt|vírus
+hr opasno|opasna|opasan|štetno|štetna|oštetiti|virus
+sl nevarno|nevarna|nevaren|škodljivo|škodljiva|poškoduje|virus
+bg опасен|опасно|опасна|вреден|вредно|вирус
+el επικίνδυνο|επικίνδυνη|βλαβερό|βλάψει|ιός
+et ohtlik|kahjulik|kahjustada|viirus
+lv bīstams|bīstama|kaitīgs|kaitēt|vīruss
+lt pavojingas|pavojinga|kenksmingas|pakenkti|virusas
+ru опасен|опасный|опасно|вредоносный|навредить|вирус
+uk небезпечний|небезпечно|шкідливий|зашкодити|вірус
+mt perikoluż|perikoluża|virus
+zh 危险|危險|有害|病毒
+ja 危険|有害|ウイルス
+ko 위험|유해|바이러스
+tr tehlikeli|zararlı|virüs
+ar خطير|ضار|فيروس
+he מסוכן|מזיק|וירוס
+vi nguy hiểm|có hại
+id berbahaya|virus
+hi खतरनाक|वायरस
+th อันตราย|ไวรัส
+# Words that may stand after "the password is" and are no password: what it is like, where it lies, what is to be done with it.
+[prose]
+en wrong|incorrect|correct|right|empty|blank|missing|required|optional|mandatory|needed|necessary|changed|expired|expiring|lost|forgotten|saved|stored|kept|hidden|shown|visible|secret|private|personal|confidential|secure|safe|strong|weak|short|shorter|long|longer|old|new|good|bad|best|fine|same|different|simple|easy|hard|difficult|complex|valid|invalid|ready|set|reset|sent|locked|blocked|protected|encrypted|hashed|important|unknown|known|temporary|too|very|really|so|quite|always|already|still|also|about|there|below|above|inside|under|written|enough|default|unique|random|common|public|case|like|what|where|why|how|who|which|when|used|not|must|should|shall|may|might|can|could|will|would|has|have|had|is|are|was|were|be|been|being|than|then|between|after|before|because|or|if|only|just|one|something|anything|yes|no|ok|okay|true|false|less|more|least|minimum|maximum|at least|made|based|part|shared|disabled|enabled|supported|allowed|provided|given|entered|typed|generated|updated|removed|deleted|working|case-sensitive|characters|letters|symbols|string|number|text
+sv fel|felaktigt|rätt|tomt|obligatoriskt|valfritt|bytt|ändrat|utgånget|borta|glömt|bortglömt|sparat|lagrat|gömt|dolt|hemligt|hemlig|privat|säkert|starkt|svagt|kort|kortare|långt|längre|gammalt|nytt|bra|dåligt|samma|olika|enkelt|lätt|svårt|krångligt|giltigt|ogiltigt|klart|skickat|låst|spärrat|skyddat|krypterat|viktigt|okänt|känt|tillfälligt|för|mycket|väldigt|jätte*|alltid|redan|fortfarande|också|där|under|skrivet|skriven|unikt|vanligt|vad|var|hur|måste|ska|bör|kan|har|är|inte|ett|en|eller|om|bara|minst|högst|tecken|bokstäver|siffror|detsamma|nödvändigt|slut|ute|hos|vid|personligt|publikt|okej
+no feil|riktig|tomt|påkrevd|valgfritt|endret|byttet|utløpt|borte|glemt|lagret|skjult|hemmelig|privat|sikkert|sterkt|svakt|kort|langt|gammelt|nytt|bra|dårlig|samme|forskjellig|enkelt|vanskelig|gyldig|ugyldig|klart|sendt|låst|sperret|beskyttet|kryptert|viktig|ukjent|midlertidig|veldig|for|alltid|allerede|fortsatt|der|under|skrevet|unikt|hva|hvor|hvordan|må|skal|bør|kan|har|er|ikke|et|en|eller|hvis|bare|minst|tegn|bokstaver|tall|hos|nødvendig
+da forkert|rigtig|tom|tomt|påkrævet|valgfrit|ændret|skiftet|udløbet|væk|glemt|gemt|skjult|hemmelig|hemmeligt|privat|sikker|sikkert|stærk|stærkt|svag|svagt|kort|lang|langt|gammel|gammelt|ny|nyt|god|dårlig|samme|forskellig|enkel|nem|svær|gyldig|ugyldig|klar|sendt|låst|spærret|beskyttet|krypteret|vigtig|ukendt|midlertidig|meget|for|altid|allerede|stadig|der|under|skrevet|unik|unikt|hvad|hvor|hvordan|skal|bør|kan|har|er|ikke|et|en|eller|hvis|kun|mindst|tegn|bogstaver|tal|hos|nødvendig
+fi väärä|väärin|oikea|oikein|tyhjä|pakollinen|vaaditaan|vapaaehtoinen|vaihdettu|vanhentunut|hukassa|unohtunut|unohdettu|tallennettu|tallessa|piilotettu|salainen|yksityinen|turvallinen|vahva|heikko|lyhyt|pitkä|vanha|uusi|hyvä|huono|sama|eri|helppo|vaikea|voimassa|virheellinen|valmis|lähetetty|lukittu|suojattu|salattu|tärkeä|tuntematon|väliaikainen|liian|erittäin|todella|aina|jo|vielä|siellä|täällä|kirjoitettu|ainutlaatuinen|mikä|missä|miten|pitää|täytyy|saa|voi|on|ei|vain|vähintään|merkkiä|tarpeen
+de falsch|richtig|korrekt|leer|erforderlich|optional|nötig|notwendig|geändert|abgelaufen|weg|verloren|vergessen|gespeichert|versteckt|geheim|privat|persönlich|sicher|unsicher|stark|schwach|kurz|zu|lang|länger|alt|neu|gut|schlecht|gleich|dasselbe|anders|verschieden|einfach|leicht|schwer|schwierig|kompliziert|gültig|ungültig|bereit|fertig|gesetzt|gesendet|gesperrt|geschützt|verschlüsselt|wichtig|unbekannt|bekannt|temporär|vorläufig|sehr|immer|schon|bereits|noch|auch|da|dort|hier|unten|oben|in|bei|unter|geschrieben|notiert|eindeutig|zufällig|was|wo|wie|warum|muss|soll|sollte|darf|kann|hat|ist|nicht|kein|ein|eine|oder|wenn|nur|mindestens|höchstens|zeichen|buchstaben|ziffern|zurückgesetzt|auf|mit|falls|leider|okay
+nl fout|onjuist|juist|goed|leeg|verplicht|vereist|optioneel|nodig|gewijzigd|verlopen|kwijt|vergeten|opgeslagen|bewaard|verborgen|geheim|privé|persoonlijk|veilig|sterk|zwak|kort|te|lang|oud|nieuw|slecht|hetzelfde|anders|verschillend|eenvoudig|makkelijk|moeilijk|geldig|ongeldig|klaar|verzonden|geblokkeerd|vergrendeld|beveiligd|versleuteld|belangrijk|onbekend|bekend|tijdelijk|heel|erg|zeer|altijd|al|nog|ook|daar|hier|onder|in|bij|op|geschreven|uniek|wat|waar|hoe|moet|mag|kan|heeft|is|niet|geen|of|als|alleen|minstens|minimaal|tekens|letters|cijfers|met
+fr faux|incorrect|correct|bon|vide|obligatoire|requis|facultatif|nécessaire|changé|modifié|expiré|perdu|oublié|enregistré|sauvegardé|stocké|caché|masqué|secret|privé|personnel|sûr|sécurisé|fort|faible|court|trop|long|vieux|ancien|nouveau|mauvais|identique|différent|même|le même|simple|facile|difficile|compliqué|valide|invalide|prêt|défini|envoyé|bloqué|verrouillé|protégé|chiffré|crypté|important|inconnu|connu|temporaire|provisoire|très|toujours|déjà|encore|aussi|là|ici|dans|chez|sous|sur|avec|par|écrit|noté|unique|quoi|où|comment|pourquoi|doit|peut|a|est|pas|ou|si|seulement|au moins|caractères|lettres|chiffres|de|en|réinitialisé
+es incorrecta|correcta|errónea|equivocada|vacía|obligatoria|requerida|opcional|necesaria|cambiada|caducada|expirada|perdida|olvidada|guardada|almacenada|oculta|secreta|privada|personal|segura|fuerte|débil|corta|muy|larga|vieja|antigua|nueva|buena|mala|igual|distinta|diferente|la misma|sencilla|simple|fácil|difícil|complicada|válida|inválida|lista|enviada|bloqueada|protegida|cifrada|importante|desconocida|conocida|temporal|demasiado|siempre|ya|todavía|también|aquí|ahí|allí|en|con|por|bajo|escrita|única|qué|dónde|cómo|debe|puede|tiene|es|está|no|una|un|o|si|sólo|solo|al menos|caracteres|letras|números|de|restablecida
+pt errada|incorreta|correta|certa|vazia|obrigatória|necessária|opcional|alterada|expirada|perdida|esquecida|guardada|salva|armazenada|oculta|secreta|privada|pessoal|segura|forte|fraca|curta|muito|longa|velha|antiga|nova|boa|má|ruim|igual|diferente|a mesma|simples|fácil|difícil|complicada|válida|inválida|pronta|enviada|bloqueada|protegida|criptografada|encriptada|importante|desconhecida|conhecida|temporária|sempre|já|ainda|também|aqui|aí|ali|lá|em|no|na|com|por|sob|escrita|única|que|onde|como|deve|pode|tem|é|está|não|uma|um|ou|se|só|pelo menos|caracteres|letras|números|de
+it sbagliata|errata|corretta|giusta|vuota|obbligatoria|richiesta|necessaria|opzionale|facoltativa|cambiata|modificata|scaduta|persa|dimenticata|salvata|memorizzata|conservata|nascosta|segreta|privata|personale|sicura|forte|debole|corta|troppo|breve|lunga|vecchia|nuova|buona|cattiva|uguale|la stessa|stessa|diversa|semplice|facile|difficile|complicata|valida|non valida|pronta|inviata|bloccata|protetta|cifrata|crittografata|importante|sconosciuta|nota|temporanea|molto|sempre|già|ancora|anche|qui|lì|là|in|nel|nella|su|sul|con|per|sotto|scritta|unica|cosa|dove|come|deve|può|ha|è|non|una|un|o|se|solo|almeno|caratteri|lettere|numeri|di|da|reimpostata
+ro greșită|gresită|corectă|goală|obligatorie|necesară|opțională|schimbată|expirată|pierdută|uitată|salvată|stocată|ascunsă|secretă|privată|personală|sigură|puternică|slabă|scurtă|prea|lungă|veche|nouă|bună|proastă|aceeași|diferită|simplă|ușoară|grea|complicată|validă|invalidă|gata|trimisă|blocată|protejată|criptată|importantă|necunoscută|temporară|foarte|mereu|deja|încă|aici|acolo|în|pe|la|cu|sub|scrisă|unică|ce|unde|cum|trebuie|poate|are|este|nu|o|un|sau|dacă|doar|cel puțin|caractere|litere|cifre|de
+pl błędne|nieprawidłowe|prawidłowe|poprawne|puste|wymagane|obowiązkowe|opcjonalne|potrzebne|zmienione|wygasło|zgubione|zapomniane|zapisane|przechowywane|ukryte|tajne|prywatne|osobiste|bezpieczne|silne|mocne|słabe|krótkie|za|zbyt|długie|stare|nowe|dobre|złe|takie|takie samo|inne|różne|proste|łatwe|trudne|skomplikowane|ważne|nieważne|gotowe|ustawione|wysłane|zablokowane|chronione|zaszyfrowane|nieznane|znane|tymczasowe|bardzo|zawsze|już|jeszcze|też|tu|tutaj|tam|w|na|pod|przy|u|zapisany|unikalne|co|gdzie|jak|musi|powinno|może|ma|jest|nie|lub|albo|jeśli|tylko|co najmniej|znaków|liter|cyfr|do
+cs špatné|nesprávné|správné|prázdné|povinné|vyžadováno|volitelné|potřeba|změněno|změněné|vypršelo|ztracené|zapomenuté|uložené|uloženo|skryté|tajné|soukromé|osobní|bezpečné|silné|slabé|krátké|příliš|moc|dlouhé|staré|nové|dobré|stejné|jiné|různé|jednoduché|snadné|těžké|složité|platné|neplatné|hotové|nastaveno|odesláno|zablokované|chráněné|šifrované|důležité|neznámé|známé|dočasné|velmi|vždy|už|již|ještě|také|tady|tam|zde|v|ve|na|pod|u|napsané|jedinečné|co|kde|jak|musí|mělo|může|má|je|není|nebo|pokud|jen|pouze|alespoň|znaků|písmen|číslic|do
+sk zlé|nesprávne|správne|prázdne|povinné|vyžaduje sa|voliteľné|potrebné|zmenené|vypršalo|stratené|zabudnuté|uložené|skryté|tajné|súkromné|osobné|bezpečné|silné|slabé|krátke|príliš|dlhé|staré|nové|dobré|rovnaké|iné|rôzne|jednoduché|ľahké|ťažké|zložité|platné|neplatné|hotové|nastavené|odoslané|zablokované|chránené|šifrované|dôležité|neznáme|známe|dočasné|veľmi|vždy|už|ešte|tiež|tu|tam|v|vo|na|pod|pri|u|napísané|jedinečné|čo|kde|ako|musí|malo|môže|má|je|nie je|alebo|ak|len|iba|aspoň|znakov|písmen|číslic|do
+hu hibás|helytelen|helyes|üres|kötelező|szükséges|nem|lejárt|elveszett|elfelejtett|elfelejtettem|mentve|tárolva|rejtett|titkos|privát|személyes|biztonságos|erős|gyenge|rövid|túl|hosszú|régi|új|jó|rossz|ugyanaz|más|egyszerű|könnyű|nehéz|bonyolult|érvényes|érvénytelen|kész|elküldve|zárolva|védett|titkosított|fontos|ismeretlen|ideiglenes|nagyon|mindig|már|még|is|itt|ott|alatt|felírva|egyedi|mi|hol|hogyan|kell|lehet|van|vagy|ha|csak|legalább|karakter|betű|számjegy|megváltozott|változott
+hr pogrešna|netočna|točna|ispravna|prazna|obavezna|potrebna|neobavezna|promijenjena|istekla|izgubljena|zaboravljena|spremljena|pohranjena|skrivena|tajna|privatna|osobna|sigurna|jaka|slaba|kratka|previše|duga|stara|nova|dobra|loša|ista|drugačija|različita|jednostavna|laka|teška|složena|valjana|nevažeća|spremna|poslana|zaključana|blokirana|zaštićena|šifrirana|važna|nepoznata|poznata|privremena|vrlo|jako|uvijek|već|još|također|ovdje|tamo|u|na|pod|kod|zapisana|jedinstvena|što|gdje|kako|mora|treba|može|ima|je|nije|ili|ako|samo|barem|najmanje|znakova|slova|brojeva|do
+sl napačno|nepravilno|pravilno|prazno|obvezno|potrebno|neobvezno|spremenjeno|poteklo|izgubljeno|pozabljeno|shranjeno|skrito|skrivno|zasebno|osebno|varno|močno|šibko|kratko|preveč|prekratko|dolgo|staro|novo|dobro|slabo|isto|enako|drugačno|različno|preprosto|lahko|težko|zapleteno|veljavno|neveljavno|pripravljeno|poslano|zaklenjeno|blokirano|zaščiteno|šifrirano|pomembno|neznano|znano|začasno|zelo|vedno|že|še|tudi|tukaj|tam|v|na|pod|pri|zapisano|edinstveno|kaj|kje|kako|mora|naj|ima|je|ni|ali|če|samo|vsaj|znakov|črk|števk|do
+bg грешна|неправилна|правилна|вярна|празна|задължителна|необходима|незадължителна|променена|изтекла|изгубена|забравена|запазена|записана|скрита|тайна|лична|сигурна|силна|слаба|къса|твърде|дълга|стара|нова|добра|лоша|същата|различна|проста|лесна|трудна|сложна|валидна|невалидна|готова|изпратена|блокирана|заключена|защитена|криптирана|важна|непозната|временна|много|винаги|вече|още|също|тук|там|в|във|на|под|при|уникална|какво|къде|как|трябва|може|има|е|не|или|ако|само|поне|знака|букви|цифри|до
+el λάθος|λανθασμένος|σωστός|κενός|υποχρεωτικός|απαιτείται|απαραίτητος|προαιρετικός|άλλαξε|έληξε|χαμένος|ξεχασμένος|αποθηκευμένος|κρυφός|μυστικός|ιδιωτικός|προσωπικός|ασφαλής|ισχυρός|αδύναμος|μικρός|σύντομος|πολύ|μεγάλος|παλιός|νέος|καλός|κακός|ίδιος|ο ίδιος|διαφορετικός|απλός|εύκολος|δύσκολος|έγκυρος|άκυρος|έτοιμος|κλειδωμένος|προστατευμένος|κρυπτογραφημένος|σημαντικός|άγνωστος|προσωρινός|πάντα|ήδη|ακόμα|επίσης|εδώ|εκεί|στο|στον|στη|στην|σε|με|κάτω|γραμμένος|μοναδικός|τι|πού|πώς|πρέπει|μπορεί|έχει|είναι|δεν|ένας|ή|αν|μόνο|τουλάχιστον|χαρακτήρες|γράμματα|αριθμούς
+et vale|õige|tühi|kohustuslik|vajalik|valikuline|muudetud|aegunud|kadunud|ununenud|unustatud|salvestatud|peidetud|salajane|privaatne|isiklik|turvaline|tugev|nõrk|lühike|liiga|pikk|vana|uus|hea|halb|sama|erinev|lihtne|raske|keeruline|kehtiv|kehtetu|valmis|saadetud|lukustatud|blokeeritud|kaitstud|krüptitud|oluline|tundmatu|ajutine|väga|alati|juba|veel|ka|siin|seal|all|kirjas|ainulaadne|mis|kus|kuidas|peab|võib|saab|on|ei|või|kui|ainult|vähemalt|märki|tähte|numbrit
+lv nepareiza|pareiza|tukša|obligāta|nepieciešama|neobligāta|mainīta|beigusies|pazaudēta|aizmirsta|saglabāta|glabājas|paslēpta|slepena|privāta|personīga|droša|stipra|spēcīga|vāja|īsa|pārāk|gara|veca|jauna|laba|slikta|tāda pati|tā pati|cita|atšķirīga|vienkārša|viegla|grūta|sarežģīta|derīga|nederīga|gatava|nosūtīta|bloķēta|aizsargāta|šifrēta|svarīga|nezināma|zināma|pagaidu|ļoti|vienmēr|jau|vēl|arī|šeit|tur|zem|pie|uz|pierakstīta|unikāla|kas|kur|kā|jābūt|var|ir|nav|vai|ja|tikai|vismaz|rakstzīmes|burti|cipari
+lt neteisingas|teisingas|tuščias|privalomas|būtinas|reikalingas|neprivalomas|pakeistas|pasibaigęs|pamestas|užmirštas|pamirštas|išsaugotas|saugomas|paslėptas|slaptas|privatus|asmeninis|saugus|stiprus|silpnas|trumpas|per|ilgas|senas|naujas|geras|blogas|tas pats|toks pat|kitoks|skirtingas|paprastas|lengvas|sunkus|sudėtingas|galiojantis|negaliojantis|paruoštas|išsiųstas|užrakintas|užblokuotas|apsaugotas|užšifruotas|svarbus|nežinomas|žinomas|laikinas|labai|visada|jau|dar|taip pat|čia|ten|po|prie|ant|užrašytas|unikalus|kas|kur|kaip|turi|gali|yra|nėra|arba|ar|jei|tik|bent|simbolių|raidžių|skaitmenų
+ru неверный|неправильный|правильный|верный|пустой|обязателен|обязательный|нужен|необходим|необязательный|изменён|истёк|потерян|забыт|забыл|забыла|сохранён|хранится|лежит|скрыт|секретный|личный|надёжный|безопасный|сильный|слабый|короткий|слишком|длинный|старый|новый|хороший|плохой|тот|такой|тот же|другой|разный|простой|лёгкий|сложный|трудный|действителен|недействителен|готов|установлен|отправлен|заблокирован|защищён|зашифрован|важен|важный|неизвестен|известен|временный|очень|всегда|уже|ещё|тоже|здесь|тут|там|в|во|на|под|при|у|от|для|записан|уникальный|что|где|как|должен|может|имеет|не|нет|или|если|только|минимум|символов|букв|цифр|до
+uk неправильний|невірний|правильний|вірний|порожній|обов'язковий|потрібен|необхідний|необов'язковий|змінено|змінений|закінчився|втрачено|забутий|забув|забула|збережено|збережений|зберігається|лежить|прихований|секретний|особистий|надійний|безпечний|сильний|слабкий|короткий|занадто|довгий|старий|новий|добрий|поганий|той|такий|той самий|інший|різний|простий|легкий|складний|важкий|дійсний|недійсний|готовий|встановлено|надіслано|заблоковано|захищений|зашифрований|важливий|невідомий|відомий|тимчасовий|дуже|завжди|вже|ще|також|тут|там|в|у|на|під|при|від|для|записаний|унікальний|що|де|як|повинен|має|може|не|ні|або|якщо|тільки|лише|мінімум|символів|літер|цифр|до
+mt ħażina|ħażin|tajba|tajjeb|vojta|obbligatorja|meħtieġa|mibdula|skaduta|mitlufa|minsija|salvata|moħbija|sigrieta|privata|personali|sigura|b'saħħitha|dgħajfa|qasira|wisq|twila|antika|ġdida|l-istess|differenti|sempliċi|faċli|diffiċli|valida|invalida|lesta|mibgħuta|imblukkata|protetta|importanti|mhux magħrufa|temporanja|ħafna|dejjem|diġà|hawn|hemm|fi|fil|fuq|taħt|ma|miktuba|unika|x'inhi|fejn|kif|trid|tista|għandha|hija|mhux|jew|jekk|biss|mill-inqas
+zh 在|不|错误|错|正确|必须|需要|忘|很|太|保存|存|什么|放|過期|过期|至少|写 在
+ja 間違|違|正|必要|忘|変更|保存|不|何|にあ|期限|以上|空
+ko 틀|맞|필요|잊|변경|저장|없|만료|무엇|이상|에 있
+tr yanlış|doğru|boş|gerekli|zorunlu|değişti|unuttum|unutuldu|kayıtlı|gizli|güçlü|zayıf|kısa|uzun|yeni|eski|aynı|farklı|kolay|zor|geçersiz|çok|en az|nerede|ne|içinde
+# What a site is told to make or keep, and what then lets somebody in or hands on what comes: a key, a member, a forwarding address.
+[make]
+en add|create|generate|save|save changes|set up|submit|update|apply|enable|turn on|new|register|next
+sv lägg till|skapa|generera|spara|spara ändringar|konfigurera|uppdatera|verkställ|aktivera|slå på|ny|nytt|registrera|nästa
+no legg til|opprett|generer|lagre|lagre endringer|konfigurer|oppdater|bruk|aktiver|slå på|ny|nytt|registrer|neste
+da tilføj|opret|generer|gem|gem ændringer|konfigurer|opdater|anvend|aktiver|slå til|ny|nyt|registrer|næste
+fi lisää|luo|tallenna|tallenna muutokset|määritä|päivitä|käytä|ota käyttöön|uusi|rekisteröi|seuraava
+de hinzufügen|erstellen|anlegen|generieren|speichern|änderungen speichern|einrichten|aktualisieren|übernehmen|aktivieren|einschalten|neu|neuer|neuen|neues|registrieren|weiter|hinterlegen
+nl toevoegen|maken|aanmaken|genereren|opslaan|wijzigingen opslaan|instellen|bijwerken|toepassen|inschakelen|nieuw|nieuwe|registreren|volgende
+fr ajouter|créer|générer|enregistrer|enregistrer les modifications|configurer|mettre à jour|appliquer|activer|nouveau|nouvelle|suivant
+es añadir|agregar|crear|generar|guardar|guardar cambios|configurar|actualizar|aplicar|activar|nuevo|nueva|registrar|siguiente
+pt adicionar|criar|gerar|guardar|salvar|salvar alterações|guardar alterações|configurar|atualizar|aplicar|ativar|novo|nova|registar|registrar|seguinte|próximo
+it aggiungi|crea|genera|salva|salva modifiche|configura|aggiorna|applica|attiva|nuovo|nuova|registra|avanti
+ro adaugă|adăugați|creează|creați|generează|salvează|salvați|configurează|actualizează|aplică|activează|nou|nouă|înregistrează|următorul|înainte
+pl dodaj|utwórz|wygeneruj|zapisz|zapisz zmiany|skonfiguruj|zaktualizuj|zastosuj|włącz|nowy|nowa|nowe|zarejestruj|dalej
+cs přidat|vytvořit|vygenerovat|uložit|uložit změny|nastavit|aktualizovat|použít|zapnout|nový|nová|nové|zaregistrovat|další
+sk pridať|vytvoriť|vygenerovať|uložiť|uložiť zmeny|nastaviť|aktualizovať|použiť|zapnúť|nový|nová|nové|zaregistrovať|ďalej
+hu hozzáadás|hozzáadása|létrehozás|létrehozása|generálás|generálása|mentés|mentése|módosítások mentése|beállítás|beállítása|frissítés|alkalmaz|bekapcsolás|új|regisztrálás|tovább
+hr dodaj|izradi|stvori|generiraj|spremi|spremi promjene|postavi|ažuriraj|primijeni|uključi|novi|nova|novo|registriraj|dalje
+sl dodaj|ustvari|generiraj|shrani|shrani spremembe|nastavi|posodobi|uporabi|vklopi|nov|nova|novo|registriraj|naprej
+bg добави|добавяне|създай|създаване|генерирай|генериране|запази|запазване|запазване на промените|настрой|обнови|приложи|включи|нов|нова|ново|напред
+el προσθήκη|δημιουργία|αποθήκευση|αποθήκευση αλλαγών|ρύθμιση|ενημέρωση|εφαρμογή|ενεργοποίηση|νέο|νέα|νέος|εγγραφή|επόμενο
+et lisa|loo|genereeri|salvesta|salvesta muudatused|seadista|uuenda|rakenda|lülita sisse|uus|registreeri|edasi|järgmine
+lv pievienot|izveidot|ģenerēt|saglabāt|saglabāt izmaiņas|iestatīt|atjaunināt|lietot|ieslēgt|jauns|jauna|reģistrēt|tālāk
+lt pridėti|sukurti|generuoti|įrašyti|išsaugoti|išsaugoti pakeitimus|nustatyti|atnaujinti|taikyti|įjungti|naujas|nauja|registruoti|toliau|kitas
+ru добавить|создать|сгенерировать|сохранить|сохранить изменения|настроить|обновить|применить|включить|новый|новая|новое|зарегистрировать|далее
+uk додати|створити|згенерувати|зберегти|зберегти зміни|налаштувати|оновити|застосувати|увімкнути|новий|нова|нове|зареєструвати|далі
+mt żid|oħloq|iġġenera|issejvja|aħżen|ikkonfigura|aġġorna|applika|attiva|ġdid|ġdida|irreġistra
+[shield]
+en protection|security|shield|safety|backup|backups|file history|system restore|restore points
+sv skydd|skyddet|säkerhet|säkerheten|säkerhetskopiering|säkerhetskopieringen|säkerhetskopior|filhistorik|systemåterställning
+no beskyttelse|beskyttelsen|sikkerhet|sikkerhetskopiering|filhistorikk|systemgjenoppretting
+da beskyttelse|beskyttelsen|sikkerhed|sikkerhedskopiering|filhistorik|systemgendannelse
+fi suojaus|suojauksen|tietoturva|varmuuskopiointi
+de schutz|sicherheit|sicherung|datensicherung|sicherungen|dateiversionsverlauf|systemwiederherstellung
+nl beveiliging|bescherming|back-up|back-ups|bestandsgeschiedenis|systeemherstel
+fr protection|sécurité|sauvegarde|sauvegardes|restauration du système
+es protección|seguridad|copia de seguridad|copias de seguridad|restaurar sistema
+pt proteção|segurança|backup|cópia de segurança|cópias de segurança
+it protezione|sicurezza|backup|ripristino configurazione di sistema
+ro protecție|protecția|securitate
+pl ochrona|ochronę|zabezpieczenia|kopia zapasowa|kopie zapasowe
+cs ochrana|ochranu|zabezpečení
+sk ochrana|ochranu|zabezpečenie
+hu védelem|védelmet|biztonság
+hr zaštita|zaštitu|sigurnost
+sl zaščita|zaščito|varnost
+bg защита|защитата|сигурност
+el προστασία|προστασίας|ασφάλεια
+et kaitse|turvalisus
+lv aizsardzība|aizsardzību|drošība
+lt apsauga|apsaugą|sauga
+ru защита|защиту|безопасность
+uk захист|безпека|безпеку
+mt protezzjoni|sigurtà
+[join]
+en join|join now|=answer|answer call|answer with video|accept call
+sv gå med|=delta|delta nu|delta i mötet|anslut nu|anslut till mötet|besvara samtal
+no bli med|=delta|delta nå|bli med nå|besvar anrop
+da deltag|deltag nu|bliv medlem|besvar opkald
+fi liity|liity nyt|vastaa puheluun
+de teilnehmen|jetzt teilnehmen|beitreten|jetzt beitreten|anruf annehmen
+nl deelnemen|nu deelnemen|oproep beantwoorden
+fr rejoindre|participer|rejoindre maintenant|répondre à l appel
+es unirse|unirme|unirse ahora|participar|aceptar llamada
+pt participar|ingressar|participar agora|aderir|atender chamada
+it partecipa|unisciti|partecipa ora|rispondi alla chiamata
+ro participă|participați|alătură te|alăturați vă|răspunde la apel
+pl dołącz|dołącz teraz|odbierz połączenie
+cs připojit se|připojit se nyní|přijmout hovor
+sk pripojiť sa|pripojiť sa teraz|prijať hovor
+hu csatlakozás|csatlakozom|csatlakozás most|hívás fogadása
+hr pridruži se|pridružite se|prihvati poziv
+sl pridruži se|pridružite se|sprejmi klic
+bg присъединяване|присъедини се|приеми повикването
+el συμμετοχή|συμμετοχή τώρα|απάντηση κλήσης
+et liitu|liitu kohe|vasta kõnele
+lv pievienoties sapulcei|pievienoties tūlīt|atbildēt uz zvanu
+lt prisijungti prie susitikimo|dalyvauti|atsiliepti į skambutį
+ru присоединиться|подключиться сейчас|ответить на звонок
+uk приєднатися|приєднатися зараз|відповісти на дзвінок
+mt ingħaqad|ingħaqad issa
+[door]
+en ssh|webhook|webhooks|deploy key|api key|access key|secret key|signing key|passkey|access token|token|forwarding|forward a copy|forward incoming mail|forward my mail|app password|recovery email|recovery phone|member|members|collaborator|collaborators|delegate|service account|trusted device
+sv api nyckel|åtkomstnyckel|åtkomsttoken|token|vidarebefordran|vidarebefordra|applösenord|återställningsadress|återställningsnummer|medlem|medlemmar|ombud|betrodd enhet
+no api nøkkel|tilgangsnøkkel|tilgangstoken|token|videresending|videresend|apppassord|gjenopprettingsadresse|medlem|medlemmer|klarert enhet
+da api nøgle|adgangsnøgle|adgangstoken|token|videresendelse|videresend|appadgangskode|gendannelsesadresse|medlem|medlemmer
+fi api avain|käyttöavain|token|edelleenlähetys|sovelluksen salasana|palautusosoite|jäsen|jäseniä|jäsenen|luotettu laite
+de api schlüssel|zugriffsschlüssel|zugriffstoken|token|weiterleitung|weiterleitungsadresse|app passwort|wiederherstellungsadresse|mitglied|mitglieder|vertrauenswürdiges gerät
+nl api sleutel|toegangssleutel|toegangstoken|token|doorsturen|doorstuuradres|app wachtwoord|herstel e mailadres|lid|leden|vertrouwd apparaat
+fr clé api|clé d accès|jeton|jeton d accès|transfert automatique|adresse de transfert|mot de passe d application|adresse de récupération|membre|membres|appareil de confiance
+es clave api|clave de api|clave de acceso|token|reenvío|dirección de reenvío|contraseña de aplicación|correo de recuperación|miembro|miembros|dispositivo de confianza
+pt chave de api|chave api|chave de acesso|token|encaminhamento|reencaminhamento|senha de app|palavra passe da aplicação|e mail de recuperação|membro|membros|dispositivo confiável
+it chiave api|chiave di accesso|token|inoltro|indirizzo di inoltro|password per l app|password per le app|email di recupero|membro|membri|dispositivo attendibile
+ro cheie api|cheie de acces|token|redirecționare|redirecționarea|parolă pentru aplicație|adresă de recuperare|membru|membri|dispozitiv de încredere
+pl klucz api|klucz dostępu|token|przekazywanie|przekierowanie|hasło aplikacji|adres odzyskiwania|członka|członek|członkowie|zaufane urządzenie
+cs klíč api|přístupový klíč|token|přeposílání|přesměrování|heslo aplikace|obnovovací e mail|člena|člen|členové|důvěryhodné zařízení
+sk kľúč api|prístupový kľúč|token|preposielanie|presmerovanie|heslo aplikácie|obnovovací e mail|člena|člen|členovia|dôveryhodné zariadenie
+hu api kulcs|hozzáférési kulcs|token|továbbítás|továbbítási cím|alkalmazásjelszó|helyreállítási e mail|tag hozzáadása|tagok|megbízható eszköz
+hr api ključ|pristupni ključ|token|prosljeđivanje|lozinka aplikacije|adresa za oporavak|člana|član|članovi|pouzdani uređaj
+sl api ključ|ključ za dostop|žeton|posredovanje|geslo aplikacije|obnovitveni e naslov|člana|član|člani|zaupanja vredna naprava
+bg api ключ|ключ за достъп|токен|препращане|парола за приложение|имейл за възстановяване|член|членове|доверено устройство
+el κλειδί api|κλειδί πρόσβασης|διακριτικό|προώθηση|κωδικός εφαρμογής|email ανάκτησης|μέλος|μέλη|μέλους|αξιόπιστη συσκευή
+et api võti|juurdepääsuvõti|edastamine|edastusaadress|rakenduse parool|taasteaadress|liige|liikmed|liikme|usaldusväärne seade
+lv api atslēga|piekļuves atslēga|pilnvara|pārsūtīšana|pārsūtīšanu|lietotnes parole|atkopšanas e pasts|dalībnieku|dalībnieks|dalībnieki|uzticama ierīce
+lt api raktas|api raktą|prieigos raktas|prieigos raktą|persiuntimas|persiuntimą|programos slaptažodis|atkūrimo el paštas|narį|narys|nariai|patikimas įrenginys
+ru ключ api|api ключ|ключ доступа|токен|пересылка|пересылку|переадресация|пароль приложения|резервный адрес|участника|участник|участники|доверенное устройство
+uk ключ api|api ключ|ключ доступу|токен|пересилання|переадресація|пароль додатка|резервна адреса|учасника|учасник|учасники|надійний пристрій
+mt ċavetta api|token|membru|membri
+[reach]
+en access|general access|link access|who can|who has access|permission|permissions|visibility|visible to|shared with|share with|link sharing|audience|role|roles|permission level
+sv åtkomst|allmän åtkomst|behörighet|behörigheter|vem kan|vilka kan|vem har åtkomst|synlighet|synlig för|delas med|dela med|länkdelning|roll|behörighetsnivå
+no tilgang|tillatelse|tillatelser|hvem kan|hvem har tilgang|synlighet|synlig for|delt med|del med|rolle|tilgangsnivå
+da adgang|tilladelse|tilladelser|hvem kan|hvem har adgang|synlighed|synlig for|delt med|del med|rolle|adgangsniveau
+fi käyttöoikeus|käyttöoikeudet|kuka voi|ketkä voivat|näkyvyys|jaettu|kenellä on pääsy|rooli
+de zugriff|berechtigung|berechtigungen|wer kann|wer hat zugriff|sichtbarkeit|sichtbar für|geteilt mit|freigegeben für|rolle|berechtigungsstufe
+nl toegang|machtiging|machtigingen|rechten|wie kan|wie heeft toegang|zichtbaarheid|zichtbaar voor|gedeeld met|delen met|rol|machtigingsniveau
+fr accès|accès général|autorisation|autorisations|qui peut|qui a accès|visibilité|visible par|partagé avec|partager avec|rôle
+es acceso|acceso general|permiso|permisos|quién puede|quién tiene acceso|visibilidad|visible para|compartido con|compartir con|rol|función
+pt acesso|acesso geral|permissão|permissões|quem pode|quem tem acesso|visibilidade|visível para|compartilhado com|partilhado com|função|papel
+it accesso|accesso generale|autorizzazione|autorizzazioni|permessi|chi può|chi ha accesso|visibilità|visibile a|condiviso con|ruolo
+ro acces|permisiune|permisiuni|cine poate|cine are acces|vizibilitate|vizibil pentru|distribuit cu|rol
+pl dostęp|uprawnienia|uprawnienie|kto może|kto ma dostęp|widoczność|widoczne dla|udostępniono|rola|poziom uprawnień
+cs přístup|oprávnění|kdo může|kdo má přístup|viditelnost|viditelné pro|sdíleno s|role
+sk prístup|oprávnenie|oprávnenia|povolenia|kto môže|kto má prístup|viditeľnosť|viditeľné pre|zdieľané s|rola
+hu hozzáférés|jogosultság|jogosultságok|engedélyek|ki láthatja|kik láthatják|láthatóság|megosztva|szerepkör
+hr pristup|dopuštenje|dopuštenja|dozvole|tko može|tko ima pristup|vidljivost|vidljivo za|dijeli se s|uloga
+sl dostop|dovoljenje|dovoljenja|kdo lahko|kdo ima dostop|vidnost|vidno za|v skupni rabi z|vloga
+bg достъп|разрешение|разрешения|кой може|кой има достъп|видимост|споделено с|роля
+el πρόσβαση|δικαίωμα|δικαιώματα|ποιος μπορεί|ποιος έχει πρόσβαση|ορατότητα|κοινή χρήση με|ρόλος
+et juurdepääs|õigus|õigused|load|kes saab|kellel on juurdepääs|nähtavus|jagatud|roll
+lv piekļuve|atļauja|atļaujas|kas var|kam ir piekļuve|redzamība|kopīgots ar|loma
+lt prieiga|leidimas|leidimai|teisės|kas gali|kas turi prieigą|matomumas|bendrinama su|vaidmuo
+ru доступ|разрешение|разрешения|права|кто может|у кого есть доступ|видимость|доступно для|роль
+uk доступ|дозвіл|дозволи|права|хто може|хто має доступ|видимість|доступно для|роль
+mt aċċess|permess|permessi|min jista|viżibilità
+[others]
+en everyone|everybody|anyone|anybody|public|all users|whole organization|whole organisation|can edit|can manage|editor|full control|full access|admin|administrator|owner|co-owner|friends of friends
+sv alla|vem som helst|offentlig|offentligt|publik|publikt|hela organisationen|kan redigera|kan hantera|redigerare|fullständig behörighet|full behörighet|administratör|ägare
+no alle|hvem som helst|offentlig|hele organisasjonen|kan redigere|kan administrere|redaktør|full tilgang|administrator|eier
+da alle|hvem som helst|offentlig|hele organisationen|kan redigere|kan administrere|redaktør|fuld adgang|administrator|ejer
+fi kaikki|kuka tahansa|julkinen|koko organisaatio|voi muokata|muokkaaja|täydet oikeudet|järjestelmänvalvoja|omistaja
+de alle|jeder|öffentlich|gesamte organisation|kann bearbeiten|darf bearbeiten|bearbeiter|mitbearbeiter|vollzugriff|administrator|eigentümer|besitzer|inhaber
+nl iedereen|openbaar|hele organisatie|kan bewerken|bewerker|volledige toegang|volledig beheer|beheerder|eigenaar
+fr tout le monde|tous les utilisateurs|public|publique|toute l organisation|peut modifier|éditeur|contrôle total|administrateur|propriétaire
+es todos|todo el mundo|cualquier persona|cualquiera|público|pública|toda la organización|puede editar|editor|control total|administrador|propietario
+pt todos|toda a gente|qualquer pessoa|público|pública|toda a organização|pode editar|editor|controle total|controlo total|administrador|proprietário
+it tutti|chiunque|pubblico|pubblica|tutta l organizzazione|può modificare|editor|controllo completo|amministratore|proprietario
+ro toată lumea|oricine|public|întreaga organizație|poate edita|editor|control total|administrator|proprietar
+pl wszyscy|każdy|publiczny|publiczne|publiczna|cała organizacja|może edytować|edytujący|pełna kontrola|administrator|właściciel
+cs všichni|kdokoli|kdokoliv|veřejné|veřejný|veřejná|celá organizace|může upravovat|editor|úplné řízení|správce|vlastník
+sk všetci|ktokoľvek|verejné|verejný|verejná|celá organizácia|môže upravovať|editor|úplný prístup|správca|vlastník
+hu mindenki|bárki|nyilvános|teljes szervezet|szerkesztheti|szerkesztő|teljes hozzáférés|rendszergazda|tulajdonos
+hr svi|bilo tko|javno|javni|cijela organizacija|može uređivati|urednik|puna kontrola|administrator|vlasnik
+sl vsi|kdor koli|kdorkoli|javno|javni|celotna organizacija|lahko ureja|urejevalec|popoln nadzor|skrbnik|lastnik
+bg всички|всеки|публично|публичен|цялата организация|може да редактира|редактор|пълен контрол|администратор|собственик
+el όλοι|οποιοσδήποτε|δημόσιο|δημόσια|όλος ο οργανισμός|δυνατότητα επεξεργασίας|συντάκτης|πλήρης έλεγχος|διαχειριστής|κάτοχος
+et kõik|igaüks|avalik|kogu organisatsioon|saab muuta|muutja|täielik juurdepääs|administraator|omanik
+lv visi|ikviens|jebkurš|publisks|publiska|visa organizācija|var rediģēt|redaktors|pilna piekļuve|administrators|īpašnieks
+lt visi|bet kas|viešas|vieša|visa organizacija|gali redaguoti|redaktorius|visiška prieiga|administratorius|savininkas
+ru все|всем|любой|публичный|публично|вся организация|может редактировать|редактор|полный доступ|администратор|владелец
+uk усі|всі|будь хто|публічний|публічно|уся організація|може редагувати|редактор|повний доступ|адміністратор|власник
+mt kulħadd|pubbliku|jista jeditja|editur|amministratur|sid
+[reveal]
+en show|reveal|view|copy|unmask|unhide|display|export|download|see|get|print
+sv visa|kopiera|avslöja|exportera|hämta|skriv ut
+no vis|kopier|avslør|eksporter|last ned
+da vis|kopiér|kopier|afslør|eksportér|eksporter|hent
+fi näytä|kopioi|paljasta|vie
+de anzeigen|zeigen|kopieren|einblenden|aufdecken|exportieren|zeige
+nl toon|tonen|weergeven|kopieer|kopiëren|onthullen|exporteren
+fr afficher|montrer|copier|révéler|exporter|voir
+es mostrar|copiar|revelar|exportar|ver
+it mostra|copia|rivela|esporta|visualizza
+pt mostrar|copiar|revelar|exportar|ver
+ro afișează|afișare|arată|copiază|dezvăluie|exportă
+pl pokaż|kopiuj|skopiuj|odkryj|eksportuj|wyświetl
+cs zobrazit|kopírovat|odhalit|exportovat
+sk zobraziť|kopírovať|odhaliť|exportovať
+hu megjelenítése|megjelenítés|mutatása|másolása|másolás|felfedése|exportálása
+hr prikaži|kopiraj|otkrij|izvezi
+sl pokaži|kopiraj|razkrij|izvozi
+bg покажи|показване|копиране|копирай|разкрий|експортиране
+el εμφάνιση|αντιγραφή|αποκάλυψη|εξαγωγή
+et näita|kuva|kopeeri|ekspordi
+lv rādīt|parādīt|kopēt|atklāt|eksportēt
+lt rodyti|parodyti|kopijuoti|atskleisti|eksportuoti
+ru показать|скопировать|копировать|раскрыть|экспортировать|экспорт
+uk показати|скопіювати|копіювати|розкрити|експортувати|експорт
+mt uri|ikkopja|esporta
+zh 显示|顯示|查看|复制|複製|导出|匯出
+ja 表示|コピー|エクスポート
+ko 표시|보기|복사|내보내기
+tr göster|kopyala|dışa aktar
+ar إظهار|عرض|نسخ|تصدير
+he הצג|העתק|ייצוא
+vi hiện|hiển thị|sao chép|xuất
+id tampilkan|lihat|salin|ekspor
+hi दिखाएं|कॉपी
+th แสดง|คัดลอก|ส่งออก
+[paying]
+en payment|payments|purchase|purchases|order|transfer|transfers|donation|transaction|bid|subscription|trade
+sv betalning|betalningen|betalningar|köp|köpet|överföring|överföringen|order|ordern|transaktionen|transaktion|prenumeration
+no betaling|betalingen|kjøp|kjøpet|ordre|ordren|bestilling|bestillingen|overføring|overføringen|abonnement
+da betaling|betalingen|køb|købet|ordre|ordren|bestilling|bestillingen|overførsel|overførslen|abonnement
+fi maksu|maksun|maksut|osto|ostos|ostoksen|ostot|tilaus|tilauksen|tilisiirto|siirto|siirron
+de zahlung|zahlungen|kauf|einkauf|bestellung|überweisung|auftrag|buchung|abonnement
+nl betaling|aankoop|bestelling|overschrijving|overboeking|abonnement
+fr paiement|achat|commande|virement|règlement|abonnement
+es pago|pagos|compra|pedido|transferencia|suscripción
+pt pagamento|compra|pedido|encomenda|transferência|assinatura
+it pagamento|acquisto|ordine|bonifico|abbonamento
+ro plata|plată|plății|achiziția|cumpărătura|comanda|transferul|transfer|abonamentul
+pl płatność|płatności|zakup|zakupy|zamówienie|przelew|subskrypcję
+cs platbu|platba|platby|nákup|objednávku|objednávka|převod|předplatné
+sk platbu|platba|platby|nákup|objednávku|objednávka|prevod|predplatné
+hu fizetés|fizetést|vásárlás|vásárlást|rendelés|rendelést|megrendelés|megrendelést|átutalás|átutalást|előfizetés
+hr plaćanje|plaćanja|kupnju|kupnja|kupovinu|narudžbu|narudžba|prijenos|uplatu|pretplatu
+sl plačilo|nakup|naročilo|nakazilo|naročnino
+bg плащане|плащането|покупка|покупката|поръчка|поръчката|превод|превода|абонамент
+el πληρωμή|πληρωμής|αγορά|αγοράς|παραγγελία|παραγγελίας|μεταφορά|μεταφοράς|συνδρομή
+et makse|makset|maksed|ost|ostu|tellimus|tellimust|ülekanne|ülekannet
+lv maksājumu|maksājums|pirkumu|pirkums|pasūtījumu|pasūtījums|pārskaitījumu|pārskaitījums|abonementu
+lt mokėjimą|mokėjimas|mokėjimo|pirkimą|pirkimas|pirkinį|užsakymą|užsakymas|pavedimą|pavedimas|prenumeratą
+ru оплату|оплата|платеж|платежа|платежи|покупку|покупка|заказ|перевод|операцию|подписку
+uk оплату|оплата|платіж|платежу|покупку|покупка|замовлення|переказ|операцію|підписку
+mt ħlas|xirja|ordni|trasferiment

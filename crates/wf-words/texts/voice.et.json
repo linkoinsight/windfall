@@ -1,0 +1,14 @@
+{
+  "voice.blocked": "Windows ei luba rakendustel mikrofoni kasutada.",
+  "voice.none": "Mikrofoni ei leitud. Tippige selle asemel.",
+  "voice.gone": "Mikrofon on kadunud. Windfall kuulab uuesti, kui see tagasi on.",
+  "voice.off": "Mikrofon on välja lülitatud. Sisselülitamiseks vajutage {keys}.",
+  "voice.weak": "Mikrofon kuuleb väga vähe. Tulge lähemale või valige teine.",
+  "voice.getting": "Valmistub teid kuulma, {percent}. Seni vajutage tippimiseks kaks korda {keys}.",
+  "voice.ready": "Windfall kuuleb teid nüüd. Vajutage {keys} ja rääkige.",
+  "voice.ready.wake": "Windfall kuuleb teid nüüd. Öelge „{phrase}“.",
+  "voice.not_yet": "Windfall ei kuule teid veel. Proovige hetke pärast uuesti.",
+  "voice.failed": "Kuulmiseks vajalikku ei saanud alla laadida. Kontrollige internetiühendust ja proovige uuesti.",
+  "voice.space": "Et Windfall teid kuuleks, on vaja {size} vaba ruumi.",
+  "voice.windows": "Uut häält ei saanud alla laadida, seega loeb esialgu Windowsi oma."
+}

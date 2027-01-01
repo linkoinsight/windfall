@@ -1,0 +1,14 @@
+{
+  "voice.blocked": "Windows nedovoľuje aplikáciám používať mikrofón.",
+  "voice.none": "Nenašiel sa žiadny mikrofón. Radšej to napíšte.",
+  "voice.gone": "Mikrofón je preč. Windfall bude znova počúvať, keď sa vráti.",
+  "voice.off": "Mikrofón je vypnutý. Zapnete ho stlačením {keys}.",
+  "voice.weak": "Mikrofón počuje veľmi málo. Priblížte sa alebo vyberte iný.",
+  "voice.getting": "Windfall sa chystá vás počuť, {percent}. Zatiaľ môžete písať, stačí stlačiť dvakrát {keys}.",
+  "voice.ready": "Windfall vás teraz počuje. Stlačte {keys} a hovorte.",
+  "voice.ready.wake": "Windfall vás teraz počuje. Povedzte „{phrase}“.",
+  "voice.not_yet": "Windfall vás zatiaľ nepočuje. Skúste to o chvíľu.",
+  "voice.failed": "Nepodarilo sa stiahnuť, čo treba, aby vás bolo počuť. Skontrolujte pripojenie na internet a skúste to znova.",
+  "voice.space": "Aby vás Windfall počul, treba {size} voľného miesta.",
+  "voice.windows": "Nový hlas sa nepodarilo stiahnuť, zatiaľ teda číta hlas z Windows."
+}

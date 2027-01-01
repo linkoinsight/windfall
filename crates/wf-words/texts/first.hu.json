@@ -1,0 +1,23 @@
+{
+  "first.title": "A Windfall kipróbálása",
+  "first.say": "Válasszon valamit és nézze, vagy mondja azt, hogy „{phrase}”, és amit szeretne.",
+  "first.press": "Válasszon valamit és nézze, vagy nyomja meg: {keys}, és mondja el, mit szeretne.",
+  "first.type": "Válasszon valamit és nézze, vagy nyomja meg kétszer: {keys}, és írja be, mit szeretne.",
+  "first.connect": "Csatlakoztassa azt az MI-t, amelyik már megvan Önnek. A diktálás nélküle is működik.",
+  "first.private": "A kérését {name} kapja meg, szükség esetén azzal együtt, ami a képernyőn van. A hangja itt marad.",
+  "first.other": "Más beírása",
+  "first.languages": "Nyelvek módosítása",
+  "first.try.open": "Nyisd meg: {x}",
+  "first.try.dark": "Kapcsold be a sötét módot",
+  "first.try.light": "Kapcsold be a világos módot",
+  "first.try.beside": "Tedd egymás mellé: {x} és {y}",
+  "first.try.space": "Mi foglalja a helyet a számítógépemen?",
+  "first.try.downloads": "Mit töltöttem le ezen a héten?",
+  "first.try.screen": "Magyarázd el, mi van a képernyőmön",
+  "first.try.remind": "Emlékeztess 10 perc múlva, hogy nyújtózzak",
+  "first.apps.one": "A(z) {x} is használhassa a Windfallt",
+  "first.apps.two": "A(z) {x} és a(z) {y} is használhassa a Windfallt",
+  "first.apps.more": "A(z) {x}, a(z) {y} és más alkalmazások is használhassák a Windfallt",
+  "first.apps.done": "Csatlakoztatva: {x}",
+  "first.apps.restart": "Csatlakoztatva: {x}. Ha egy alkalmazás nyitva van, zárja be, és nyissa meg újra."
+}

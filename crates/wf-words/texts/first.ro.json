@@ -1,0 +1,23 @@
+{
+  "first.title": "Încercați Windfall",
+  "first.say": "Alegeți ceva și priviți sau spuneți „{phrase}” și ce doriți să facă.",
+  "first.press": "Alegeți ceva și priviți sau apăsați {keys} și spuneți ce doriți să facă.",
+  "first.type": "Alegeți ceva și priviți sau apăsați {keys} de două ori și scrieți ce doriți să facă.",
+  "first.connect": "Conectați AI-ul pe care îl aveți deja. Dictarea merge și fără el.",
+  "first.private": "Ce cereți ajunge la {name}, cu ce este pe ecran atunci când este nevoie. Vocea dvs. rămâne aici.",
+  "first.other": "Scrieți altceva",
+  "first.languages": "Schimbați limbile",
+  "first.try.open": "Deschide {x}",
+  "first.try.dark": "Activează modul întunecat",
+  "first.try.light": "Activează modul luminos",
+  "first.try.beside": "Pune {x} și {y} unul lângă altul",
+  "first.try.space": "Ce ocupă spațiu pe computerul meu?",
+  "first.try.downloads": "Ce am descărcat săptămâna aceasta?",
+  "first.try.screen": "Explică ce este pe ecranul meu",
+  "first.try.remind": "Amintește-mi peste 10 minute să mă dezmorțesc",
+  "first.apps.one": "Permiteți și aplicației {x} să folosească Windfall",
+  "first.apps.two": "Permiteți și aplicațiilor {x} și {y} să folosească Windfall",
+  "first.apps.more": "Permiteți și aplicațiilor {x}, {y} și altora să folosească Windfall",
+  "first.apps.done": "Conectat: {x}",
+  "first.apps.restart": "Conectat: {x}. Dacă o aplicație este deschisă, închideți-o și deschideți-o din nou."
+}

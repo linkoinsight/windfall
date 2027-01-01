@@ -1,0 +1,23 @@
+{
+  "first.title": "Wypróbuj Windfall",
+  "first.say": "Wybierz coś i patrz albo powiedz „{phrase}” i co zrobić.",
+  "first.press": "Wybierz coś i patrz albo naciśnij {keys} i powiedz, co zrobić.",
+  "first.type": "Wybierz coś i patrz albo naciśnij dwa razy {keys} i napisz, co zrobić.",
+  "first.connect": "Połącz AI, którą już masz. Dyktowanie działa i bez niej.",
+  "first.private": "Twoja prośba trafia do {name}, w razie potrzeby z tym, co jest na ekranie. Twój głos zostaje tutaj.",
+  "first.other": "Napisz coś innego",
+  "first.languages": "Zmień języki",
+  "first.try.open": "Otwórz {x}",
+  "first.try.dark": "Włącz tryb ciemny",
+  "first.try.light": "Włącz tryb jasny",
+  "first.try.beside": "Ustaw {x} i {y} obok siebie",
+  "first.try.space": "Co zajmuje miejsce na moim komputerze?",
+  "first.try.downloads": "Co zostało pobrane w tym tygodniu?",
+  "first.try.screen": "Wyjaśnij, co jest na moim ekranie",
+  "first.try.remind": "Przypomnij mi za 10 minut, żeby się rozciągnąć",
+  "first.apps.one": "Pozwól też aplikacji {x} używać programu Windfall",
+  "first.apps.two": "Pozwól też aplikacjom {x} i {y} używać programu Windfall",
+  "first.apps.more": "Pozwól też aplikacjom {x}, {y} i innym używać programu Windfall",
+  "first.apps.done": "Połączono: {x}",
+  "first.apps.restart": "Połączono: {x}. Jeśli aplikacja jest otwarta, zamknij ją i otwórz ponownie."
+}

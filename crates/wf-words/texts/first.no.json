@@ -1,0 +1,23 @@
+{
+  "first.title": "Prøv Windfall",
+  "first.say": "Velg noe og se på, eller si «{phrase}» og hva du vil ha gjort.",
+  "first.press": "Velg noe og se på, eller trykk {keys} og si hva du vil ha gjort.",
+  "first.type": "Velg noe og se på, eller trykk {keys} to ganger og skriv hva du vil ha gjort.",
+  "first.connect": "Koble til AI-en du allerede har. Diktering virker også uten.",
+  "first.private": "Det du spør om, går til {name}, sammen med det som er på skjermen når det trengs. Stemmen din blir her.",
+  "first.other": "Skriv noe annet",
+  "first.languages": "Endre språk",
+  "first.try.open": "Åpne {x}",
+  "first.try.dark": "Slå på mørk modus",
+  "first.try.light": "Slå på lys modus",
+  "first.try.beside": "Sett {x} og {y} side ved side",
+  "first.try.space": "Hva tar plass på datamaskinen min?",
+  "first.try.downloads": "Hva har jeg lastet ned denne uken?",
+  "first.try.screen": "Forklar hva som er på skjermen",
+  "first.try.remind": "Minn meg på å strekke på meg om 10 minutter",
+  "first.apps.one": "La også {x} bruke Windfall",
+  "first.apps.two": "La også {x} og {y} bruke Windfall",
+  "first.apps.more": "La også {x}, {y} og andre apper bruke Windfall",
+  "first.apps.done": "Koblet til: {x}",
+  "first.apps.restart": "Koblet til: {x}. Hvis en app er åpen, lukk den og åpne den igjen."
+}

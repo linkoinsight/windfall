@@ -1,0 +1,4 @@
+<!doctype html><meta charset=utf-8><title>Files</title><a href="/download?name=report.csv&ms=300">Get the report</a> <a href="basic.html" download="page.txt">Save the page</a> <button onclick="const a=document.createElement('a');a.href=window.URL.createObjectURL(new Blob(['made here']));a.download='blob å.txt';a.click()">Make a file</button>
+<label>Your picture <input type=file id=one onchange="o.textContent='one: '+[...this.files].map(f=>f.name+' '+f.size)"></label><button onclick="many.click()">Choose files</button><input type=file id=many multiple style="display:none" onchange="o.textContent='many: '+[...this.files].map(f=>f.name)"><p id=o></p>
+<button onclick="let n=0;setInterval(()=>{const a=document.createElement('a');a.href='data:text/plain,'+ ++n;a.download='more '+n+'.txt';a.click()},120)">Go on and on</button>
+<button onclick="setTimeout(()=>location='/download?name=sneaky.exe',100)">Go there</button>

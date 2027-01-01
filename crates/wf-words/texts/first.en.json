@@ -1,0 +1,23 @@
+{
+  "first.title": "Try Windfall",
+  "first.say": "Pick one and watch, or say “{phrase}” and what you want done.",
+  "first.press": "Pick one and watch, or press {keys} and say what you want done.",
+  "first.type": "Pick one and watch, or press {keys} twice and type what you want done.",
+  "first.connect": "Connect the AI you already have. Dictation works without one.",
+  "first.private": "What you ask goes to {name}, with what is on the screen when it is needed. Your voice stays here.",
+  "first.other": "Type something else",
+  "first.languages": "Change languages",
+  "first.try.open": "Open {x}",
+  "first.try.dark": "Turn on dark mode",
+  "first.try.light": "Turn on light mode",
+  "first.try.beside": "Put {x} and {y} side by side",
+  "first.try.space": "What takes up space on my computer?",
+  "first.try.downloads": "What have I downloaded this week?",
+  "first.try.screen": "Explain what is on my screen",
+  "first.try.remind": "Remind me to stretch in 10 minutes",
+  "first.apps.one": "Let {x} use Windfall too",
+  "first.apps.two": "Let {x} and {y} use Windfall too",
+  "first.apps.more": "Let {x}, {y} and other apps use Windfall too",
+  "first.apps.done": "Connected: {x}",
+  "first.apps.restart": "Connected: {x}. If an app is open, close it and open it again."
+}

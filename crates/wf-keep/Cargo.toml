@@ -1,0 +1,15 @@
+[package]
+name = "wf-keep"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+wf-base.workspace = true
+wf-lang = { path = "../wf-lang" }
+wf-safe = { path = "../wf-safe" }
+wf-words = { path = "../wf-words" }
+windows = { workspace = true, features = ["Win32_Globalization"] }
+
+[lints]
+workspace = true

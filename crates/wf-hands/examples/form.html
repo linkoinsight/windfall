@@ -1,0 +1,44 @@
+<!doctype html><meta charset=utf-8><title>Order form</title>
+<style>body{font:15px sans-serif;margin:16px;max-width:1000px}label,div.row{display:block;margin:5px 0}[contenteditable],.ed{border:1px solid #888;min-height:36px;padding:4px;white-space:pre-wrap}.combo{border:1px solid #888;width:200px;padding:4px;display:inline-block}ul.pop{position:absolute;background:#fff;border:1px solid;margin:0;padding:0;list-style:none;width:220px}ul.pop li{padding:4px}ul.pop li:hover{background:#def}#vl{height:120px;overflow:auto;border:1px solid;width:300px;position:relative}#vl div.item{position:absolute;height:24px;width:100%}dialog{padding:20px}.sl{width:200px;height:20px;background:#ddd;position:relative;display:inline-block}.sl i{position:absolute;width:10px;height:20px;background:#36c}</style>
+<h1>Order form</h1>
+<p id=heard style="font-size:13px;position:sticky;top:0;background:#ffd;margin:0;z-index:5">heard: </p>
+<label>Name <input id=name></label><label>Mail <input type=email id=mail value="old@example.com"></label>
+<label>Controlled <input id=ctl></label><label>Upper <input id=upper></label>
+<label>Notes <textarea id=notes rows=3 cols=60>first line</textarea></label>
+<div class=row>Letter <div contenteditable id=letter aria-label=Letter></div></div>
+<div class=row>Comment <div contenteditable role=textbox aria-label=Comment id=comment aria-multiline=true></div></div>
+<label>Amount <input type=number id=amount min=0 max=5000 step=0.5 value=3></label>
+<label>Day <input type=date id=day></label><label>Time <input type=time id=time></label>
+<label>Volume <input type=range id=vol min=0 max=50 value=20></label>
+<div class=row>Balance <span class=sl role=slider tabindex=0 aria-label=Balance aria-valuemin=0 aria-valuemax=100 aria-valuenow=50 id=bal><i style="left:95px"></i></span></div>
+<label><input type=checkbox id=news> Newsletter</label><label><input type=checkbox id=terms checked> Terms</label>
+<div class=row><span role=switch aria-checked=false tabindex=0 id=dark style="border:1px solid;padding:3px">Dark mode</span></div>
+<fieldset><legend>Delivery</legend><label><input type=radio name=del value=post> Post</label><label><input type=radio name=del value=pickup> Pick up</label></fieldset>
+<label>Colour <select id=colour><option>Red<option>Green<option>Blue</select></label>
+<label>Country <select id=country></select></label>
+<div class=row>Size <div class=combo role=combobox tabindex=0 aria-expanded=false aria-haspopup=listbox aria-label=Size id=size>Choose</div></div>
+<div class=row>City <input role=combobox aria-expanded=false aria-label=City id=city autocomplete=off></div>
+<label>Town <input list=towns id=town></label><datalist id=towns><option>Oslo<option>Lund</datalist>
+<div id=vl role=listbox aria-label=Parts tabindex=0></div>
+<button id=send disabled>Send</button> <button id=ask>Remove all</button> <button id=dead>Nothing</button> <a href="#more" id=lnk>More about it</a> <button id=slow>Slow</button>
+<dialog id=dlg><p>Remove all parts?</p><button id=yes>Remove</button> <button id=no>Cancel</button></dialog>
+<script>
+const $=i=>document.getElementById(i),m={};function hear(k,v){m[k]=v;$('heard').textContent='heard: '+Object.entries(m).map(([k,v])=>k+'='+String(v).replace(/\n/g,'¶')).join('; ')}
+for(const i of['name','mail','notes','amount','day','time','vol','town'])$(i).addEventListener('input',e=>{hear(i,e.target.value);$('send').disabled=!$('name').value});
+// As the frameworks do it: the field shows what the program holds, and nothing else.
+let ctl='';$('ctl').addEventListener('input',e=>{ctl=e.target.value;hear('ctl',ctl)});setInterval(()=>{if($('ctl').value!==ctl)$('ctl').value=ctl},50);
+$('upper').addEventListener('input',e=>{e.target.value=e.target.value.toUpperCase();hear('upper',e.target.value)});
+for(const i of['letter','comment'])$(i).addEventListener('input',e=>hear(i,e.target.innerText.trim()));
+for(const i of['news','terms'])$(i).addEventListener('change',e=>hear(i,e.target.checked));
+const sw=$('dark'),fl=()=>{const n=sw.getAttribute('aria-checked')!='true';sw.setAttribute('aria-checked',n);hear('dark',n)};sw.onclick=fl;sw.onkeydown=e=>{if(e.key==' ')fl()};
+document.querySelectorAll('[name=del]').forEach(r=>r.addEventListener('change',e=>hear('delivery',e.target.value)));
+const cs=['Austria','Belgium','Denmark','Finland','France','Germany','Iceland','Ireland','Italy','Netherlands','Norway','Poland','Portugal','Spain','Sweden','Switzerland'];$('country').innerHTML=cs.map(c=>'<option>'+c).join('');
+for(const i of['colour','country'])$(i).addEventListener('change',e=>hear(i,e.target.value));
+function pop(at,list,pick){document.querySelector('ul.pop')?.remove();const u=document.createElement('ul');u.className='pop';u.setAttribute('role','listbox');for(const x of list){const l=document.createElement('li');l.setAttribute('role','option');l.textContent=x;l.onmousedown=e=>e.preventDefault();l.onclick=()=>{u.remove();at.setAttribute('aria-expanded','false');pick(x)};u.append(l)}const r=at.getBoundingClientRect();u.style.left=r.left+'px';u.style.top=r.bottom+scrollY+'px';document.body.append(u);at.setAttribute('aria-expanded','true')}
+$('size').onclick=()=>{if(document.querySelector('ul.pop')){document.querySelector('ul.pop').remove();$('size').setAttribute('aria-expanded','false');return}pop($('size'),['Small','Medium','Large','Extra large'],x=>{$('size').textContent=x;hear('size',x)})};
+let ct;$('city').addEventListener('input',e=>{clearTimeout(ct);const v=e.target.value.toLowerCase();hear('cityTyped',e.target.value);ct=setTimeout(()=>pop($('city'),['Stockholm','Malmö','Lund','Göteborg','Uppsala'].filter(c=>c.toLowerCase().startsWith(v)),x=>{$('city').value=x;hear('city',x)}),400)});
+const bal=$('bal');let b=50;bal.onkeydown=e=>{if(e.key=='ArrowRight')b=Math.min(100,b+5);else if(e.key=='ArrowLeft')b=Math.max(0,b-5);else return;e.preventDefault();bal.setAttribute('aria-valuenow',b);bal.firstChild.style.left=b*1.9+'px';hear('balance',b)};
+const vl=$('vl'),N=500;const sp=document.createElement('div');sp.style.height=N*24+'px';vl.append(sp);let sel=-1;function draw(){vl.querySelectorAll('.item').forEach(x=>x.remove());const f=Math.floor(vl.scrollTop/24);for(let i=f;i<Math.min(N,f+6);i++){const d=document.createElement('div');d.className='item';d.setAttribute('role','option');d.setAttribute('aria-selected',i==sel);d.setAttribute('aria-setsize',N);d.setAttribute('aria-posinset',i+1);d.style.top=i*24+'px';d.textContent='Part '+(i+1);d.onclick=()=>{sel=i;hear('part',i+1);draw()};vl.append(d)}}vl.onscroll=draw;draw();
+$('send').onclick=()=>{hear('sent',(m.sent||0)+1);document.title='Order sent '+m.sent};$('ask').onclick=()=>$('dlg').showModal();$('yes').onclick=()=>{hear('removed',(m.removed||0)+1);$('dlg').close()};$('no').onclick=()=>$('dlg').close();
+$('slow').onclick=()=>{hear('slowClicks',(m.slowClicks||0)+1);setTimeout(()=>hear('slow','done'),900)};
+</script>

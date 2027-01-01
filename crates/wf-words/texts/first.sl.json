@@ -1,0 +1,23 @@
+{
+  "first.title": "Preizkusite Windfall",
+  "first.say": "Izberite nekaj in glejte ali pa recite »{phrase}« in povejte, kaj želite.",
+  "first.press": "Izberite nekaj in glejte ali pa pritisnite {keys} in povejte, kaj želite.",
+  "first.type": "Izberite nekaj in glejte ali pa dvakrat pritisnite {keys} in natipkajte, kaj želite.",
+  "first.connect": "Povežite UI, ki jo že imate. Narekovanje deluje tudi brez nje.",
+  "first.private": "Vašo prošnjo dobi {name}, po potrebi s tem, kar je na zaslonu. Vaš glas ostane tukaj.",
+  "first.other": "Natipkaj kaj drugega",
+  "first.languages": "Spremeni jezike",
+  "first.try.open": "Odpri {x}",
+  "first.try.dark": "Vklopi temni način",
+  "first.try.light": "Vklopi svetli način",
+  "first.try.beside": "Postavi {x} in {y} drugo ob drugo",
+  "first.try.space": "Kaj zaseda prostor v mojem računalniku?",
+  "first.try.downloads": "Kaj je bilo preneseno ta teden?",
+  "first.try.screen": "Razloži, kaj je na mojem zaslonu",
+  "first.try.remind": "Čez 10 minut me spomni, naj se pretegnem",
+  "first.apps.one": "Dovoli tudi aplikaciji {x} uporabo Windfalla",
+  "first.apps.two": "Dovoli tudi aplikacijama {x} in {y} uporabo Windfalla",
+  "first.apps.more": "Dovoli tudi aplikacijam {x}, {y} in drugim uporabo Windfalla",
+  "first.apps.done": "Povezano: {x}",
+  "first.apps.restart": "Povezano: {x}. Če je katera aplikacija odprta, jo zaprite in znova odprite."
+}

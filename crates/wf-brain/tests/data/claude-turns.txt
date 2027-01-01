@@ -1,0 +1,227 @@
+> {"type":"control_request","request_id":"req1","request":{"subtype":"initialize"}}
+< {"type":"control_response","response":{"subtype":"success","request_id":"req1","response":{"models":[{"value":"default","resolvedModel":"claude-opus-5-6","supportedEffortLevels":["low","medium","high","xhigh","max"]},{"value":"opus","resolvedModel":"claude-opus-5-6","supportedEffortLevels":["low","medium","high","xhigh","max"]},{"value":"fable","resolvedModel":"claude-fable-5-2","supportedEffortLevels":["low","medium","high","xhigh","max"]},{"value":"sonnet","resolvedModel":"claude-sonnet-5-6","supportedEffortLevels":["low","medium","high","xhigh","max"]},{"value":"haiku","resolvedModel":"claude-haiku-5-5","supportedEffortLevels":["low","medium","high","xhigh","max"]},{"value":"claude-opus-5-5","resolvedModel":"claude-opus-5-5","supportedEffortLevels":["low","medium","high","xhigh","max"]},{"value":"claude-sonnet-5-5","resolvedModel":"claude-sonnet-5-5","supportedEffortLevels":["low","medium","high","xhigh","max"]},{"value":"claude-fable-5-1","resolvedModel":"claude-fable-5-1","supportedEffortLevels":["low","medium","high","xhigh","max"]},{"value":"claude-haiku-4-5-20251001","resolvedModel":"claude-haiku-4-5-20251001"},{"value":"claude-sonnet-5","resolvedModel":"claude-sonnet-5","supportedEffortLevels":["low","medium","high","xhigh","max"]},{"value":"claude-opus-5","resolvedModel":"claude-opus-5","supportedEffortLevels":["low","medium","high","xhigh","max"]},{"value":"claude-fable-5","resolvedModel":"claude-fable-5","supportedEffortLevels":["low","medium","high","xhigh","max"]},{"value":"claude-opus-4-8","resolvedModel":"claude-opus-4-8","supportedEffortLevels":["low","medium","high","xhigh","max"]},{"value":"claude-opus-4-7","resolvedModel":"claude-opus-4-7","supportedEffortLevels":["low","medium","high","xhigh","max"]},{"value":"claude-opus-4-6","resolvedModel":"claude-opus-4-6","supportedEffortLevels":["low","medium","high","max"]}]}}}
+> {"type":"user","message":{"role":"user","content":"ON THE SCREEN: button \"Play\", button \"Next\". The person said: next song"},"uuid":"msg2"}
+< {"type":"system","subtype":"init","session_id":"s1","model":"claude-sonnet-5-6","mcp_servers":[{"name":"windfall-0-18-0","status":"connected"}]}
+< {"type":"system","subtype":"status","status":"requesting"}
+< {"type":"stream_event","event":{"type":"message_start","message":{"usage":{"input_tokens":2,"cache_creation_input_tokens":955,"cache_read_input_tokens":578,"output_tokens":33}}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_01JynyChWU5TfCzSwCCa3skh","name":"mcp__windfall-0-18-0__windfall","input":{},"caller":{"type":"direct"}}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":""}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"script\": \"click(\\\"Next\\\")"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"\"}"}},"parent_tool_use_id":null}
+< {"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_01JynyChWU5TfCzSwCCa3skh","name":"mcp__windfall-0-18-0__windfall","input":{"script":"click(\"Next\")"},"caller":{"type":"direct"}}]},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_stop","index":0},"parent_tool_use_id":null}
+< {"type":"control_request","request_id":"req3","request":{"subtype":"mcp_message","server_name":"windfall-0-18-0","message":{"method":"tools/call","params":{"name":"windfall","arguments":{"script":"click(\"Next\")"},"_meta":{"claudecode/toolUseId":"toolu_01JynyChWU5TfCzSwCCa3skh","progressToken":2}},"jsonrpc":"2.0","id":2}}}
+< {"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":2,"cache_creation_input_tokens":955,"cache_read_input_tokens":578,"output_tokens":65}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"message_stop"},"parent_tool_use_id":null}
+< {"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1798786800,"rateLimitType":"seven_day","unifiedWindows":{"seven_day":{"utilization":0.54,"resetsAt":1798786800,"status":"allowed"}}}}
+> {"type":"control_response","response":{"subtype":"success","request_id":"req3","response":{"mcp_response":{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"All steps done."}]}}}}}
+< {"type":"control_request","request_id":"req4","request":{"subtype":"hook_callback","callback_id":"last","input":{"hook_event_name":"PostToolUse","tool_name":"mcp__windfall-0-18-0__windfall","tool_use_id":"toolu_01JynyChWU5TfCzSwCCa3skh"},"tool_use_id":"toolu_01JynyChWU5TfCzSwCCa3skh"}}
+> {"type":"control_response","response":{"subtype":"success","request_id":"req4","response":{"continue":false,"stopReason":"Done."}}}
+< {"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_01JynyChWU5TfCzSwCCa3skh","type":"tool_result","content":[{"type":"text","text":"All steps done."}]}]},"parent_tool_use_id":null}
+< {"type":"result","subtype":"success","is_error":false,"terminal_reason":"hook_stopped","result":"","total_cost_usd":0.0045318,"queued_turn_count":0,"api_error_status":null,"user_message_uuids":["msg2"]}
+> {"type":"user","message":{"role":"user","content":"ON THE SCREEN: edit \"To\", edit \"Subject\", edit \"Text\", button \"Send\". The person said: write to anna@example.com that the meeting is moved to three, do not send"},"uuid":"msg5"}
+< {"type":"system","subtype":"init","session_id":"s1","model":"claude-sonnet-5-6","mcp_servers":[{"name":"windfall-0-18-0","status":"connected"}]}
+< {"type":"system","subtype":"status","status":"requesting"}
+< {"type":"stream_event","event":{"type":"message_start","message":{"usage":{"input_tokens":2,"cache_creation_input_tokens":175,"cache_read_input_tokens":1533,"output_tokens":2}}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}},"parent_tool_use_id":null}
+< {"type":"system","subtype":"thinking_tokens"}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"","estimated_tokens":50}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"","estimated_tokens":null}},"parent_tool_use_id":null}
+< {"type":"system","subtype":"thinking_tokens"}
+< {"type":"assistant","message":{"content":[{"type":"thinking","thinking":"","signature":""}]},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_stop","index":0},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_01PuqqzMZcH5hPduWZh5cfHb","name":"mcp__windfall-0-18-0__windfall","input":{},"caller":{"type":"direct"}}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":""}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"script\": \"click(\\\"To\\\")"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\\ntype(\\\"anna@example.com"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\\\")\\nclick(\\\"Subject\\\")"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\\ntype(\\\"Meeting mo"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"ved\\\")\\nclick(\\\"Text\\\")"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\\ntype(\\\"Hi An"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"na, the meeting is mo"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"ved to three.\\\")"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\"}"}},"parent_tool_use_id":null}
+< {"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_01PuqqzMZcH5hPduWZh5cfHb","name":"mcp__windfall-0-18-0__windfall","input":{"script":"click(\"To\")\ntype(\"anna@example.com\")\nclick(\"Subject\")\ntype(\"Meeting moved\")\nclick(\"Text\")\ntype(\"Hi Anna, the meeting is moved to three.\")"},"caller":{"type":"direct"}}]},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_stop","index":1},"parent_tool_use_id":null}
+< {"type":"control_request","request_id":"req6","request":{"subtype":"mcp_message","server_name":"windfall-0-18-0","message":{"method":"tools/call","params":{"name":"windfall","arguments":{"script":"click(\"To\")\ntype(\"anna@example.com\")\nclick(\"Subject\")\ntype(\"Meeting moved\")\nclick(\"Text\")\ntype(\"Hi Anna, the meeting is moved to three.\")"},"_meta":{"claudecode/toolUseId":"toolu_01PuqqzMZcH5hPduWZh5cfHb","progressToken":3}},"jsonrpc":"2.0","id":3}}}
+< {"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":2,"cache_creation_input_tokens":175,"cache_read_input_tokens":1533,"output_tokens":187}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"message_stop"},"parent_tool_use_id":null}
+> {"type":"control_response","response":{"subtype":"success","request_id":"req6","response":{"mcp_response":{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"All steps done."}]}}}}}
+< {"type":"control_request","request_id":"req7","request":{"subtype":"hook_callback","callback_id":"last","input":{"hook_event_name":"PostToolUse","tool_name":"mcp__windfall-0-18-0__windfall","tool_use_id":"toolu_01PuqqzMZcH5hPduWZh5cfHb"},"tool_use_id":"toolu_01PuqqzMZcH5hPduWZh5cfHb"}}
+> {"type":"control_response","response":{"subtype":"success","request_id":"req7","response":{"continue":false,"stopReason":"Done."}}}
+< {"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_01PuqqzMZcH5hPduWZh5cfHb","type":"tool_result","content":[{"type":"text","text":"All steps done."}]}]},"parent_tool_use_id":null}
+< {"type":"result","subtype":"success","is_error":false,"terminal_reason":"hook_stopped","result":"","total_cost_usd":0.0072591,"queued_turn_count":0,"api_error_status":null,"user_message_uuids":["msg5"]}
+> {"type":"user","message":{"role":"user","content":"msg9"},"uuid":"msg9"}
+< {"type":"system","subtype":"init","session_id":"s1","model":"claude-sonnet-5-6","mcp_servers":[{"name":"windfall-0-18-0","status":"connected"}]}
+< {"type":"system","subtype":"status","status":"requesting"}
+< {"type":"stream_event","event":{"type":"message_start","message":{"usage":{"input_tokens":2,"cache_creation_input_tokens":277,"cache_read_input_tokens":1708,"output_tokens":33}}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_01CVqve1X8PKXtq4nWGGhL5u","name":"mcp__windfall-0-18-0__windfall","input":{},"caller":{"type":"direct"}}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":""}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"script\": \"click(\\\"Text\\\")\\ntype(\\\""}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"The sea wakes slow"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"ly under"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":" mor"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"ning light,\\\\nand shak"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"es the silver from the back"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":" of night.\\\\nIt"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":" leans its sh"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"oulder on the pat"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"ient s"}},"parent_tool_use_id":null}
+> {"type":"control_request","request_id":"req8","request":{"subtype":"interrupt","cancel_queued":true}}
+< {"type":"control_response","response":{"subtype":"success","request_id":"req8","response":{"still_queued":[],"cancelled":[]}}}
+< {"type":"stream_event","event":{"type":"message_delta","delta":{"container":null,"stop_details":null,"stop_reason":null,"stop_sequence":null},"usage":{"input_tokens":2,"cache_creation_input_tokens":277,"cache_read_input_tokens":1708,"output_tokens":33}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"message_stop"},"parent_tool_use_id":null}
+< {"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]},"parent_tool_use_id":null}
+< {"type":"result","subtype":"error_during_execution","is_error":true,"terminal_reason":"aborted_streaming","errors":["[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=null"],"total_cost_usd":0.0091919,"queued_turn_count":0,"user_message_uuids":["msg9"]}
+> {"type":"user","message":{"role":"user","content":"NOTE: the poem was broken off, and its first line stands in the field. ON THE SCREEN: edit \"Text\", button \"Clear\". The person said: clear it instead"},"uuid":"msg10"}
+< {"type":"system","subtype":"init","session_id":"s1","model":"claude-sonnet-5-6","mcp_servers":[{"name":"windfall-0-18-0","status":"connected"}]}
+< {"type":"system","subtype":"status","status":"requesting"}
+< {"type":"stream_event","event":{"type":"message_start","message":{"usage":{"input_tokens":2,"cache_creation_input_tokens":154,"cache_read_input_tokens":1897,"output_tokens":33}}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_01Ai893n1eEJmfvqQ336gnZF","name":"mcp__windfall-0-18-0__windfall","input":{},"caller":{"type":"direct"}}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":""}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"script\": \"click(\\\"Clear\\\")"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"\"}"}},"parent_tool_use_id":null}
+< {"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_01Ai893n1eEJmfvqQ336gnZF","name":"mcp__windfall-0-18-0__windfall","input":{"script":"click(\"Clear\")"},"caller":{"type":"direct"}}]},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_stop","index":0},"parent_tool_use_id":null}
+< {"type":"control_request","request_id":"req11","request":{"subtype":"mcp_message","server_name":"windfall-0-18-0","message":{"method":"tools/call","params":{"name":"windfall","arguments":{"script":"click(\"Clear\")"},"_meta":{"claudecode/toolUseId":"toolu_01Ai893n1eEJmfvqQ336gnZF","progressToken":4}},"jsonrpc":"2.0","id":4}}}
+< {"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":2,"cache_creation_input_tokens":154,"cache_read_input_tokens":1897,"output_tokens":66}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"message_stop"},"parent_tool_use_id":null}
+> {"type":"control_response","response":{"subtype":"success","request_id":"req11","response":{"mcp_response":{"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"All steps done."}]}}}}}
+< {"type":"control_request","request_id":"req12","request":{"subtype":"hook_callback","callback_id":"last","input":{"hook_event_name":"PostToolUse","tool_name":"mcp__windfall-0-18-0__windfall","tool_use_id":"toolu_01Ai893n1eEJmfvqQ336gnZF"},"tool_use_id":"toolu_01Ai893n1eEJmfvqQ336gnZF"}}
+> {"type":"control_response","response":{"subtype":"success","request_id":"req12","response":{"continue":false,"stopReason":"Done."}}}
+< {"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_01Ai893n1eEJmfvqQ336gnZF","type":"tool_result","content":[{"type":"text","text":"All steps done."}]}]},"parent_tool_use_id":null}
+< {"type":"result","subtype":"success","is_error":false,"terminal_reason":"hook_stopped","result":"","total_cost_usd":0.0106616,"queued_turn_count":0,"api_error_status":null,"user_message_uuids":["msg10"]}
+> {"type":"user","message":{"role":"user","content":"ON THE SCREEN: edit \"Text\". The person said: write a poem of eight lines about the sea in the text field"},"uuid":"msg13"}
+< {"type":"system","subtype":"init","session_id":"s1","model":"claude-sonnet-5-6","mcp_servers":[{"name":"windfall-0-18-0","status":"connected"}]}
+< {"type":"system","subtype":"status","status":"requesting"}
+< {"type":"stream_event","event":{"type":"message_start","message":{"usage":{"input_tokens":2,"cache_creation_input_tokens":154,"cache_read_input_tokens":2051,"output_tokens":33}}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_018Li1WsYX2eScjA7LYGXWR8","name":"mcp__windfall-0-18-0__windfall","input":{},"caller":{"type":"direct"}}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":""}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"script\": \"click(\\\"Text\\\")\\ntype(\\\""}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"The sea wakes sl"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"owly under"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":" silver light,\\\\nA"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"nd folds its bl"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"ank"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"ets back"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":" along the sand;\\\\nI"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"t ke"}},"parent_tool_use_id":null}
+> {"type":"user","message":{"role":"user","content":"The person now said: no, make it about the forest, one line only"},"uuid":"msg14","priority":"next"}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"eps the secrets of the"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":" passing night,\\\\nThen"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":" l"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"ays a"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":" shell like"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":" treasure in your"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":" hand.\\\\nThe g"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"ulls go w"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"heeling where"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":" the waters"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":" sw"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"ell,\\\\nThe salt"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":" wind s"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"ings of"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":" har"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"bours far away,\\\\nA"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"nd every tide has one"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":" more tale to tell\\\\"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"nBefore it"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":" slips into the bl"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"ue of day.\\\")"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"\"}"}},"parent_tool_use_id":null}
+< {"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_018Li1WsYX2eScjA7LYGXWR8","name":"mcp__windfall-0-18-0__windfall","input":{"script":"click(\"Text\")\ntype(\"The sea wakes slowly under silver light,\\nAnd folds its blankets back along the sand;\\nIt keeps the secrets of the passing night,\\nThen lays a shell like treasure in your hand.\\nThe gulls go wheeling where the waters swell,\\nThe salt wind sings of harbours far away,\\nAnd every tide has one more tale to tell\\nBefore it slips into the blue of day.\")"},"caller":{"type":"direct"}}]},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_stop","index":0},"parent_tool_use_id":null}
+< {"type":"control_request","request_id":"req15","request":{"subtype":"mcp_message","server_name":"windfall-0-18-0","message":{"method":"tools/call","params":{"name":"windfall","arguments":{"script":"click(\"Text\")\ntype(\"The sea wakes slowly under silver light,\\nAnd folds its blankets back along the sand;\\nIt keeps the secrets of the passing night,\\nThen lays a shell like treasure in your hand.\\nThe gulls go wheeling where the waters swell,\\nThe salt wind sings of harbours far away,\\nAnd every tide has one more tale to tell\\nBefore it slips into the blue of day.\")"},"_meta":{"claudecode/toolUseId":"toolu_018Li1WsYX2eScjA7LYGXWR8","progressToken":5}},"jsonrpc":"2.0","id":5}}}
+< {"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":2,"cache_creation_input_tokens":154,"cache_read_input_tokens":2051,"output_tokens":202}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"message_stop"},"parent_tool_use_id":null}
+> {"type":"control_response","response":{"subtype":"success","request_id":"req15","response":{"mcp_response":{"jsonrpc":"2.0","id":5,"result":{"content":[{"type":"text","text":"All steps done."}]}}}}}
+< {"type":"control_request","request_id":"req16","request":{"subtype":"hook_callback","callback_id":"last","input":{"hook_event_name":"PostToolUse","tool_name":"mcp__windfall-0-18-0__windfall","tool_use_id":"toolu_018Li1WsYX2eScjA7LYGXWR8"},"tool_use_id":"toolu_018Li1WsYX2eScjA7LYGXWR8"}}
+> {"type":"control_response","response":{"subtype":"success","request_id":"req16","response":{"continue":false,"stopReason":"Done."}}}
+< {"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_018Li1WsYX2eScjA7LYGXWR8","type":"tool_result","content":[{"type":"text","text":"All steps done."}]}]},"parent_tool_use_id":null}
+< {"type":"result","subtype":"success","is_error":false,"terminal_reason":"hook_stopped","result":"","total_cost_usd":0.0135067,"queued_turn_count":0,"api_error_status":null,"user_message_uuids":["msg13"]}
+< {"type":"system","subtype":"init","session_id":"s1","model":"claude-sonnet-5-6","mcp_servers":[{"name":"windfall-0-18-0","status":"connected"}]}
+< {"type":"system","subtype":"status","status":"requesting"}
+< {"type":"stream_event","event":{"type":"message_start","message":{"usage":{"input_tokens":2,"cache_creation_input_tokens":270,"cache_read_input_tokens":2205,"output_tokens":3}}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"","estimated_tokens":null}},"parent_tool_use_id":null}
+< {"type":"assistant","message":{"content":[{"type":"thinking","thinking":"","signature":""}]},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_stop","index":0},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_01GSYnDxB6yoMbo3WFE3V2yh","name":"mcp__windfall-0-18-0__windfall","input":{},"caller":{"type":"direct"}}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":""}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"script\": \"click(\\\"Text\\\")"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\\nkey(\\\"ctrl+"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"a\\\")\\ntype(\\\""}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"Beneath the h"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"ush"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":" of "}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"ancient bo"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"ughs, the forest d"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"reams in green."}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\\\")"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\"}"}},"parent_tool_use_id":null}
+< {"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_01GSYnDxB6yoMbo3WFE3V2yh","name":"mcp__windfall-0-18-0__windfall","input":{"script":"click(\"Text\")\nkey(\"ctrl+a\")\ntype(\"Beneath the hush of ancient boughs, the forest dreams in green.\")"},"caller":{"type":"direct"}}]},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_stop","index":1},"parent_tool_use_id":null}
+< {"type":"control_request","request_id":"req17","request":{"subtype":"mcp_message","server_name":"windfall-0-18-0","message":{"method":"tools/call","params":{"name":"windfall","arguments":{"script":"click(\"Text\")\nkey(\"ctrl+a\")\ntype(\"Beneath the hush of ancient boughs, the forest dreams in green.\")"},"_meta":{"claudecode/toolUseId":"toolu_01GSYnDxB6yoMbo3WFE3V2yh","progressToken":6}},"jsonrpc":"2.0","id":6}}}
+< {"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":2,"cache_creation_input_tokens":270,"cache_read_input_tokens":2205,"output_tokens":133}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"message_stop"},"parent_tool_use_id":null}
+> {"type":"control_response","response":{"subtype":"success","request_id":"req17","response":{"mcp_response":{"jsonrpc":"2.0","id":6,"result":{"content":[{"type":"text","text":"All steps done."}]}}}}}
+< {"type":"control_request","request_id":"req18","request":{"subtype":"hook_callback","callback_id":"last","input":{"hook_event_name":"PostToolUse","tool_name":"mcp__windfall-0-18-0__windfall","tool_use_id":"toolu_01GSYnDxB6yoMbo3WFE3V2yh"},"tool_use_id":"toolu_01GSYnDxB6yoMbo3WFE3V2yh"}}
+> {"type":"control_response","response":{"subtype":"success","request_id":"req18","response":{"continue":false,"stopReason":"Done."}}}
+< {"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_01GSYnDxB6yoMbo3WFE3V2yh","type":"tool_result","content":[{"type":"text","text":"All steps done."}]}]},"parent_tool_use_id":null}
+< {"type":"result","subtype":"success","is_error":false,"terminal_reason":"hook_stopped","result":"","total_cost_usd":0.0161412,"queued_turn_count":0,"api_error_status":null,"user_message_uuids":["msg14"]}
+> {"type":"user","message":{"role":"user","content":"ON THE SCREEN: slider \"Volume\". The person said: louder"},"uuid":"msg19"}
+< {"type":"system","subtype":"init","session_id":"s1","model":"claude-sonnet-5-6","mcp_servers":[{"name":"windfall-0-18-0","status":"connected"}]}
+< {"type":"system","subtype":"status","status":"requesting"}
+< {"type":"stream_event","event":{"type":"message_start","message":{"usage":{"input_tokens":2,"cache_creation_input_tokens":207,"cache_read_input_tokens":2475,"output_tokens":33}}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_017Yj5Tjox2FnophXmjfHJGd","name":"mcp__windfall-0-18-0__windfall","input":{},"caller":{"type":"direct"}}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":""}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"script\": \"click(\\\"Volume\\\")\\nkey"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"(\\\"right\\\")\\nkey(\\\"right\\\")"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"\\nkey(\\\"right\\\")\\nkey(\\\""}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"right\\\")\\nkey(\\\"right\\\")"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"\"}"}},"parent_tool_use_id":null}
+< {"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_017Yj5Tjox2FnophXmjfHJGd","name":"mcp__windfall-0-18-0__windfall","input":{"script":"click(\"Volume\")\nkey(\"right\")\nkey(\"right\")\nkey(\"right\")\nkey(\"right\")\nkey(\"right\")"},"caller":{"type":"direct"}}]},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_stop","index":0},"parent_tool_use_id":null}
+< {"type":"control_request","request_id":"req20","request":{"subtype":"mcp_message","server_name":"windfall-0-18-0","message":{"method":"tools/call","params":{"name":"windfall","arguments":{"script":"click(\"Volume\")\nkey(\"right\")\nkey(\"right\")\nkey(\"right\")\nkey(\"right\")\nkey(\"right\")"},"_meta":{"claudecode/toolUseId":"toolu_017Yj5Tjox2FnophXmjfHJGd","progressToken":7}},"jsonrpc":"2.0","id":7}}}
+< {"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":2,"cache_creation_input_tokens":207,"cache_read_input_tokens":2475,"output_tokens":91}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"message_stop"},"parent_tool_use_id":null}
+> {"type":"control_response","response":{"subtype":"success","request_id":"req20","response":{"mcp_response":{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"All steps done."}]}}}}}
+< {"type":"control_request","request_id":"req21","request":{"subtype":"hook_callback","callback_id":"last","input":{"hook_event_name":"PostToolUse","tool_name":"mcp__windfall-0-18-0__windfall","tool_use_id":"toolu_017Yj5Tjox2FnophXmjfHJGd"},"tool_use_id":"toolu_017Yj5Tjox2FnophXmjfHJGd"}}
+> {"type":"control_response","response":{"subtype":"success","request_id":"req21","response":{"continue":false,"stopReason":"Done."}}}
+< {"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_017Yj5Tjox2FnophXmjfHJGd","type":"tool_result","content":[{"type":"text","text":"All steps done."}]}]},"parent_tool_use_id":null}
+< {"type":"result","subtype":"success","is_error":false,"terminal_reason":"hook_stopped","result":"","total_cost_usd":0.0181307,"queued_turn_count":0,"api_error_status":null,"user_message_uuids":["msg19"]}
+> {"type":"user","message":{"role":"user","content":"/clear"},"uuid":"msg22"}
+< {"type":"conversation_reset","new_conversation_id":"s2"}
+> {"type":"user","message":{"role":"user","content":"What did I ask you to do before? If you do not know, say: nothing"},"uuid":"msg23"}
+< {"type":"system","subtype":"background_tasks_changed"}
+< {"type":"system","subtype":"init","session_id":"s1","model":"claude-sonnet-5-6","mcp_servers":[{"name":"windfall-0-18-0","status":"connected"}]}
+< {"type":"result","subtype":"success","is_error":false,"result":"","total_cost_usd":0,"local_command":"clear","queued_turn_count":0,"user_message_uuids":["msg22"]}
+< {"type":"system","subtype":"init","session_id":"s1","model":"claude-sonnet-5-6","mcp_servers":[{"name":"windfall-0-18-0","status":"connected"}]}
+< {"type":"system","subtype":"status","status":"requesting"}
+< {"type":"stream_event","event":{"type":"message_start","message":{"usage":{"input_tokens":2,"cache_creation_input_tokens":1071,"cache_read_input_tokens":578,"output_tokens":1}}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"n"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"othing"}},"parent_tool_use_id":null}
+< {"type":"assistant","message":{"content":[{"type":"text","text":"nothing"}]},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_stop","index":0},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":2,"cache_creation_input_tokens":1071,"cache_read_input_tokens":578,"output_tokens":5}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"message_stop"},"parent_tool_use_id":null}
+< {"type":"result","subtype":"success","is_error":false,"terminal_reason":"completed","result":"nothing","total_cost_usd":0.0043958,"queued_turn_count":0,"api_error_status":null,"user_message_uuids":["msg23"]}
+> {"type":"user","message":{"role":"user","content":"msg26"},"uuid":"msg26"}
+< {"type":"system","subtype":"init","session_id":"s1","model":"claude-sonnet-5-6","mcp_servers":[{"name":"windfall-0-18-0","status":"connected"}]}
+< {"type":"system","subtype":"status","status":"requesting"}
+< {"type":"stream_event","event":{"type":"message_start","message":{"usage":{"input_tokens":4,"cache_creation_input_tokens":31,"cache_read_input_tokens":1649,"output_tokens":33}}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_01UHKpPHbBLCzNFmZyPcRHY1","name":"mcp__windfall-0-18-0__windfall","input":{},"caller":{"type":"direct"}}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":""}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"script\": \"click(\\\"Mute\\\")"}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"\"}"}},"parent_tool_use_id":null}
+< {"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_01UHKpPHbBLCzNFmZyPcRHY1","name":"mcp__windfall-0-18-0__windfall","input":{"script":"click(\"Mute\")"},"caller":{"type":"direct"}}]},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"content_block_stop","index":0},"parent_tool_use_id":null}
+< {"type":"control_request","request_id":"req24","request":{"subtype":"mcp_message","server_name":"windfall-0-18-0","message":{"method":"tools/call","params":{"name":"windfall","arguments":{"script":"click(\"Mute\")"},"_meta":{"claudecode/toolUseId":"toolu_01UHKpPHbBLCzNFmZyPcRHY1","progressToken":8}},"jsonrpc":"2.0","id":8}}}
+< {"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":4,"cache_creation_input_tokens":31,"cache_read_input_tokens":1649,"output_tokens":66}},"parent_tool_use_id":null}
+< {"type":"stream_event","event":{"type":"message_stop"},"parent_tool_use_id":null}
+> {"type":"control_response","response":{"subtype":"success","request_id":"req24","response":{"mcp_response":{"jsonrpc":"2.0","id":8,"result":{"content":[{"type":"text","text":"All steps done."}]}}}}}
+< {"type":"control_request","request_id":"req25","request":{"subtype":"hook_callback","callback_id":"last","input":{"hook_event_name":"PostToolUse","tool_name":"mcp__windfall-0-18-0__windfall","tool_use_id":"toolu_01UHKpPHbBLCzNFmZyPcRHY1"},"tool_use_id":"toolu_01UHKpPHbBLCzNFmZyPcRHY1"}}
+> {"type":"control_response","response":{"subtype":"success","request_id":"req25","response":{"continue":false,"stopReason":"Done."}}}
+< {"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_01UHKpPHbBLCzNFmZyPcRHY1","type":"tool_result","content":[{"type":"text","text":"All steps done."}]}]},"parent_tool_use_id":null}
+< {"type":"result","subtype":"success","is_error":false,"terminal_reason":"hook_stopped","result":"","total_cost_usd":0.0053527,"queued_turn_count":0,"api_error_status":null,"user_message_uuids":["msg26"]}
