@@ -1,0 +1,14 @@
+{
+  "voice.blocked": "Windows ma jħallix lill-apps jużaw il-mikrofonu.",
+  "voice.none": "Ma nstab l-ebda mikrofonu. Iktibha minflok.",
+  "voice.gone": "Il-mikrofonu m’għadux hemm. Windfall jerġa’ jisma’ meta jerġa’ lura.",
+  "voice.off": "Il-mikrofonu mitfi. Agħfas {keys} biex tixegħlu.",
+  "voice.weak": "Il-mikrofonu qed jisma’ ftit li xejn. Ersaq eqreb jew agħżel ieħor.",
+  "voice.getting": "Qed iħejji ruħu biex jismgħek, {percent}. Sadanittant, agħfas {keys} darbtejn biex tikteb.",
+  "voice.ready": "Windfall issa jista’ jismgħek. Agħfas {keys} u tkellem.",
+  "voice.ready.wake": "Windfall issa jista’ jismgħek. Għid “{phrase}”.",
+  "voice.not_yet": "Windfall għadu ma jistax jismgħek. Erġa’ pprova ftit ieħor.",
+  "voice.failed": "Dak li hemm bżonn biex jismgħek ma setax jinġieb. Iċċekkja l-konnessjoni tal-internet u erġa’ pprova.",
+  "voice.space": "Hemm bżonn {size} ta’ spazju vojt biex Windfall jismgħek.",
+  "voice.windows": "Il-leħen il-ġdid ma setax jinġieb, għalhekk għalissa jaqra dak ta’ Windows."
+}

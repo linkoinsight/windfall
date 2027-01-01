@@ -1,0 +1,14 @@
+{
+  "voice.blocked": "A Windows nem engedi, hogy az alkalmazások használják a mikrofont.",
+  "voice.none": "Nem található mikrofon. Inkább gépelje be.",
+  "voice.gone": "A mikrofon eltűnt. A Windfall újra figyel, ha visszatért.",
+  "voice.off": "A mikrofon ki van kapcsolva. Bekapcsoláshoz nyomja meg: {keys}.",
+  "voice.weak": "A mikrofon nagyon keveset hall. Jöjjön közelebb, vagy válasszon másikat.",
+  "voice.getting": "Hamarosan hallja Önt, {percent}. Addig gépeléshez nyomja meg kétszer: {keys}.",
+  "voice.ready": "A Windfall most már hallja Önt. Nyomja meg: {keys}, majd beszéljen.",
+  "voice.ready.wake": "A Windfall most már hallja Önt. Mondja azt, hogy „{phrase}”.",
+  "voice.not_yet": "A Windfall még nem hallja Önt. Próbálja meg kicsit később.",
+  "voice.failed": "Nem sikerült letölteni, ami ahhoz kell, hogy hallja Önt. Ellenőrizze az internetkapcsolatot, és próbálja újra.",
+  "voice.space": "Ahhoz, hogy a Windfall hallja Önt, {size} szabad hely kell.",
+  "voice.windows": "Az új hangot nem sikerült letölteni, ezért egyelőre a Windows hangja olvas."
+}

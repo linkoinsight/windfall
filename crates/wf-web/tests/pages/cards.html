@@ -1,0 +1,8 @@
+<!doctype html><meta charset=utf-8><title>Desks</title>
+<style>.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.off{position:absolute;left:-9999px}.card{display:inline-block;width:300px;height:200px}.later{opacity:0}.tip{position:absolute;opacity:0}i{font-family:Some Icons}</style>
+<main><h1>All desks</h1><p>There are many desks here, for all who sit and for some of those who stand, and each has its price written under it, as one is used to.</p>
+<div class=card><h3><a href=/a>Small desk</a></h3><span><span aria-hidden=true><b>135</b><sup>50</sup></span><span class=sr>Price 135.50 kr</span></span><span class=tip>Never seen</span></div>
+<div class=card><h3><a href=/b>Large desk</a></h3><span><span class=off>240 kr</span><span aria-hidden=true>240</span></span> <span aria-hidden=true>Was dearer</span> <i aria-hidden=true>shopping_cart</i></div>
+<div style="height:1500px"></div>
+<section class=later><h2>What comes up later</h2><p>Oak and birch from here.</p><button onclick="document.title='pressed'">Order oak</button></section></main>
+<script>new IntersectionObserver(l => l.forEach(e => { if (e.isIntersecting) e.target.style.opacity = 1; })).observe(document.querySelector('.later'))</script>

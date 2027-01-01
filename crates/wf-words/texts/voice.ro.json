@@ -1,0 +1,14 @@
+{
+  "voice.blocked": "Windows nu lasă aplicațiile să folosească microfonul.",
+  "voice.none": "Nu s-a găsit niciun microfon. Scrieți în schimb.",
+  "voice.gone": "Microfonul a dispărut. Windfall ascultă din nou când revine.",
+  "voice.off": "Microfonul este oprit. Apăsați {keys} ca să îl porniți.",
+  "voice.weak": "Microfonul aude foarte puțin. Apropiați-vă sau alegeți altul.",
+  "voice.getting": "Se pregătește să vă audă, {percent}. Până atunci, apăsați {keys} de două ori ca să scrieți.",
+  "voice.ready": "Windfall vă poate auzi acum. Apăsați {keys} și vorbiți.",
+  "voice.ready.wake": "Windfall vă poate auzi acum. Spuneți „{phrase}”.",
+  "voice.not_yet": "Windfall nu vă poate auzi încă. Încercați peste puțin timp.",
+  "voice.failed": "Ce este necesar ca Windfall să vă audă nu s-a putut descărca. Verificați conexiunea la internet și încercați din nou.",
+  "voice.space": "Este nevoie de {size} de spațiu liber ca Windfall să vă audă.",
+  "voice.windows": "Vocea nouă nu s-a putut descărca, așa că deocamdată citește cea din Windows."
+}

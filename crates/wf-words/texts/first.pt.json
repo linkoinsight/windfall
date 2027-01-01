@@ -1,0 +1,23 @@
+{
+  "first.title": "Experimente o Windfall",
+  "first.say": "Escolha algo e veja, ou diga “{phrase}” e o que quer que seja feito.",
+  "first.press": "Escolha algo e veja, ou prima {keys} e diga o que quer que seja feito.",
+  "first.type": "Escolha algo e veja, ou prima {keys} duas vezes e escreva o que quer que seja feito.",
+  "first.connect": "Ligue a IA que já tem. O ditado funciona sem ela.",
+  "first.private": "O que pede vai para {name}, com o que está no ecrã quando é preciso. A sua voz fica aqui.",
+  "first.other": "Escrever outra coisa",
+  "first.languages": "Alterar línguas",
+  "first.try.open": "Abre {x}",
+  "first.try.dark": "Ativa o modo escuro",
+  "first.try.light": "Ativa o modo claro",
+  "first.try.beside": "Põe {x} e {y} lado a lado",
+  "first.try.space": "O que ocupa espaço no meu computador?",
+  "first.try.downloads": "O que transferi esta semana?",
+  "first.try.screen": "Explica o que está no meu ecrã",
+  "first.try.remind": "Lembra-me de fazer alongamentos daqui a 10 minutos",
+  "first.apps.one": "Permitir que {x} também use o Windfall",
+  "first.apps.two": "Permitir que {x} e {y} também usem o Windfall",
+  "first.apps.more": "Permitir que {x}, {y} e outras aplicações também usem o Windfall",
+  "first.apps.done": "Ligado: {x}",
+  "first.apps.restart": "Ligado: {x}. Se uma aplicação estiver aberta, feche-a e volte a abri-la."
+}

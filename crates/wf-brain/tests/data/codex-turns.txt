@@ -1,0 +1,77 @@
+> {"id":0,"method":"initialize","params":{}}
+< {"id":0,"result":{}}
+> {"method":"initialized"}
+> {"id":1,"method":"account/read","params":{}}
+> {"id":2,"method":"thread/start","params":{}}
+< {"id":2,"result":{"isolatedDynamicTools":true,"thread":{"id":"01a2c700-9937-7501-bb92-764393a3a166"},"model":"gpt-6-luna"}}
+> {"id":3,"method":"turn/start","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","input":[{"type":"text","text":"ON THE SCREEN: \"Notes\" with edit \"Name\", edit \"City\", button \"Save\". The person said: put Anna Berg in the name, Lund in the city, and save"}],"effort":"low","summary":"none"}}
+< {"method":"turn/started","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turn":{"id":"01a2c700-9ea1-74f3-bc6d-e872cc2fb59c","status":"inProgress","error":null}}}
+< {"id":3,"result":{"turn":{"id":"01a2c700-9ea1-74f3-bc6d-e872cc2fb59c","status":"inProgress"}}}
+< {"id":1,"result":{"account":{"type":"chatgpt"},"requiresOpenaiAuth":true}}
+< {"method":"item/started","params":{"item":{"type":"dynamicToolCall","id":"call_8bd144668a634e8988495ad34eaeb1c8","tool":"windfall","arguments":{"script":"click(\"Name\")\ntype(\"Anna Berg\")\nclick(\"City\")\ntype(\"Lund\")\nclick(\"Save\")\ndone(\"Saved Anna Berg in Lund.\")"},"status":"inProgress","success":null},"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-9ea1-74f3-bc6d-e872cc2fb59c"}}
+< {"method":"item/tool/call","id":0,"params":{"supportedResultFormat":"structuredContent","threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-9ea1-74f3-bc6d-e872cc2fb59c","callId":"call_8bd144668a634e8988495ad34eaeb1c8","namespace":null,"tool":"windfall","arguments":{"script":"click(\"Name\")\ntype(\"Anna Berg\")\nclick(\"City\")\ntype(\"Lund\")\nclick(\"Save\")\ndone(\"Saved Anna Berg in Lund.\")"}}}
+> {"id":0,"result":{"contentItems":[{"type":"inputText","text":"All steps done."}],"success":true}}
+> {"id":4,"method":"turn/interrupt","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-9ea1-74f3-bc6d-e872cc2fb59c"}}
+< {"method":"item/completed","params":{"item":{"type":"dynamicToolCall","id":"call_8bd144668a634e8988495ad34eaeb1c8","tool":"windfall","arguments":{"script":"click(\"Name\")\ntype(\"Anna Berg\")\nclick(\"City\")\ntype(\"Lund\")\nclick(\"Save\")\ndone(\"Saved Anna Berg in Lund.\")"},"status":"completed","success":true},"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-9ea1-74f3-bc6d-e872cc2fb59c"}}
+< {"method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"usedPercent":33,"windowDurationMins":43200,"resetsAt":1801147222},"secondary":null,"rateLimitReachedType":null}}}
+< {"id":4,"result":{}}
+< {"method":"turn/completed","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turn":{"id":"01a2c700-9ea1-74f3-bc6d-e872cc2fb59c","status":"interrupted","error":null}}}
+> {"id":5,"method":"turn/start","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","input":[{"type":"text","text":"ON THE SCREEN: button \"Print\", button \"Close\". The person said: print it"}],"effort":"low","summary":"none"}}
+< {"id":5,"result":{"turn":{"id":"01a2c700-a7be-73a2-a4fb-ceb89efc2e24","status":"inProgress"}}}
+< {"method":"turn/started","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turn":{"id":"01a2c700-a7be-73a2-a4fb-ceb89efc2e24","status":"inProgress","error":null}}}
+< {"method":"item/started","params":{"item":{"type":"dynamicToolCall","id":"call_88a7b5852c534fe490851669f8dbf55c","tool":"windfall","arguments":{"script":"click(\"Print\")\ndone(\"Printed.\")"},"status":"inProgress","success":null},"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-a7be-73a2-a4fb-ceb89efc2e24"}}
+< {"method":"item/tool/call","id":1,"params":{"supportedResultFormat":"structuredContent","threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-a7be-73a2-a4fb-ceb89efc2e24","callId":"call_88a7b5852c534fe490851669f8dbf55c","namespace":null,"tool":"windfall","arguments":{"script":"click(\"Print\")\ndone(\"Printed.\")"}}}
+> {"id":1,"result":{"contentItems":[{"type":"inputText","text":"All steps done."}],"success":true}}
+> {"id":6,"method":"turn/interrupt","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-a7be-73a2-a4fb-ceb89efc2e24"}}
+< {"method":"item/completed","params":{"item":{"type":"dynamicToolCall","id":"call_88a7b5852c534fe490851669f8dbf55c","tool":"windfall","arguments":{"script":"click(\"Print\")\ndone(\"Printed.\")"},"status":"completed","success":true},"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-a7be-73a2-a4fb-ceb89efc2e24"}}
+< {"method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"usedPercent":33,"windowDurationMins":43200,"resetsAt":1801147221},"secondary":null,"rateLimitReachedType":null}}}
+< {"id":6,"result":{}}
+< {"method":"turn/completed","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turn":{"id":"01a2c700-a7be-73a2-a4fb-ceb89efc2e24","status":"interrupted","error":null}}}
+> {"id":7,"method":"turn/start","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","input":[{"type":"text","text":"What did you do in the first task? Say it in at most six words."}],"effort":"low","summary":"none"}}
+< {"id":7,"result":{"turn":{"id":"01a2c700-acff-74d2-9e3e-fa43f86208d9","status":"inProgress"}}}
+< {"method":"turn/started","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turn":{"id":"01a2c700-acff-74d2-9e3e-fa43f86208d9","status":"inProgress","error":null}}}
+< {"method":"item/started","params":{"item":{"type":"agentMessage","id":"msg_0f42c36aaba15c92016b34fe1b85f487d2a838aa082158488a","text":""},"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-acff-74d2-9e3e-fa43f86208d9"}}
+< {"method":"item/agentMessage/delta","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-acff-74d2-9e3e-fa43f86208d9","itemId":"msg_0f42c36aaba15c92016b34fe1b85f487d2a838aa082158488a","delta":"Entered"}}
+< {"method":"item/agentMessage/delta","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-acff-74d2-9e3e-fa43f86208d9","itemId":"msg_0f42c36aaba15c92016b34fe1b85f487d2a838aa082158488a","delta":" Anna"}}
+< {"method":"item/agentMessage/delta","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-acff-74d2-9e3e-fa43f86208d9","itemId":"msg_0f42c36aaba15c92016b34fe1b85f487d2a838aa082158488a","delta":" Berg"}}
+< {"method":"item/agentMessage/delta","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-acff-74d2-9e3e-fa43f86208d9","itemId":"msg_0f42c36aaba15c92016b34fe1b85f487d2a838aa082158488a","delta":" and"}}
+< {"method":"item/agentMessage/delta","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-acff-74d2-9e3e-fa43f86208d9","itemId":"msg_0f42c36aaba15c92016b34fe1b85f487d2a838aa082158488a","delta":" Lund"}}
+< {"method":"item/agentMessage/delta","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-acff-74d2-9e3e-fa43f86208d9","itemId":"msg_0f42c36aaba15c92016b34fe1b85f487d2a838aa082158488a","delta":","}}
+< {"method":"item/agentMessage/delta","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-acff-74d2-9e3e-fa43f86208d9","itemId":"msg_0f42c36aaba15c92016b34fe1b85f487d2a838aa082158488a","delta":" then"}}
+< {"method":"item/agentMessage/delta","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-acff-74d2-9e3e-fa43f86208d9","itemId":"msg_0f42c36aaba15c92016b34fe1b85f487d2a838aa082158488a","delta":" saved"}}
+< {"method":"item/agentMessage/delta","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-acff-74d2-9e3e-fa43f86208d9","itemId":"msg_0f42c36aaba15c92016b34fe1b85f487d2a838aa082158488a","delta":"."}}
+< {"method":"item/completed","params":{"item":{"type":"agentMessage","id":"msg_0f42c36aaba15c92016b34fe1b85f487d2a838aa082158488a","text":"Entered Anna Berg and Lund, then saved."},"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-acff-74d2-9e3e-fa43f86208d9"}}
+< {"method":"thread/tokenUsage/updated","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-acff-74d2-9e3e-fa43f86208d9","tokenUsage":{"total":{"totalTokens":553,"inputTokens":540,"cachedInputTokens":0,"cacheWriteInputTokens":0,"outputTokens":13,"reasoningOutputTokens":0},"last":{"totalTokens":553,"inputTokens":540,"cachedInputTokens":0,"cacheWriteInputTokens":0,"outputTokens":13,"reasoningOutputTokens":0},"modelContextWindow":258400}}}
+< {"method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"usedPercent":33,"windowDurationMins":43200,"resetsAt":1801147221},"secondary":null,"rateLimitReachedType":null}}}
+< {"method":"turn/completed","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turn":{"id":"01a2c700-acff-74d2-9e3e-fa43f86208d9","status":"completed","error":null}}}
+> {"id":8,"method":"turn/start","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","input":[{"type":"text","text":"ON THE SCREEN: edit \"Text\". The person said: write a long poem of twenty lines about the sea in the text field"}],"effort":"low","summary":"none"}}
+< {"id":8,"result":{"turn":{"id":"01a2c700-b2f0-76a3-99e2-cb94ba930615","status":"inProgress"}}}
+< {"method":"turn/started","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turn":{"id":"01a2c700-b2f0-76a3-99e2-cb94ba930615","status":"inProgress","error":null}}}
+> {"id":9,"method":"turn/interrupt","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-b2f0-76a3-99e2-cb94ba930615"}}
+< {"method":"thread/tokenUsage/updated","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-b2f0-76a3-99e2-cb94ba930615","tokenUsage":{"total":{"totalTokens":553,"inputTokens":540,"cachedInputTokens":0,"cacheWriteInputTokens":0,"outputTokens":13,"reasoningOutputTokens":0},"last":{"totalTokens":553,"inputTokens":540,"cachedInputTokens":0,"cacheWriteInputTokens":0,"outputTokens":13,"reasoningOutputTokens":0},"modelContextWindow":258400}}}
+< {"method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"usedPercent":33,"windowDurationMins":43200,"resetsAt":1801147221},"secondary":null,"rateLimitReachedType":null}}}
+< {"id":9,"result":{}}
+< {"method":"turn/completed","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turn":{"id":"01a2c700-b2f0-76a3-99e2-cb94ba930615","status":"interrupted","error":null}}}
+> {"id":10,"method":"turn/start","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","input":[{"type":"text","text":"ON THE SCREEN: button \"Clear\". The person said: clear it instead"}],"effort":"low","summary":"none"}}
+< {"id":10,"result":{"turn":{"id":"01a2c700-b558-7150-9c84-3ab4fa9cd72a","status":"inProgress"}}}
+< {"method":"turn/started","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turn":{"id":"01a2c700-b558-7150-9c84-3ab4fa9cd72a","status":"inProgress","error":null}}}
+< {"method":"item/started","params":{"item":{"type":"dynamicToolCall","id":"call_c828e2b7741241c78430479f4461d206","tool":"windfall","arguments":{"script":"click(\"Clear\")\ndone(\"Cleared.\")"},"status":"inProgress","success":null},"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-b558-7150-9c84-3ab4fa9cd72a"}}
+< {"method":"item/tool/call","id":2,"params":{"supportedResultFormat":"structuredContent","threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-b558-7150-9c84-3ab4fa9cd72a","callId":"call_c828e2b7741241c78430479f4461d206","namespace":null,"tool":"windfall","arguments":{"script":"click(\"Clear\")\ndone(\"Cleared.\")"}}}
+> {"id":2,"result":{"contentItems":[{"type":"inputText","text":"All steps done."}],"success":true}}
+> {"id":11,"method":"turn/interrupt","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-b558-7150-9c84-3ab4fa9cd72a"}}
+< {"method":"item/completed","params":{"item":{"type":"dynamicToolCall","id":"call_c828e2b7741241c78430479f4461d206","tool":"windfall","arguments":{"script":"click(\"Clear\")\ndone(\"Cleared.\")"},"status":"completed","success":true},"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-b558-7150-9c84-3ab4fa9cd72a"}}
+< {"method":"thread/tokenUsage/updated","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turnId":"01a2c700-b558-7150-9c84-3ab4fa9cd72a","tokenUsage":{"total":{"totalTokens":553,"inputTokens":540,"cachedInputTokens":0,"cacheWriteInputTokens":0,"outputTokens":13,"reasoningOutputTokens":0},"last":{"totalTokens":553,"inputTokens":540,"cachedInputTokens":0,"cacheWriteInputTokens":0,"outputTokens":13,"reasoningOutputTokens":0},"modelContextWindow":258400}}}
+< {"method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"usedPercent":33,"windowDurationMins":43200,"resetsAt":1801147221},"secondary":null,"rateLimitReachedType":null}}}
+< {"id":11,"result":{}}
+< {"method":"turn/completed","params":{"threadId":"01a2c700-9937-7501-bb92-764393a3a166","turn":{"id":"01a2c700-b558-7150-9c84-3ab4fa9cd72a","status":"interrupted","error":null}}}
+> {"id":12,"method":"thread/start","params":{}}
+< {"id":12,"result":{"isolatedDynamicTools":true,"thread":{"id":"01a2c700-ba8f-71b1-8c25-80c678fbb5c4"},"model":"gpt-6-luna"}}
+> {"id":13,"method":"turn/start","params":{"threadId":"01a2c700-ba8f-71b1-8c25-80c678fbb5c4","input":[{"type":"text","text":"What did I ask you to do before? If you do not know, say: nothing"}],"effort":"low","summary":"none"}}
+< {"id":13,"result":{"turn":{"id":"01a2c700-ba9f-79f3-a4bf-9ef094cbb285","status":"inProgress"}}}
+< {"method":"turn/started","params":{"threadId":"01a2c700-ba8f-71b1-8c25-80c678fbb5c4","turn":{"id":"01a2c700-ba9f-79f3-a4bf-9ef094cbb285","status":"inProgress","error":null}}}
+< {"method":"item/started","params":{"item":{"type":"agentMessage","id":"msg_09d8d52e18cae987016b34fe1e98b487d28a0c103548b39b94","text":""},"threadId":"01a2c700-ba8f-71b1-8c25-80c678fbb5c4","turnId":"01a2c700-ba9f-79f3-a4bf-9ef094cbb285"}}
+< {"method":"item/agentMessage/delta","params":{"threadId":"01a2c700-ba8f-71b1-8c25-80c678fbb5c4","turnId":"01a2c700-ba9f-79f3-a4bf-9ef094cbb285","itemId":"msg_09d8d52e18cae987016b34fe1e98b487d28a0c103548b39b94","delta":"nothing"}}
+< {"method":"item/completed","params":{"item":{"type":"agentMessage","id":"msg_09d8d52e18cae987016b34fe1e98b487d28a0c103548b39b94","text":"nothing"},"threadId":"01a2c700-ba8f-71b1-8c25-80c678fbb5c4","turnId":"01a2c700-ba9f-79f3-a4bf-9ef094cbb285"}}
+< {"method":"thread/tokenUsage/updated","params":{"threadId":"01a2c700-ba8f-71b1-8c25-80c678fbb5c4","turnId":"01a2c700-ba9f-79f3-a4bf-9ef094cbb285","tokenUsage":{"total":{"totalTokens":266,"inputTokens":261,"cachedInputTokens":0,"cacheWriteInputTokens":0,"outputTokens":5,"reasoningOutputTokens":0},"last":{"totalTokens":266,"inputTokens":261,"cachedInputTokens":0,"cacheWriteInputTokens":0,"outputTokens":5,"reasoningOutputTokens":0},"modelContextWindow":258400}}}
+< {"method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"usedPercent":33,"windowDurationMins":43200,"resetsAt":1801147221},"secondary":null,"rateLimitReachedType":null}}}
+< {"method":"turn/completed","params":{"threadId":"01a2c700-ba8f-71b1-8c25-80c678fbb5c4","turn":{"id":"01a2c700-ba9f-79f3-a4bf-9ef094cbb285","status":"completed","error":null}}}

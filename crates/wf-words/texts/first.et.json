@@ -1,0 +1,23 @@
+{
+  "first.title": "Proovige Windfalli",
+  "first.say": "Valige midagi ja vaadake või öelge „{phrase}“ ja mida soovite.",
+  "first.press": "Valige midagi ja vaadake või vajutage {keys} ja öelge, mida soovite.",
+  "first.type": "Valige midagi ja vaadake või vajutage kaks korda {keys} ja tippige, mida soovite.",
+  "first.connect": "Ühendage TI, mis teil juba on. Dikteerimine toimib ka ilma.",
+  "first.private": "Teie soovi saab {name}, vajaduse korral koos sellega, mis on ekraanil. Teie hääl jääb siia.",
+  "first.other": "Tipi midagi muud",
+  "first.languages": "Muuda keeli",
+  "first.try.open": "Ava {x}",
+  "first.try.dark": "Lülita sisse tume režiim",
+  "first.try.light": "Lülita sisse hele režiim",
+  "first.try.beside": "Pane {x} ja {y} kõrvuti",
+  "first.try.space": "Mis võtab mu arvutis ruumi?",
+  "first.try.downloads": "Mida olen sel nädalal alla laadinud?",
+  "first.try.screen": "Selgita, mis on mu ekraanil",
+  "first.try.remind": "Tuleta mulle 10 minuti pärast meelde, et sirutaksin",
+  "first.apps.one": "Luba ka rakendusel {x} Windfalli kasutada",
+  "first.apps.two": "Luba ka rakendustel {x} ja {y} Windfalli kasutada",
+  "first.apps.more": "Luba ka rakendustel {x}, {y} ja teistel Windfalli kasutada",
+  "first.apps.done": "Ühendatud: {x}",
+  "first.apps.restart": "Ühendatud: {x}. Kui mõni rakendus on avatud, sulgege see ja avage uuesti."
+}

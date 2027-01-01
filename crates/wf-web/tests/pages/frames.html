@@ -1,0 +1,5 @@
+<!doctype html><meta charset=utf-8><title>Frames</title><h1>Outside</h1><button>Outer</button>
+<iframe name=same src="inner.html?same" width=400 height=150></iframe>
+<iframe title=srcdoc srcdoc="<p>In srcdoc</p><button onclick=&quot;this.textContent='Doc pressed'&quot;>Doc button</button>" width=400 height=100></iframe>
+<div style="height:900px"></div><p>Before the others</p><iframe id=other width=500 height=400></iframe><iframe id=port width=400 height=150></iframe><p>After all</p>
+<script>const at=n=>location.protocol+'//'+n+'.localhost:'+location.port;document.getElementById('other').src=at('b.'+location.hostname.split('.')[0])+'/nest.html';document.getElementById('port').src=at('c.'+location.hostname.split('.')[0])+'/inner.html?third';</script>

@@ -1,0 +1,23 @@
+{
+  "first.title": "Izmēģiniet Windfall",
+  "first.say": "Izvēlieties kaut ko un skatieties vai sakiet “{phrase}” un to, ko vēlaties.",
+  "first.press": "Izvēlieties kaut ko un skatieties vai nospiediet {keys} un sakiet, ko vēlaties.",
+  "first.type": "Izvēlieties kaut ko un skatieties vai divreiz nospiediet {keys} un uzrakstiet, ko vēlaties.",
+  "first.connect": "Savienojiet MI, kas jums jau ir. Diktēšana darbojas arī bez tā.",
+  "first.private": "Jūsu lūgumu saņem {name}, ja vajadzīgs, kopā ar to, kas ir ekrānā. Jūsu balss paliek šeit.",
+  "first.other": "Uzrakstīt ko citu",
+  "first.languages": "Mainīt valodas",
+  "first.try.open": "Atver {x}",
+  "first.try.dark": "Ieslēdz tumšo režīmu",
+  "first.try.light": "Ieslēdz gaišo režīmu",
+  "first.try.beside": "Novieto {x} un {y} blakus",
+  "first.try.space": "Kas aizņem vietu manā datorā?",
+  "first.try.downloads": "Kas šonedēļ ir lejupielādēts?",
+  "first.try.screen": "Paskaidro, kas ir manā ekrānā",
+  "first.try.remind": "Atgādini man pēc 10 minūtēm izstaipīties",
+  "first.apps.one": "Ļaut arī lietotnei {x} izmantot Windfall",
+  "first.apps.two": "Ļaut arī lietotnēm {x} un {y} izmantot Windfall",
+  "first.apps.more": "Ļaut arī lietotnēm {x}, {y} un citām izmantot Windfall",
+  "first.apps.done": "Savienots: {x}",
+  "first.apps.restart": "Savienots: {x}. Ja kāda lietotne ir atvērta, aizveriet to un atveriet vēlreiz."
+}

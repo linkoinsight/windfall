@@ -1,0 +1,22 @@
+{
+  "setup.title": "Gesagt, getan",
+  "setup.text": "Welche Sprachen sprechen Sie mit Windfall? Die Sprachen dieses Computers sind schon ausgewählt.",
+  "setup.find": "Sprache suchen",
+  "setup.included": "Schon enthalten",
+  "setup.total": "Lädt {size} herunter",
+  "setup.waits": "Lädt {size} erst beim Installieren herunter, da diese Verbindung extra kosten kann",
+  "setup.private": "Ihre Stimme verlässt diesen Computer nie.",
+  "setup.kept": "Ihre Einstellungen und Routinen kommen mit.",
+  "setup.install": "Installieren",
+  "setup.installing": "Wird installiert",
+  "setup.speech": "Sprachen werden geholt, {percent}",
+  "setup.ready": "Windfall ist bereit",
+  "setup.offline": "Die Internetverbindung ist abgebrochen. Was schon geladen ist, bleibt erhalten.",
+  "setup.space": "Auf dem Datenträger ist zu wenig Platz. Es fehlen noch {size}.",
+  "setup.failed": "Windfall konnte nicht installiert werden. Starten Sie den Computer neu und versuchen Sie es noch einmal.",
+  "setup.windows": "Windfall braucht eine neuere Version von Windows.",
+  "setup.remove": "Windfall entfernen?",
+  "setup.remove.text": "Ihre Einstellungen, Routinen und Erinnerungen bleiben erhalten, falls Sie zurückkommen.",
+  "setup.remove.all": "Auch diese entfernen",
+  "setup.removed": "Windfall wurde entfernt"
+}

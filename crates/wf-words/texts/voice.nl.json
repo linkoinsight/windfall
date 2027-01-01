@@ -1,0 +1,14 @@
+{
+  "voice.blocked": "Windows laat apps de microfoon niet gebruiken.",
+  "voice.none": "Er is geen microfoon gevonden. Typ het in plaats daarvan.",
+  "voice.gone": "De microfoon is weg. Windfall luistert weer als hij terug is.",
+  "voice.off": "De microfoon staat uit. Druk op {keys} om hem aan te zetten.",
+  "voice.weak": "De microfoon hoort heel weinig. Kom dichterbij of kies een andere.",
+  "voice.getting": "Maakt zich klaar om je te horen, {percent}. Druk tot dan twee keer op {keys} om te typen.",
+  "voice.ready": "Windfall kan je nu horen. Druk op {keys} en praat.",
+  "voice.ready.wake": "Windfall kan je nu horen. Zeg “{phrase}”.",
+  "voice.not_yet": "Windfall kan je nog niet horen. Probeer het zo nog een keer.",
+  "voice.failed": "Wat nodig is om je te horen, kon niet worden opgehaald. Controleer de internetverbinding en probeer het opnieuw.",
+  "voice.space": "Er is {size} vrije ruimte nodig om je te kunnen horen.",
+  "voice.windows": "De nieuwe stem kon niet worden opgehaald, dus leest die van Windows voorlopig voor."
+}

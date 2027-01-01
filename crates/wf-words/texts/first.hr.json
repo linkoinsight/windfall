@@ -1,0 +1,23 @@
+{
+  "first.title": "Isprobajte Windfall",
+  "first.say": "Odaberite nešto i gledajte ili recite „{phrase}” i što želite.",
+  "first.press": "Odaberite nešto i gledajte ili pritisnite {keys} i recite što želite.",
+  "first.type": "Odaberite nešto i gledajte ili dvaput pritisnite {keys} i upišite što želite.",
+  "first.connect": "Povežite AI koji već imate. Diktiranje radi i bez njega.",
+  "first.private": "Vaš zahtjev dobiva {name}, po potrebi s onim što je na zaslonu. Vaš glas ostaje ovdje.",
+  "first.other": "Upiši nešto drugo",
+  "first.languages": "Promijeni jezike",
+  "first.try.open": "Otvori {x}",
+  "first.try.dark": "Uključi tamni način",
+  "first.try.light": "Uključi svijetli način",
+  "first.try.beside": "Stavi {x} i {y} jedno uz drugo",
+  "first.try.space": "Što zauzima prostor na mom računalu?",
+  "first.try.downloads": "Što je preuzeto ovaj tjedan?",
+  "first.try.screen": "Objasni što je na mom zaslonu",
+  "first.try.remind": "Podsjeti me za 10 minuta da se protegnem",
+  "first.apps.one": "Dopusti i aplikaciji {x} da koristi Windfall",
+  "first.apps.two": "Dopusti i aplikacijama {x} i {y} da koriste Windfall",
+  "first.apps.more": "Dopusti i aplikacijama {x}, {y} i drugima da koriste Windfall",
+  "first.apps.done": "Povezano: {x}",
+  "first.apps.restart": "Povezano: {x}. Ako je neka aplikacija otvorena, zatvorite je i ponovno otvorite."
+}

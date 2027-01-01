@@ -1,0 +1,22 @@
+[package]
+name = "wf-work"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+wf-base.workspace = true
+wf-lang = { path = "../wf-lang" }
+wf-eyes = { path = "../wf-eyes" }
+wf-hands = { path = "../wf-hands" }
+wf-files = { path = "../wf-files" }
+wf-office = { path = "../wf-office" }
+wf-safe = { path = "../wf-safe" }
+wf-web = { path = "../wf-web" }
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Globalization", "Win32_Storage_FileSystem", "Win32_System_Power", "Win32_System_SystemInformation", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+windows = { workspace = true, features = ["Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_ToolHelp", "Win32_System_StationsAndDesktops", "Win32_System_Threading"] }
+
+[lints]
+workspace = true

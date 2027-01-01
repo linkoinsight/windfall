@@ -1,0 +1,23 @@
+{
+  "first.title": "Windfall ausprobieren",
+  "first.say": "Wählen Sie etwas und sehen Sie zu, oder sagen Sie „{phrase}“ und was erledigt werden soll.",
+  "first.press": "Wählen Sie etwas und sehen Sie zu, oder drücken Sie {keys} und sagen Sie, was erledigt werden soll.",
+  "first.type": "Wählen Sie etwas und sehen Sie zu, oder drücken Sie zweimal {keys} und tippen Sie, was erledigt werden soll.",
+  "first.connect": "Verbinden Sie die KI, die Sie schon haben. Diktieren geht auch ohne.",
+  "first.private": "Ihre Bitte geht an {name}, bei Bedarf mit dem, was auf dem Bildschirm steht. Ihre Stimme bleibt hier.",
+  "first.other": "Etwas anderes tippen",
+  "first.languages": "Sprachen ändern",
+  "first.try.open": "{x} öffnen",
+  "first.try.dark": "Dunklen Modus einschalten",
+  "first.try.light": "Hellen Modus einschalten",
+  "first.try.beside": "{x} und {y} nebeneinander anordnen",
+  "first.try.space": "Was belegt den Platz auf meinem Computer?",
+  "first.try.downloads": "Was habe ich diese Woche heruntergeladen?",
+  "first.try.screen": "Erklär mir, was auf meinem Bildschirm ist",
+  "first.try.remind": "Erinnere mich in 10 Minuten daran, mich zu strecken",
+  "first.apps.one": "Auch {x} Windfall benutzen lassen",
+  "first.apps.two": "Auch {x} und {y} Windfall benutzen lassen",
+  "first.apps.more": "Auch {x}, {y} und andere Apps Windfall benutzen lassen",
+  "first.apps.done": "Verbunden: {x}",
+  "first.apps.restart": "Verbunden: {x}. Falls eine App geöffnet ist, schließen und öffnen Sie sie wieder."
+}

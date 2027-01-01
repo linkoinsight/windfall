@@ -1,0 +1,6 @@
+<!doctype html><meta charset=utf-8><title>App</title><div id=app></div>
+<script>let n=0,view='home',list=[];const app=document.getElementById('app');
+const render=()=>{document.title='App '+view;app.innerHTML=`<nav><a href="?v=home" data-v=home>Home</a> <a href="?v=orders" data-v=orders>Orders</a></nav><h1>View ${view}</h1><button id=up>Up</button><p>Count is ${n}</p><ul>${list.map(x=>`<li>Order ${x} <button data-x=${x}>Cancel it</button></li>`).join('')}</ul>`};
+const go=async(v,push)=>{view='loading';render();if(v==='orders')list=JSON.parse(await (await fetch('/slow?ms=350&say=[7,8,9]')).text());else list=[];view=v;if(push)history.pushState({v},'','?v='+v);render()};
+addEventListener('click',e=>{const a=e.target.closest('[data-v]');if(a){e.preventDefault();go(a.dataset.v,true)}if(e.target.id==='up'){n++;Promise.resolve().then(render)}if(e.target.dataset.x){list=list.filter(x=>x!=e.target.dataset.x);render()}});
+addEventListener('popstate',e=>go(e.state?.v??'home'));render()</script>

@@ -1,0 +1,14 @@
+{
+  "voice.blocked": "Windows does not let apps use the microphone.",
+  "voice.none": "No microphone was found. Type it instead.",
+  "voice.gone": "The microphone is gone. Windfall listens again when it is back.",
+  "voice.off": "The microphone is off. Press {keys} to turn it on.",
+  "voice.weak": "The microphone hears very little. Move closer or choose another.",
+  "voice.getting": "Getting ready to hear you, {percent}. Until then, press {keys} twice to type.",
+  "voice.ready": "Windfall can hear you now. Press {keys} and speak.",
+  "voice.ready.wake": "Windfall can hear you now. Say “{phrase}”.",
+  "voice.not_yet": "Windfall cannot hear you yet. Try again in a moment.",
+  "voice.failed": "What is needed to hear you could not be fetched. Check the internet connection and try again.",
+  "voice.space": "{size} of free space is needed for Windfall to hear you.",
+  "voice.windows": "The new voice could not be fetched, so Windows’ own reads for now."
+}

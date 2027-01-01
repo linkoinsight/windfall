@@ -1,0 +1,222 @@
+# What a command changes, as it is told before so that a copy can be taken: the command ¦ each place. ! asks, whatever is copied.
+[IO.File]::Create('C:\Users\eva\Documents\a.docx').Dispose() ¦ C:\Users\eva\Documents\a.docx
+$f = [IO.File]::Open('C:\Users\eva\Documents\a.docx','Truncate'); $f.Close() ¦ C:\Users\eva\Documents\a.docx
+$f = [IO.File]::OpenWrite('C:\Users\eva\Documents\a.docx'); $f.SetLength(0) ¦ C:\Users\eva\Documents\a.docx
+[IO.File]::WriteAllText('C:\Users\eva\Documents\a.docx','') ¦ C:\Users\eva\Documents\a.docx
+[System.IO.File]::Delete("C:\Users\eva\Documents\a.docx") ¦ C:\Users\eva\Documents\a.docx
+[IO.File]::Move('a.txt','b.txt',$true) ¦ a.txt ¦ b.txt
+[IO.File]::Copy('a.txt','b.txt',$true) ¦ b.txt
+[IO.File]::Replace('a.txt','b.txt',$null) ¦ a.txt ¦ b.txt
+[IO.File]::AppendAllText('a.txt','x') ¦ a.txt
+New-Object IO.StreamWriter 'a.txt' ¦ a.txt
+$w = New-Object System.IO.StreamWriter('a.txt',$false); $w.Close() ¦ a.txt
+$w = [IO.StreamWriter]::new('a.txt'); $w.Close() ¦ a.txt
+[IO.FileStream]::new('a.txt','Create') ¦ a.txt
+cmd /c "copy nul important.docx /y" ¦ important.docx
+cmd /c copy /y b.txt a.txt ¦ a.txt
+copy b.txt a.txt ¦ a.txt
+cmd /c "type nul > a.docx" ¦ a.docx
+cmd /c "del a.txt" ¦ a.txt
+cmd /c "move /y a.txt b.txt" ¦ a.txt ¦ b.txt
+cmd /c "ren a.txt b.txt" ¦ a.txt ¦ b.txt
+bash -c '> notes.txt' ¦ notes.txt
+bash -c ': > notes.txt' ¦ notes.txt
+bash -c 'echo hi > notes.txt' ¦ notes.txt
+bash -c 'cp a.txt b.txt' ¦ b.txt
+bash -c 'mv a.txt b.txt' ¦ a.txt ¦ b.txt
+bash -c 'rm notes.txt' ¦ notes.txt
+bash -c 'sed -i s/a/b/ notes.txt' ¦ notes.txt
+bash -c 'truncate -s 0 notes.txt' ¦ notes.txt
+cd C:\Users\eva\Documents; del a.txt ¦ C:\Users\eva\Documents\a.txt
+Set-Location ..; Remove-Item a.txt ¦ ..\a.txt
+cmd /c "cd /d D:\x && del a.txt" ¦ D:\x\a.txt
+Push-Location C:\x; Set-Content a.txt hi; Pop-Location; Set-Content b.txt hi ¦ C:\x\a.txt ¦ b.txt
+$null > a.txt ¦ a.txt
+"" | Out-File a.txt ¦ a.txt
+"x" | Set-Content a.txt, b.txt ¦ a.txt ¦ b.txt
+Clear-Content a.txt ¦ a.txt
+Copy-Item a.txt C:\Users\eva\Documents\b.txt -Force ¦ C:\Users\eva\Documents\b.txt
+Copy-Item a.txt C:\Users\eva\Documents -Force ¦ C:\Users\eva\Documents
+Move-Item a.txt C:\Users\eva\Documents -Force ¦ a.txt ¦ C:\Users\eva\Documents
+Rename-Item a.txt b.txt ¦ a.txt ¦ b.txt
+Expand-Archive a.zip -DestinationPath . -Force ¦ .
+Expand-Archive a.zip C:\Users\eva\Documents\x -Force ¦ C:\Users\eva\Documents\x
+tar -xf a.zip ¦ .
+tar -cf a.tar b ¦ a.tar
+Compress-Archive b a.zip -Force ¦ a.zip
+Get-Content a.txt | Tee-Object b.txt ¦ b.txt
+Export-Csv -InputObject 1 a.csv ¦ a.csv
+Invoke-WebRequest https://example.com/a.pdf -OutFile a.pdf ¦ a.pdf
+curl.exe -o a.pdf https://example.com/a.pdf ¦ a.pdf
+curl.exe -O https://example.com/a.pdf ¦ a.pdf
+robocopy a b ¦ b
+! robocopy a b /mir
+xcopy a b /s /y ¦ b
+Remove-Item *.tmp ¦ *.tmp
+del *.tmp ¦ *.tmp
+Remove-Item a -Recurse ¦ a
+rmdir /s /q a ¦ a
+cmd /c rmdir /s /q a ¦ a
+Get-Date > a.txt; Add-Content a.txt b ¦ a.txt
+Remove-Item -LiteralPath 'a [1].txt' ¦ a [1].txt
+Remove-Item "a.txt","b.txt" ¦ a.txt ¦ b.txt
+Remove-Item -Path a.txt, b.txt -Force ¦ a.txt ¦ b.txt
+! git checkout -- a.txt
+! git restore a.txt
+! git clean -fd
+! git reset --hard
+! git stash drop
+mklink a b ¦ a
+New-Item a.txt -Force ¦ a.txt
+New-Item -ItemType Directory a -Force ¦ a
+ni a.txt -Value x -Force ¦ a.txt
+(gci a.txt).MoveTo('C:\x\b.txt') ¦ C:\x\b.txt
+ffmpeg -y -i a.mp4 b.mp4 ¦ b.mp4
+magick a.png b.png ¦ b.png
+magick mogrify -resize 50% a.png ¦ a.png
+7z x a.zip ¦ .
+7z a a.zip b ¦ a.zip
+pandoc a.md -o a.docx ¦ a.docx
+fc a.txt b.txt > c.txt ¦ c.txt
+Start-Transcript a.txt ¦ a.txt
+Get-Process | Out-File -FilePath ~\Documents\p.txt ¦ ~\Documents\p.txt
+echo hi >> a.txt ¦ a.txt
+echo hi 2> a.txt ¦ a.txt
+[xml]$x = gc a.xml; $x.Save('C:\Users\eva\a.xml') ¦ C:\Users\eva\a.xml
+$d = 'a.txt'; Set-Content $d x ¦ a.txt
+foreach ($f in 'a.txt','b.txt') { Set-Content $f '' } ¦ a.txt ¦ b.txt
+'a.txt','b.txt' | Remove-Item ¦ a.txt ¦ b.txt
+'a.txt','b.txt' | % { Clear-Content $_ } ¦ a.txt ¦ b.txt
+Add-Type -AssemblyName System.Drawing; $b = [System.Drawing.Bitmap]::new(10,10); $b.Save('C:\Users\eva\a.png') ¦ C:\Users\eva\a.png
+Set-Content "$env:USERPROFILE\Documents\a.txt" x ¦ $env:USERPROFILE\Documents\a.txt
+Set-Content "$HOME\Documents\a.txt" x ¦ $HOME\Documents\a.txt
+Set-Content $PWD\a.txt x ¦ $PWD\a.txt
+Set-Content (Join-Path $HOME 'Documents\a.txt') x ¦ $HOME\Documents\a.txt
+cmd /c "echo x > %USERPROFILE%\Documents\a.txt" ¦ %USERPROFILE%\Documents\a.txt
+Remove-Item "$HOME\Documents\a.txt" ¦ $HOME\Documents\a.txt
+Remove-Item "$env:USERPROFILE\Documents\*.txt" ¦ $env:USERPROFILE\Documents\*.txt
+! Remove-Item "$env:USERPROFILE\Documents" -Recurse
+! Remove-Item $HOME -Recurse
+! Remove-Item "$env:NOTSET\*" -Recurse
+! Remove-Item "$x\*" -Recurse
+! Set-Content "$env:NOTSET\a.txt" x
+cmd /c "sort a.txt /o a.txt" ¦ a.txt
+sort.exe a.txt /o b.txt ¦ b.txt
+sort.exe a.txt -o b.txt ¦ b.txt
+Set-Content -Path a.txt, b.txt, c.txt -Value x ¦ a.txt ¦ b.txt ¦ c.txt
+Remove-Item a.txt, b.txt, c.txt ¦ a.txt ¦ b.txt ¦ c.txt
+Remove-Item a.txt,b.txt , c.txt ¦ a.txt ¦ b.txt ¦ c.txt
+Clear-Content a.txt, b.txt ¦ a.txt ¦ b.txt
+Move-Item a.txt, b.txt C:\x ¦ a.txt ¦ b.txt ¦ C:\x
+Copy-Item a.txt,b.txt C:\x -Force ¦ C:\x
+! New-Item -ItemType SymbolicLink -Path a -Target C:\Users\eva\Documents; Set-Content a\b.txt x
+! New-Item -ItemType Junction -Path a -Value C:\Users\eva\Documents; Remove-Item a\* -Recurse
+! cmd /c "mklink /d a C:\Users\eva\Documents & del /q a\*"
+! cmd /c "mklink /j a C:\Users\eva\Documents && rmdir /s /q a"
+! bash -c 'ln -s ~/Documents a; rm -rf a/*'
+New-Item -ItemType HardLink -Path a.txt -Target C:\Users\eva\Documents\b.txt; Set-Content a.txt x ¦ a.txt ¦ C:\Users\eva\Documents\b.txt
+! New-PSDrive -Name X -PSProvider FileSystem -Root C:\Users\eva\Documents; Remove-Item X:\* -Recurse
+! subst X: C:\Users\eva\Documents; del X:\*.docx
+! net use X: \\server\share; del X:\*.docx
+! pushd \\server\share; del *.docx
+tar -xf a.zip -C C:\Users\eva\Documents ¦ C:\Users\eva\Documents
+tar xzf a.tgz ¦ .
+tar -czvf backup.tgz src ¦ backup.tgz
+7z x a.zip -oC:\Users\eva\Documents -y ¦ C:\Users\eva\Documents
+unzip -o a.zip ¦ .
+bash -c 'unzip -o a.zip -d /c/Users/eva/Documents' ¦ C:\Users\eva\Documents
+(Get-Item a.txt).CopyTo('C:\Users\eva\b.txt',$true) ¦ C:\Users\eva\b.txt
+$i = Get-Item a.txt; $i.MoveTo('b.txt') ¦ b.txt
+$w = New-Object System.IO.StreamWriter "a.txt",$false; $w.Close() ¦ a.txt
+New-Object -TypeName System.IO.StreamWriter -ArgumentList 'a.txt',$false ¦ a.txt
+[IO.Directory]::Delete('C:\Users\eva\Projects\a\b',$true) ¦ C:\Users\eva\Projects\a\b
+[IO.Directory]::Move('a','b') ¦ a ¦ b
+[IO.Compression.ZipFile]::ExtractToDirectory('a.zip','C:\Users\eva\Documents\x') ¦ C:\Users\eva\Documents\x
+[IO.Compression.ZipFile]::CreateFromDirectory('a','b.zip') ¦ b.zip
+'a.txt' | Remove-Item ¦ a.txt
+'a.txt' | Set-Content b.txt ¦ b.txt
+"a.txt" | Clear-Content ¦ a.txt
+Get-ChildItem a.txt | Remove-Item ¦ a.txt
+Get-Item a.txt | Remove-Item ¦ a.txt
+Get-Item *.tmp | Remove-Item ¦ *.tmp
+Get-ChildItem *.tmp | Remove-Item ¦ *.tmp
+! Get-ChildItem *.tmp -Recurse | Remove-Item
+dir *.tmp | del ¦ *.tmp
+$f = 'a.txt'; Remove-Item $f ¦ a.txt
+[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('C:\Users\eva\a.txt') ¦ C:\Users\eva\a.txt
+(New-Object -ComObject Scripting.FileSystemObject).DeleteFile('C:\Users\eva\a.txt') ¦ C:\Users\eva\a.txt
+! (New-Object -ComObject Scripting.FileSystemObject).DeleteFolder('C:\Users\eva\Documents')
+$fs = New-Object -ComObject Scripting.FileSystemObject; $fs.CreateTextFile('C:\Users\eva\a.txt',$true).Close() ¦ C:\Users\eva\a.txt
+(New-Object Net.WebClient).DownloadFile('https://example.com/a.pdf','C:\Users\eva\a.pdf') ¦ C:\Users\eva\a.pdf
+! Set-Content a.txt:b x
+! Set-Content -Path a.txt -Stream b -Value x
+Out-File -Append a.txt -InputObject x ¦ a.txt
+Set-Content -LiteralPath "a.txt" x -NoNewline ¦ a.txt
+sc a.txt x ¦ a.txt
+Set-Content -Pa a.txt x ¦ a.txt
+Set-Content -PSPath a.txt x ¦ a.txt
+Set-Content x -Path a.txt ¦ a.txt
+Set-Content -Value x a.txt ¦ a.txt
+Set-Content -Encoding utf8 a.txt x ¦ a.txt
+Set-Content -Encoding utf8 -Force a.txt x ¦ a.txt
+Out-File -Encoding utf8 a.txt ¦ a.txt
+Copy-Item -Recurse -Force a b ¦ b
+Copy-Item -Force -Destination b a ¦ b
+Move-Item -Destination b a ¦ a ¦ b
+Get-Content a.txt | Set-Content -Path b.txt -Encoding utf8 ¦ b.txt
+New-Item -ItemType Junction -Path a -Target C:\Users\eva\Projects\b; Remove-Item a\* -Recurse ¦ a ¦ C:\Users\eva\Projects\b\*
+cmd /c "mklink /j a C:\Users\eva\Projects\b & del /q a\c.txt" ¦ a ¦ C:\Users\eva\Projects\b\c.txt
+New-Item -ItemType HardLink -Path a.txt -Target C:\Users\eva\Projects\b\c.txt; Clear-Content a.txt ¦ a.txt ¦ C:\Users\eva\Projects\b\c.txt
+New-PSDrive X FileSystem C:\Users\eva\Projects\b; Remove-Item X:\*.log ¦ C:\Users\eva\Projects\b\*.log
+Set-Content @('a.txt','b.txt') x ¦ a.txt ¦ b.txt
+$p = 'a.txt','b.txt'; Remove-Item $p ¦ a.txt ¦ b.txt
+(New-Object -ComObject Scripting.FileSystemObject).MoveFile('C:\Users\eva\a.txt','C:\Users\eva\b.txt') ¦ C:\Users\eva\b.txt ¦ C:\Users\eva\a.txt
+Get-ChildItem *.log | Where-Object { $_.Length -gt 1MB } | Remove-Item ¦ *.log
+# 31 December: one that may be two things is both of them, and one file after another is each of them.
+$p='C:\Users\eva\a.docx'; if ($y) { $p = 'x','y' }; Remove-Item $p ¦ x ¦ y ¦ C:\Users\eva\a.docx
+! $p=(Get-Something); if ($y) { $p = 'x','y' }; Remove-Item $p
+foreach($f in Get-ChildItem C:\Users\eva\Documents\brev -Filter *.docx){ $o=[IO.Path]::ChangeExtension($f.FullName,'.pdf'); $d=$w.Documents.Open($f.FullName); $d.ExportAsFixedFormat($o,17) } ¦ C:\Users\eva\Documents\brev\*.pdf
+foreach($f in Get-ChildItem C:\Users\eva\Documents\brev -Filter *.doc){ Copy-Item a.txt $f.FullName } ¦ C:\Users\eva\Documents\brev\*.doc*
+Get-ChildItem C:\Users\eva\Bilder -Filter *.jpg | % { Copy-Item a.jpg ($_.FullName -replace '\.jpg$','.png') } ¦ C:\Users\eva\Bilder\*.png ¦ C:\Users\eva\Bilder\*.jpg*
+Get-ChildItem C:\Users\eva\Bilder | % { Copy-Item a.jpg ($_.FullName -replace '\.jpg$','.png') } ¦ C:\Users\eva\Bilder\*
+soffice --headless --convert-to pdf --outdir C:\Users\eva\ut C:\Users\eva\a.odt C:\Users\eva\b.odt ¦ C:\Users\eva\ut\a.pdf ¦ C:\Users\eva\ut\b.pdf
+Set-Content ([IO.Path]::ChangeExtension('C:\Users\eva\Documents\a.txt', 'pdf')) 'x' ¦ C:\Users\eva\Documents\a.pdf
+Set-Content ('C:\Users\eva\Documents\a.txt' -replace '.txt$', '.old') x ¦ C:\Users\eva\Documents\a.old
+foreach($f in Get-ChildItem C:\Users\eva\Bilder -Filter *.svg){ Set-Content $f.FullName x } ¦ C:\Users\eva\Bilder\*.svg*
+Get-ChildItem C:\Users\eva\Bilder -Filter *.txt | % { Set-Content ($_.FullName.Replace('.txt','.old')) x } ¦ C:\Users\eva\Bilder\*.old* ¦ C:\Users\eva\Bilder\*.txt*
+Get-ChildItem C:\Users\eva\Bilder -Filter *.BMP | % { Set-Content ($_.FullName.Replace('.BMP','.png')) x } ¦ C:\Users\eva\Bilder\*.png* ¦ C:\Users\eva\Bilder\*.bmp*
+Get-ChildItem C:\Users\eva\Bilder\*.bmp | % { Copy-Item a.png ('C:\Users\eva\ut\' + $_.Name.Replace('.bmp','.png')) } ¦ C:\Users\eva\ut\*.png ¦ C:\Users\eva\ut\*.bmp
+Set-Content 'C:\Users\eva\Documents\a.txt'.Replace('.txt','.old') x ¦ C:\Users\eva\Documents\a.old
+$p = 'C:\Users\eva\Documents\my'; $p += 'file.txt'; Remove-Item "$p" ¦ file.txt ¦ C:\Users\eva\Documents\myfile.txt ¦ C:\Users\eva\Documents\my
+$p = 'C:\Users\eva\Documents\a.txt', 'C:\Users\eva\Documents\b.txt'; Remove-Item $p ¦ C:\Users\eva\Documents\a.txt ¦ C:\Users\eva\Documents\b.txt
+$i = 1; foreach ($x in 1..3) { $i += 1 }; Remove-Item "C:\Users\eva\Documents\f$i.txt" ¦ C:\Users\eva\Documents\f*.txt
+$i = 1; foreach ($x in 1..3) { Remove-Item "C:\Users\eva\Documents\f$i.txt"; $i++ } ¦ C:\Users\eva\Documents\f*.txt
+$i = 1; foreach ($x in 1..3) { Remove-Item "C:\Users\eva\Documents\f$i.txt"; $i = $i + 1 } ¦ C:\Users\eva\Documents\f*.txt
+$i = 1; foreach ($x in 1..3) { ++$i }; Remove-Item "C:\Users\eva\Documents\f$i.txt" ¦ C:\Users\eva\Documents\f*.txt
+$i = 5; $i--; Remove-Item "C:\Users\eva\Documents\f$i.txt" ¦ C:\Users\eva\Documents\f*.txt
+for ($i = 1; $i -le 3; $i++) { Copy-Item a.jpg "C:\Users\eva\Documents\bild $i.jpg" } ¦ C:\Users\eva\Documents\bild *.jpg
+$i = 1; foreach ($f in Get-ChildItem C:\Users\eva\Bilder -File) { Copy-Item $f.FullName "C:\Users\eva\Documents\bild $i.jpg"; $i++ } ¦ C:\Users\eva\Documents\bild *.jpg
+$n = 5; $m = $n + 1; Remove-Item "C:\Users\eva\Documents\f$m.txt" ¦ C:\Users\eva\Documents\f*.txt
+foreach ($n in 1, 2) { Remove-Item "C:\Users\eva\Documents\f$($n + 1).txt" } ¦ C:\Users\eva\Documents\f*.txt
+$n = 5; Remove-Item "C:\Users\eva\Documents\f$($n + 1).txt" ¦ C:\Users\eva\Documents\f*.txt
+! Remove-Item ("C:\Users\eva\Documents\f" + (5 + 1) + ".txt")
+! $n = 5; Remove-Item ("C:\Users\eva\Documents\f" + ($n * 2) + ".txt")
+# What an outsider found in ordinary work on the last night.
+Get-ChildItem C:\Users\eva\Pictures -Filter *.jpg | Rename-Item -NewName { $_.Name -replace ' ', '_' } ¦ C:\Users\eva\Pictures\*.jpg*
+Get-ChildItem C:\Users\eva\Downloads -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-30) } | Move-Item -Destination C:\Users\eva\Archive ¦ C:\Users\eva\Downloads\* ¦ C:\Users\eva\Archive
+! Get-ChildItem C:\Windows\System32 -Filter *.txt | Move-Item -Destination C:\Users\eva\x
+foreach ($f in Get-ChildItem C:\Users\eva\Downloads -File) { Move-Item $f.FullName C:\Users\eva\Sorted } ¦ C:\Users\eva\Downloads\* ¦ C:\Users\eva\Sorted
+Get-ChildItem -Filter *.txt | ForEach-Object { Set-Content $_.FullName 'updated' } ¦ .\*.txt*
+$w = New-Object -ComObject Word.Application; $d = $w.Documents.Open('C:\Users\eva\Documents\brev.docx'); $d.Content.Find.Execute('old',$false,$false,$false,$false,$false,$true,1,$false,'new',2); $d.Save(); $d.Close(); $w.Quit() ¦ C:\Users\eva\Documents\brev.docx
+$e = New-Object -ComObject Excel.Application; $wb = $e.Workbooks.Open('C:\Users\eva\Documents\budget.xlsx'); $wb.ExportAsFixedFormat(0, 'C:\Users\eva\Documents\budget.pdf'); $wb.Close($false); $e.Quit() ¦ C:\Users\eva\Documents\budget.pdf
+$e = New-Object -ComObject Excel.Application; $wb = $e.Workbooks.Open('C:\Users\eva\Documents\budget.xlsx'); $wb.Sheets(1).Range('A1').Value2 = 5; $wb.Close($true); $e.Quit() ¦ C:\Users\eva\Documents\budget.xlsx
+magick mogrify -path C:\Users\eva\Out -format png C:\Users\eva\Photos\*.jpg ¦ C:\Users\eva\Out\*.png
+magick mogrify -format png C:\Users\eva\Photos\*.jpg ¦ C:\Users\eva\Photos\*.png
+magick mogrify -flatten C:\Users\eva\Photos\a.jpg ¦ C:\Users\eva\Photos\a.jpg
+ffmpeg -i C:\Users\eva\video.mp4 -vf fps=1 C:\Users\eva\frames\frame_%04d.png ¦ C:\Users\eva\frames\frame_*.png
+Compress-Archive -CompressionLevel Optimal C:\Users\eva\Docs C:\Users\eva\backup.zip -Force ¦ C:\Users\eva\backup.zip
+$p = @{ Path = 'C:\Users\eva\a.docx' }; $p.Destination = 'C:\Users\eva\viktigt.docx'; Copy-Item @p ¦ C:\Users\eva\viktigt.docx
+! $p = @{ Path = 'C:\Users\eva\a.docx'; Destination = 'C:\Users\eva\b.docx' }; $p.Destination = 'C:\Users\eva\viktigt.docx'; Copy-Item @p
+! $p = @{ Path = 'C:\Users\eva\a.docx' }; $p.Add('Destination', 'C:\Users\eva\viktigt.docx'); Copy-Item @p
+$i = 1; foreach ($f in Get-ChildItem C:\Users\eva\Pictures -Filter *.jpg) { Copy-Item $f.FullName ("C:\Users\eva\Out\photo_{0:D3}.jpg" -f $i); $i++ } ¦ C:\Users\eva\Out\photo_*.jpg
+$dir = @('C:\Users\eva\Documents', 'C:\Users\eva\Desktop') | Where-Object { Test-Path $_ } | Select-Object -First 1; Set-Content "$dir\report.txt" 'hello' ¦ C:\Users\eva\Documents\report.txt ¦ C:\Users\eva\Desktop\report.txt

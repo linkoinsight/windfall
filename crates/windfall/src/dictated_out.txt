@@ -1,0 +1,54 @@
+en | Um, hello Anna. | Hello Anna.
+en | I think, um, we should go. | I think, we should go.
+en | We need apples, uh, pears and uh milk. | We need apples, pears and milk.
+en | We need apples um, pears. | We need apples, pears.
+en | That is it. Um, see you. | That is it. See you.
+en | That is it, um. | That is it.
+en | Um, uh, yes. | Yes.
+en | um | 
+en | Um. Uh. | 
+en | I I think the the train is late. | I think the train is late.
+en | I, I think it's it's fine. | I think it's fine.
+en | The the train. | The train.
+en | Meet at five. Scratch that. Meet at six. | Meet at six.
+en | Dear Anna. Meet at five, scratch that, meet at six. | Dear Anna. Meet at six.
+en | Meet at five. Scratch that. | 
+en | Hi Emma. Um, thanks for the photos. I'll bring the cake on Saturday Scratch that. I'll bring the cake on Sunday. | Hi Emma. Thanks for the photos. I'll bring the cake on Sunday.
+en | Hi Emma, um, thanks for the photos. I'll bring the cake on Saturday, scratch that on Sunday. | Hi Emma, thanks for the photos. I'll bring the cake on Sunday.
+en | I'll bring the cake on Saturday, scratch that, uh, on Sunday, and the plates. | I'll bring the cake on Sunday, and the plates.
+en | I'm at home on Monday and on Tuesday, scratch that, on Wednesday. | I'm at home on Monday and on Wednesday.
+en | Um, I'll bring the cake on Saturday scratch that on Sunday. | I'll bring the cake on Sunday.
+en | I'll bring the cake on Saturday scratch that, on Sunday. | I'll bring the cake on Sunday.
+en | Hi Emma. Let's meet at half past five scratch that at six. | Hi Emma. Let's meet at six.
+en | Send it to Anna scratch that to Emma and tell her. | Send it to Emma and tell her.
+en | I'm going with Emily scratch that with Emma. | I'm going with Emma.
+en | Let's meet in May scratch that in June. | Let's meet in June.
+en | Let's meet at five o'clock um scratch that at 6:30, and bring a cake. | Let's meet at 6:30, and bring a cake.
+en | On Monday scratch that on Tuesday I'm in town. | On Tuesday I'm in town.
+en | Um, at five scratch that at six. | At six.
+en | Meet at five, scratch that, at six, scratch that, at seven. | Meet at seven.
+en | Meet at five. Um, scratch that. Meet at six. | Meet at six.
+en | Meet at five. Scratch that, uh. Meet at six. | Meet at six.
+en | Meet at five. Scratch that uh. | 
+en | One. Two. Scratch that. Scratch that. Three. | Three.
+en | I have to call a friend. Scratch that. Um, a client is waiting. | A client is waiting.
+en | Hi Emma. Thanks for the photos. I'll bring the cake on Saturday Scratch that I'll bring the cake on Sunday. | Hi Emma. Thanks for the photos. I'll bring the cake on Sunday.
+en | Hi Emma, um, thanks for the photos. I'll bring the cake on Saturday. Scratch that I'll bring the cake on Sunday. | Hi Emma, thanks for the photos. I'll bring the cake on Sunday.
+en | I'll bring the cake on Saturday scratch that I’ll bring the cake on Sunday. | I’ll bring the cake on Sunday.
+en | I'll bring the cake on Saturday scratch that, I'll bring the cake on Sunday. | I'll bring the cake on Sunday.
+en | Meet at five scratch that meet at six. | Meet at six.
+en | I gave it to Tom, scratch that I gave it to Emma. | I gave it to Emma.
+en | I'll send you the report. Scratch that I'll send you the invoice. | I'll send you the invoice.
+sv | Vi ses klockan fem. Stryk det vi ses klockan sex. | Vi ses klockan sex.
+en | Sorry, I can't meet at five. Scratch that. Meet at six. | Meet at six.
+en | Don't tell them we are leaving on Friday. Scratch that. We are leaving on Saturday. | We are leaving on Saturday.
+fr | On se voit à cinq heures. Efface ça ! On se voit à six heures. | On se voit à six heures.
+sv | Vi ses klockan fem. Stryk det där. Vi ses klockan sex. | Vi ses klockan sex.
+sv | Jag tar med tårtan på lördag, stryk det, på söndag. | Jag tar med tårtan på söndag.
+de | Ich bringe den Kuchen am Samstag, streich das, am Sonntag. | Ich bringe den Kuchen am Sonntag.
+en | Hello. Um. The world. | Hello. The world.
+en | I want to to be there, and, and you too. | I want to be there, and you too.
+sv | Öh, jag jag kommer, eh, klockan fem. | Jag kommer, klockan fem.
+sv | Vi ses klockan fem. Stryk det. Vi ses klockan sex. | Vi ses klockan sex.
+de | Ich ich komme, ähm, um acht Uhr. | Ich komme, um acht Uhr.
+fr | Euh, je je viens demain. | Je viens demain.

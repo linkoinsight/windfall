@@ -1,0 +1,23 @@
+{
+  "first.title": "Išbandykite Windfall",
+  "first.say": "Pasirinkite ką nors ir žiūrėkite arba sakykite „{phrase}“ ir ko norite.",
+  "first.press": "Pasirinkite ką nors ir žiūrėkite arba paspauskite {keys} ir pasakykite, ko norite.",
+  "first.type": "Pasirinkite ką nors ir žiūrėkite arba du kartus paspauskite {keys} ir parašykite, ko norite.",
+  "first.connect": "Prijunkite DI, kurį jau turite. Diktavimas veikia ir be jo.",
+  "first.private": "Jūsų prašymą gauna {name}, prireikus kartu su tuo, kas ekrane. Jūsų balsas lieka čia.",
+  "first.other": "Parašyti ką nors kita",
+  "first.languages": "Keisti kalbas",
+  "first.try.open": "Atidaryk {x}",
+  "first.try.dark": "Įjunk tamsųjį režimą",
+  "first.try.light": "Įjunk šviesųjį režimą",
+  "first.try.beside": "Išdėstyk {x} ir {y} greta",
+  "first.try.space": "Kas užima vietą mano kompiuteryje?",
+  "first.try.downloads": "Kas atsisiųsta šią savaitę?",
+  "first.try.screen": "Paaiškink, kas yra mano ekrane",
+  "first.try.remind": "Primink man po 10 minučių pasirąžyti",
+  "first.apps.one": "Leisti ir programai {x} naudoti Windfall",
+  "first.apps.two": "Leisti ir programoms {x} ir {y} naudoti Windfall",
+  "first.apps.more": "Leisti ir programoms {x}, {y} ir kitoms naudoti Windfall",
+  "first.apps.done": "Prijungta: {x}",
+  "first.apps.restart": "Prijungta: {x}. Jei kuri nors programa atidaryta, uždarykite ją ir atidarykite iš naujo."
+}

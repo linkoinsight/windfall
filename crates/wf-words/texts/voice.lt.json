@@ -1,0 +1,14 @@
+{
+  "voice.blocked": "Windows neleidžia programoms naudoti mikrofono.",
+  "voice.none": "Mikrofonas nerastas. Verčiau parašykite.",
+  "voice.gone": "Mikrofonas dingo. Windfall vėl klausysis, kai jis grįš.",
+  "voice.off": "Mikrofonas išjungtas. Paspauskite {keys}, kad įjungtumėte.",
+  "voice.weak": "Mikrofonas girdi labai mažai. Prieikite arčiau arba pasirinkite kitą.",
+  "voice.getting": "Ruošiasi jus girdėti, {percent}. Kol kas norėdami rašyti du kartus paspauskite {keys}.",
+  "voice.ready": "Dabar Windfall jus girdi. Paspauskite {keys} ir kalbėkite.",
+  "voice.ready.wake": "Dabar Windfall jus girdi. Sakykite „{phrase}“.",
+  "voice.not_yet": "Windfall jūsų dar negirdi. Bandykite po akimirkos.",
+  "voice.failed": "Nepavyko atsisiųsti to, ko reikia, kad jus girdėtų. Patikrinkite interneto ryšį ir bandykite dar kartą.",
+  "voice.space": "Kad Windfall jus girdėtų, reikia {size} laisvos vietos.",
+  "voice.windows": "Naujo balso nepavyko atsisiųsti, todėl kol kas skaito Windows balsas."
+}
